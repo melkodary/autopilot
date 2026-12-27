@@ -28,7 +28,7 @@ effort = "high"
 
 ## Set up
 
-You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or later. Check
+You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or later (tested on 3.14). Check
 `python3 --version`: the one that comes with macOS is too old.
 
 1. `mkdir -p local && cp config.example.json local/config.json`, then set the folder your repos are in
