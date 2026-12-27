@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The autopilot page, on this Mac only: python3 autopilot.py page
 
-It reads the ledger, the queue and GitHub. The one thing it does is open a spec in your editor.
+It reads the ledger, the queue, GitHub and your Claude usage. The one thing it does is open a spec in your editor.
 """
 import json
 import subprocess
@@ -12,13 +12,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import autopilot as ap
+from usage import usage
 
 STATUS = {"done": "Done", "partial": "Partly done", "blocked": "Question", "failed": "Failed",
           "limited": "Hit a usage limit", "stopped": "Stopped", "running": "Running"}
 SAY = {"done": "finished", "partial": "partly done", "blocked": "has a question", "failed": "failed",
        "limited": "hit a usage limit", "stopped": "stopped early", "running": "running"}
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
-lock, cached, settled = threading.Lock(), {"at": 0, "queue": None}, {}
+settled = {}
 
 
 def name(task, repo):
@@ -133,23 +134,8 @@ def queue():
         text = "Its repo has enough to do on the next run." if t["state"] == "ready" else t["state"]
         return f"{t['repo'] or 'Unknown repo'}: {text}"
 
-    read = next((e for e in reversed(ap.events("end")) if e["usage"]), None)
-    usage = read and {"when": f"{day(read['run'])} at {when(read).astimezone():%H:%M}", "limits": [
-        {"name": label, "used": round(read["usage"][key]), "stop": limits[stop]} for label, key, stop in (
-            ("5-hour limit", "five_hour", "stop_at_5_hour_percent"), ("Weekly limit", "weekly", "stop_at_weekly_percent"),
-            ("Weekly Fable limit", "fable", "stop_at_fable_weekly_percent"))]}
-
-    def past(key, stop):
-        return read and read["usage"][key] >= limits[stop]
-
-    # Only the weekly limits: the 5-hour one has always reset by the next night.
-    warning = None
-    if past("weekly", "stop_at_weekly_percent"):
-        warning = f"The weekly limit was {round(read['usage']['weekly'])}% used at the last run. Nothing starts until it resets."
-    elif past("fable", "stop_at_fable_weekly_percent") and any("fable" in t["model"] for t in tonight):
-        warning = f"The weekly Fable limit was {round(read['usage']['fable'])}% used at the last run. Fable tasks don't start until it resets."
-    return {"needs": needs, "warning": warning, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
-            "runs_at": config["runs_at"], "usage": usage,
+    return {"needs": needs, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
+            "runs_at": config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [{"name": name(t["id"], t["repo"]), "detail": f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort"}
                         for t in tonight if not (now and now["task"] == t["id"])],
             "waiting": [{"name": name(t["id"], t["repo"] or ""), "detail": why(t)} for t in waiting]}
@@ -163,6 +149,22 @@ def open_spec(task_id):
         return "The spec isn't in your checkout. Pull main in that repo first."
     subprocess.run(["open", *map(str, paths)], check=True)
     return None
+
+
+class Cached:
+    """Keeps a slow answer for a while. One request works it out, the others wait for it."""
+
+    def __init__(self, make, seconds):
+        self.make, self.seconds, self.at, self.lock = make, seconds, 0, threading.Lock()
+
+    def get(self):
+        with self.lock:
+            if time.time() - self.at > self.seconds:
+                self.answer, self.at = self.make(), time.time()
+            return self.answer
+
+
+answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180)}
 
 
 class Page(BaseHTTPRequestHandler):
@@ -195,13 +197,8 @@ class Page(BaseHTTPRequestHandler):
         def make():
             if self.path == "/":
                 self.reply(200, (Path(__file__).parent / "page.html").read_bytes(), "text/html")
-            elif self.path == "/nights":
-                self.reply(200, json.dumps(nights()))
-            elif self.path == "/queue":
-                with lock:  # one look at GitHub at a time, and not on every tab switch
-                    if time.time() - cached["at"] > 15:
-                        cached.update(queue=queue(), at=time.time())
-                self.reply(200, json.dumps(cached["queue"]))
+            elif self.path in answers:
+                self.reply(200, json.dumps(answers[self.path].get()))
             else:
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)

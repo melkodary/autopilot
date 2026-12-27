@@ -17,6 +17,7 @@ import unittest
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +25,9 @@ ROOT = Path(__file__).resolve().parent.parent
 CLAUDE = r'''#!/usr/bin/env python3
 import json, os, signal, subprocess, sys, time
 a, home, mode = sys.argv, os.environ["AUTOPILOT_HOME"], os.environ.get("FAKE", "done")
+if "/usage" in a:
+    print(json.dumps({"result": open(home + "/usage").read()}))
+    sys.exit()
 open(home + "/brief", "w").write(sys.stdin.read())
 open(home + "/args", "w").write(" ".join(a))
 open(home + "/pid", "w").write(str(os.getpid()))
@@ -386,20 +390,52 @@ class Page(Base):
         out = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
         self.assertIn("no attempts left", json.loads(out)["needs"][0]["text"])
 
-    def test_it_warns_when_the_last_run_was_past_a_weekly_limit(self):
-        self.add("t")
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()))"
+    def usage(self, text=None, runs_at="01:11"):
+        (self.home / "usage").write_text(text or "")
+        self.config["runs_at"] = runs_at
+        self.save_config()
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.usage()))"
+        found = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return found, {l["key"]: l for l in found["limits"]}
 
-        def warning(*usage):
-            if usage:
-                self.call("end", "--run", "n", "--why", "x", "--usage", *map(str, usage))
-            return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))["warning"]
-        self.assertIsNone(warning())
-        self.assertIn("95% used", warning(16, 95, 74))
-        self.assertIsNone(warning(99, 41, 90))  # the 5-hour limit resets, and no Fable task is next
-        self.add("f", "--model", "fable", repo="one", spec="docs/b.md")
-        self.assertIn("Fable limit was 90%", warning(1, 41, 90))
-        self.assertIn("The weekly limit was 80%", warning(1, 80, 90))
+    @staticmethod
+    def text(weekly, resets, fable=10):
+        when = f"{resets:%b} {resets.day} at {resets.hour % 12 or 12}{resets:%p}".replace("AM", "am").replace("PM", "pm")
+        return (f"You are using your subscription\n\nCurrent session: 16% used \u00b7 2h 18m of 5h \u00b7 resets {when} (UTC)\n"
+                f"Current week (all models): {weekly}% used \u00b7 day 5 of 7 \u00b7 resets {when} (UTC)\n"
+                f"Current week (Fable): {fable}% used \u00b7 resets {when} (UTC)\n")
+
+    def test_live_usage_warns_only_if_it_resets_after_the_next_run(self):
+        now = datetime.now(timezone.utc)
+        found, limits = self.usage(self.text(95, now + timedelta(days=3)))
+        self.assertTrue(found["live"])
+        self.assertEqual([l["used"] for l in found["limits"]], [16, 95, 10])
+        self.assertIn("95% used. Nothing starts until it resets on", limits["weekly"]["warning"])
+        self.assertIsNone(limits["fable"]["warning"])
+        soon = (datetime.now() - timedelta(minutes=2)).strftime("%H:%M")  # the next run is almost a day away
+        self.assertIsNone(self.usage(self.text(95, now + timedelta(hours=3)), soon)[1]["weekly"]["warning"])
+        self.assertIn("Fable tasks", self.usage(self.text(5, now + timedelta(days=3), fable=80))[1]["fable"]["warning"])
+
+    def test_usage_falls_back_to_the_last_run(self):
+        self.assertEqual(self.usage()[0]["limits"], [])
+        self.call("end", "--run", "n", "--why", "x", "--usage", "99", "95", "74")
+        for text in (None, "Usage: plenty left"):
+            found, limits = self.usage(text)
+            self.assertFalse(found["live"])
+            self.assertTrue(found["saved"])
+            self.assertIn("95% used at the last reading", limits["weekly"]["warning"])
+            self.assertIsNone(limits["five_hour"]["warning"])
+
+    def test_reset_times_are_read(self):
+        sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+        import usage
+        now = datetime(2026, 12, 30, 22, 0, tzinfo=timezone.utc)
+        for text, want in (("resets Dec 31 at 12am (UTC)", (2026, 12, 31, 0, 0)), ("resets Jan 2 at 8:30pm (UTC)", (2027, 1, 2, 20, 30)),
+                           ("resets Dec 31 at 12pm (Europe/Berlin)", (2026, 12, 31, 11, 0)), ("resets 11pm (UTC)", (2026, 12, 30, 23, 0)),
+                           ("resets 1am (UTC)", (2026, 12, 31, 1, 0))):
+            self.assertEqual(usage.reset_time(text, now), datetime(*want, tzinfo=timezone.utc), text)
+        for text in ("resets soon", "resets Dec 31 at 8pm (Nowhere/Land)", "resets Foo 31 at 8pm (UTC)"):
+            self.assertIsNone(usage.reset_time(text, now), text)
 
     def test_it_serves_this_mac_only(self):
         self.add("t")

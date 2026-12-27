@@ -352,6 +352,15 @@ def worker_settings():
     return (ROOT / "agents" / "worker-settings.json").read_text().replace("AUTOPILOT", str(ROOT))
 
 
+def claude():
+    return [os.environ.get("AUTOPILOT_CLAUDE", "claude"), "-p", "--output-format", "json"]
+
+
+def clean_env():
+    """Without the settings of the Claude session this may be running in."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+
+
 def stop(worker):
     """End the worker and what it started: ask first, then kill."""
     for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -368,15 +377,12 @@ def stop(worker):
 
 def launch(task, cwd, session, worktree, hours):
     """Run the worker to its end. Returns (its report or None, the models used, what went wrong or None)."""
-    cmd = [os.environ.get("AUTOPILOT_CLAUDE", "claude"), "-p", "--output-format", "json",
-           "--json-schema", json.dumps(REPORT),
+    cmd = [*claude(), "--json-schema", json.dumps(REPORT),
            "--model", task["model"], "--effort", task["effort"],
            "--session-id", session, "--name", f"autopilot: {task['id']}", "--worktree", worktree,
            "--permission-mode", "auto", "--permission-prompts", "none",
            "--settings", worker_settings(), "--strict-mcp-config"]
-    # The dispatcher's own session settings must not leak into the worker.
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
-    p = subprocess.Popen(cmd, cwd=cwd, env=env, text=True, start_new_session=True,
+    p = subprocess.Popen(cmd, cwd=cwd, env=clean_env(), text=True, start_new_session=True,
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         out, err = p.communicate(brief(task), timeout=hours * 3600)
