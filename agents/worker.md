@@ -24,7 +24,7 @@ guide come first. Small work you can do yourself.
    own branch, early and often so a run that is cut off can be picked up, and open a PR.
    With no remote, leave the work committed on your branch.
 4. **Never deploy, touch real data, spend money or use new credentials.** Skip that step,
-   finish the rest, and list it under "Left for you".
+   finish the rest, and list it in the report's `left`.
 5. **End with the report below.**
 
 When a spec is fully built, mark or archive it in your branch the way the repo does.

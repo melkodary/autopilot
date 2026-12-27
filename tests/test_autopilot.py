@@ -3,6 +3,7 @@
 
 Everything runs in temporary folders, with stand-ins for `claude` and `gh`.
 """
+import ast
 import json
 import os
 import re
@@ -459,12 +460,53 @@ class Guard(Base):
         self.check(0, ["git switch -c new && git push -u origin HEAD", "git checkout -b new; git push origin new"], self.main)
 
 
+class Rules(unittest.TestCase):
+    """The rules in AGENTS.md that a test can check."""
+
+    def files(self, *patterns):
+        names = subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard", *patterns], cwd=ROOT, text=True)
+        return {n: (ROOT / n).read_text() for n in names.splitlines() if (ROOT / n).exists()}
+
+    def test_nothing_private_is_in_the_files(self):
+        private = [r"/(?:Users|home)/\w+"]
+        config = ROOT / "local" / "config.json"
+        if config.exists():  # only the owner's checkout knows the names
+            examples = {r["name"] for r in json.loads((ROOT / "config.example.json").read_text())["repos"]}
+            names = {r["name"] for r in json.loads(config.read_text())["repos"]} - examples
+            private += [rf"\b{re.escape(n)}\b" for n in names]
+        for name, text in self.files().items():
+            self.assertIsNone(re.search("|".join(private), text, re.I), name)
+
+    def test_only_the_standard_library_is_imported(self):
+        files = self.files("*.py")
+        self.assertIn("autopilot.py", files)
+        allowed = sys.stdlib_module_names | {Path(n).stem for n in files}
+        for name, text in files.items():
+            for node in ast.walk(ast.parse(text)):
+                found = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                    [node.module] if isinstance(node, ast.ImportFrom) else []
+                self.assertLessEqual({m.partition(".")[0] for m in found}, allowed, name)
+
+    def test_the_page_knows_every_status(self):
+        sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+        import autopilot
+        import ui
+        lines = re.findall(r"^\s+status = (.*)$", (ROOT / "autopilot.py").read_text(), re.M)
+        given = {s for line in lines for s in re.findall(r'(?<!\[)"(\w+)"', line)}
+        self.assertIn("limited", given)
+        given |= set(autopilot.REPORT["properties"]["status"]["enum"])
+        self.assertLessEqual(given, set(ui.STATUS))
+        self.assertEqual(set(ui.STATUS), set(ui.SAY))
+        colours = re.search(r"const COLOUR = \{(.*?)\}", (ROOT / "page" / "page.html").read_text())[1]
+        self.assertLessEqual(set(ui.STATUS.values()), {a or b for a, b in re.findall(r"(?:'([^']+)'|(\w+)): '--", colours)})
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         unittest.main()
     # Every group at the same time: they share nothing.
     groups = [subprocess.Popen([sys.executable, __file__, c.__name__], stderr=subprocess.PIPE, text=True)
-              for c in Base.__subclasses__()]
+              for c in (*Base.__subclasses__(), Rules)]
     for group in groups:
         print(group.args[-1], group.communicate()[1], sep="\n")
     sys.exit(any(g.returncode for g in groups))

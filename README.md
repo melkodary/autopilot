@@ -21,14 +21,15 @@ queued = 2026-12-27T18:30:00
 after = ["my-app-settings-page"]   # optional: must be done and merged first
 notes = "Phase 1 only."                # optional
 
-[orchestrator]                         # optional: the default is in config.json
+[orchestrator]                         # optional: the default is in local/config.json
 model = "opus"
 effort = "high"
 ```
 
 ## Set up
 
-You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or later.
+You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or later. Check
+`python3 --version`: the one that comes with macOS is too old.
 
 1. `mkdir -p local && cp config.example.json local/config.json`, then set the folder your repos are in
    and name them. Git ignores `local/`.
@@ -60,9 +61,9 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 
 - A task waits until its specs are on `main` (on GitHub, if the repo has a remote).
 - Finished tasks move to `local/queue/finished/`.
-- A repo is skipped while two of its results wait for your review.
-- A task that fails twice waits for you. Hitting a usage limit, or stopping the
-  run, doesn't count as a failure.
+- A repo is skipped while too many of its results wait for your review, and a task that keeps
+  failing waits for you. `limits` in `local/config.json` sets both. Hitting a usage limit, or
+  stopping the run, doesn't count as a failure.
 - Workers can't merge or push to `main`: [guard.py](agents/guard.py) refuses it, for workers only.
   It catches mistakes. It is not a sandbox.
 - Workers get none of your connectors (Drive, 1Password and so on).
@@ -71,8 +72,8 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
   keeps counting as waiting for review, delete the branch.
 - A partly done task doesn't release the tasks that wait for it. Take it out of their `after` if
   what it built is enough.
-- After changing a script, run `python3 tests/test_autopilot.py`.
-- The page works on this Mac only. Its usage figures are the ones the last run saved.
+- The page works on this Mac only, and loads its font from Google. Its usage figures are the
+  ones the last run saved.
 - The `/queue` skill is in [skills/queue](skills/queue/SKILL.md). `~/.claude/skills/queue` is a link to it, so
   moving this folder means making that link again.
 - The Claude app must be open and the Mac awake with its lid open.
