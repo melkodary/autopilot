@@ -12,6 +12,7 @@
 append-only. This script writes nothing to a repo itself, apart from `git fetch`.
 """
 import argparse
+import errno
 import fcntl
 import hashlib
 import json
@@ -470,6 +471,11 @@ def cmd_page(args):
         ui.serve(args.port)
     except KeyboardInterrupt:
         sys.exit()
+    except OSError as err:
+        if err.errno != errno.EADDRINUSE:
+            raise
+        sys.exit(f"The page is probably already running: open http://localhost:{args.port}\n"
+                 f"If something else is using that port, add --port {args.port + 1}")
 
 
 def main():

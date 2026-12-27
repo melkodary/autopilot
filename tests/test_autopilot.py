@@ -395,6 +395,9 @@ class Page(Base):
         self.addCleanup(p.communicate)
         self.addCleanup(p.terminate)
         self.assertIn(str(port), p.stdout.readline())
+        second = self.call("page", "--port", str(port))
+        self.assertIn("already running", second)
+        self.assertNotIn("Traceback", second)
 
         def get(path, **headers):
             try:
