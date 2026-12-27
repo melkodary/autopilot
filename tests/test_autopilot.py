@@ -437,6 +437,34 @@ class Page(Base):
         for text in ("resets soon", "resets Dec 31 at 8pm (Nowhere/Land)", "resets Foo 31 at 8pm (UTC)"):
             self.assertIsNone(usage.reset_time(text, now), text)
 
+    def test_it_starts_again_when_its_files_change(self):
+        copy = self.dir / "copy"
+        (copy / "page").mkdir(parents=True)
+        for name in ("autopilot.py", "page/ui.py", "page/usage.py", "page/page.html"):
+            (copy / name).write_text((ROOT / name).read_text())
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        p = subprocess.Popen([sys.executable, copy / "autopilot.py", "page", "--port", str(port)], env=self.env,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(p.communicate)
+        self.addCleanup(p.terminate)
+        self.assertIn("Autopilot is at", p.stdout.readline())
+
+        def headline():
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/nights") as r:
+                return json.loads(r.read())[0]["headline"]
+        self.call("end", "--run", "n", "--why", "x")
+        self.assertEqual(headline(), "Nothing ran")
+        ui = (copy / "page/ui.py").read_text()
+        (copy / "page/ui.py").write_text(ui + "\ndef half(")
+        time.sleep(3.5)
+        self.assertEqual(headline(), "Nothing ran")  # a broken edit is waited out
+        (copy / "page/ui.py").write_text(ui.replace("nothing ran", "all quiet"))
+        self.assertIn("starting again", p.stdout.readline())
+        self.assertIn("Autopilot is at", p.stdout.readline())
+        self.assertEqual(headline(), "All quiet")
+
     def test_it_serves_this_mac_only(self):
         self.add("t")
         with socket.socket() as s:

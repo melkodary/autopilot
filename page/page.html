@@ -81,7 +81,7 @@ article p{max-width:66ch;overflow-wrap:anywhere}
 <script>
 const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', Running: '--sky', Review: '--sky'}
 const $ = id => document.getElementById(id)
-let queue = null, usage = null, nights = null, picked = 0, open = null
+let version = null, queue = null, usage = null, nights = null, picked = 0, open = null
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag)
@@ -184,7 +184,10 @@ function drawQueue() {
 
 async function load() {
   try {
-    nights = await (await fetch('/nights')).json()
+    const n = await fetch('/nights')
+    version ??= n.headers.get('X-Version')
+    if (version !== n.headers.get('X-Version')) return location.reload()  // the page itself was updated
+    nights = await n.json()
     if (open === null) open = 0
     drawNight()
     if (!$('needs').firstChild) $('needs').replaceChildren(el('h2', {}, 'Needs you'), el('p', {className: 'soft'}, 'Checking GitHub\u2026'))

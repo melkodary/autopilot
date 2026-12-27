@@ -4,7 +4,9 @@
 It reads the ledger, the queue, GitHub and your Claude usage. The one thing it does is open a spec in your editor.
 """
 import json
+import os
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -174,6 +176,7 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Version", version())
         self.end_headers()
         self.wfile.write(data)
 
@@ -215,7 +218,32 @@ class Page(BaseHTTPRequestHandler):
         pass
 
 
+def version():
+    """Changes whenever a file the page is made of does."""
+    files = [ap.ROOT / "autopilot.py", *sorted(Path(__file__).parent.glob("*.*"))]
+    return "-".join(str(f.stat().st_mtime_ns) for f in files if f.suffix in (".py", ".html"))
+
+
+def restart_on_change(started):
+    """Starts this program again, in the same terminal, once its files have changed and settled."""
+    before = started
+    while True:
+        time.sleep(1)
+        try:
+            now = version()
+            if now != started and now == before:
+                for f in (ap.ROOT / "autopilot.py", *Path(__file__).parent.glob("*.py")):
+                    compile(f.read_text(), str(f), "exec")  # a half-finished edit must not take the page down
+                print("The files changed, so the page is starting again.", flush=True)
+                os.execv(sys.executable, [sys.executable, str(ap.ROOT / "autopilot.py"), *sys.argv[1:]])
+            before = now
+        except (OSError, SyntaxError, ValueError):
+            pass
+
+
 def serve(port):
+    started = version()
     server = ThreadingHTTPServer(("127.0.0.1", port), Page)
     print(f"Autopilot is at http://localhost:{port}", flush=True)
+    threading.Thread(target=restart_on_change, args=(started,), daemon=True).start()
     server.serve_forever()

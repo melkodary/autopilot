@@ -73,7 +73,8 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 - A partly done task doesn't release the tasks that wait for it. Take it out of their `after` if
   what it built is enough.
 - The page works on this Mac only, and loads its font from Google. It reads your usage from
-  `claude /usage`, and shows what the last run saved when it can't.
+  `claude /usage`, and shows what the last run saved when it can't. It
+  starts again by itself when its files change.
 - The `/queue` skill is in [skills/queue](skills/queue/SKILL.md). `~/.claude/skills/queue` is a link to it, so
   moving this folder means making that link again.
 - The Claude app must be open and the Mac awake with its lid open.
