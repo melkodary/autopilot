@@ -55,6 +55,8 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 | `page/` | The local page |
 | `skills/queue/` | The `/queue` skill and the spec template |
 | `skills/orchestrator/` | How a main session leads agents, in any repo |
+| `skills/docs-guardrails/` | Turns written rules into checks, in any repo |
+| `skills/onboard-agentic-repo/` | Sets up a repo for agents: guides, decisions, tests, CI |
 | `tests/` | The checks |
 | `local/` | Yours only: config, queue and history. Git ignores it, so back it up yourself |
 

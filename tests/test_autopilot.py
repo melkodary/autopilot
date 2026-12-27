@@ -550,6 +550,31 @@ class Guard(Base):
         self.check(0, ["git switch -c new && git push -u origin HEAD", "git checkout -b new; git push origin new"], self.main)
 
 
+class Sizes(Base):
+    def test_docs_over_their_limit_fail(self):
+        repo = self.dir / "docs-repo"
+        (repo / "pkg").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+
+        def check():
+            r = subprocess.run([sys.executable, ROOT / "skills/docs-guardrails/check_sizes.py"], cwd=repo / "pkg",
+                               capture_output=True, text=True)
+            return r.returncode, r.stdout
+        code, out = check()
+        self.assertEqual(code, 1)
+        self.assertIn("nothing was checked", out)
+        (repo / "AGENTS.md").write_text("x" * 8000)
+        self.assertEqual(check()[0], 0)
+        (repo / "pkg/AGENTS.md").write_text("x" * 8001)
+        (repo / ".gitignore").write_text("skip/\n")
+        (repo / "skip").mkdir()
+        (repo / "skip/AGENTS.md").write_text("x" * 9000)
+        code, out = check()
+        self.assertEqual(code, 1)
+        self.assertIn("pkg/AGENTS.md: 8,001 bytes", out)
+        self.assertIn("2 files checked, 1 over", out)
+
+
 class Rules(unittest.TestCase):
     """Rules about the repo's own files."""
 
