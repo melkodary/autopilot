@@ -65,6 +65,7 @@ article p{max-width:66ch;overflow-wrap:anywhere}
 .side li b,.side li small{display:block}
 .side li small{font-size:14px;color:var(--soft)}
 .side ol li{display:flex;gap:14px}
+.warning{background:var(--amber);border-radius:4px;padding:10px 14px}
 .meter{position:relative;height:10px;border-radius:2px;background:#cbd5e4}
 .meter i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#2c5fc4}
 .meter b{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink)}
@@ -163,13 +164,15 @@ function drawQueue(q) {
   $('side').replaceChildren(
     el('div', {className: 'stack'}, el('h2', {}, q.running ? 'Running now' : `Next run at ${q.runs_at}`),
       q.running ? el('p', {}, q.running) : null,
+      q.warning && q.tonight.length ? el('p', {className: 'warning'}, q.warning) : null,
       q.tonight.length ? el('ol', {}, q.tonight.map((t, i) => el('li', {}, el('b', {}, i + 1), el('span', {}, item(t)))))
         : el('p', {}, 'Nothing is ready to run.')),
     ...(q.waiting.length ? [el('div', {className: 'stack'}, el('h3', {}, 'Waiting'), el('ul', {}, q.waiting.map(t => el('li', {}, item(t)))))] : []),
-    ...(q.usage ? [el('div', {className: 'stack'}, el('h3', {}, 'Room to run'),
+    el('div', {className: 'stack'}, el('h3', {}, 'Room to run'), ...(q.usage ? [
       q.usage.limits.map(u => el('div', {}, el('div', {className: 'pair'}, el('span', {}, u.name), el('span', {}, `${u.used}% used, stops at ${u.stop}%`)),
         el('div', {className: 'meter', ariaHidden: 'true'}, el('i', {style: `width:${Math.min(u.used, 100)}%`}), el('b', {style: `left:${u.stop}%`})))),
-      el('p', {className: 'small soft'}, `Read ${q.usage.when}. No new task starts past the dark mark.`))] : []))
+      el('p', {className: 'small soft'}, `Read ${q.usage.when}. No new task starts past the dark mark.`)]
+      : [el('p', {className: 'soft'}, 'No figures yet. Each run saves them when it ends.')])))
 }
 
 async function load() {

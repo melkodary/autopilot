@@ -138,7 +138,17 @@ def queue():
         {"name": label, "used": round(read["usage"][key]), "stop": limits[stop]} for label, key, stop in (
             ("5-hour limit", "five_hour", "stop_at_5_hour_percent"), ("Weekly limit", "weekly", "stop_at_weekly_percent"),
             ("Weekly Fable limit", "fable", "stop_at_fable_weekly_percent"))]}
-    return {"needs": needs, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
+
+    def past(key, stop):
+        return read and read["usage"][key] >= limits[stop]
+
+    # Only the weekly limits: the 5-hour one has always reset by the next night.
+    warning = None
+    if past("weekly", "stop_at_weekly_percent"):
+        warning = f"The weekly limit was {round(read['usage']['weekly'])}% used at the last run. Nothing starts until it resets."
+    elif past("fable", "stop_at_fable_weekly_percent") and any("fable" in t["model"] for t in tonight):
+        warning = f"The weekly Fable limit was {round(read['usage']['fable'])}% used at the last run. Fable tasks don't start until it resets."
+    return {"needs": needs, "warning": warning, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
             "runs_at": config["runs_at"], "usage": usage,
             "tonight": [{"name": name(t["id"], t["repo"]), "detail": f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort"}
                         for t in tonight if not (now and now["task"] == t["id"])],

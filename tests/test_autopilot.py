@@ -386,6 +386,21 @@ class Page(Base):
         out = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
         self.assertIn("no attempts left", json.loads(out)["needs"][0]["text"])
 
+    def test_it_warns_when_the_last_run_was_past_a_weekly_limit(self):
+        self.add("t")
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()))"
+
+        def warning(*usage):
+            if usage:
+                self.call("end", "--run", "n", "--why", "x", "--usage", *map(str, usage))
+            return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))["warning"]
+        self.assertIsNone(warning())
+        self.assertIn("95% used", warning(16, 95, 74))
+        self.assertIsNone(warning(99, 41, 90))  # the 5-hour limit resets, and no Fable task is next
+        self.add("f", "--model", "fable", repo="one", spec="docs/b.md")
+        self.assertIn("Fable limit was 90%", warning(1, 41, 90))
+        self.assertIn("The weekly limit was 80%", warning(1, 80, 90))
+
     def test_it_serves_this_mac_only(self):
         self.add("t")
         with socket.socket() as s:
