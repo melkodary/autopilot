@@ -33,7 +33,7 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 
 1. `mkdir -p local && cp config.example.json local/config.json`, then set the folder your repos are in
    and name them. Git ignores `local/`.
-2. Link the skill, from this folder: `ln -s "$PWD/skills/queue" ~/.claude/skills/queue`
+2. Link the skills, from this folder: `mkdir -p ~/.claude/skills && ln -sfn "$PWD"/skills/* ~/.claude/skills/`
 3. In the Claude app, add a nightly scheduled task in auto mode with the prompt "Read
    <this folder>/agents/dispatcher.md and follow it. AUTOPILOT is <this folder>." A small model is enough.
    Set `runs_at` in `local/config.json` to its time, which the page shows.
@@ -54,6 +54,7 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 | `agents/` | What the overnight agents get: their instructions, settings and guard |
 | `page/` | The local page |
 | `skills/queue/` | The `/queue` skill and the spec template |
+| `skills/orchestrator/` | How a main session leads agents, in any repo |
 | `tests/` | The checks |
 | `local/` | Yours only: config, queue and history. Git ignores it, so back it up yourself |
 
@@ -75,6 +76,6 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 - The page works on this Mac only, and loads its font from Google. It reads your usage from
   `claude /usage`, and shows what the last run saved when it can't. It
   starts again by itself when its files change.
-- The `/queue` skill is in [skills/queue](skills/queue/SKILL.md). `~/.claude/skills/queue` is a link to it, so
-  moving this folder means making that link again.
+- The skills are in [skills](skills). `~/.claude/skills` holds a link to each, so moving this folder
+  means making those links again.
 - The Claude app must be open and the Mac awake with its lid open.

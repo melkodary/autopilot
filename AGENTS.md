@@ -15,7 +15,7 @@
 - Workers start with `claude -p`, because scheduled runs have no tool for starting app sessions.
 - The base branch is always `main`, with no detection and no setting.
 - Only the standard library, so it runs from the checkout with nothing to install.
-- The skill uses `~/.claude/skills/queue/../../` only in shell commands. File tools shorten that
+- The queue skill uses `~/.claude/skills/queue/../../` only in shell commands. File tools shorten that
   path before following the link, and miss.
 
 ## Verify
