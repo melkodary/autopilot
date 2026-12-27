@@ -564,7 +564,8 @@ class Rules(unittest.TestCase):
         config = Path(shared.strip()).parent / "local" / "config.json"
         if config.exists():
             examples = {r["name"] for r in json.loads((ROOT / "config.example.json").read_text())["repos"]}
-            names = {r["name"] for r in json.loads(config.read_text())["repos"]} - examples
+            own = config.parent.parent.name  # autopilot may work on itself, and its own name is no secret
+            names = {r["name"] for r in json.loads(config.read_text())["repos"]} - examples - {own}
             private += [rf"(?i:\b{re.escape(n)}\b)" for n in names]
         for name, text in self.files().items():
             self.assertIsNone(re.search("|".join(private), text), name)
