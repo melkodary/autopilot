@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""The autopilot page, on this Mac only: python3 ui.py, then http://localhost:8787
+
+It reads the ledger, the queue and GitHub. The one thing it does is open a spec in your editor.
+"""
+import json
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import autopilot as ap
+
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8787
+STATUS = {"done": "Done", "partial": "Partly done", "blocked": "Question", "failed": "Failed",
+          "limited": "Hit a usage limit", "stopped": "Stopped", "running": "Running"}
+SAY = {"done": "finished", "partial": "partly done", "blocked": "has a question", "failed": "failed",
+       "limited": "hit a usage limit", "stopped": "stopped early", "running": "running"}
+NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+lock, cached, settled = threading.Lock(), {"at": 0, "queue": None}, {}
+
+
+def name(task, repo):
+    words = task.removeprefix(f"{repo}-").replace("-", " ")
+    return words[:1].upper() + words[1:]
+
+
+def number(n):
+    return NUMBERS[n] if n < len(NUMBERS) else str(n)
+
+
+def when(event):
+    return datetime.fromisoformat(event["at"])
+
+
+def ms(moment):
+    return int(moment.timestamp() * 1000)
+
+
+def day(run_id):
+    try:
+        d = datetime.strptime(run_id, "%Y-%m-%d")
+        return f"{d:%a} {d.day} {d:%b}"
+    except ValueError:
+        return run_id
+
+
+def nights():
+    config = ap.load_config()
+    claims, ends = ap.events("claim"), {e["run"]: e for e in ap.events("end")}
+    results, now = {r["session"]: r for r in ap.events("result")}, ap.running(config)
+    out = []
+    for run_id in sorted({c["run"] for c in claims} | set(ends), reverse=True)[:14]:
+        tasks, counts = [], {}
+        for c in (c for c in claims if c["run"] == run_id):
+            r = results.get(c["session"])
+            if r:
+                status, to = r["status"], when(r)
+            elif now and now["session"] == c["session"]:
+                status, to = "running", datetime.now(timezone.utc)
+            else:
+                status, to = "failed", when(c) + timedelta(minutes=10)
+            counts[status] = counts.get(status, 0) + 1
+            r = r or {}
+            report = r.get("report") or {}
+            problem = (r.get("error") or "")[:1].upper() + (r.get("error") or "")[1:] or ("Still working." if status == "running" else "It stopped without leaving a result.")
+            tasks.append({
+                "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
+                "status": STATUS[status], "built": report.get("built") or problem,
+                "lead": f"{r['model'].capitalize()}, {r['effort']} effort" if r.get("model") else "",
+                "models": ", ".join(r.get("models") or []), "checks": report.get("checks", ""),
+                "branch": r.get("branch") or c["branch"],
+                "decisions": report.get("decisions", []), "left": report.get("left", "")})
+        end = ends.get(run_id)
+        parts = [f"{number(n)} {SAY[s]}" for s, n in sorted(counts.items(), key=lambda i: list(SAY).index(i[0]))]
+        said = ", ".join(parts) or "nothing ran"
+        ran = f"{number(len(tasks)).capitalize()} {'task' if len(tasks) == 1 else 'tasks'} ran. " if tasks else ""
+        closing = end["why"] if end else "" if "running" in counts else "The run ended without a closing note."
+        out.append({"label": day(run_id), "headline": said[:1].upper() + said[1:],
+                    "summary": ran + closing, "tasks": tasks})
+    return out
+
+
+def is_open(root, refs, result):
+    """Whether a result still waits for a merge. A merged or closed one is asked about only once."""
+    if result["session"] in settled:
+        return False
+    repo = result["repo"]
+    if not result.get("pr") and repo not in refs:
+        try:
+            refs[repo] = ap.main_ref(root / repo)
+        except (RuntimeError, OSError):
+            return True  # can't tell now, so keep showing it
+    if ap.review_state(root / repo, refs.get(repo), result) == "open":
+        return True
+    settled[result["session"]] = True
+    return False
+
+
+def queue():
+    config = ap.load_config()
+    root, limits, tasks = Path(config["root"]), config["limits"], ap.look(config)
+    states, refs, needs = {t["id"]: t["state"] for t in tasks}, {}, []
+    for r in {r["task"]: r for r in ap.events("result")}.values():
+        state, report = states.get(r["task"], ""), r.get("report") or {}
+        card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr")}
+        first = next(iter(report.get("decisions", [])), None)
+        no_pr = "" if r.get("pr") else f"On the branch {r['branch']}."
+        if r["status"] == "done" and is_open(root, refs, r):
+            needs.append({**card, "kind": "Review", "strong": "Check first:" if first else "",
+                          "after": first and first["what"], "text": "" if first else report.get("built"), "hint": no_pr})
+        elif state.startswith("blocked"):
+            q = report["question"]
+            needs.append({**card, "kind": "Question", "title": q["ask"] or card["title"], "text": q["why"],
+                          "strong": "It recommends:", "after": q["recommend"], "pr": None, "edit": True,
+                          "hint": "Edit it with your answer and the task runs again."})
+        elif state.startswith("partial"):
+            needs.append({**card, "kind": "Partly done", "text": report["built"], "edit": True,
+                          "strong": "Left:" if report["left"] else "", "after": report["left"],
+                          "hint": no_pr or "Edit the spec to run the rest."})
+        elif state.startswith("failed"):
+            needs.append({**card, "kind": "Failed", "text": f"It failed twice. The last time: {r['error']}",
+                          "edit": True, "hint": "Edit the spec to try again."})
+    kinds = ("Question", "Review", "Partly done", "Failed")
+    needs.sort(key=lambda n: kinds.index(n["kind"]))
+    ready = [t for t in tasks if t["state"] == "ready"]
+    now, tonight = ap.running(config), ap.plan(ready, ap.events("claim"), None, limits["tasks_per_repo"])
+    waiting = [t for t in tasks if t not in tonight and not t["state"].startswith(("blocked", "partial", "failed"))
+               and not (now and now["task"] == t["id"])]
+
+    def why(t):
+        text = "Its repo has enough to do on the next run." if t["state"] == "ready" else t["state"]
+        return f"{t['repo'] or 'Unknown repo'}: {text}"
+
+    read = next((e for e in reversed(ap.events("end")) if e["usage"]), None)
+    usage = read and {"when": f"{day(read['run'])} at {when(read).astimezone():%H:%M}", "limits": [
+        {"name": label, "used": round(read["usage"][key]), "stop": limits[stop]} for label, key, stop in (
+            ("5-hour limit", "five_hour", "stop_at_5_hour_percent"), ("Weekly limit", "weekly", "stop_at_weekly_percent"),
+            ("Weekly Fable limit", "fable", "stop_at_fable_weekly_percent"))]}
+    return {"needs": needs, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
+            "runs_at": config["runs_at"], "usage": usage,
+            "tonight": [{"name": name(t["id"], t["repo"]), "detail": f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort"}
+                        for t in tonight if not (now and now["task"] == t["id"])],
+            "waiting": [{"name": name(t["id"], t["repo"] or ""), "detail": why(t)} for t in waiting]}
+
+
+def open_spec(task_id):
+    config = ap.load_config()
+    task = next((t for t in ap.load_tasks(config) if t["id"] == task_id and not t["problem"]), None)
+    paths = [Path(config["root"]) / task["repo"] / s for s in task["specs"]] if task else []
+    if not paths or not all(p.is_file() and p.suffix == ".md" for p in paths):
+        return "The spec isn't in your checkout. Pull main in that repo first."
+    subprocess.run(["open", *map(str, paths)], check=True)
+    return None
+
+
+class Page(BaseHTTPRequestHandler):
+    def reply(self, code, body, kind="application/json"):
+        data = body if isinstance(body, bytes) else body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def local(self):
+        """Refuses other websites that try to reach this page through your browser."""
+        hosts = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host") in hosts and (not origin or origin.removeprefix("http://") in hosts)
+
+    def answer(self, make):
+        if not self.local():
+            return self.reply(403, "Not allowed", "text/plain")
+        try:
+            make()
+        except Exception as err:
+            self.log_error("%r", err)
+            self.reply(500, f"{type(err).__name__}: {err}", "text/plain")
+
+    def do_GET(self):
+        def make():
+            if self.path == "/":
+                self.reply(200, (Path(__file__).parent / "page.html").read_bytes(), "text/html")
+            elif self.path == "/nights":
+                self.reply(200, json.dumps(nights()))
+            elif self.path == "/queue":
+                with lock:  # one look at GitHub at a time, and not on every tab switch
+                    if time.time() - cached["at"] > 15:
+                        cached.update(queue=queue(), at=time.time())
+                self.reply(200, json.dumps(cached["queue"]))
+            else:
+                self.reply(404, "Not found", "text/plain")
+        self.answer(make)
+
+    def do_POST(self):
+        def make():
+            if self.path != "/open" or self.headers.get("Content-Type") != "application/json":
+                return self.reply(404, "Not found", "text/plain")
+            problem = open_spec(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["task"])
+            self.reply(409 if problem else 200, problem or "Opened", "text/plain")
+        self.answer(make)
+
+    def log_request(self, *args):
+        pass
+
+
+if __name__ == "__main__":
+    print(f"Autopilot is at http://localhost:{PORT}")
+    ThreadingHTTPServer(("127.0.0.1", PORT), Page).serve_forever()

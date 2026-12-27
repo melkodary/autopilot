@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autopilot</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap">
+<style>
+:root{--night:#101b34;--ink:#14203a;--ground:#e8edf4;--soft:#4a5872;--rule:#c2cddd;--sky:#a9cbff;--amber:#ffb627;--grey:#c9d3e3;--red:#ff9c86;--dim:#a9b8d3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.5 B612,system-ui,sans-serif}
+h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0}
+ol,ul{list-style:none}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+.stack{display:flex;flex-direction:column}
+.row{display:flex;flex-wrap:wrap}
+.small{font-size:14px}
+.soft{color:var(--soft)}
+header{background:var(--night);color:#eaf0fa}
+header .wrap{padding-top:28px;padding-bottom:36px;gap:26px}
+.top{align-items:center;justify-content:space-between;gap:14px 24px}
+.brand{font-size:18px;font-weight:700}
+.nights{gap:6px}
+.nights button{min-height:44px;padding:6px 14px;border:1px solid #5a6c94;border-radius:4px;background:none;font-size:14px}
+.nights button[aria-pressed=true]{background:#eaf0fa;border-color:#eaf0fa;color:var(--night)}
+h1{font-size:34px;line-height:1.2;text-wrap:balance}
+.summary{color:#c3cfe4;max-width:70ch;margin-top:8px}
+.scroll{overflow-x:auto;padding:3px}
+.scroll>div{min-width:600px}
+.track{position:relative;height:76px;background:#1a2848;border-radius:4px}
+.track i{position:absolute;top:0;bottom:0;width:1px;background:#30416a}
+.track button{position:absolute;top:8px;height:60px;padding:0 10px;border:0;border-radius:3px;color:var(--night);text-align:left;overflow:hidden}
+.track button[aria-pressed=true]{box-shadow:0 0 0 3px var(--night),0 0 0 6px #fff;z-index:1}
+.track span{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track span:first-child{font-size:14px;font-weight:700}
+.ticks{position:relative;height:20px;margin-top:8px;font-size:13px;color:var(--dim)}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.ticks span:first-child{transform:none}.ticks span:last-child{transform:translateX(-100%)}
+.task{gap:28px 48px;border-top:1px solid #30416a;padding-top:24px}
+.task>*{min-width:0;gap:12px}
+.task h2{font-size:20px;line-height:1.3}
+.task h3{font-size:15px}
+.task dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14px}
+.task dt{color:var(--dim)}
+.task dd{overflow-wrap:anywhere}
+.task li span{display:block}
+.task li span+span{font-size:14px;color:#b6c4dd}
+.task ol{gap:12px}
+main{padding-top:36px!important;padding-bottom:56px!important;gap:40px 48px;align-items:flex-start}
+main h2{font-size:22px}
+main h3{font-size:17px;line-height:1.35}
+.needs{flex:999 1 540px;min-width:0;gap:16px}
+.side{flex:1 1 340px;min-width:0;gap:28px}
+.side>div{gap:14px}
+.sheet{background:#fff;border-radius:6px}
+article{padding:22px 24px;gap:10px}
+article+article{border-top:1px solid #d5dde9}
+article p{max-width:66ch;overflow-wrap:anywhere}
+.tag{border-radius:3px;padding:2px 8px;font-size:13px;font-weight:700}
+.act{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:var(--ink);color:#fff;font-weight:700;text-decoration:none}
+.act:hover{background:#24365e}
+.side li{padding:12px 0;border-top:1px solid var(--rule)}
+.side li b,.side li small{display:block}
+.side li small{font-size:14px;color:var(--soft)}
+.side ol li{display:flex;gap:14px}
+.meter{position:relative;height:10px;border-radius:2px;background:#cbd5e4}
+.meter i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#2c5fc4}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink)}
+.pair{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-bottom:5px}
+</style>
+</head>
+<body>
+<header><div class="wrap stack" id="night"></div></header>
+<main class="wrap row">
+  <section class="needs stack" id="needs"></section>
+  <section class="side stack" id="side"></section>
+</main>
+<script>
+const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', Running: '--sky', Review: '--sky'}
+const $ = id => document.getElementById(id)
+let nights = null, picked = 0, open = null
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(props)) k in e && k !== 'style' ? e[k] = v : e.setAttribute(k, v)
+  e.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== ''))
+  return e
+}
+const clock = m => new Date(m).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})
+const length = ms => { const m = Math.round(ms / 6e4); return (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min' }
+
+function timeline(night) {
+  const first = Math.min(...night.tasks.map(t => t.from)), last = Math.max(...night.tasks.map(t => t.to)), min = 6e4
+  // The shortest step that covers the night in at most eight.
+  const step = [5, 15, 30, 60, 120, 240, 480].map(m => m * min).find(s => (last - Math.floor(first / s) * s) / s <= 8) || 1440 * min
+  const from = Math.floor(first / step) * step, steps = Math.max(4, Math.ceil((last - from) / step))
+  const at = m => (m - from) / (steps * step) * 100
+  const ticks = Array.from({length: steps + 1}, (_, i) => from + i * step)
+  let edge = 0  // a very short task still gets a bar you can click, so the next one may start a little late
+  const bars = night.tasks.map((t, i) => {
+    const left = Math.max(at(t.from), edge), width = Math.max(at(t.to) - left, 4)
+    edge = left + width
+    return el('button', {style: `left:${left}%;width:calc(${width}% - 3px);background:var(${COLOUR[t.status]})`,
+      title: `${t.name}: ${t.status}`, ariaLabel: `${t.name}: ${t.status}`, ariaPressed: String(i === open),
+      onclick: () => { open = i; drawNight() }}, width < 8 ? [] : [el('span', {}, t.name), el('span', {}, t.status)])
+  })
+  return el('div', {className: 'scroll'}, el('div', {},
+    el('div', {className: 'track'}, ticks.slice(1, -1).map(m => el('i', {style: `left:${at(m)}%`})), bars),
+    el('div', {className: 'ticks', ariaHidden: 'true'}, ticks.map(m => el('span', {style: `left:${at(m)}%`}, clock(m))))))
+}
+
+function taskDetail(t) {
+  const facts = [['Repo', t.repo], ['Ran', `${clock(t.from)} to ${clock(t.to)}, ${length(t.to - t.from)}`],
+    ['Led by', t.lead], ['Models', t.models], ['Checks', t.checks], ['Branch', t.branch]]
+  return el('div', {className: 'task row'},
+    el('div', {className: 'stack', style: 'flex:1 1 320px'},
+      el('h2', {}, t.name), el('p', {}, t.built),
+      el('dl', {}, facts.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
+    el('div', {className: 'stack', style: 'flex:1.3 1 380px'},
+      el('h3', {}, 'Decisions it made without you'),
+      t.decisions.length
+        ? el('ol', {className: 'stack'}, t.decisions.map(d => el('li', {}, el('span', {}, d.what), el('span', {}, `If you disagree: ${d.if_you_disagree}`))))
+        : el('p', {}, 'None reported.'),
+      t.left ? el('p', {className: 'small'}, el('strong', {}, 'Left for you: '), t.left) : null))
+}
+
+function drawNight() {
+  const top = el('div', {className: 'top row'}, el('span', {className: 'brand'}, 'Autopilot'),
+    el('div', {className: 'nights row', role: 'group', ariaLabel: 'Choose a night'}, nights.map((n, i) =>
+      el('button', {ariaPressed: String(i === picked), onclick: () => { picked = i; open = 0; drawNight() }}, n.label))))
+  const night = nights[picked]
+  if (!night) return $('night').replaceChildren(top, el('div', {}, el('h1', {}, 'No nights yet'),
+    el('p', {className: 'summary'}, 'Approve a spec in any of your repos and say \u201cqueue it\u201d. The first run after that shows up here.')))
+  const focus = document.activeElement?.closest('#night') && [...$('night').querySelectorAll('button')].indexOf(document.activeElement)
+  $('night').replaceChildren(top, el('div', {}, el('h1', {}, night.headline), el('p', {className: 'summary'}, night.summary)),
+    ...(night.tasks.length ? [timeline(night), taskDetail(night.tasks[open] || night.tasks[0])] : []))
+  if (typeof focus === 'number') $('night').querySelectorAll('button')[focus]?.focus()
+}
+
+async function openSpec(task, button) {
+  const r = await fetch('/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({task})})
+  if (!r.ok) button.after(el('span', {className: 'small', role: 'alert'}, await r.text()))
+}
+
+function needCard(n) {
+  return el('article', {className: 'stack'},
+    el('div', {className: 'row', style: 'align-items:center;gap:6px 12px'},
+      el('span', {className: 'tag', style: `background:var(${COLOUR[n.kind]})`}, n.kind), el('span', {className: 'small soft'}, n.repo)),
+    el('h3', {}, n.title), n.text ? el('p', {}, n.text) : null,
+    n.strong ? el('p', {}, el('strong', {}, n.strong + ' '), n.after) : null,
+    el('div', {className: 'row', style: 'align-items:center;gap:8px 18px'},
+      n.pr ? el('a', {className: 'act', href: n.pr, target: '_blank', rel: 'noreferrer'}, 'Open the PR') : null,
+      n.edit ? el('button', {className: 'act', onclick: e => openSpec(n.task, e.currentTarget)}, 'Open the spec') : null,
+      n.hint ? el('span', {className: 'small soft'}, n.hint) : null))
+}
+
+function drawQueue(q) {
+  $('needs').replaceChildren(el('h2', {}, 'Needs you'), q.needs.length
+    ? el('div', {className: 'sheet'}, q.needs.map(needCard)) : el('p', {}, 'Nothing to review or answer.'))
+  const item = t => [el('b', {}, t.name), el('small', {}, t.detail)]
+  $('side').replaceChildren(
+    el('div', {className: 'stack'}, el('h2', {}, q.running ? 'Running now' : `Next run at ${q.runs_at}`),
+      q.running ? el('p', {}, q.running) : null,
+      q.tonight.length ? el('ol', {}, q.tonight.map((t, i) => el('li', {}, el('b', {}, i + 1), el('span', {}, item(t)))))
+        : el('p', {}, 'Nothing is ready to run.')),
+    ...(q.waiting.length ? [el('div', {className: 'stack'}, el('h3', {}, 'Waiting'), el('ul', {}, q.waiting.map(t => el('li', {}, item(t)))))] : []),
+    ...(q.usage ? [el('div', {className: 'stack'}, el('h3', {}, 'Room to run'),
+      q.usage.limits.map(u => el('div', {}, el('div', {className: 'pair'}, el('span', {}, u.name), el('span', {}, `${u.used}% used, stops at ${u.stop}%`)),
+        el('div', {className: 'meter', ariaHidden: 'true'}, el('i', {style: `width:${Math.min(u.used, 100)}%`}), el('b', {style: `left:${u.stop}%`})))),
+      el('p', {className: 'small soft'}, `Read ${q.usage.when}. No new task starts past the dark mark.`))] : []))
+}
+
+async function load() {
+  try {
+    nights = await (await fetch('/nights')).json()
+    if (open === null) open = 0
+    drawNight()
+    if (!$('needs').firstChild) $('needs').replaceChildren(el('h2', {}, 'Needs you'), el('p', {className: 'soft'}, 'Checking GitHub\u2026'))
+    const r = await fetch('/queue')
+    if (!r.ok) throw new Error(await r.text())
+    drawQueue(await r.json())
+  } catch (err) {
+    $('needs').replaceChildren(el('h2', {}, 'Can\u2019t load the queue'),
+      el('p', {}, `${err.message}. Check that ui.py is still running, then reload.`))
+  }
+}
+load()
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load() })
+</script>
+</body>
+</html>

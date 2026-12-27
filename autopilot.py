@@ -1,0 +1,489 @@
+#!/usr/bin/env python3
+"""The queue: one TOML file per task in queue/, one worker at a time, results in the ledger.
+
+  autopilot.py add --repo R --spec PATH [--spec PATH ...]   queue approved specs
+  autopilot.py list                                         every queued task and its state
+  autopilot.py next --run ID                                what would run next
+  autopilot.py work --run ID                                run that task to its end
+  autopilot.py end  --run ID --why TEXT --usage 5H WEEK FABLE   close the night, for the page
+
+--run names the night (a date), so the per-repo limit counts within it. The ledger is
+append-only. This script writes nothing to a repo itself, apart from `git fetch`.
+"""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tomllib
+import uuid
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HOME = Path(os.environ.get("AUTOPILOT_HOME", Path(__file__).resolve().parent))
+LEDGER, QUEUE, FINISHED = HOME / "ledger.jsonl", HOME / "queue", HOME / "queue" / "finished"
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+GRACE = 10  # seconds a worker gets to clean up before it is killed
+USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
+PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+
+
+def text(what):
+    return {"type": "string", "description": what}
+
+
+def fields(**props):
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+# What a worker hands back. The page and the nightly report are both made from this.
+REPORT = fields(
+    status={"enum": ["done", "partial", "blocked"]},
+    branch=text("the branch the work is on"),
+    pr=text("the PR's full URL, or empty"),
+    built=text("what someone using it can now do, in one or two sentences"),
+    checks=text("which checks ran and how each ended: passed, failed or not run"),
+    decisions={"type": "array", "description": "every choice the spec or guide did not settle, riskiest first",
+               "items": fields(what=text("what you decided and why, in one sentence"),
+                               if_you_disagree=text("how big the change would be, and what it touches"))},
+    left=text("steps skipped or left for the owner, or empty"),
+    question=fields(ask=text("only when blocked, else empty: the question, in one sentence"),
+                    why=text("what is unclear and why a wrong guess would waste the task"),
+                    recommend=text("your recommendation and its reason")))
+
+
+def load_config():
+    path = HOME / "config.json"
+    if not path.exists():
+        sys.exit("No config.json yet: copy config.example.json to it and name your repos.")
+    config = json.loads(path.read_text())
+    config["root"] = os.path.expanduser(config["root"])
+    return config
+
+
+def run(*cmd, cwd=None):
+    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    return p.returncode, p.stdout.strip()
+
+
+def git(repo, *args):
+    return run("git", *args, cwd=repo)
+
+
+def gh(repo, *args):
+    try:
+        return run("gh", *args, cwd=repo)
+    except OSError:  # not installed, or not on this PATH
+        return 127, ""
+
+
+def events(kind=None):
+    if not LEDGER.exists():
+        return []
+    log = [json.loads(line) for line in LEDGER.read_text().splitlines() if line.strip()]
+    return [e for e in log if kind in (None, e["type"])]
+
+
+def append(event):
+    event["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with LEDGER.open("a") as f:
+        f.write(json.dumps(event) + "\n")
+
+
+def main_ref(repo):
+    """The latest main: GitHub's, or the local one in a repo with no remote."""
+    if git(repo, "remote", "get-url", "origin")[0]:
+        return "main"
+    if git(repo, "fetch", "--quiet", "origin", "main")[0]:
+        raise RuntimeError("git fetch failed")
+    return "origin/main"
+
+
+def find_pr(repo, branch):
+    code, url = gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "url", "-q", ".[0].url")
+    return url if code == 0 and url else None
+
+
+def is_on(repo, ref, commit):
+    """Whether ref has everything the commit has, also after a squash merge."""
+    if git(repo, "merge-base", "--is-ancestor", commit, ref)[0] == 0:
+        return True
+    code, tree = git(repo, "merge-tree", "--write-tree", ref, commit)
+    return code == 0 and tree == git(repo, "rev-parse", f"{ref}^{{tree}}")[1]
+
+
+def review_state(repo, ref, event):
+    """merged | open | closed, for a result that left a PR or a branch."""
+    branch = event.get("branch")
+    pr = event.get("pr") or (find_pr(repo, branch) if branch and ref == "origin/main" else None)
+    if pr:
+        code, state = gh(repo, "pr", "view", pr, "--json", "state", "-q", ".state")
+        return state.lower() if code == 0 and state else "open"
+    exists = branch and git(repo, "rev-parse", "--verify", "--quiet", branch)[0] == 0
+    commit = branch if exists else event.get("head")
+    if commit and is_on(repo, ref, commit):
+        return "merged"
+    return "open" if exists else "closed"
+
+
+def model_problem(repo, model, effort):
+    if not re.fullmatch(r"fable|opus|sonnet|haiku|claude-[a-z0-9.-]+", model):
+        return f"unknown model {model}"
+    if effort not in EFFORTS:
+        return f"unknown effort {effort}"
+    if any(name in model for name in repo.get("not_as_orchestrator", [])):
+        return f"{repo['name']}'s guide does not let {model} implement"
+    return None
+
+
+def load_tasks(config):
+    """Every task file, oldest first. One that can't be used carries a `problem`."""
+    repos, tasks = {r["name"]: r for r in config["repos"]}, []
+    for path in QUEUE.glob("*.toml"):
+        task = {"id": path.stem, "repo": None, "queued": ""}
+        tasks.append(task)
+        try:
+            text = path.read_text()
+            data = tomllib.loads(text)
+            chosen = config["orchestrator"] | data.get("orchestrator", {})
+            task |= {"repo": data["repo"], "specs": data["specs"], "queued": str(data.get("queued", "")),
+                     "after": data.get("after", []), "notes": data.get("notes", ""),
+                     "model": chosen["model"], "effort": chosen["effort"], "text": text}
+        except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError) as err:
+            task["problem"] = f"can't read the task file: {err!r}"
+            continue
+        repo = repos.get(task["repo"])
+        task["problem"] = model_problem(repo, task["model"], task["effort"]) if repo else "repo not in config.json"
+    return sorted(tasks, key=lambda t: (t["queued"], t["id"]))
+
+
+def look(config):
+    """Sets each task's `state`: "ready", or the reason it waits. Also returns the refs used."""
+    root, limits = Path(config["root"]), config["limits"]
+    claims, results, tasks = events("claim"), events("result"), load_tasks(config)
+    last = {r["task"]: r for r in results}
+    # A usage limit, or a run that was stopped, says nothing about the task: not an attempt.
+    excused = {r["session"] for r in results if r["status"] in ("limited", "stopped")}
+    branches = {r["session"]: r["branch"] for r in results}
+    refs = {}
+
+    def reviewed(result):
+        return review_state(root / result["repo"], refs[result["repo"]], result)
+
+    usable = [t for t in tasks if not t["problem"]]
+    needed = {t["repo"] for t in usable} | {last[i]["repo"] for t in usable for i in t["after"] if i in last}
+    open_results = {}
+    for name in needed:
+        try:
+            refs[name] = main_ref(root / name)
+            open_results[name] = {i for i, r in last.items() if r["repo"] == name and reviewed(r) == "open"}
+        except (RuntimeError, OSError) as err:
+            refs[name] = err
+
+    def state(t):
+        if t["problem"]:
+            return t["problem"]
+        ref, repo = refs[t["repo"]], root / t["repo"]
+        if isinstance(ref, Exception):
+            return str(ref)
+        blobs = [git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{s}") for s in t["specs"]]
+        missing = [s for s, (code, _) in zip(t["specs"], blobs) if code]
+        if missing:
+            return f"waits for {', '.join(missing)} to reach main"
+        # A changed spec or task file is a new version, which gets a fresh start.
+        t["version"] = hashlib.sha1("".join([t["text"], *(b for _, b in blobs)]).encode()).hexdigest()[:12]
+        mine = [c for c in claims if c["task"] == t["id"]]
+        left = dict.fromkeys(branches.get(c["session"], c["branch"]) for c in reversed(mine))
+        t["earlier"] = [b for b in left if git(repo, "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]
+        tries = [c for c in mine if c["version"] == t["version"] and c["session"] not in excused]
+        t["attempt"] = len(tries) + 1
+        result = last.get(t["id"])
+        if result and result["status"] == "done":
+            return "done"
+        if result and result["status"] in ("partial", "blocked") and result["version"] == t["version"]:
+            return f"{result['status']}, waiting for you to edit the spec or the task"
+        if len(tries) >= limits["attempts"]:
+            return f"failed {len(tries)} times, waiting for you"
+        for before in t["after"]:
+            result = last.get(before)
+            if not result or result["status"] != "done":
+                return f"waits for {before} to be done"
+            if isinstance(refs[result["repo"]], Exception):
+                return f"waits for {before}, which can't be checked: {refs[result['repo']]}"
+            if reviewed(result) != "merged":
+                return f"waits for {before} to be merged"
+        waiting = open_results[t["repo"]] - {t["id"]}
+        if len(waiting) >= limits["unreviewed_per_repo"]:
+            return f"{len(waiting)} results in {t['repo']} wait for your review"
+        return "ready"
+
+    for t in tasks:
+        t["state"] = state(t)
+    return tasks
+
+
+def running(config):
+    """The claim of a worker still at it. One with no result is taken as crashed once it is old."""
+    finished = {r["session"] for r in events("result")}
+    stale = datetime.now(timezone.utc) - timedelta(hours=config["limits"]["stale_claim_hours"])
+    return next((c for c in events("claim") if c["session"] not in finished
+                 and datetime.fromisoformat(c["at"]) > stale), None)
+
+
+def cmd_list(args):
+    config = load_config()
+    now = running(config)
+    return {"running": now and now["task"],
+            "tasks": [{k: t.get(k) for k in ("id", "repo", "specs", "model", "effort", "state")}
+                      for t in look(config)]}
+
+
+def plan(ready, claims, run_id, per_repo):
+    """The ready tasks in the order a run takes them: it finishes the repo it is on, then goes to
+    the one left longest. Within a repo, the oldest task goes first."""
+    used = Counter(c["repo"] for c in claims if c["run"] == run_id)
+    seen = {c["repo"]: c["at"] for c in claims}
+    left, order = list(ready), []
+    while free := [t for t in left if used[t["repo"]] < per_repo]:
+        task = min(free, key=lambda t: (not used[t["repo"]], seen.get(t["repo"], "")))
+        left.remove(task)
+        order.append(task)
+        used[task["repo"]] += 1
+    return order
+
+
+def cmd_next(args):
+    config = load_config()
+    now = running(config)
+    if now:
+        return {"next": None, "reason": f"a worker is still running: {now['task']}"}
+    claims, held, ready = events("claim"), [], []
+    for t in look(config):
+        tonight = sum(c["repo"] == t["repo"] and c["run"] == args.run for c in claims)
+        if t["state"] == "ready" and any(name in t["model"] for name in args.skip):
+            t["state"] = f"{t['model']} is over its usage limit"
+        if t["state"] == "ready" and tonight >= config["limits"]["tasks_per_repo"]:
+            t["state"] = f"{t['repo']} reached its limit for this run"
+        if t["state"] == "ready":
+            ready.append(t)
+        else:
+            held.append(f"{t['id']}: {t['state']}")
+    if not ready:
+        return {"next": None, "reason": "nothing ready", "held": held}
+
+    task = plan(ready, claims, args.run, config["limits"]["tasks_per_repo"])[0]
+    return {"next": {k: task[k] for k in ("id", "repo", "specs", "model", "effort", "notes", "version",
+                                          "attempt", "earlier")}, "held": held}
+
+
+def cmd_add(args):
+    config = load_config()
+    repo = next((r for r in config["repos"] if r["name"] == args.repo), None)
+    if not repo:
+        sys.exit(f"{args.repo} is not in config.json. Known: {', '.join(r['name'] for r in config['repos'])}")
+    model, effort = args.model or config["orchestrator"]["model"], args.effort or config["orchestrator"]["effort"]
+    if problem := model_problem(repo, model, effort):
+        sys.exit(problem)
+    known = {p.stem for p in QUEUE.glob("*.toml")} | {e["task"] for e in events("claim")}
+    if unknown := set(args.after) - known:
+        sys.exit(f"--after names no known task: {', '.join(unknown)}")
+    args.spec = [os.path.normpath(s) for s in args.spec]
+    if outside := [s for s in args.spec if s.startswith(("/", ".."))]:
+        sys.exit(f"give the spec's path from the repo's root, not {outside[0]}")
+    path = Path(config["root"]) / args.repo
+    ref, waits = main_ref(path), []
+    # The spec may only be in the worktree this is run from, if that is a checkout of the same repo.
+    common = ("rev-parse", "--path-format=absolute", "--git-common-dir")
+    same_repo = run("git", *common)[1] == git(path, *common)[1]
+    here = Path(run("git", "rev-parse", "--show-toplevel")[1]) if same_repo else path
+    for spec in args.spec:
+        code, on_main = git(path, "rev-parse", "--verify", "--quiet", f"{ref}:{spec}")
+        local = next((p for p in (here / spec, path / spec) if p.is_file()), None)
+        if code:
+            if not local and not git(path, "log", "--all", "-1", "--format=%h", "--", spec)[1]:
+                sys.exit(f"no such spec in {args.repo}: {spec} (give its path from the repo's root)")
+            waits.append(spec)
+        elif local and git(path, "hash-object", str(local))[1] != on_main:
+            # Queued now, the worker would build the older text.
+            sys.exit(f"{local} differs from the one on {ref}. Get it there first, then queue it.")
+    stem = re.sub(r"^\d{4}-\d\d-\d\d-|-design$", "", Path(args.spec[0]).stem)
+    base = re.sub(r"[^a-z0-9]+", "-", (args.id or f"{args.repo}-{stem}").lower()).strip("-")
+    name, n = base, 2
+    while name in known:
+        name, n = f"{base}-{n}", n + 1
+
+    def toml(value):
+        return json.dumps(value, ensure_ascii=False)
+
+    lines = [f"repo = {toml(args.repo)}", f"specs = {toml(args.spec)}",
+             f"queued = {datetime.now().isoformat(timespec='seconds')}"]
+    if args.after:
+        lines.append(f"after = {toml(args.after)}")
+    if args.notes:
+        lines.append(f"notes = {toml(args.notes)}")
+    lines += ["", "[orchestrator]", f"model = {toml(model)}", f"effort = {toml(effort)}", ""]
+    QUEUE.mkdir(exist_ok=True)
+    (QUEUE / f"{name}.toml").write_text("\n".join(lines))
+    return {"queued": name, "file": str(QUEUE / f"{name}.toml"), "model": model, "effort": effort,
+            "waits_for_main": waits}
+
+
+def brief(task):
+    lines = [(HOME / "worker.md").read_text(), "# This task", "", "Specs:"]
+    lines += [f"- `{s}`" for s in task["specs"]]
+    if task["notes"]:
+        lines += ["", f"Notes from the owner: {task['notes']}"]
+    if task["earlier"]:
+        lines += ["", "Earlier attempts left work on these branches, newest first: "
+                  + ", ".join(f"`{b}`" for b in task["earlier"])]
+    return "\n".join(lines)
+
+
+def worker_settings():
+    """The settings as text, with the guard's real place filled in."""
+    here = Path(__file__).resolve().parent
+    return (here / "worker-settings.json").read_text().replace("AUTOPILOT", str(here))
+
+
+def stop(worker):
+    """End the worker and what it started: ask first, then kill."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(worker.pid, sig)
+        except ProcessLookupError:
+            return
+        try:
+            worker.communicate(timeout=GRACE)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def launch(task, cwd, session, worktree, hours):
+    """Run the worker to its end. Returns (its report or None, the models used, what went wrong or None)."""
+    cmd = [os.environ.get("AUTOPILOT_CLAUDE", "claude"), "-p", "--output-format", "json",
+           "--json-schema", json.dumps(REPORT),
+           "--model", task["model"], "--effort", task["effort"],
+           "--session-id", session, "--name", f"autopilot: {task['id']}", "--worktree", worktree,
+           "--permission-mode", "auto", "--permission-prompts", "none",
+           "--settings", worker_settings(), "--strict-mcp-config"]
+    # The dispatcher's own session settings must not leak into the worker.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+    p = subprocess.Popen(cmd, cwd=cwd, env=env, text=True, start_new_session=True,
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        out, err = p.communicate(brief(task), timeout=hours * 3600)
+    except subprocess.TimeoutExpired:
+        stop(p)
+        return None, [], f"stopped after {hours} hours"
+    except BaseException:
+        stop(p)
+        raise
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return None, [], (err or out).strip()[-500:] or f"exit code {p.returncode}"
+    models = sorted(data.get("modelUsage", {}))
+    # An API error, such as a usage limit, can still exit 0: is_error is what tells.
+    if data.get("is_error"):
+        return None, models, str(data.get("result") or data.get("subtype"))[-500:]
+    report = data.get("structured_output")
+    return report, models, None if report else "the worker gave no report"
+
+
+def cmd_work(args):
+    # Held until this script ends, so two runs can't pick the same task.
+    lock = LEDGER.open("a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return {"next": None, "reason": "another run is at work"}
+
+    def interrupted(number, frame):
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(sig, signal.SIG_IGN)
+        sys.exit(f"stopped from outside ({signal.Signals(number).name})")
+
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, interrupted)
+
+    config, found = load_config(), cmd_next(args)
+    task = found["next"]
+    if not task:
+        return found
+    cwd = Path(config["root"]) / task["repo"]
+    session = str(uuid.uuid4())
+    worktree = f"autopilot-{task['id'][:50]}-{session[:4]}"
+    branch = f"worktree-{worktree}"
+    same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
+    append({"type": "claim", "run": args.run, "branch": branch, **same})
+    broke = None
+    try:
+        report, models, error = launch(task, cwd, session, worktree, config["limits"]["worker_hours"])
+    except BaseException as err:  # stopped from outside, or it couldn't start
+        report, models, error, broke = None, [], str(err) or repr(err), err
+
+    if report:
+        status = report["status"]
+    elif broke:
+        status = "stopped"
+    else:
+        status = "limited" if USAGE_LIMIT.search(error) else "failed"
+    # The worker may have named its own branch. Without a report, its worktree still tells.
+    tree = cwd / ".claude" / "worktrees" / worktree
+    for name in (report and report["branch"], tree.is_dir() and git(tree, "branch", "--show-current")[1]):
+        if name and git(cwd, "rev-parse", "--verify", "--quiet", name)[0] == 0:
+            branch = name
+            break
+    link = PR_URL.search(report["pr"]) if report else None
+    pr = link[0] if link else None if broke else find_pr(cwd, branch)
+    result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,
+              "head": git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None,
+              "model": task["model"], "effort": task["effort"], "models": models, "report": report}
+    append({"type": "result", **result})
+    if broke:
+        raise broke
+    file = QUEUE / f"{task['id']}.toml"
+    if status == "done" and file.exists():
+        FINISHED.mkdir(exist_ok=True)
+        file.rename(FINISHED / file.name)
+    return {**result, "specs": task["specs"], "attempt": task["attempt"], "held": found["held"]}
+
+
+def cmd_end(args):
+    append({"type": "end", "run": args.run, "why": args.why,
+            "usage": dict(zip(("five_hour", "weekly", "fable"), args.usage)) if args.usage else None})
+    return {"ok": True}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    for name in ("next", "work"):
+        s = sub.add_parser(name)
+        s.add_argument("--run", required=True)
+        s.add_argument("--skip", action="append", default=[], help="a model to leave out, such as fable")
+    s = sub.add_parser("end")
+    s.add_argument("--run", required=True)
+    s.add_argument("--why", required=True)
+    s.add_argument("--usage", type=float, nargs=3)
+    s = sub.add_parser("add")
+    s.add_argument("--repo", required=True)
+    s.add_argument("--spec", action="append", required=True, help="path from the repo's root")
+    s.add_argument("--after", action="append", default=[], help="a task that must be merged first")
+    for name in ("id", "model", "effort", "notes"):
+        s.add_argument(f"--{name}")
+    args = p.parse_args()
+    done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "end": cmd_end}[args.cmd](args)
+    json.dump(done, sys.stdout, indent=2)
+    print()
+
+
+if __name__ == "__main__":
+    main()

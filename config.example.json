@@ -1,0 +1,19 @@
+{
+  "root": "~/Projects",
+  "runs_at": "01:11",
+  "orchestrator": { "model": "opus", "effort": "high" },
+  "limits": {
+    "tasks_per_repo": 2,
+    "unreviewed_per_repo": 2,
+    "attempts": 2,
+    "worker_hours": 4,
+    "stale_claim_hours": 6,
+    "stop_at_5_hour_percent": 70,
+    "stop_at_weekly_percent": 80,
+    "stop_at_fable_weekly_percent": 80
+  },
+  "repos": [
+    { "name": "my-app" },
+    { "name": "my-site", "not_as_orchestrator": ["fable"] }
+  ]
+}

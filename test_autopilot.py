@@ -1,0 +1,448 @@
+#!/usr/bin/env python3
+"""Checks for the queue, the guard and the page's data: python3 test_autopilot.py
+
+Everything runs in temporary folders, with stand-ins for `claude` and `gh`.
+"""
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+CLAUDE = r'''#!/usr/bin/env python3
+import json, os, signal, subprocess, sys, time
+a, home, mode = sys.argv, os.environ["AUTOPILOT_HOME"], os.environ.get("FAKE", "done")
+open(home + "/brief", "w").write(sys.stdin.read())
+open(home + "/args", "w").write(" ".join(a))
+open(home + "/pid", "w").write(str(os.getpid()))
+if mode == "deaf":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+name = a[a.index("--worktree") + 1]
+tree, branch = ".claude/worktrees/" + name, os.environ.get("BRANCH", "worktree-" + name)
+subprocess.run(["git", "worktree", "add", "-q", "-b", branch, tree], check=True)
+if mode not in ("blocked", "empty"):
+    for n in "12":
+        open(f"{tree}/{name}-{n}.txt", "w").write("x\n")
+        subprocess.run("git add . && git commit -qm w", shell=True, cwd=tree, check=True)
+if mode in ("slow", "deaf"):
+    open(home + "/working", "w").close()
+    time.sleep(60)
+if mode.startswith("error:"):
+    print(json.dumps({"is_error": True, "result": mode[6:]}))
+elif mode == "empty":
+    print(json.dumps({"result": "hi"}))
+else:
+    print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
+        "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "checks": "", "decisions": [],
+        "left": "", "question": {"ask": "", "why": "", "recommend": ""}}}))
+'''
+
+GH = r'''#!/usr/bin/env python3
+import json, os, sys
+prs = json.load(open(os.environ["AUTOPILOT_HOME"] + "/prs.json"))  # url: [branch, state]
+if sys.argv[2] == "view":
+    if sys.argv[3] not in prs:
+        sys.exit(1)
+    print(prs[sys.argv[3]][1])
+else:
+    print(next((u for u, (b, _) in prs.items() if b == sys.argv[sys.argv.index("--head") + 1]), ""))
+'''
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name).resolve()
+        self.home, self.root, bin = self.dir / "home", self.dir / "root", self.dir / "bin"
+        for d in (self.home, self.root, bin):
+            d.mkdir()
+        for name, text in (("claude", CLAUDE), ("gh", GH)):
+            (bin / name).write_text(text)
+            (bin / name).chmod(0o755)
+        (self.home / "worker.md").write_text((HERE / "worker.md").read_text())
+        self.prs({})
+        self.config = json.loads((HERE / "config.example.json").read_text()) | {
+            "root": str(self.root), "repos": [{"name": "one"}, {"name": "two", "not_as_orchestrator": ["fable"]}]}
+        self.save_config()
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE"))} | {
+            "AUTOPILOT_HOME": str(self.home), "PATH": f"{bin}:{os.environ['PATH']}", "PYTHONDONTWRITEBYTECODE": "1",
+            "GIT_CONFIG_GLOBAL": "/dev/null", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}}
+        for name in ("one", "two"):
+            self.repo(name)
+
+    def repo(self, name):
+        path = self.root / name
+        (path / "docs").mkdir(parents=True)
+        self.git(name, "init", "-q", "-b", "main")
+        for spec in "abc":
+            (path / f"docs/{spec}.md").write_text(f"# {name} {spec}\n")
+        self.commit(name)
+
+    def git(self, repo, *args):
+        p = subprocess.run(["git", *args], cwd=self.root / repo, env=self.env, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout.strip()
+
+    def commit(self, repo):
+        self.git(repo, "add", "docs")
+        self.git(repo, "commit", "-qm", "docs")
+
+    def remote(self, repo):
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.dir / f"{repo}.git"], check=True)
+        self.git(repo, "remote", "add", "origin", str(self.dir / f"{repo}.git"))
+        self.git(repo, "push", "-q", "origin", "main")
+
+    def prs(self, prs):
+        (self.home / "prs.json").write_text(json.dumps(prs))
+
+    def save_config(self):
+        (self.home / "config.json").write_text(json.dumps(self.config))
+
+    def limit(self, **limits):
+        self.config["limits"] |= limits
+        self.save_config()
+
+    def start(self, *args, grace=10, **env):
+        code = f"import sys; sys.path.insert(0, {str(HERE)!r}); import autopilot; autopilot.GRACE = {grace}; autopilot.main()"
+        return subprocess.Popen([sys.executable, "-c", code, *args], env=self.env | env, cwd=self.root / "one",
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def call(self, *args, **options):
+        p = self.start(*args, **options)
+        out, err = p.communicate(timeout=50)
+        return json.loads(out) if p.returncode == 0 else err.strip()
+
+    def add(self, id, *args, repo="one", spec="docs/a.md"):
+        return self.call("add", "--repo", repo, "--spec", spec, "--id", id, *args)
+
+    def work(self, fake="done", run="n", skip=(), **options):
+        return self.call("work", "--run", run, *skip, FAKE=fake, **options)
+
+    def states(self):
+        return {t["id"]: t["state"] for t in self.call("list")["tasks"]}
+
+    def ledger(self, kind="result"):
+        return [e for e in map(json.loads, (self.home / "ledger.jsonl").read_text().splitlines()) if e["type"] == kind]
+
+    def wait_for(self, name):
+        end = time.time() + 20
+        while not (self.home / name).exists():
+            self.assertLess(time.time(), end, f"{name} never appeared")
+            time.sleep(0.05)
+
+    def alive(self):
+        try:
+            os.kill(int((self.home / "pid").read_text()), 0)
+            return True
+        except ProcessLookupError:
+            return False
+
+
+class Queue(Base):
+    def test_a_task_runs_with_its_model_and_moves_to_finished(self):
+        self.add("t", "--model", "fable", "--effort", "max", "--notes", 'Phase "2" only – ✓')
+        result = self.work()
+        self.assertEqual((result["task"], result["status"], result["attempt"]), ("t", "done", 1))
+        args = (self.home / "args").read_text()
+        self.assertIn("--model fable --effort max", args)
+        guard = re.search(r"python3 '(.+?)'", args)[1]
+        self.assertTrue(Path(guard).samefile(HERE / "guard.py"))
+        brief = (self.home / "brief").read_text()
+        self.assertIn('Phase "2" only – ✓', brief)
+        self.assertNotIn("Earlier attempts", brief)
+        self.assertTrue((self.home / "queue/finished/t.toml").exists())
+        self.assertEqual(self.states(), {})
+
+    def test_add_refuses_what_could_never_run(self):
+        self.assertIn("no known task", self.add("x", "--after", "nope"))
+        self.assertIn("gpt", self.add("x", "--model", "gpt"))
+        self.assertIn("fable", self.add("x", "--model", "fable", repo="two").lower())
+        self.assertIn("no such spec", self.add("x", spec="docs/zzz.md"))
+        for path in (str(self.root / "one/docs/a.md"), "../two/docs/a.md"):
+            self.assertIn("from the repo's root", self.add("x", spec=path))
+        (self.root / "one/docs/a.md").write_text("edited")
+        self.assertIn("differs", self.add("x"))
+        self.assertFalse((self.home / "queue").exists())
+
+    def test_add_accepts_a_dotted_path_and_a_taken_name(self):
+        self.add("t", spec="./docs/a.md")
+        self.assertEqual(self.states(), {"t": "ready"})
+        self.assertEqual(self.add("t")["queued"], "t-2")
+
+    def test_a_spec_waits_until_it_is_on_main(self):
+        self.git("one", "switch", "-qc", "feat")
+        (self.root / "one/docs/n.md").write_text("new")
+        self.commit("one")
+        self.assertEqual(self.add("n", spec="docs/n.md")["waits_for_main"], ["docs/n.md"])
+        self.git("one", "switch", "-q", "main")
+        self.assertIn("to reach main", self.states()["n"])
+        self.git("one", "merge", "-q", "feat")
+        self.assertEqual(self.states()["n"], "ready")
+
+    def test_a_missing_config_says_what_to_do(self):
+        (self.home / "config.json").unlink()
+        self.assertIn("config.example.json", self.call("list"))
+
+    def test_a_broken_task_file_does_not_stop_the_rest(self):
+        self.add("t")
+        (self.home / "queue/broken.toml").write_text("repo = ")
+        self.assertIn("can't read", self.states()["broken"])
+        self.assertEqual(self.work()["task"], "t")
+
+    def test_limits_per_repo_and_order(self):
+        for id, repo in (("a1", "one"), ("b1", "two"), ("a2", "one"), ("a3", "one")):
+            self.add(id, repo=repo)
+            path = self.home / f"queue/{id}.toml"
+            path.write_text(re.sub("queued = .*", f"queued = 2026-01-01T00:00:0{'a1 b1 a2 a3'.split().index(id)}", path.read_text()))
+        self.assertEqual([self.work().get("task") for _ in range(4)], ["a1", "a2", "b1", None])
+        self.assertIn("wait for your review", self.states()["a3"])
+
+    def test_fable_can_be_skipped(self):
+        self.add("t", "--model", "fable")
+        self.assertIn("over its usage limit", self.work(skip=("--skip", "fable"))["held"][0])
+        self.assertEqual(self.work()["task"], "t")
+
+
+class Prerequisites(Base):
+    def setUp(self):
+        super().setUp()
+        self.add("p")
+        self.add("d", "--after", "p", spec="docs/b.md")
+
+    def test_a_blocked_or_failed_one_releases_nothing(self):
+        for fake in ("blocked", "empty"):
+            self.work(fake)
+            self.assertIn("waits for p to be done", self.states()["d"])
+            (self.root / "one/docs/a.md").write_text(fake)
+            self.commit("one")
+
+    def test_a_merged_one_releases_it(self):
+        branch = self.work()["branch"]
+        self.assertIn("waits for p to be merged", self.states()["d"])
+        self.git("one", "merge", "-q", branch)
+        self.assertEqual(self.states()["d"], "ready")
+
+    def test_a_squash_merge_counts_even_once_the_branch_is_gone(self):
+        result = self.work()
+        self.git("one", "merge", "-q", "--squash", result["branch"])
+        self.git("one", "commit", "-qm", "squashed")
+        self.assertEqual(self.states()["d"], "ready")
+        self.git("one", "worktree", "remove", "--force", f".claude/worktrees/{result['branch'].removeprefix('worktree-')}")
+        self.git("one", "branch", "-qD", result["branch"])
+        (self.root / "one/docs/c.md").write_text("later work")
+        self.commit("one")
+        self.assertEqual(self.states()["d"], "ready")
+
+    def test_a_failed_fetch_holds_only_what_needs_it(self):
+        self.work()
+        self.add("other", "--after", "p", repo="two")
+        self.add("free", repo="two")
+        self.git("one", "remote", "add", "origin", str(self.dir / "gone.git"))
+        states = self.states()
+        self.assertIn("git fetch failed", states["other"])
+        self.assertEqual((states["d"], states["free"]), ("git fetch failed", "ready"))
+        self.assertEqual(self.work()["task"], "free")
+
+
+class Attempts(Base):
+    def setUp(self):
+        super().setUp()
+        self.add("t")
+
+    def test_usage_limits_are_not_attempts(self):
+        for text in ("usage limit reached", "You've hit your session limit · resets 3pm", "You've hit your Fable limit"):
+            result = self.work("error:" + text, run=text)
+            self.assertEqual((result["status"], result["attempt"]), ("limited", 1), text)
+
+    def test_other_limits_are_failures_and_two_hold_the_task(self):
+        for n, text in enumerate(("input exceed context limit", "output token limit exceeded"), 1):
+            result = self.work("error:" + text)
+            self.assertEqual((result["status"], result["attempt"]), ("failed", n))
+        self.assertIn("failed 2 times", self.states()["t"])
+        self.assertIsNone(self.work()["next"])
+
+    def test_a_blocked_task_waits_for_an_edit_and_gets_a_fresh_start(self):
+        self.work("blocked")
+        self.assertIn("blocked, waiting", self.states()["t"])
+        (self.root / "one/docs/a.md").write_text("answered")
+        self.commit("one")
+        self.assertEqual(self.work()["attempt"], 1)
+
+    def test_a_retry_is_told_the_branches_that_hold_work(self):
+        self.work("partial", BRANCH="feat/x")
+        for text in ("two", "three"):
+            (self.root / "one/docs/a.md").write_text(text)
+            self.commit("one")
+            self.work("empty" if text == "two" else "done", run=text)
+        line = next(l for l in (self.home / "brief").read_text().splitlines() if "Earlier attempts" in l)
+        self.assertTrue(line.endswith(": `feat/x`"), line)
+
+
+class Stopping(Base):
+    def setUp(self):
+        super().setUp()
+        self.add("t")
+
+    def test_the_time_limit_ends_a_worker_that_ignores_it(self):
+        self.limit(worker_hours=3 / 3600)
+        started = time.time()
+        result = self.work("deaf", grace=1, BRANCH="feat/slow")
+        self.assertLess(time.time() - started, 15)
+        self.assertFalse(self.alive())
+        self.assertEqual((result["status"], result["branch"]), ("failed", "feat/slow"))
+        self.assertIn("stopped after", result["error"])
+
+    def test_stopping_the_script_ends_the_worker_and_is_not_an_attempt(self):
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            (self.home / "working").unlink(missing_ok=True)
+            p = self.start("work", "--run", sig.name, FAKE="slow")
+            self.wait_for("working")
+            p.send_signal(sig)
+            _, err = p.communicate(timeout=20)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn(sig.name, err)
+            self.assertFalse(self.alive())
+            self.assertEqual(self.ledger()[-1]["status"], "stopped")
+        self.assertEqual(self.work(run="next")["attempt"], 1)
+
+    def test_a_worker_that_cannot_start_does_not_stall_the_queue(self):
+        self.assertIn("nowhere", self.work(AUTOPILOT_CLAUDE="/nowhere/claude"))
+        self.assertEqual(self.ledger()[-1]["status"], "stopped")
+        self.assertIsNone(self.call("list")["running"])
+        self.assertEqual(self.work()["attempt"], 1)
+
+    def test_two_runs_cannot_overlap(self):
+        p = self.start("work", "--run", "n", FAKE="slow")
+        self.wait_for("working")
+        self.assertEqual(self.work()["reason"], "another run is at work")
+        self.assertEqual(self.call("list")["running"], "t")
+        p.terminate()
+        p.communicate(timeout=20)
+        self.assertEqual(len(self.ledger("claim")), 1)
+
+
+class PullRequests(Base):
+    URL = "https://github.com/o/r.x/pull/7"
+
+    def setUp(self):
+        super().setUp()
+        self.remote("one")
+        self.add("p")
+        self.add("d", "--after", "p", spec="docs/b.md")
+
+    def test_the_link_is_found_in_any_wrapping(self):
+        for n, text in enumerate((f"<{self.URL}>", f"{self.URL}.", f"[#7]({self.URL})", self.URL + "/files")):
+            self.add(f"w{n}", repo="two")
+            (self.home / "queue/p.toml").unlink(missing_ok=True)
+            self.assertEqual(self.work(run=str(n), PR=text)["pr"], self.URL)
+            self.prs({self.URL: ["any", "MERGED"]})
+
+    def test_a_pr_the_worker_did_not_report_is_looked_up(self):
+        self.prs({self.URL: ["feat/p", "OPEN"]})
+        self.limit(worker_hours=3 / 3600)
+        result = self.work("slow", BRANCH="feat/p")
+        self.assertEqual((result["status"], result["pr"]), ("failed", self.URL))
+
+    def test_a_pr_opened_later_is_noticed_when_merged(self):
+        self.assertIsNone(self.work(BRANCH="feat/p")["pr"])
+        self.assertIn("to be merged", self.states()["d"])
+        self.prs({self.URL: ["feat/p", "MERGED"]})
+        self.assertEqual(self.states()["d"], "ready")
+
+
+class Page(Base):
+    def test_its_data_survives_a_failed_fetch_and_a_stopped_run(self):
+        self.add("t")
+        self.work()
+        self.add("s", repo="two")
+        self.work(AUTOPILOT_CLAUDE="/nowhere/claude")
+        self.call("end", "--run", "n", "--why", "Done.", "--usage", "1", "2", "3")
+        self.git("one", "remote", "add", "origin", str(self.dir / "gone.git"))
+        code = f"import sys, json; sys.path.insert(0, {str(HERE)!r}); sys.argv = ['ui']; import ui; print(json.dumps([ui.nights(), ui.queue()]))"
+        p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        nights, queue = json.loads(p.stdout)
+        self.assertEqual(nights[0]["headline"], "One finished, one stopped early")
+        self.assertEqual([n["title"] for n in queue["needs"]], ["T"])
+        self.assertEqual(len(queue["tonight"]), 1)
+
+
+class Guard(Base):
+    def verdicts(self, commands, cwd):
+        def ask(command):
+            call = json.dumps({"cwd": str(cwd), "tool_input": {"command": command}})
+            p = subprocess.run([sys.executable, HERE / "guard.py"], input=call, env=self.env, capture_output=True, text=True)
+            return command, p.returncode, p.stderr
+        with ThreadPoolExecutor(4) as pool:
+            return list(pool.map(ask, commands))
+
+    def check(self, code, commands, cwd):
+        for command, got, err in self.verdicts(commands, cwd):
+            with self.subTest(command):
+                self.assertEqual(got, code, err)
+
+    def setUp(self):
+        super().setUp()
+        self.main, self.tree = self.root / "one", self.root / "tree"
+        self.remote("one")
+        self.git("one", "worktree", "add", "-q", "-b", "feat", str(self.tree))
+
+    def test_refused_from_the_workers_branch(self):
+        self.check(2, [
+            "git push origin main", "git push origin HEAD:main", "git push origin +feat:refs/heads/main", "git push --all",
+            "git push origin --mirror", "git push --tags", "git -c a=b push origin main", "git -C . push origin main",
+            "git push origin 'refs/heads/*:refs/heads/*'", "git push origin :", "git push -o x origin main",
+            "true && git push origin main", "x=$(git push origin main)", "GIT_X=1 git push origin main",
+            "timeout 60 git push origin main", "bash -c 'git push origin main'", "eval git push origin main",
+            "bash <<EOF\ngit push origin main\nEOF", "git push \\\n origin main", "echo don't; git push origin main",
+            f"cd {self.main} && git push", f"git -C {self.main} push", f"git -C {self.main} push origin HEAD",
+            "git checkout main && git push", "git switch main; git push origin HEAD", "gh pr merge 5", "gh pr merge --auto",
+            "gh -R o/r pr merge 5 --squash", "gh api -X PUT repos/o/r/pulls/5/merge",
+            "gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'"], self.tree)
+
+    def test_refused_from_main(self):
+        self.check(2, [
+            "git push", "git push origin", "git push origin HEAD", "git push -u origin HEAD", "git push origin @",
+            "git push origin 2>&1", "git push 2>&1 | tail -3", "git push origin HEAD > out.txt",
+            'git push origin "$(git branch --show-current)"', "git push origin $(git branch --show-current)",
+            "git checkout docs/a.md && git push"], self.main)
+
+    def test_refused_when_the_settings_send_a_branch_to_main(self):
+        self.git("one", "config", "push.default", "upstream")
+        self.git("one", "branch", "-q", "--set-upstream-to=origin/main", "feat")
+        self.check(2, ["git push"], self.tree)
+
+    def test_allowed(self):
+        self.check(0, [
+            "git push", "git push -u origin HEAD", "git push origin feat 2>&1 | tail -5", "git push origin HEAD:feat",
+            "git push --force-with-lease origin feat", 'git push origin "$(git branch --show-current)"',
+            "git fetch origin main && git rebase origin/main && git push", "git push origin feat/main",
+            f"(cd {self.main} && git log -1); git push", f"cd {self.main} && git status",
+            'gh pr create --title "Fix merge conflict handling" --body "Run the migration before merge"',
+            'git commit -m "docs: explain git push to main"', "git commit -m 'git push origin main is refused'",
+            "gh pr create --body \"$(cat <<'EOF'\nDon't run\ngit push origin main\nor gh pr merge 5\nEOF\n)\"",
+            "cat > notes.md <<EOF\ngit push origin main\nEOF", "git stash push -m main", "grep -rn 'gh pr merge' .",
+            "gh pr view 5 --json mergeable", "gh pr checks 5", "echo done # don't push"], self.tree)
+
+    def test_allowed_after_leaving_main(self):
+        self.check(0, ["git switch -c new && git push -u origin HEAD", "git checkout -b new; git push origin new"], self.main)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        unittest.main()
+    # Every group at the same time: they share nothing.
+    groups = [subprocess.Popen([sys.executable, __file__, c.__name__], stderr=subprocess.PIPE, text=True)
+              for c in Base.__subclasses__()]
+    for group in groups:
+        print(group.args[-1], group.communicate()[1], sep="\n")
+    sys.exit(any(g.returncode for g in groups))

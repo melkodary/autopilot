@@ -1,0 +1,70 @@
+# Autopilot
+
+Works through the specs you queued, one at a time, while you are away. Speccing happens
+with you; building doesn't need you; you merge everything.
+
+1. **Write a spec** in the repo with Claude, in the repo's own format, or from
+   [spec-template.md](spec-template.md).
+2. **Say "queue it"**, or type `/queue`. That writes one task file in `queue/`.
+3. **Overnight**, the dispatcher ([dispatcher.md](dispatcher.md)) starts one orchestrator per
+   task ([worker.md](worker.md)), each in its own worktree and branch. The orchestrator
+   chooses its own agents.
+4. **Read the report**, look at the riskiest decisions, and merge or close each PR. To change
+   something, write a new spec that links the PR.
+
+A task file, for example `queue/my-app-dark-mode.toml`:
+
+```toml
+repo = "my-app"
+specs = ["docs/specs/2026-12-26-dark-mode-design.md"]
+queued = 2026-12-27T18:30:00
+after = ["my-app-settings-page"]   # optional: must be done and merged first
+notes = "Phase 1 only."                # optional
+
+[orchestrator]                         # optional: the default is in config.json
+model = "opus"
+effort = "high"
+```
+
+## Set up
+
+You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or later.
+
+1. Copy `config.example.json` to `config.json`, then set the folder your repos are in and name them.
+   Git ignores your copy.
+2. Link the skill, from this folder: `ln -s "$PWD/skills/queue" ~/.claude/skills/queue`
+3. In the Claude app, add a nightly scheduled task in auto mode with the prompt "Read
+   <this folder>/dispatcher.md and follow it. AUTOPILOT is <this folder>." A small model is enough.
+   Set `runs_at` in `config.json` to its time, which the page shows.
+
+## Use
+
+| To | Do this |
+|---|---|
+| See the nights, what needs you and what is next | `python3 ui.py`, then http://localhost:8787 |
+| See every task and why it waits | `python3 autopilot.py list` |
+| Take a task out | Delete its file |
+| Answer a blocked task, or retry a partial one | Edit the spec or the task file |
+| Add a repo, or change a limit | `config.json` |
+| See the history | `ledger.jsonl`, one line per start and per result |
+
+## Good to know
+
+- A task waits until its specs are on `main` (on GitHub, if the repo has a remote).
+- Finished tasks move to `queue/finished/`.
+- A repo is skipped while two of its results wait for your review.
+- A task that fails twice waits for you. Hitting a usage limit, or stopping the
+  run, doesn't count as a failure.
+- Workers can't merge or push to `main`: [guard.py](guard.py) refuses it, for workers only.
+  It catches mistakes. It is not a sandbox.
+- Workers get none of your connectors (Drive, 1Password and so on).
+- Worktrees stay in the repo's `.claude/worktrees` until you remove them.
+- Without a PR, a branch counts as merged once `main` has its changes, also after a squash. If one
+  keeps counting as waiting for review, delete the branch.
+- A partly done task doesn't release the tasks that wait for it. Take it out of their `after` if
+  what it built is enough.
+- After changing a script, run `python3 test_autopilot.py`.
+- The page works on this Mac only. Its usage figures are the ones the last run saved.
+- The `/queue` skill is in [skills/queue](skills/queue/SKILL.md). `~/.claude/skills/queue` is a link to it, so
+  moving this folder means making that link again.
+- The Claude app must be open and the Mac awake with its lid open.
