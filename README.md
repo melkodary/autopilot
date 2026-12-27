@@ -1,30 +1,37 @@
 # Autopilot
 
-Works through the specs you queued, one at a time, while you are away. Speccing happens
-with you; building doesn't need you; you merge everything.
+Works through the tasks you queued, one at a time, while you are away. Each task ends in one PR,
+and you merge everything.
 
-1. **Write a spec** in the repo with Claude, in the repo's own format, or from
-   [spec-template.md](skills/queue/spec-template.md).
+1. **Have something to hand over.** Either a spec you approved, in the repo's own format or from
+   [spec-template.md](skills/queue/spec-template.md), or only an idea. For an idea the worker
+   researches, assumes the answers to its own questions, and hands back a spec with mockups.
 2. **Say "queue it"**, or type `/queue`. That writes one task file in `local/queue/`.
 3. **Overnight**, the dispatcher ([dispatcher.md](agents/dispatcher.md)) starts one orchestrator per
    task ([worker.md](agents/worker.md)), each in its own worktree and branch. The orchestrator
    chooses its own agents.
 4. **Read the report**, look at the riskiest decisions, and merge or close each PR. To change
-   something, write a new spec that links the PR.
+   something, queue a new task that links the PR. A spec that came from an idea is built only when
+   you queue it too.
 
-A task file, for example `local/queue/my-app-dark-mode.toml`:
+A task file says what to do and where the work is described. How ideas and specs look, and where
+they live, is up to each repo. For example `local/queue/my-app-dark-mode.toml`:
 
 ```toml
 repo = "my-app"
-specs = ["docs/specs/2026-12-26-dark-mode-design.md"]
+task = "Build phase 1 only."
+files = ["docs/specs/2026-12-26-dark-mode-design.md"]   # may be empty: then `task` says it all
 queued = 2026-12-27T18:30:00
 after = ["my-app-settings-page"]   # optional: must be done and merged first
-notes = "Phase 1 only."                # optional
 
 [orchestrator]                         # optional: the default is in local/config.json
 model = "opus"
 effort = "high"
 ```
+
+For an idea, the same with
+`task = "Research the 'saved searches' idea and write a spec with mockups. Don't build it."` and
+`files = ["ideas.md"]`.
 
 ## Set up
 
@@ -45,7 +52,8 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 | See the nights, what needs you and what is next | `python3 autopilot.py page`, then http://localhost:8787 |
 | See every task and why it waits | `python3 autopilot.py list` |
 | Take a task out | Delete its file |
-| Answer a blocked task, or retry a partial one | Edit the spec or the task file |
+| Answer a blocked task | Edit the task file |
+| Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
 | Add a repo, or change a limit | `local/config.json` |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
 
@@ -62,7 +70,7 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 
 ## Good to know
 
-- A task waits until its specs are on `main` (on GitHub, if the repo has a remote).
+- A task waits until its files are on `main` (on GitHub, if the repo has a remote).
 - Finished tasks move to `local/queue/finished/`.
 - A repo is skipped while too many of its results wait for your review, and a task that keeps
   failing waits for you. `limits` in `local/config.json` sets both. Hitting a usage limit, or
@@ -73,6 +81,7 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
 - Without a PR, a branch counts as merged once `main` has its changes, also after a squash. If one
   keeps counting as waiting for review, delete the branch.
+- Changing a task's files, such as its spec, doesn't restart a stuck task. Editing the task does.
 - A partly done task doesn't release the tasks that wait for it. Take it out of their `after` if
   what it built is enough.
 - The page works on this Mac only, and loads its font from Google. It reads your usage from

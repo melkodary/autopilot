@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The autopilot page, on this Mac only: python3 autopilot.py page
 
-It reads the ledger, the queue, GitHub and your Claude usage. The one thing it does is open a spec in your editor.
+It reads the ledger, the queue, GitHub and your Claude usage. It can open a
+task in your editor and give a stuck one a fresh start, nothing else.
 """
+import argparse
 import json
 import os
 import subprocess
@@ -116,20 +118,20 @@ def queue():
         elif state.startswith("blocked"):
             q = report["question"]
             needs.append({**card, "kind": "Question", "title": q["ask"] or card["title"], "text": q["why"],
-                          "strong": "It recommends:", "after": q["recommend"], "pr": None, "edit": True,
-                          "hint": "Edit it with your answer and the task runs again."})
+                          "strong": "It recommends:", "after": q["recommend"], "pr": None, "stuck": True,
+                          "hint": "Add your answer to the task and it runs again."})
         elif state.startswith("partial"):
-            needs.append({**card, "kind": "Partly done", "text": report["built"], "edit": True,
+            needs.append({**card, "kind": "Partly done", "text": report["built"], "stuck": True,
                           "strong": "Left:" if report["left"] else "", "after": report["left"],
-                          "hint": no_pr or "Edit the spec to run the rest."})
+                          "hint": no_pr})
         elif state.startswith("failed"):
             needs.append({**card, "kind": "Failed", "text": f"It failed and has no attempts left. The last error: {r['error']}",
-                          "edit": True, "hint": "Edit the spec to try again."})
+                          "stuck": True})
     kinds = ("Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     ready = [t for t in tasks if t["state"] == "ready"]
     now, tonight = ap.running(config), ap.plan(ready, ap.events("claim"), None, limits["tasks_per_repo"])
-    waiting = [t for t in tasks if t not in tonight and not t["state"].startswith(("blocked", "partial", "failed"))
+    waiting = [t for t in tasks if t not in tonight and not t["state"].startswith(ap.STUCK)
                and not (now and now["task"] == t["id"])]
 
     def why(t):
@@ -143,13 +145,24 @@ def queue():
             "waiting": [{"name": name(t["id"], t["repo"] or ""), "detail": why(t)} for t in waiting]}
 
 
-def open_spec(task_id):
+def open_task(task_id):
+    """Opens the task and the notes it names, all as text."""
     config = ap.load_config()
     task = next((t for t in ap.load_tasks(config) if t["id"] == task_id and not t["problem"]), None)
-    paths = [Path(config["root"]) / task["repo"] / s for s in task["specs"]] if task else []
-    if not paths or not all(p.is_file() and p.suffix == ".md" for p in paths):
-        return "The spec isn't in your checkout. Pull main in that repo first."
-    subprocess.run(["open", *map(str, paths)], check=True)
+    if not task:
+        return "That task isn't in the queue any more. Reload the page."
+    files = [Path(config["root"]) / task["repo"] / f for f in task["files"] if f.endswith(".md")]
+    missing = [f.name for f in files if not f.is_file()]
+    subprocess.run(["open", "-t", ap.QUEUE / f"{task_id}.toml", *(f for f in files if f.is_file())], check=True)
+    return f"{', '.join(missing)} isn't in your checkout. Pull main in that repo first." if missing else None
+
+
+def try_again(task_id):
+    try:
+        ap.cmd_retry(argparse.Namespace(name=task_id))
+    except SystemExit as err:
+        return f"{err}. Reload the page."
+    answers["/queue"].at = 0
     return None
 
 
@@ -166,6 +179,7 @@ class Cached:
             return self.answer
 
 
+actions = {"/open": open_task, "/retry": try_again}
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180)}
 
 
@@ -208,10 +222,10 @@ class Page(BaseHTTPRequestHandler):
 
     def do_POST(self):
         def make():
-            if self.path != "/open" or self.headers.get("Content-Type") != "application/json":
+            if self.path not in actions or self.headers.get("Content-Type") != "application/json":
                 return self.reply(404, "Not found", "text/plain")
-            problem = open_spec(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["task"])
-            self.reply(409 if problem else 200, problem or "Opened", "text/plain")
+            problem = actions[self.path](json.loads(self.rfile.read(int(self.headers["Content-Length"])))["task"])
+            self.reply(409 if problem else 200, problem or "Done", "text/plain")
         self.answer(make)
 
     def log_request(self, *args):

@@ -128,8 +128,8 @@ class Base(unittest.TestCase):
         out, err = p.communicate(timeout=50)
         return json.loads(out) if p.returncode == 0 else err.strip()
 
-    def add(self, id, *args, repo="one", spec="docs/a.md"):
-        return self.call("add", "--repo", repo, "--spec", spec, "--id", id, *args)
+    def add(self, id, *args, repo="one", file="docs/a.md", task="Build it."):
+        return self.call("add", "--repo", repo, "--id", id, "--task", task, *(["--file", file] if file else []), *args)
 
     def work(self, fake="done", run="n", skip=(), **options):
         return self.call("work", "--run", run, *skip, FAKE=fake, **options)
@@ -156,7 +156,7 @@ class Base(unittest.TestCase):
 
 class Queue(Base):
     def test_a_task_runs_with_its_model_and_moves_to_finished(self):
-        self.add("t", "--model", "fable", "--effort", "max", "--notes", 'Phase "2" only – ✓')
+        self.add("t", "--model", "fable", "--effort", "max", task='Phase "2" only – ✓')
         result = self.work()
         self.assertEqual((result["task"], result["status"], result["attempt"]), ("t", "done", 1))
         args = (self.home / "args").read_text()
@@ -165,6 +165,7 @@ class Queue(Base):
         self.assertTrue(Path(guard).samefile(ROOT / "agents" / "guard.py"))
         brief = (self.home / "brief").read_text()
         self.assertIn('Phase "2" only – ✓', brief)
+        self.assertIn("Its files:\n- `docs/a.md`", brief)
         self.assertNotIn("Earlier attempts", brief)
         self.assertTrue((self.home / "queue/finished/t.toml").exists())
         self.assertEqual(self.states(), {})
@@ -173,23 +174,31 @@ class Queue(Base):
         self.assertIn("no known task", self.add("x", "--after", "nope"))
         self.assertIn("gpt", self.add("x", "--model", "gpt"))
         self.assertIn("fable", self.add("x", "--model", "fable", repo="two").lower())
-        self.assertIn("no such spec", self.add("x", spec="docs/zzz.md"))
+        self.assertIn("no such file", self.add("x", file="docs/zzz.md"))
         for path in (str(self.root / "one/docs/a.md"), "../two/docs/a.md"):
-            self.assertIn("from the repo's root", self.add("x", spec=path))
+            self.assertIn("from the repo's root", self.add("x", file=path))
         (self.root / "one/docs/a.md").write_text("edited")
         self.assertIn("differs", self.add("x"))
         self.assertFalse((self.home / "queue").exists())
 
     def test_add_accepts_a_dotted_path_and_a_taken_name(self):
-        self.add("t", spec="./docs/a.md")
+        self.add("t", file="./docs/a.md")
         self.assertEqual(self.states(), {"t": "ready"})
         self.assertEqual(self.add("t")["queued"], "t-2")
 
-    def test_a_spec_waits_until_it_is_on_main(self):
+    def test_a_task_needs_no_file(self):
+        self.add("t", file=None, task="Look into saved searches.")
+        self.assertEqual(self.work()["status"], "done")
+        brief = (self.home / "brief").read_text()
+        self.assertTrue(brief.endswith("Look into saved searches."), brief[-80:])
+        self.assertIn("empty", self.add("x", task=" "))
+        self.assertIn("letters or digits", self.add("!"))
+
+    def test_a_file_waits_until_it_is_on_main(self):
         self.git("one", "switch", "-qc", "feat")
         (self.root / "one/docs/n.md").write_text("new")
         self.commit("one")
-        self.assertEqual(self.add("n", spec="docs/n.md")["waits_for_main"], ["docs/n.md"])
+        self.assertEqual(self.add("n", file="docs/n.md")["waits_for_main"], ["docs/n.md"])
         self.git("one", "switch", "-q", "main")
         self.assertIn("to reach main", self.states()["n"])
         self.git("one", "merge", "-q", "feat")
@@ -203,6 +212,8 @@ class Queue(Base):
         self.add("t")
         (self.home / "queue/broken.toml").write_text("repo = ")
         self.assertIn("can't read", self.states()["broken"])
+        (self.home / "queue/typo.toml").write_text('repo = "one"\ntask = "x"\nfile = ["docs/a.md"]\n')
+        self.assertIn("unknown field file", self.states()["typo"])
         self.assertEqual(self.work()["task"], "t")
 
     def test_limits_per_repo_and_order(self):
@@ -223,14 +234,14 @@ class Prerequisites(Base):
     def setUp(self):
         super().setUp()
         self.add("p")
-        self.add("d", "--after", "p", spec="docs/b.md")
+        self.add("d", "--after", "p", file="docs/b.md")
 
     def test_a_blocked_or_failed_one_releases_nothing(self):
         for fake in ("blocked", "empty"):
             self.work(fake)
             self.assertIn("waits for p to be done", self.states()["d"])
-            (self.root / "one/docs/a.md").write_text(fake)
-            self.commit("one")
+            if fake == "blocked":
+                self.call("retry", "p")
 
     def test_a_merged_one_releases_it(self):
         branch = self.work()["branch"]
@@ -277,19 +288,30 @@ class Attempts(Base):
         self.assertIn("failed 2 times", self.states()["t"])
         self.assertIsNone(self.work()["next"])
 
-    def test_a_blocked_task_waits_for_an_edit_and_gets_a_fresh_start(self):
+    def test_a_stuck_task_starts_afresh_only_when_the_owner_says_so(self):
         self.work("blocked")
-        self.assertIn("blocked, waiting", self.states()["t"])
-        (self.root / "one/docs/a.md").write_text("answered")
+        (self.root / "one/docs/a.md").write_text("another idea")
         self.commit("one")
-        self.assertEqual(self.work()["attempt"], 1)
+        self.assertIn("blocked, waiting", self.states()["t"])
+        self.assertEqual(self.call("retry", "t"), {"retried": "t"})
+        self.assertEqual(self.work("partial")["attempt"], 1)
+        file = self.home / "queue/t.toml"
+        file.write_text(file.read_text().replace("Build it.", "Build the rest."))
+        for n in (1, 2):
+            self.assertEqual(self.work("empty", run=str(n))["attempt"], n)
+        self.assertIn("failed 2 times", self.states()["t"])
+        self.call("retry", "t")
+        self.assertEqual(self.work(run="3")["attempt"], 1)
+
+    def test_only_a_stuck_task_can_be_retried(self):
+        self.assertIn("isn't stuck: ready", self.call("retry", "t"))
+        self.assertIn("no task called", self.call("retry", "nope"))
 
     def test_a_retry_is_told_the_branches_that_hold_work(self):
         self.work("partial", BRANCH="feat/x")
-        for text in ("two", "three"):
-            (self.root / "one/docs/a.md").write_text(text)
-            self.commit("one")
-            self.work("empty" if text == "two" else "done", run=text)
+        self.call("retry", "t")
+        self.work("empty", run="two")
+        self.work(run="three")
         line = next(l for l in (self.home / "brief").read_text().splitlines() if "Earlier attempts" in l)
         self.assertTrue(line.endswith(": `feat/x`"), line)
 
@@ -344,7 +366,7 @@ class PullRequests(Base):
         super().setUp()
         self.remote("one")
         self.add("p")
-        self.add("d", "--after", "p", spec="docs/b.md")
+        self.add("d", "--after", "p", file="docs/b.md")
 
     def test_the_link_is_found_in_any_wrapping(self):
         for n, text in enumerate((f"<{self.URL}>", f"{self.URL}.", f"[#7]({self.URL})", self.URL + "/files")):
@@ -487,6 +509,22 @@ class Page(Base):
         self.assertIn("<title>Autopilot</title>", get("/")[1])
         self.assertEqual(len(json.loads(get("/queue")[1])["tonight"]), 1)
         self.assertEqual(get("/nights", Host="evil.example")[0], 403)
+
+        def retry(task, **headers):
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/retry", json.dumps({"task": task}).encode(),
+                                             {"Content-Type": "application/json"} | headers)
+            try:
+                with urllib.request.urlopen(request) as r:
+                    return r.status
+            except urllib.error.HTTPError as err:
+                return err.code
+        self.assertEqual(retry("t"), 409)
+        self.work("blocked")
+        self.assertEqual(retry("t", Origin="http://evil.example"), 403)
+        self.assertIn("blocked", self.states()["t"])
+        self.assertEqual(retry("t"), 200)
+        self.assertEqual(self.states()["t"], "ready")
+        self.assertEqual(json.loads(get("/queue")[1])["needs"], [])  # not the answer from before
 
 
 class Guard(Base):

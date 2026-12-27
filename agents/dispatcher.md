@@ -37,7 +37,7 @@ checking it or vouching for it. For each task:
     <repo>: <task>: <done | partial | blocked | limited | failed>
     PR: <link, or branch>
     Checks: <passed, failed or not run, as the worker reported>
-    Built: <one sentence, from the worker>
+    Result: <one sentence, from the worker's `built`>
     Check first: <its riskiest decisions, at most three>
     Left for you: <skipped steps, or the question if blocked>
 

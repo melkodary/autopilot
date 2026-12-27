@@ -4,7 +4,7 @@
   unfinished edits and other branches included. Work in a separate worktree, or leave it on
   `main` with the tests passing.
 - **`autopilot.py` works on the owner's real queue.** `work` starts a real worker on a real repo,
-  and `add` and `end` write to the queue and the ledger. To try something, point `AUTOPILOT_HOME`
+  and `add`, `retry` and `end` write to the queue and the ledger. To try something, point `AUTOPILOT_HOME`
   at a temporary folder whose `config.json` has a throwaway `root`, and `AUTOPILOT_CLAUDE` at a
   stand-in. Without the stand-in, `work` still starts the real Claude.
 - **This repo is public.** Keep the owner's repo names, home-folder paths and anything from

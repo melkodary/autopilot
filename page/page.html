@@ -133,16 +133,18 @@ function drawNight() {
       el('button', {ariaPressed: String(i === picked), onclick: () => { picked = i; open = 0; drawNight() }}, n.label))))
   const night = nights[picked]
   if (!night) return $('night').replaceChildren(top, el('div', {}, el('h1', {}, 'No nights yet'),
-    el('p', {className: 'summary'}, 'Approve a spec in any of your repos and say \u201cqueue it\u201d. The first run after that shows up here.')))
+    el('p', {className: 'summary'}, 'Say \u201cqueue it\u201d about an idea or a spec in any of your repos. The first run after that shows up here.')))
   const focus = document.activeElement?.closest('#night') && [...$('night').querySelectorAll('button')].indexOf(document.activeElement)
   $('night').replaceChildren(top, el('div', {}, el('h1', {}, night.headline), el('p', {className: 'summary'}, night.summary)),
     ...(night.tasks.length ? [timeline(night), taskDetail(night.tasks[open] || night.tasks[0])] : []))
   if (typeof focus === 'number') $('night').querySelectorAll('button')[focus]?.focus()
 }
 
-async function openSpec(task, button) {
-  const r = await fetch('/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({task})})
+async function act(path, task, button) {
+  button.parentElement.querySelector('[role=alert]')?.remove()
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({task})})
   if (!r.ok) button.after(el('span', {className: 'small', role: 'alert'}, await r.text()))
+  else if (path === '/retry') load()
 }
 
 function needCard(n) {
@@ -153,7 +155,8 @@ function needCard(n) {
     n.strong ? el('p', {}, el('strong', {}, n.strong + ' '), n.after) : null,
     el('div', {className: 'row', style: 'align-items:center;gap:8px 18px'},
       n.pr ? el('a', {className: 'act', href: n.pr, target: '_blank', rel: 'noreferrer'}, 'Open the PR') : null,
-      n.edit ? el('button', {className: 'act', onclick: e => openSpec(n.task, e.currentTarget)}, 'Open the spec') : null,
+      n.stuck ? [el('button', {className: 'act', onclick: e => act('/open', n.task, e.currentTarget)}, 'Open the task'),
+        el('button', {className: 'act', onclick: e => act('/retry', n.task, e.currentTarget)}, 'Try again')] : null,
       n.hint ? el('span', {className: 'small soft'}, n.hint) : null))
 }
 

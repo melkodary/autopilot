@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The queue: one TOML file per task in local/queue/, one worker at a time, results in the ledger.
 
-  autopilot.py add --repo R --spec PATH [--spec PATH ...]   queue approved specs
+  autopilot.py add --repo R --id NAME --task TEXT [--file PATH ...]   queue a task
+  autopilot.py retry NAME                                   give a stuck task a fresh start
   autopilot.py list                                         every queued task and its state
   autopilot.py next --run ID                                what would run next
   autopilot.py work --run ID                                run that task to its end
@@ -31,6 +32,7 @@ ROOT = Path(__file__).resolve().parent
 LOCAL = Path(os.environ.get("AUTOPILOT_HOME", ROOT / "local"))  # the owner's own files
 LEDGER, QUEUE, FINISHED = LOCAL / "ledger.jsonl", LOCAL / "queue", LOCAL / "queue" / "finished"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+STUCK = ("partial", "blocked", "failed")  # how the state of a task that waits for the owner starts
 GRACE = 10  # seconds a worker gets to clean up before it is killed
 USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
@@ -49,9 +51,9 @@ REPORT = fields(
     status={"enum": ["done", "partial", "blocked"]},
     branch=text("the branch the work is on"),
     pr=text("the PR's full URL, or empty"),
-    built=text("what someone using it can now do, in one or two sentences"),
+    built=text("what the PR gives the owner, in one or two sentences: what someone can now do, or what a document says"),
     checks=text("which checks ran and how each ended: passed, failed or not run"),
-    decisions={"type": "array", "description": "every choice the spec or guide did not settle, riskiest first",
+    decisions={"type": "array", "description": "every choice the task, its files or the guide did not settle, riskiest first",
                "items": fields(what=text("what you decided and why, in one sentence"),
                                if_you_disagree=text("how big the change would be, and what it touches"))},
     left=text("steps skipped or left for the owner, or empty"),
@@ -154,8 +156,10 @@ def load_tasks(config):
             text = path.read_text()
             data = tomllib.loads(text)
             chosen = config["orchestrator"] | data.get("orchestrator", {})
-            task |= {"repo": data["repo"], "specs": data["specs"], "queued": str(data.get("queued", "")),
-                     "after": data.get("after", []), "notes": data.get("notes", ""),
+            if unknown := set(data) - {"repo", "task", "files", "queued", "after", "orchestrator"}:
+                raise KeyError(f"unknown field {', '.join(sorted(unknown))}")
+            task |= {"repo": data["repo"], "instruction": data["task"], "files": data.get("files", []),
+                     "queued": str(data.get("queued", "")), "after": data.get("after", []),
                      "model": chosen["model"], "effort": chosen["effort"], "text": text}
         except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError) as err:
             task["problem"] = f"can't read the task file: {err!r}"
@@ -169,6 +173,7 @@ def look(config):
     """Sets each task's `state`: "ready", or the reason it waits. Also returns the refs used."""
     root, limits = Path(config["root"]), config["limits"]
     claims, results, tasks = events("claim"), events("result"), load_tasks(config)
+    retries = Counter(r["task"] for r in events("retry"))
     last = {r["task"]: r for r in results}
     # A usage limit, or a run that was stopped, says nothing about the task: not an attempt.
     excused = {r["session"] for r in results if r["status"] in ("limited", "stopped")}
@@ -194,12 +199,12 @@ def look(config):
         ref, repo = refs[t["repo"]], root / t["repo"]
         if isinstance(ref, Exception):
             return str(ref)
-        blobs = [git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{s}") for s in t["specs"]]
-        missing = [s for s, (code, _) in zip(t["specs"], blobs) if code]
+        missing = [f for f in t["files"] if git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{f}")[0]]
         if missing:
             return f"waits for {', '.join(missing)} to reach main"
-        # A changed spec or task file is a new version, which gets a fresh start.
-        t["version"] = hashlib.sha1("".join([t["text"], *(b for _, b in blobs)]).encode()).hexdigest()[:12]
+        # An edited task, or a retry, is a new version, which gets a fresh start. A change in its files
+        # is not: a list of ideas changes with every new idea.
+        t["version"] = hashlib.sha1(f"{t['text']}{retries[t['id']]}".encode()).hexdigest()[:12]
         mine = [c for c in claims if c["task"] == t["id"]]
         left = dict.fromkeys(branches.get(c["session"], c["branch"]) for c in reversed(mine))
         t["earlier"] = [b for b in left if git(repo, "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]
@@ -209,7 +214,7 @@ def look(config):
         if result and result["status"] == "done":
             return "done"
         if result and result["status"] in ("partial", "blocked") and result["version"] == t["version"]:
-            return f"{result['status']}, waiting for you to edit the spec or the task"
+            return f"{result['status']}, waiting for you to edit it or try again"
         if len(tries) >= limits["attempts"]:
             return f"failed {len(tries)} times, waiting for you"
         for before in t["after"]:
@@ -242,7 +247,7 @@ def cmd_list(args):
     config = load_config()
     now = running(config)
     return {"running": now and now["task"],
-            "tasks": [{k: t.get(k) for k in ("id", "repo", "specs", "model", "effort", "state")}
+            "tasks": [{k: t.get(k) for k in ("id", "repo", "instruction", "files", "model", "effort", "state")}
                       for t in look(config)]}
 
 
@@ -280,7 +285,7 @@ def cmd_next(args):
         return {"next": None, "reason": "nothing ready", "held": held}
 
     task = plan(ready, claims, args.run, config["limits"]["tasks_per_repo"])[0]
-    return {"next": {k: task[k] for k in ("id", "repo", "specs", "model", "effort", "notes", "version",
+    return {"next": {k: task[k] for k in ("id", "repo", "instruction", "files", "model", "effort", "version",
                                           "attempt", "earlier")}, "held": held}
 
 
@@ -295,27 +300,30 @@ def cmd_add(args):
     known = {p.stem for p in QUEUE.glob("*.toml")} | {e["task"] for e in events("claim")}
     if unknown := set(args.after) - known:
         sys.exit(f"--after names no known task: {', '.join(unknown)}")
-    args.spec = [os.path.normpath(s) for s in args.spec]
-    if outside := [s for s in args.spec if s.startswith(("/", ".."))]:
-        sys.exit(f"give the spec's path from the repo's root, not {outside[0]}")
+    if not args.task.strip():
+        sys.exit("--task is empty: say what to do")
+    args.file = [os.path.normpath(f) for f in args.file]
+    if outside := [f for f in args.file if f.startswith(("/", ".."))]:
+        sys.exit(f"give the file's path from the repo's root, not {outside[0]}")
     path = Path(config["root"]) / args.repo
     ref, waits = main_ref(path), []
-    # The spec may only be in the worktree this is run from, if that is a checkout of the same repo.
+    # A file may only be in the worktree this is run from, if that is a checkout of the same repo.
     common = ("rev-parse", "--path-format=absolute", "--git-common-dir")
     same_repo = run("git", *common)[1] == git(path, *common)[1]
     here = Path(run("git", "rev-parse", "--show-toplevel")[1]) if same_repo else path
-    for spec in args.spec:
-        code, on_main = git(path, "rev-parse", "--verify", "--quiet", f"{ref}:{spec}")
-        local = next((p for p in (here / spec, path / spec) if p.is_file()), None)
+    for file in args.file:
+        code, on_main = git(path, "rev-parse", "--verify", "--quiet", f"{ref}:{file}")
+        local = next((p for p in (here / file, path / file) if p.is_file()), None)
         if code:
-            if not local and not git(path, "log", "--all", "-1", "--format=%h", "--", spec)[1]:
-                sys.exit(f"no such spec in {args.repo}: {spec} (give its path from the repo's root)")
-            waits.append(spec)
+            if not local and not git(path, "log", "--all", "-1", "--format=%h", "--", file)[1]:
+                sys.exit(f"no such file in {args.repo}: {file} (give its path from the repo's root)")
+            waits.append(file)
         elif local and git(path, "hash-object", str(local))[1] != on_main:
-            # Queued now, the worker would build the older text.
+            # Queued now, the worker would read the older text.
             sys.exit(f"{local} differs from the one on {ref}. Get it there first, then queue it.")
-    stem = re.sub(r"^\d{4}-\d\d-\d\d-|-design$", "", Path(args.spec[0]).stem)
-    base = re.sub(r"[^a-z0-9]+", "-", (args.id or f"{args.repo}-{stem}").lower()).strip("-")
+    base = re.sub(r"[^a-z0-9]+", "-", args.id.lower()).strip("-")
+    if not base:
+        sys.exit("--id needs letters or digits")
     name, n = base, 2
     while name in known:
         name, n = f"{base}-{n}", n + 1
@@ -323,12 +331,10 @@ def cmd_add(args):
     def toml(value):
         return json.dumps(value, ensure_ascii=False)
 
-    lines = [f"repo = {toml(args.repo)}", f"specs = {toml(args.spec)}",
+    lines = [f"repo = {toml(args.repo)}", f"task = {toml(args.task)}", f"files = {toml(args.file)}",
              f"queued = {datetime.now().isoformat(timespec='seconds')}"]
     if args.after:
         lines.append(f"after = {toml(args.after)}")
-    if args.notes:
-        lines.append(f"notes = {toml(args.notes)}")
     lines += ["", "[orchestrator]", f"model = {toml(model)}", f"effort = {toml(effort)}", ""]
     QUEUE.mkdir(exist_ok=True)
     (QUEUE / f"{name}.toml").write_text("\n".join(lines))
@@ -336,11 +342,20 @@ def cmd_add(args):
             "waits_for_main": waits}
 
 
+def cmd_retry(args):
+    task = next((t for t in look(load_config()) if t["id"] == args.name), None)
+    if not task:
+        sys.exit(f"no task called {args.name} is in the queue")
+    if not task["state"].startswith(STUCK):
+        sys.exit(f"{args.name} isn't stuck: {task['state']}")
+    append({"type": "retry", "task": args.name})
+    return {"retried": args.name}
+
+
 def brief(task):
-    lines = [(ROOT / "agents" / "worker.md").read_text(), "# This task", "", "Specs:"]
-    lines += [f"- `{s}`" for s in task["specs"]]
-    if task["notes"]:
-        lines += ["", f"Notes from the owner: {task['notes']}"]
+    lines = [(ROOT / "agents" / "worker.md").read_text(), "# This task", "", task["instruction"]]
+    if task["files"]:
+        lines += ["", "Its files:", *(f"- `{f}`" for f in task["files"])]
     if task["earlier"]:
         lines += ["", "Earlier attempts left work on these branches, newest first: "
                   + ", ".join(f"`{b}`" for b in task["earlier"])]
@@ -461,7 +476,7 @@ def cmd_work(args):
     if status == "done" and file.exists():
         FINISHED.mkdir(exist_ok=True)
         file.rename(FINISHED / file.name)
-    return {**result, "specs": task["specs"], "attempt": task["attempt"], "held": found["held"]}
+    return {**result, "attempt": task["attempt"], "held": found["held"]}
 
 
 def cmd_end(args):
@@ -498,14 +513,18 @@ def main():
     s.add_argument("--usage", type=float, nargs=3)
     s = sub.add_parser("add")
     s.add_argument("--repo", required=True)
-    s.add_argument("--spec", action="append", required=True, help="path from the repo's root")
+    s.add_argument("--id", required=True, help="a short name, such as my-app-dark-mode")
+    s.add_argument("--task", required=True, help="what to do, and what the PR should hold")
+    s.add_argument("--file", action="append", default=[], help="what describes the work, from the repo's root")
     s.add_argument("--after", action="append", default=[], help="a task that must be merged first")
-    for name in ("id", "model", "effort", "notes"):
+    for name in ("model", "effort"):
         s.add_argument(f"--{name}")
+    s = sub.add_parser("retry")
+    s.add_argument("name")
     s = sub.add_parser("page")
     s.add_argument("--port", type=int, default=8787)
     args = p.parse_args()
-    done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "end": cmd_end,
+    done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "retry": cmd_retry, "end": cmd_end,
             "page": cmd_page}[args.cmd](args)
     json.dump(done, sys.stdout, indent=2)
     print()
