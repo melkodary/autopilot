@@ -212,8 +212,11 @@ class Queue(Base):
         self.add("t")
         (self.home / "queue/broken.toml").write_text("repo = ")
         self.assertIn("can't read", self.states()["broken"])
-        (self.home / "queue/typo.toml").write_text('repo = "one"\ntask = "x"\nfile = ["docs/a.md"]\n')
-        self.assertIn("unknown field file", self.states()["typo"])
+        for name, line, want in (("typo", 'task = "x"\nfile = ["docs/a.md"]', "unknown field: file"), ("list", 'task = ["a"]', "task must be text"),
+                                 ("none", "files = []", "task must be text"), ("text", 'task = "x"\nfiles = "a.md"', "files must be a list"),
+                                 ("number", 'task = "x"\nafter = 5', "after must be a list"), ("lead", 'task = "x"\norchestrator = "opus"', "orchestrator must")):
+            (self.home / f"queue/{name}.toml").write_text(f'repo = "one"\n{line}\n')
+            self.assertIn(want, self.states()[name])
         self.assertEqual(self.work()["task"], "t")
 
     def test_limits_per_repo_and_order(self):
@@ -349,6 +352,14 @@ class Stopping(Base):
         self.assertIsNone(self.call("list")["running"])
         self.assertEqual(self.work()["attempt"], 1)
 
+    def test_a_running_task_cannot_be_retried(self):
+        self.limit(attempts=1)
+        p = self.start("work", "--run", "n", FAKE="slow")
+        self.wait_for("working")
+        self.assertIn("isn't stuck: running", self.call("retry", "t"))
+        p.terminate()
+        p.communicate(timeout=20)
+
     def test_two_runs_cannot_overlap(self):
         p = self.start("work", "--run", "n", FAKE="slow")
         self.wait_for("working")
@@ -411,6 +422,38 @@ class Page(Base):
         code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()))"
         out = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
         self.assertIn("no attempts left", json.loads(out)["needs"][0]["text"])
+
+    def ui(self, code):
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps({code}))"
+        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+
+    def test_a_task_that_crashed_without_a_result_can_be_tried_again(self):
+        self.limit(attempts=1, stale_claim_hours=0)
+        self.add("t")
+        self.work("empty")
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text().splitlines()[0] + "\n")
+        card, = self.ui("ui.queue()['needs']")
+        self.assertTrue(card["stuck"])
+        self.assertIn("without leaving a result", card["text"])
+        self.assertIsNone(self.ui("ui.try_again('t')"))
+        self.assertIsNone(self.ui("ui.try_again('t')"))  # already ready: nothing to complain about
+        self.assertEqual(len(self.ledger("retry")), 1)
+        self.assertEqual(self.ui("ui.queue()['needs']"), [])
+
+    def test_a_stuck_task_opens_with_its_notes(self):
+        opened = self.dir / "opened"
+        fake = self.dir / "bin/open"
+        fake.write_text(f'#!/bin/sh\necho "$@" > "{opened}"\n')
+        fake.chmod(0o755)
+        self.add("t")
+        self.work("blocked")
+        self.assertTrue(self.ui("ui.queue()['needs']")[0]["stuck"])
+        self.assertIsNone(self.ui("ui.open_task('t')"))
+        self.assertEqual(opened.read_text().split(), ["-t", str(self.home / "queue/t.toml"), str(self.root / "one/docs/a.md")])
+        (self.root / "one/docs/a.md").unlink()
+        self.assertIn("a.md isn't in your checkout", self.ui("ui.open_task('t')"))
+        self.assertIn("isn't in the queue", self.ui("ui.open_task('nope')"))
 
     def usage(self, text=None, runs_at="01:11"):
         (self.home / "usage").write_text(text or "")
@@ -518,7 +561,7 @@ class Page(Base):
                     return r.status
             except urllib.error.HTTPError as err:
                 return err.code
-        self.assertEqual(retry("t"), 409)
+        self.assertEqual(retry("nope"), 409)
         self.work("blocked")
         self.assertEqual(retry("t", Origin="http://evil.example"), 403)
         self.assertIn("blocked", self.states()["t"])

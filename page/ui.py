@@ -107,11 +107,13 @@ def queue():
     config = ap.load_config()
     root, limits, tasks = Path(config["root"]), config["limits"], ap.look(config)
     states, refs, needs = {t["id"]: t["state"] for t in tasks}, {}, []
-    for r in {r["task"]: r for r in ap.events("result")}.values():
+    last = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
+            for t in tasks if t["state"].startswith(ap.STUCK)}
+    for r in (last | {r["task"]: r for r in ap.events("result")}).values():
         state, report = states.get(r["task"], ""), r.get("report") or {}
         card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr")}
         first = next(iter(report.get("decisions", [])), None)
-        no_pr = "" if r.get("pr") else f"On the branch {r['branch']}."
+        no_pr = "" if r.get("pr") or not r.get("branch") else f"On the branch {r['branch']}."
         if r["status"] == "done" and is_open(root, refs, r):
             needs.append({**card, "kind": "Review", "strong": "Check first:" if first else "",
                           "after": first and first["what"], "text": "" if first else report.get("built"), "hint": no_pr})
@@ -158,11 +160,16 @@ def open_task(task_id):
 
 
 def try_again(task_id):
+    # Editing the task already gave it a fresh start: nothing left to do.
+    if any(t["id"] == task_id and t["state"] == "ready" for t in ap.look(ap.load_config())):
+        answers["/queue"].at = 0
+        return None
     try:
         ap.cmd_retry(argparse.Namespace(name=task_id))
     except SystemExit as err:
         return f"{err}. Reload the page."
-    answers["/queue"].at = 0
+    finally:
+        answers["/queue"].at = 0
     return None
 
 

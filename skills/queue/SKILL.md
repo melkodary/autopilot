@@ -35,9 +35,14 @@ for autopilot?" and stop until they answer. If they pass over the question, don'
 
    ```
    python3 ~/.claude/skills/queue/../../autopilot.py add \
-     --repo <repo> --id <repo>-<short-name> --task "<instruction>" [--file <path>]... \
-     [--after <task>] [--model <m>] [--effort <e>]
+     --repo <repo> --id <repo>-<short-name> [--file <path>]... \
+     [--after <task>] [--model <m>] [--effort <e>] --task "$(cat <<'TASK'
+   <instruction>
+   TASK
+   )"
    ```
+
+   Keep the quotes around `'TASK'`: without them the shell changes any `$` or backtick in it.
 
    If it refuses, tell the user why. Don't write the task file by hand to get past it.
 7. **Tell the user** in a line or two: each task's name, its model and effort, and anything

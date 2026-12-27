@@ -146,6 +146,23 @@ def model_problem(repo, model, effort):
     return None
 
 
+def field_problem(data):
+    """What is wrong with a task file's fields, which the owner may have edited by hand."""
+    if unknown := set(data) - {"repo", "task", "files", "queued", "after", "orchestrator"}:
+        return f"unknown field: {', '.join(sorted(unknown))}"
+    for key in ("repo", "task"):
+        if not isinstance(data.get(key), str) or not data[key].strip():
+            return f"{key} must be text"
+    for key in ("files", "after"):
+        value = data.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            return f'{key} must be a list, such as ["a", "b"]'
+    chosen = data.get("orchestrator", {})
+    if not isinstance(chosen, dict) or not all(isinstance(v, str) for v in chosen.values()):
+        return "orchestrator must hold a model and an effort, as text"
+    return None
+
+
 def load_tasks(config):
     """Every task file, oldest first. One that can't be used carries a `problem`."""
     repos, tasks = {r["name"]: r for r in config["repos"]}, []
@@ -155,13 +172,14 @@ def load_tasks(config):
         try:
             text = path.read_text()
             data = tomllib.loads(text)
+            if problem := field_problem(data):
+                task["problem"] = f"can't use the task file: {problem}"
+                continue
             chosen = config["orchestrator"] | data.get("orchestrator", {})
-            if unknown := set(data) - {"repo", "task", "files", "queued", "after", "orchestrator"}:
-                raise KeyError(f"unknown field {', '.join(sorted(unknown))}")
             task |= {"repo": data["repo"], "instruction": data["task"], "files": data.get("files", []),
                      "queued": str(data.get("queued", "")), "after": data.get("after", []),
                      "model": chosen["model"], "effort": chosen["effort"], "text": text}
-        except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError) as err:
+        except (OSError, ValueError) as err:
             task["problem"] = f"can't read the task file: {err!r}"
             continue
         repo = repos.get(task["repo"])
@@ -178,7 +196,7 @@ def look(config):
     # A usage limit, or a run that was stopped, says nothing about the task: not an attempt.
     excused = {r["session"] for r in results if r["status"] in ("limited", "stopped")}
     branches = {r["session"]: r["branch"] for r in results}
-    refs = {}
+    refs, now = {}, running(config)
 
     def reviewed(result):
         return review_state(root / result["repo"], refs[result["repo"]], result)
@@ -196,6 +214,8 @@ def look(config):
     def state(t):
         if t["problem"]:
             return t["problem"]
+        if now and now["task"] == t["id"]:
+            return "running"
         ref, repo = refs[t["repo"]], root / t["repo"]
         if isinstance(ref, Exception):
             return str(ref)
