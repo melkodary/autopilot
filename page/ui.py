@@ -120,7 +120,7 @@ def queue():
                           "strong": "Left:" if report["left"] else "", "after": report["left"],
                           "hint": no_pr or "Edit the spec to run the rest."})
         elif state.startswith("failed"):
-            needs.append({**card, "kind": "Failed", "text": f"It failed twice. The last time: {r['error']}",
+            needs.append({**card, "kind": "Failed", "text": f"It failed and has no attempts left. The last error: {r['error']}",
                           "edit": True, "hint": "Edit the spec to try again."})
     kinds = ("Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))

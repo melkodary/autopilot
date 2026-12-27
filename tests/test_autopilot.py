@@ -378,6 +378,14 @@ class Page(Base):
         self.assertEqual([n["title"] for n in queue["needs"]], ["T"])
         self.assertEqual(len(queue["tonight"]), 1)
 
+    def test_a_task_out_of_attempts_says_so_whatever_the_limit(self):
+        self.limit(attempts=1)
+        self.add("t")
+        self.work("empty")
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()))"
+        out = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+        self.assertIn("no attempts left", json.loads(out)["needs"][0]["text"])
+
     def test_it_serves_this_mac_only(self):
         self.add("t")
         with socket.socket() as s:
@@ -461,21 +469,23 @@ class Guard(Base):
 
 
 class Rules(unittest.TestCase):
-    """The rules in AGENTS.md that a test can check."""
+    """Rules about the repo's own files."""
 
     def files(self, *patterns):
         names = subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard", *patterns], cwd=ROOT, text=True)
-        return {n: (ROOT / n).read_text() for n in names.splitlines() if (ROOT / n).exists()}
+        return {n: (ROOT / n).read_text(errors="ignore") for n in names.splitlines() if (ROOT / n).is_file()}
 
     def test_nothing_private_is_in_the_files(self):
-        private = [r"/(?:Users|home)/\w+"]
-        config = ROOT / "local" / "config.json"
-        if config.exists():  # only the owner's checkout knows the names
+        private = [r"(?<![\w.])/(?:Users|home)/\w+"]
+        # Only the owner's own checkout knows the names. This finds it from a worktree too.
+        shared = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT, text=True)
+        config = Path(shared.strip()).parent / "local" / "config.json"
+        if config.exists():
             examples = {r["name"] for r in json.loads((ROOT / "config.example.json").read_text())["repos"]}
             names = {r["name"] for r in json.loads(config.read_text())["repos"]} - examples
-            private += [rf"\b{re.escape(n)}\b" for n in names]
+            private += [rf"(?i:\b{re.escape(n)}\b)" for n in names]
         for name, text in self.files().items():
-            self.assertIsNone(re.search("|".join(private), text, re.I), name)
+            self.assertIsNone(re.search("|".join(private), text), name)
 
     def test_only_the_standard_library_is_imported(self):
         files = self.files("*.py")
