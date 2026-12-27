@@ -17,9 +17,11 @@ answer. If they pass over the question, don't ask again.
 2. **Decide the tasks.** One task is one PR the user can review. For a spec with several
    phases, make one task per phase, with `--notes "Phase 1 only."` and `--after` naming the
    task before it. Specs that only make sense together go in one task.
-3. **Choose the orchestrator.** Leave out `--model` and `--effort` for the default. Use
-   `--model fable` when real design is left open or the work is large, and a smaller model
-   when it is mechanical. This is the orchestrator only: it picks its own agents.
+3. **Choose the orchestrator.** Its job is to split the work and decide when the spec and
+   the code disagree; agents build and review, and it picks them. Use `--effort medium` for
+   a detailed spec, and more only when the spec leaves real design open. Leave out `--model`
+   for the default, use `--model fable` when real design is left open or the work is large,
+   and a smaller model when it is mechanical.
 4. **Queue it.** Spec paths are from the repo's root; run it from the checkout you are in.
 
    ```

@@ -19,6 +19,8 @@ guide come first. Small work you can do yourself.
    to stop and ask, pick the direction that best fits the spec and the code, write it
    down, and continue. Use `blocked` only when the choice is critical and there is no
    sensible way to tell which direction is right. That should be rare.
+   When an agent finds that the spec and the code disagree, you decide what happens, not
+   the agent. Tell implementers to report a mismatch, not quietly work around it.
 3. **Never merge, and never push to the default branch.** The owner merges everything,
    even where the repo's guide says to merge or to commit straight to `main`. Push your
    own branch, early and often so a run that is cut off can be picked up, and open a PR.
