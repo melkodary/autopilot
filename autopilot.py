@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""The queue: one TOML file per task in queue/, one worker at a time, results in the ledger.
+"""The queue: one TOML file per task in local/queue/, one worker at a time, results in the ledger.
 
   autopilot.py add --repo R --spec PATH [--spec PATH ...]   queue approved specs
   autopilot.py list                                         every queued task and its state
   autopilot.py next --run ID                                what would run next
   autopilot.py work --run ID                                run that task to its end
   autopilot.py end  --run ID --why TEXT --usage 5H WEEK FABLE   close the night, for the page
+  autopilot.py page [--port N]                              open the page at http://localhost:8787
 
 --run names the night (a date), so the per-repo limit counts within it. The ledger is
 append-only. This script writes nothing to a repo itself, apart from `git fetch`.
@@ -25,8 +26,9 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-HOME = Path(os.environ.get("AUTOPILOT_HOME", Path(__file__).resolve().parent))
-LEDGER, QUEUE, FINISHED = HOME / "ledger.jsonl", HOME / "queue", HOME / "queue" / "finished"
+ROOT = Path(__file__).resolve().parent
+LOCAL = Path(os.environ.get("AUTOPILOT_HOME", ROOT / "local"))  # the owner's own files
+LEDGER, QUEUE, FINISHED = LOCAL / "ledger.jsonl", LOCAL / "queue", LOCAL / "queue" / "finished"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 GRACE = 10  # seconds a worker gets to clean up before it is killed
 USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
@@ -58,9 +60,9 @@ REPORT = fields(
 
 
 def load_config():
-    path = HOME / "config.json"
+    path = LOCAL / "config.json"
     if not path.exists():
-        sys.exit("No config.json yet: copy config.example.json to it and name your repos.")
+        sys.exit("No local/config.json yet: copy config.example.json to it and name your repos.")
     config = json.loads(path.read_text())
     config["root"] = os.path.expanduser(config["root"])
     return config
@@ -334,7 +336,7 @@ def cmd_add(args):
 
 
 def brief(task):
-    lines = [(HOME / "worker.md").read_text(), "# This task", "", "Specs:"]
+    lines = [(ROOT / "agents" / "worker.md").read_text(), "# This task", "", "Specs:"]
     lines += [f"- `{s}`" for s in task["specs"]]
     if task["notes"]:
         lines += ["", f"Notes from the owner: {task['notes']}"]
@@ -346,8 +348,7 @@ def brief(task):
 
 def worker_settings():
     """The settings as text, with the guard's real place filled in."""
-    here = Path(__file__).resolve().parent
-    return (here / "worker-settings.json").read_text().replace("AUTOPILOT", str(here))
+    return (ROOT / "agents" / "worker-settings.json").read_text().replace("AUTOPILOT", str(ROOT))
 
 
 def stop(worker):
@@ -397,6 +398,7 @@ def launch(task, cwd, session, worktree, hours):
 
 
 def cmd_work(args):
+    config = load_config()
     # Held until this script ends, so two runs can't pick the same task.
     lock = LEDGER.open("a")
     try:
@@ -412,7 +414,7 @@ def cmd_work(args):
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, interrupted)
 
-    config, found = load_config(), cmd_next(args)
+    found = cmd_next(args)
     task = found["next"]
     if not task:
         return found
@@ -461,6 +463,15 @@ def cmd_end(args):
     return {"ok": True}
 
 
+def cmd_page(args):
+    sys.path.insert(0, str(ROOT / "page"))
+    import ui
+    try:
+        ui.serve(args.port)
+    except KeyboardInterrupt:
+        sys.exit()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -479,8 +490,11 @@ def main():
     s.add_argument("--after", action="append", default=[], help="a task that must be merged first")
     for name in ("id", "model", "effort", "notes"):
         s.add_argument(f"--{name}")
+    s = sub.add_parser("page")
+    s.add_argument("--port", type=int, default=8787)
     args = p.parse_args()
-    done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "end": cmd_end}[args.cmd](args)
+    done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "end": cmd_end,
+            "page": cmd_page}[args.cmd](args)
     json.dump(done, sys.stdout, indent=2)
     print()
 

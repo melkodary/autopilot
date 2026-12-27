@@ -6,7 +6,7 @@
     "PreToolUse": [
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "python3 'AUTOPILOT/guard.py'" }]
+        "hooks": [{ "type": "command", "command": "python3 'AUTOPILOT/agents/guard.py'" }]
       }
     ]
   }

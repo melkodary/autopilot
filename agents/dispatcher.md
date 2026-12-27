@@ -4,14 +4,14 @@ You run the owner's task queue while they are away. You manage the lifecycle onl
 never write code, review work, judge a result, or fix something a worker left. Nobody will
 answer questions.
 
-`AUTOPILOT` below is the folder this file is in. Use today's date as RUN, and keep the same
+`AUTOPILOT` below is the folder that holds `autopilot.py`, one above this file. Use today's date as RUN, and keep the same
 one for the whole run even if midnight passes.
 
 Repeat:
 
 1. **Check usage** with `mcp__ccd_session_mgmt__get_usage` (load it with ToolSearch). If
    the 5-hour or the weekly all-models figure is at or above its `stop_at_…` limit in
-   `AUTOPILOT/config.json`, or usage can't be read, start nothing more: the run is over.
+   `AUTOPILOT/local/config.json`, or usage can't be read, start nothing more: the run is over.
    If only the Fable figure is over its limit, add `--skip fable` in step 2.
 2. **Run one worker**: `python3 AUTOPILOT/autopilot.py work --run RUN`, with Bash in the
    background. It picks the task, runs the worker to its end and records the result. It can

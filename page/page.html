@@ -183,7 +183,7 @@ async function load() {
     drawQueue(await r.json())
   } catch (err) {
     $('needs').replaceChildren(el('h2', {}, 'Can\u2019t load the queue'),
-      el('p', {}, `${err.message}. Check that ui.py is still running, then reload.`))
+      el('p', {}, `${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`))
   }
 }
 load()

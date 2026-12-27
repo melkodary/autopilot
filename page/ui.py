@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""The autopilot page, on this Mac only: python3 ui.py, then http://localhost:8787
+"""The autopilot page, on this Mac only: python3 autopilot.py page
 
 It reads the ledger, the queue and GitHub. The one thing it does is open a spec in your editor.
 """
 import json
 import subprocess
-import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -14,7 +13,6 @@ from pathlib import Path
 
 import autopilot as ap
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8787
 STATUS = {"done": "Done", "partial": "Partly done", "blocked": "Question", "failed": "Failed",
           "limited": "Hit a usage limit", "stopped": "Stopped", "running": "Running"}
 SAY = {"done": "finished", "partial": "partly done", "blocked": "has a question", "failed": "failed",
@@ -169,7 +167,8 @@ class Page(BaseHTTPRequestHandler):
 
     def local(self):
         """Refuses other websites that try to reach this page through your browser."""
-        hosts = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+        port = self.server.server_port
+        hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
         origin = self.headers.get("Origin")
         return self.headers.get("Host") in hosts and (not origin or origin.removeprefix("http://") in hosts)
 
@@ -209,6 +208,7 @@ class Page(BaseHTTPRequestHandler):
         pass
 
 
-if __name__ == "__main__":
-    print(f"Autopilot is at http://localhost:{PORT}")
-    ThreadingHTTPServer(("127.0.0.1", PORT), Page).serve_forever()
+def serve(port):
+    server = ThreadingHTTPServer(("127.0.0.1", port), Page)
+    print(f"Autopilot is at http://localhost:{port}", flush=True)
+    server.serve_forever()

@@ -1,6 +1,6 @@
 ---
 name: queue
-description: Queue an approved spec for autopilot, the user's overnight runner that builds specs while they are away. Use when the user says "queue it", "queue this spec", "send it to autopilot" or types /queue. Also use, to ask once whether to queue, right after the user approves a finished spec in a repo listed by `cat ~/.claude/skills/queue/../../config.json`. Not for work to be built now in this session.
+description: Queue an approved spec for autopilot, the user's overnight runner that builds specs while they are away. Use when the user says "queue it", "queue this spec", "send it to autopilot" or types /queue. Also use, to ask once whether to queue, right after the user approves a finished spec in a repo listed by `cat ~/.claude/skills/queue/../../local/config.json`. Not for work to be built now in this session.
 ---
 
 # Queue a spec for autopilot

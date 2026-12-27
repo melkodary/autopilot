@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks for the queue, the guard and the page's data: python3 test_autopilot.py
+"""Checks for the queue, the guard and the page's data: python3 tests/test_autopilot.py
 
 Everything runs in temporary folders, with stand-ins for `claude` and `gh`.
 """
@@ -7,15 +7,18 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 
 CLAUDE = r'''#!/usr/bin/env python3
 import json, os, signal, subprocess, sys, time
@@ -68,9 +71,8 @@ class Base(unittest.TestCase):
         for name, text in (("claude", CLAUDE), ("gh", GH)):
             (bin / name).write_text(text)
             (bin / name).chmod(0o755)
-        (self.home / "worker.md").write_text((HERE / "worker.md").read_text())
         self.prs({})
-        self.config = json.loads((HERE / "config.example.json").read_text()) | {
+        self.config = json.loads((ROOT / "config.example.json").read_text()) | {
             "root": str(self.root), "repos": [{"name": "one"}, {"name": "two", "not_as_orchestrator": ["fable"]}]}
         self.save_config()
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE"))} | {
@@ -112,7 +114,7 @@ class Base(unittest.TestCase):
         self.save_config()
 
     def start(self, *args, grace=10, **env):
-        code = f"import sys; sys.path.insert(0, {str(HERE)!r}); import autopilot; autopilot.GRACE = {grace}; autopilot.main()"
+        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot; autopilot.GRACE = {grace}; autopilot.main()"
         return subprocess.Popen([sys.executable, "-c", code, *args], env=self.env | env, cwd=self.root / "one",
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
@@ -155,7 +157,7 @@ class Queue(Base):
         args = (self.home / "args").read_text()
         self.assertIn("--model fable --effort max", args)
         guard = re.search(r"python3 '(.+?)'", args)[1]
-        self.assertTrue(Path(guard).samefile(HERE / "guard.py"))
+        self.assertTrue(Path(guard).samefile(ROOT / "agents" / "guard.py"))
         brief = (self.home / "brief").read_text()
         self.assertIn('Phase "2" only – ✓', brief)
         self.assertNotIn("Earlier attempts", brief)
@@ -367,7 +369,7 @@ class Page(Base):
         self.work(AUTOPILOT_CLAUDE="/nowhere/claude")
         self.call("end", "--run", "n", "--why", "Done.", "--usage", "1", "2", "3")
         self.git("one", "remote", "add", "origin", str(self.dir / "gone.git"))
-        code = f"import sys, json; sys.path.insert(0, {str(HERE)!r}); sys.argv = ['ui']; import ui; print(json.dumps([ui.nights(), ui.queue()]))"
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps([ui.nights(), ui.queue()]))"
         p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         nights, queue = json.loads(p.stdout)
@@ -375,12 +377,32 @@ class Page(Base):
         self.assertEqual([n["title"] for n in queue["needs"]], ["T"])
         self.assertEqual(len(queue["tonight"]), 1)
 
+    def test_it_serves_this_mac_only(self):
+        self.add("t")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        p = self.start("page", "--port", str(port))
+        self.addCleanup(p.communicate)
+        self.addCleanup(p.terminate)
+        self.assertIn(str(port), p.stdout.readline())
+
+        def get(path, **headers):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=headers)) as r:
+                    return r.status, r.read().decode()
+            except urllib.error.HTTPError as err:
+                return err.code, ""
+        self.assertIn("<title>Autopilot</title>", get("/")[1])
+        self.assertEqual(len(json.loads(get("/queue")[1])["tonight"]), 1)
+        self.assertEqual(get("/nights", Host="evil.example")[0], 403)
+
 
 class Guard(Base):
     def verdicts(self, commands, cwd):
         def ask(command):
             call = json.dumps({"cwd": str(cwd), "tool_input": {"command": command}})
-            p = subprocess.run([sys.executable, HERE / "guard.py"], input=call, env=self.env, capture_output=True, text=True)
+            p = subprocess.run([sys.executable, ROOT / "agents" / "guard.py"], input=call, env=self.env, capture_output=True, text=True)
             return command, p.returncode, p.stderr
         with ThreadPoolExecutor(4) as pool:
             return list(pool.map(ask, commands))
