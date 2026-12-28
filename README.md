@@ -7,7 +7,8 @@ and you merge everything.
    [spec-template.md](skills/queue/spec-template.md), or only an idea. For an idea the worker
    researches, assumes the answers to its own questions, and hands back a spec with mockups. Or a PR
    to review: the worker pushes its fixes to that PR's own branch.
-2. **Say "queue it"**, or type `/queue`. That writes one task file in `local/queue/`.
+2. **Say "queue it"**, type `/queue`, or fill in "Add a task" on the page, which uses no agent. That
+   writes one task file in `local/queue/`.
 3. **Overnight**, the dispatcher ([dispatcher.md](agents/dispatcher.md)) starts one orchestrator per
    task ([worker.md](agents/worker.md)), each in its own worktree and branch. The orchestrator
    chooses its own agents.
@@ -51,9 +52,9 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 
 | To | Do this |
 |---|---|
-| See the nights, what needs you and what is next | `python3 autopilot.py page`, then http://localhost:8787 |
+| Add a task, see the nights, what needs you and what is next | `python3 autopilot.py page`, then http://localhost:8787 |
 | See every task and why it waits | `python3 autopilot.py list` |
-| Take a task out | Delete its file |
+| Take a task out | "Remove" on the page, or `python3 autopilot.py remove <task>`. Its file is kept in `local/queue/removed/` |
 | Answer a blocked task | Edit the task file |
 | Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
 | Add a repo, or change a limit | `local/config.json` |

@@ -69,6 +69,26 @@ article p{max-width:66ch;overflow-wrap:anywhere}
 .meter{position:relative;height:10px;border-radius:2px;background:#cbd5e4}
 .meter i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#2c5fc4}
 .meter b{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink)}
+.item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex:1;min-width:0}
+.item>span{min-width:0;overflow-wrap:anywhere}
+.plain{min-height:44px;margin:-10px -8px;padding:0 8px;border:0;background:none;font-size:14px;color:var(--soft);text-decoration:underline;text-underline-offset:3px}
+.plain:hover{color:var(--ink)}
+.act:disabled{opacity:.6;cursor:default}
+dialog{width:min(620px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:28px;border:0;border-radius:6px;background:#fff;color:var(--ink)}
+dialog::backdrop{background:rgb(16 27 52 / .6)}
+dialog h2{font-size:22px}
+form{gap:18px}
+form label{font-weight:700}
+form .field{gap:6px;min-width:0}
+form .row>.field{flex:1 1 200px}
+form input,form select,form textarea{width:100%;min-height:44px;padding:9px 12px;border:1px solid #7c8aa5;border-radius:4px;background:#fff;color:inherit;font:inherit}
+form textarea{resize:vertical}
+.starts{gap:8px}
+.starts button{min-height:44px;padding:0 14px;border:1px solid #7c8aa5;border-radius:4px;background:none;font-size:14px}
+.starts button:hover{background:var(--ground)}
+.problem{background:var(--red);border-radius:4px;padding:10px 14px;overflow-wrap:anywhere}
+#said{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:12px 18px;border-radius:4px;background:var(--ink);color:#fff}
+#said:empty{display:none}
 .pair{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-bottom:5px}
 </style>
 </head>
@@ -78,6 +98,35 @@ article p{max-width:66ch;overflow-wrap:anywhere}
   <section class="needs stack" id="needs"></section>
   <section class="side stack" id="side"></section>
 </main>
+<p id="said" role="status"></p>
+<dialog id="add" aria-labelledby="add-title">
+  <form class="stack" id="form">
+    <h2 id="add-title">Add a task</h2>
+    <div class="field stack"><label for="f-repo">Repo</label><select id="f-repo" name="repo" required></select></div>
+    <div class="field stack">
+      <label for="f-task">What to do</label>
+      <div class="starts row" role="group" aria-label="Start from"></div>
+      <textarea id="f-task" name="task" rows="4" required dir="auto"></textarea>
+    </div>
+    <div class="field stack">
+      <label for="f-sources">Sources</label>
+      <textarea id="f-sources" name="sources" rows="2" aria-describedby="h-sources" spellcheck="false" dir="auto"></textarea>
+      <span class="small soft" id="h-sources">Optional, one per line: a path from the repo’s root, or a link.</span>
+    </div>
+    <div class="field stack"><label for="f-name">Name</label><input id="f-name" name="name" maxlength="50" required autocomplete="off"></div>
+    <div class="field stack"><label for="f-after">Run after</label><select id="f-after" name="after" aria-describedby="h-after"></select>
+      <span class="small soft" id="h-after">It waits until that task is done and merged.</span></div>
+    <div class="row" style="gap:20px">
+      <div class="field stack"><label for="f-model">Model</label><select id="f-model" name="model"></select></div>
+      <div class="field stack"><label for="f-effort">Effort</label><select id="f-effort" name="effort"></select></div>
+    </div>
+    <p class="problem" id="f-problem" role="alert" hidden></p>
+    <div class="row" style="gap:12px;align-items:center">
+      <button class="act" id="f-send">Add to the queue</button>
+      <button class="plain" type="button" id="f-close" style="margin:0">Close</button>
+    </div>
+  </form>
+</dialog>
 <script>
 const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', Running: '--sky', Review: '--sky'}
 const $ = id => document.getElementById(id)
@@ -133,18 +182,29 @@ function drawNight() {
       el('button', {ariaPressed: String(i === picked), onclick: () => { picked = i; open = 0; drawNight() }}, n.label))))
   const night = nights[picked]
   if (!night) return $('night').replaceChildren(top, el('div', {}, el('h1', {}, 'No nights yet'),
-    el('p', {className: 'summary'}, 'Say \u201cqueue it\u201d about an idea or a spec in any of your repos. The first run after that shows up here.')))
+    el('p', {className: 'summary'}, 'Add a task below, or say \u201cqueue it\u201d about an idea or a spec in any of your repos. The first run after that shows up here.')))
   const focus = document.activeElement?.closest('#night') && [...$('night').querySelectorAll('button')].indexOf(document.activeElement)
   $('night').replaceChildren(top, el('div', {}, el('h1', {}, night.headline), el('p', {className: 'summary'}, night.summary)),
     ...(night.tasks.length ? [timeline(night), taskDetail(night.tasks[open] || night.tasks[0])] : []))
   if (typeof focus === 'number') $('night').querySelectorAll('button')[focus]?.focus()
 }
 
+let quiet
+function say(text) {
+  $('said').textContent = text
+  clearTimeout(quiet)
+  quiet = setTimeout(() => $('said').textContent = '', 6000)
+}
+
 async function act(path, task, button) {
   button.parentElement.querySelector('[role=alert]')?.remove()
   const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({task})})
   if (!r.ok) button.after(el('span', {className: 'small', role: 'alert'}, await r.text()))
-  else if (path === '/retry') load()
+  else if (path !== '/open') {
+    say(path === '/remove' ? 'Removed from the queue.' : 'It runs again when it\u2019s next.')
+    addButton.focus()
+    load()
+  }
 }
 
 function needCard(n) {
@@ -158,6 +218,75 @@ function needCard(n) {
       n.stuck ? [el('button', {className: 'act', onclick: e => act('/open', n.task, e.currentTarget)}, 'Open the task'),
         el('button', {className: 'act', onclick: e => act('/retry', n.task, e.currentTarget)}, 'Try again')] : null,
       n.hint ? el('span', {className: 'small soft'}, n.hint) : null))
+}
+
+const form = $('form'), field = form.elements
+const STARTS = {
+  'Build a spec': 'Build this spec.',
+  'Turn an idea into a spec': 'Research this idea and write a spec, with mockups if it has a screen. Don\u2019t build it.\n\nThe idea: ',
+  'Review a PR': 'Review this PR and fix the real problems.'}
+let named = false  // whether the name was typed, so it is no longer suggested
+
+function suggestName() {
+  if (named) return
+  const said = Object.values(STARTS).reduce((text, start) => text.replace(start.trim(), ''), field.task.value).trim()
+  const source = field.sources.value.trim().split('\n')[0], pr = source.match(/\/pull\/(\d+)/)
+  const from = pr ? `review pr ${pr[1]}` : source.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()
+    .replace(/\.\w+$/, '').replace(/^\d{4}-\d\d-\d\d-|-design$/g, '')
+  const words = (said || from).normalize('NFKD').replace(/[\u0300-\u036f\u2019']/g, '').match(/[a-z0-9]+/gi) || []  // what a name can hold
+  field.name.value = words.slice(0, 5).join(' ').slice(0, 50)
+}
+
+function start(text) {
+  const own = Object.values(STARTS).reduce((now, s) => now.startsWith(s.trim()) ? now.slice(s.trim().length) : now, field.task.value.trim()).trim()
+  field.task.value = own ? text + (text.endsWith(' ') ? '' : '\n') + own : text
+  suggestName();
+  (text.endsWith(' ') ? field.task : field.sources).focus()
+}
+
+function choices(select, options, chosen) {
+  const kept = select.value
+  select.replaceChildren(...options.map(([value, label]) => el('option', {value}, label)))
+  select.value = options.some(([value]) => kept && value === kept) ? kept : chosen
+}
+
+function openForm() {
+  const f = queue.form, title = list => list.map(x => [x, x[0].toUpperCase() + x.slice(1)])
+  choices(field.repo, f.repos.map(r => [r, r]), f.repos[0])
+  choices(field.after, [['', 'Nothing, run it when it\u2019s next'], ...f.earlier.map(t => [t.id, t.name])], '')
+  choices(field.model, title(f.models), f.chosen.model)
+  choices(field.effort, title(f.efforts), f.chosen.effort)
+  $('add').showModal()
+}
+
+const addButton = el('button', {className: 'act', onclick: openForm}, 'Add a task')
+document.querySelector('.starts').append(...Object.entries(STARTS).map(([label, text]) =>
+  el('button', {type: 'button', onclick: () => start(text)}, label)))
+field.task.oninput = field.sources.oninput = suggestName
+field.name.oninput = () => { named = field.name.value !== '' }
+$('f-close').onclick = () => $('add').close()  // what was typed stays for next time
+form.onsubmit = async event => {
+  event.preventDefault()
+  const problem = $('f-problem'), send = $('f-send')
+  if (send.disabled) return
+  problem.hidden = send.disabled = true
+  send.textContent = 'Adding\u2026'
+  try {
+    const r = await fetch('/add', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.fromEntries(new FormData(form)))})
+    if (!r.ok) throw new Error(await r.text())
+    form.reset()
+    named = false
+    $('add').close()
+    say('Added to the queue.')
+    addButton.focus()
+    load()
+  } catch (err) {
+    problem.textContent = err instanceof TypeError ? 'The page isn\u2019t running any more. Start it again, then add the task.' : err.message
+    problem.hidden = false
+    problem.scrollIntoView({block: 'nearest'})
+  }
+  send.disabled = false
+  send.textContent = 'Add to the queue'
 }
 
 function room(u) {
@@ -174,22 +303,26 @@ function drawQueue() {
   const q = queue, warning = usage?.limits.find(l => l.warning && (l.key !== 'fable' || q.fable_next))?.warning
   $('needs').replaceChildren(el('h2', {}, 'Needs you'), q.needs.length
     ? el('div', {className: 'sheet'}, q.needs.map(needCard)) : el('p', {}, 'Nothing to review or answer.'))
-  const item = t => [el('b', {}, t.name), el('small', {}, t.detail)]
+  const item = t => el('div', {className: 'item'}, el('span', {}, el('b', {}, t.name), el('small', {}, t.detail)),
+    el('button', {className: 'plain', ariaLabel: `Remove ${t.name}`, onclick: e => act('/remove', t.id, e.currentTarget)}, 'Remove'))
+  const focused = document.activeElement === addButton
   $('side').replaceChildren(
     el('div', {className: 'stack'}, el('h2', {}, q.running ? 'Running now' : `Next run at ${q.runs_at}`),
       q.running ? el('p', {}, q.running) : null,
       warning && q.tonight.length ? el('p', {className: 'warning'}, warning) : null,
-      q.tonight.length ? el('ol', {}, q.tonight.map((t, i) => el('li', {}, el('b', {}, i + 1), el('span', {}, item(t)))))
-        : el('p', {}, 'Nothing is ready to run.')),
+      q.tonight.length ? el('ol', {}, q.tonight.map((t, i) => el('li', {}, el('b', {}, i + 1), item(t))))
+        : el('p', {}, 'Nothing is ready to run.'),
+      el('div', {}, addButton)),
     ...(q.waiting.length ? [el('div', {className: 'stack'}, el('h3', {}, 'Waiting'), el('ul', {}, q.waiting.map(t => el('li', {}, item(t)))))] : []),
     el('div', {className: 'stack'}, el('h3', {}, 'Room to run'), room(usage)))
+  if (focused) addButton.focus()
 }
 
 async function load() {
   try {
     const n = await fetch('/nights')
     version ??= n.headers.get('X-Version')
-    if (version !== n.headers.get('X-Version')) return location.reload()  // the page itself was updated
+    if (version !== n.headers.get('X-Version') && !$('add').open) return location.reload()  // the page itself was updated
     nights = await n.json()
     if (open === null) open = 0
     drawNight()

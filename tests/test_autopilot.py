@@ -192,7 +192,7 @@ class Queue(Base):
         brief = (self.home / "brief").read_text()
         self.assertTrue(brief.endswith("Look into saved searches."), brief[-80:])
         self.assertIn("empty", self.add("x", task=" "))
-        self.assertIn("letters or digits", self.add("!"))
+        self.assertIn("letters a to z or digits", self.add("!"))
 
     def test_a_file_waits_until_it_is_on_main(self):
         self.git("one", "switch", "-qc", "feat")
@@ -352,6 +352,21 @@ class Stopping(Base):
         self.assertIsNone(self.call("list")["running"])
         self.assertEqual(self.work()["attempt"], 1)
 
+    def test_a_task_removed_while_it_is_being_picked_does_not_run(self):
+        self.add("u", source="docs/b.md")
+        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot as ap
+pick = ap.cmd_next
+def slow(args):
+    found = pick(args)
+    if found["next"]["id"] == "t":
+        (ap.QUEUE / "t.toml").unlink()
+    return found
+ap.cmd_next = slow
+ap.main()"""
+        out = subprocess.check_output([sys.executable, "-c", code, "work", "--run", "n"], env=self.env, cwd=self.root / "one", text=True)
+        self.assertEqual(json.loads(out)["task"], "u")
+        self.assertEqual([c["task"] for c in self.ledger("claim")], ["u"])
+
     def test_a_running_task_cannot_be_retried(self):
         self.limit(attempts=1)
         p = self.start("work", "--run", "n", FAKE="slow")
@@ -359,6 +374,20 @@ class Stopping(Base):
         self.assertIn("isn't stuck: running", self.call("retry", "t"))
         p.terminate()
         p.communicate(timeout=20)
+
+    def test_a_task_can_be_removed_unless_something_needs_it(self):
+        self.add("after", "--after", "t")
+        self.assertIn("first remove after", self.call("remove", "t"))
+        self.assertIn("no task called", self.call("remove", "../t"))
+        p = self.start("work", "--run", "n", FAKE="slow")
+        self.wait_for("working")
+        self.call("remove", "after")
+        self.assertIn("is running", self.call("remove", "t"))
+        p.terminate()
+        p.communicate(timeout=20)
+        kept = Path(self.call("remove", "t")["kept_as"])
+        self.assertEqual(self.states(), {})
+        self.assertIn("Build it.", kept.read_text())
 
     def test_two_runs_cannot_overlap(self):
         p = self.start("work", "--run", "n", FAKE="slow")
@@ -485,6 +514,29 @@ class Page(Base):
         self.assertIn("a.md isn't in your checkout", self.ui("ui.open_task('t')"))
         self.assertIn("isn't in the queue", self.ui("ui.open_task('nope')"))
 
+    def test_the_form_adds_what_the_command_would(self):
+        def add(**fields):
+            form = {"repo": "one", "name": "Saved searches", "task": " Say \"hi\"\nthen $5 ", "sources": "", "after": "", "model": "opus", "effort": "low"}
+            return self.ui(f"ui.add_task({form | fields!r})")
+        self.assertIsNone(add(sources="docs/a.md\n\n  https://example.com/x \n"))
+        self.assertIsNone(add(name="One: again", after="one-saved-searches"))
+        tasks = {t["id"]: t for t in self.call("list")["tasks"]}
+        first = tasks["one-saved-searches"]
+        self.assertEqual((first["instruction"], first["sources"]), ('Say "hi"\nthen $5', ["docs/a.md", "https://example.com/x"]))
+        self.assertEqual((first["model"], first["effort"], first["state"]), ("opus", "low", "ready"))
+        self.assertIn("waits for one-saved-searches", tasks["one-again"]["state"])
+        for problem, fields in (("No such file in one: docs/no.md", {"sources": "docs/no.md"}), ("letters a to z or digits", {"name": "?!"}),
+                                ("The task is empty", {"task": " "}), ("does not let fable", {"repo": "two", "model": "fable"}),
+                                ("Nope is not in config", {"repo": "nope"})):
+            self.assertIn(problem, add(**fields))
+        self.assertIn("letters a to z", add(name="\u0628\u062d\u062b"))
+        self.assertIsNone(add(name="Caf\u00e9 r\u00e9sum\u00e9", task="\u0628\u062d\u062b \x7f"))
+        self.assertEqual({t["id"]: t["instruction"] for t in self.call("list")["tasks"]}["one-cafe-resume"], "\u0628\u062d\u062b \x7f")
+        self.call("remove", "one-cafe-resume")
+        self.assertEqual(len(self.states()), 2)
+        form = self.ui("ui.queue()['form']")
+        self.assertEqual((form["repos"], {t["id"] for t in form["earlier"]}), (["one", "two"], {"one-saved-searches", "one-again"}))
+
     def usage(self, text=None, runs_at="01:11"):
         (self.home / "usage").write_text(text or "")
         self.config["runs_at"] = runs_at
@@ -584,7 +636,10 @@ class Page(Base):
         self.assertEqual(get("/nights", Host="evil.example")[0], 403)
 
         def retry(task, **headers):
-            request = urllib.request.Request(f"http://127.0.0.1:{port}/retry", json.dumps({"task": task}).encode(),
+            return post("/retry", {"task": task}, **headers)
+
+        def post(path, body, **headers):
+            request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body).encode(),
                                              {"Content-Type": "application/json"} | headers)
             try:
                 with urllib.request.urlopen(request) as r:
@@ -598,6 +653,15 @@ class Page(Base):
         self.assertEqual(retry("t"), 200)
         self.assertEqual(self.states()["t"], "ready")
         self.assertEqual(json.loads(get("/queue")[1])["needs"], [])  # not the answer from before
+        form = {"repo": "two", "name": "new", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low"}
+        for path, body in (("/add", form), ("/remove", {"task": "t"})):
+            self.assertEqual(post(path, body, Origin="http://evil.example"), 403)
+            self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
+        self.assertEqual(set(self.states()), {"t"})
+        self.assertEqual(post("/add", form), 200)
+        self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"t", "two-new"})
+        self.assertEqual(post("/remove", {"task": "t"}), 200)
+        self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"two-new"})
 
 
 class Guard(Base):

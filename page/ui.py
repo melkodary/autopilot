@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The autopilot page, on this Mac only: python3 autopilot.py page
 
-It reads the ledger, the queue, GitHub and your Claude usage. It can open a
-task in your editor and give a stuck one a fresh start, nothing else.
+It reads the ledger, the queue, GitHub and your Claude usage. It can add,
+open, retry and remove a task, nothing else.
 """
 import argparse
 import json
@@ -142,11 +142,16 @@ def queue():
         text = "Its repo has enough to do on the next run." if t["state"] == "ready" else t["state"]
         return f"{t['repo'] or 'Unknown repo'}: {text}"
 
-    return {"needs": needs, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
+    # What a new task can wait for: one still in the queue, or one waiting for its merge.
+    earlier = {t["id"]: t["repo"] for t in tasks if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
+    form = {"repos": [r["name"] for r in config["repos"]], "efforts": ap.EFFORTS, "chosen": config["orchestrator"],
+            "models": list(dict.fromkeys([*ap.MODELS, config["orchestrator"]["model"]])),
+            "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}"} for i, repo in earlier.items()]}
+    return {"form": form, "needs": needs, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
             "runs_at": config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
-            "tonight": [{"name": name(t["id"], t["repo"]), "detail": f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort"}
+            "tonight": [{"id": t["id"], "name": name(t["id"], t["repo"]), "detail": f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort"}
                         for t in tonight if not (now and now["task"] == t["id"])],
-            "waiting": [{"name": name(t["id"], t["repo"] or ""), "detail": why(t)} for t in waiting]}
+            "waiting": [{"id": t["id"], "name": name(t["id"], t["repo"] or ""), "detail": why(t)} for t in waiting]}
 
 
 def open_task(task_id):
@@ -165,15 +170,30 @@ def open_task(task_id):
 def try_again(task_id):
     # Editing the task already gave it a fresh start: nothing left to do.
     if any(t["id"] == task_id and t["state"] == "ready" for t in ap.look(ap.load_config())):
-        answers["/queue"].at = 0
+        answers["/queue"].forget()
         return None
+    return change(ap.cmd_retry, name=task_id)
+
+
+def change(command, **args):
+    """Runs one of autopilot's own commands. Returns why it was refused, or None."""
     try:
-        ap.cmd_retry(argparse.Namespace(name=task_id))
-    except SystemExit as err:
-        return f"{err}. Reload the page."
+        command(argparse.Namespace(**args))
+    except (SystemExit, RuntimeError) as err:
+        said = str(err)
+        return f"{said[:1].upper()}{said[1:]}."
     finally:
-        answers["/queue"].at = 0
+        answers["/queue"].forget()
     return None
+
+
+def add_task(form):
+    repo, id = form["repo"], ap.slug(form["name"])
+    if id and not id.startswith(f"{ap.slug(repo)}-"):
+        id = f"{repo}-{id}"
+    return change(ap.cmd_add, repo=repo, task=form["task"].strip(), id=id,
+                  source=[s.strip() for s in form["sources"].splitlines() if s.strip()],
+                  after=[form["after"]] if form["after"] else [], model=form["model"], effort=form["effort"])
 
 
 class Cached:
@@ -188,8 +208,13 @@ class Cached:
                 self.answer, self.at = self.make(), time.time()
             return self.answer
 
+    def forget(self):
+        with self.lock:  # after an answer being made now, which may be out of date already
+            self.at = 0
 
-actions = {"/open": open_task, "/retry": try_again}
+
+actions = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
+           "/remove": lambda sent: change(ap.cmd_remove, name=sent["task"]), "/add": add_task}
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180)}
 
 
@@ -234,7 +259,7 @@ class Page(BaseHTTPRequestHandler):
         def make():
             if self.path not in actions or self.headers.get("Content-Type") != "application/json":
                 return self.reply(404, "Not found", "text/plain")
-            problem = actions[self.path](json.loads(self.rfile.read(int(self.headers["Content-Length"])))["task"])
+            problem = actions[self.path](json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             self.reply(409 if problem else 200, problem or "Done", "text/plain")
         self.answer(make)
 

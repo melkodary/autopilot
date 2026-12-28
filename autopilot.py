@@ -3,6 +3,7 @@
 
   autopilot.py add --repo R --id NAME --task TEXT [--source PATH_OR_LINK ...]   queue a task
   autopilot.py retry NAME                                   give a stuck task a fresh start
+  autopilot.py remove NAME                                  take a task out of the queue
   autopilot.py list                                         every queued task and its state
   autopilot.py next --run ID                                what would run next
   autopilot.py work --run ID                                run that task to its end
@@ -23,6 +24,7 @@ import signal
 import subprocess
 import sys
 import tomllib
+import unicodedata
 import uuid
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -30,7 +32,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 LOCAL = Path(os.environ.get("AUTOPILOT_HOME", ROOT / "local"))  # the owner's own files
-LEDGER, QUEUE, FINISHED = LOCAL / "ledger.jsonl", LOCAL / "queue", LOCAL / "queue" / "finished"
+LEDGER, QUEUE = LOCAL / "ledger.jsonl", LOCAL / "queue"
+FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"
+MODELS = ("fable", "opus", "sonnet", "haiku")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 STUCK = ("partial", "blocked", "failed")  # how the state of a task that waits for the owner starts
 GRACE = 10  # seconds a worker gets to clean up before it is killed
@@ -138,7 +142,7 @@ def review_state(repo, ref, event):
 
 
 def model_problem(repo, model, effort):
-    if not re.fullmatch(r"fable|opus|sonnet|haiku|claude-[a-z0-9.-]+", model):
+    if model not in MODELS and not re.fullmatch(r"claude-[a-z0-9.-]+", model):
         return f"unknown model {model}"
     if effort not in EFFORTS:
         return f"unknown effort {effort}"
@@ -313,6 +317,12 @@ def cmd_next(args):
                                           "attempt", "earlier")}, "held": held}
 
 
+def slug(name):
+    """Safe in a file name and a branch: "Café, 2nd try" is "cafe-2nd-try"."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:60].rstrip("-")
+
+
 def cmd_add(args):
     config = load_config()
     repo = next((r for r in config["repos"] if r["name"] == args.repo), None)
@@ -323,9 +333,9 @@ def cmd_add(args):
         sys.exit(problem)
     known = {p.stem for p in QUEUE.glob("*.toml")} | {e["task"] for e in events("claim")}
     if unknown := set(args.after) - known:
-        sys.exit(f"--after names no known task: {', '.join(unknown)}")
+        sys.exit(f"no known task to run after: {', '.join(unknown)}")
     if not args.task.strip():
-        sys.exit("--task is empty: say what to do")
+        sys.exit("the task is empty: say what to do")
     args.source = [s if LINK.fullmatch(s) else os.path.normpath(s) for s in args.source]
     paths = [s for s in args.source if not LINK.fullmatch(s)]
     if outside := [p for p in paths if p.startswith(("/", ".."))]:
@@ -346,15 +356,15 @@ def cmd_add(args):
         elif local and git(path, "hash-object", str(local))[1] != on_main:
             # Queued now, the worker would read the older text.
             sys.exit(f"{local} differs from the one on {ref}. Get it there first, then queue it.")
-    base = re.sub(r"[^a-z0-9]+", "-", args.id.lower()).strip("-")
+    base = slug(args.id)
     if not base:
-        sys.exit("--id needs letters or digits")
+        sys.exit("the name needs letters a to z or digits")
     name, n = base, 2
     while name in known:
         name, n = f"{base}-{n}", n + 1
 
     def toml(value):
-        return json.dumps(value, ensure_ascii=False)
+        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
     lines = [f"repo = {toml(args.repo)}", f"task = {toml(args.task)}", f"sources = {toml(args.source)}",
              f"queued = {datetime.now().isoformat(timespec='seconds')}"]
@@ -375,6 +385,21 @@ def cmd_retry(args):
         sys.exit(f"{args.name} isn't stuck: {task['state']}")
     append({"type": "retry", "task": args.name})
     return {"retried": args.name}
+
+
+def cmd_remove(args):
+    config = load_config()
+    file, now = QUEUE / f"{args.name}.toml", running(config)
+    if args.name not in {p.stem for p in QUEUE.glob("*.toml")}:
+        sys.exit(f"no task called {args.name} is in the queue")
+    if now and now["task"] == args.name:
+        sys.exit("that task is running")
+    if needing := [t["id"] for t in load_tasks(config) if args.name in t.get("after", [])]:
+        sys.exit(f"first remove {', '.join(needing)}, which would wait for {args.name} forever")
+    REMOVED.mkdir(exist_ok=True)
+    kept = REMOVED / f"{args.name}-{datetime.now():%Y%m%d-%H%M%S}.toml"
+    file.rename(kept)
+    return {"removed": args.name, "kept_as": str(kept)}
 
 
 def brief(task):
@@ -461,10 +486,14 @@ def cmd_work(args):
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, interrupted)
 
-    found = cmd_next(args)
-    task = found["next"]
-    if not task:
-        return found
+    while True:
+        found = cmd_next(args)
+        task = found["next"]
+        if not task:
+            return found
+        # Looking takes seconds, and the owner may have removed the task meanwhile.
+        if (QUEUE / f"{task['id']}.toml").exists():
+            break
     cwd = Path(config["root"]) / task["repo"]
     session = str(uuid.uuid4())
     worktree = f"autopilot-{task['id'][:50]}-{session[:4]}"
@@ -544,12 +573,13 @@ def main():
     s.add_argument("--after", action="append", default=[], help="a task that must be merged first")
     for name in ("model", "effort"):
         s.add_argument(f"--{name}")
-    s = sub.add_parser("retry")
-    s.add_argument("name")
+    for name in ("retry", "remove"):
+        s = sub.add_parser(name)
+        s.add_argument("name")
     s = sub.add_parser("page")
     s.add_argument("--port", type=int, default=8787)
     args = p.parse_args()
-    done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "retry": cmd_retry, "end": cmd_end,
+    done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "retry": cmd_retry, "remove": cmd_remove, "end": cmd_end,
             "page": cmd_page}[args.cmd](args)
     json.dump(done, sys.stdout, indent=2)
     print()

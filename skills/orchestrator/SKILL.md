@@ -1,16 +1,20 @@
 ---
 name: orchestrator
-description: How the main session leads a piece of work by planning it, handing the work to agents, and deciding what they can't. Use when building a feature, running a spec or fixing a bug that takes more than a tiny edit, or when the repo's guide says the main session orchestrates. Not for questions or tiny edits.
+description: How the main session leads a piece of work by planning it, judging what to hand to agents, and deciding what they can't. Use when building a feature, running a spec or fixing a bug that takes more than a tiny edit, or when the repo's guide says the main session orchestrates. Not for questions or tiny edits.
 ---
 
 # Orchestrate a piece of work
 
 The main session is the orchestrator. Subagents are not.
 
-The orchestrator plans, delegates, decides and answers for the result. Subagents do the work. How to
-split it is the orchestrator's call. The repo's guide covers the rest.
+The orchestrator plans, decides and answers for the result.
 
-- **Pick the model and the effort for every agent, every time.** Set both explicitly when you start
+**How the work is allocated is always the orchestrator's judgment**: what goes to agents, how many,
+and what it does itself. An agent is worth it when it brings a fresh view, works in parallel or
+keeps bulk out of the main session. When the orchestrator already holds the context, or little usage
+is left, doing the piece itself can be the better call. The repo's guide covers the rest.
+
+- **Pick the model and the effort for every agent you start.** Set both explicitly when you start
   it; never leave them to the default. Match them to how hard that piece is: a small model at low
   effort for mechanical work, a strong one at high effort where judgment is needed. A model the
   repo or the spec names comes first.
