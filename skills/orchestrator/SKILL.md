@@ -1,17 +1,17 @@
 ---
 name: orchestrator
-description: How the main session leads a piece of work by planning it, handing the building and reviewing to agents, and deciding what they can't. Use when building a feature, running a spec or fixing a bug that takes more than a tiny edit, or when the repo's guide says the main session orchestrates. Not for questions or tiny edits, and not for a subagent that was spawned to build or review. An unattended worker told that it is the orchestrator does use it.
+description: How the main session leads a piece of work by planning it, handing the building and reviewing to agents, and deciding what they can't. Use when building a feature, running a spec or fixing a bug that takes more than a tiny edit, or when the repo's guide says the main session orchestrates. Not for questions or tiny edits.
 ---
 
 # Orchestrate a piece of work
 
-If another agent spawned you to build or review something, do that yourself and ignore this skill.
+The main session is the orchestrator. Subagents are not.
 
-You plan, split the work, decide and check. Agents build and review. Make a tiny edit yourself:
-briefing an agent for it costs more than the edit.
+The orchestrator plans, splits the work, decides and checks. Subagents build and review. It makes
+a tiny edit itself: briefing an agent for it costs more than the edit.
 
-Instructions for your own run, such as a worker brief, come first, then the repo's guide. They say when to ask the owner, which checks to run, how work is
-committed and merged, and where results and decisions are recorded.
+The repo's guide says when to ask the owner, which checks to run, how work is committed and merged,
+and where results and decisions are recorded.
 
 1. **Plan.** Read the spec and the code it touches. Settle what several agents depend on, such as
    an API's shape, before you split. Run agents side by side only when they don't edit the same
