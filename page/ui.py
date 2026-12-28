@@ -115,8 +115,10 @@ def queue():
         first = next(iter(report.get("decisions", [])), None)
         no_pr = "" if r.get("pr") or not r.get("branch") else f"On the branch {r['branch']}."
         if r["status"] == "done" and is_open(root, refs, r):
-            needs.append({**card, "kind": "Review", "strong": "Check first:" if first else "",
-                          "after": first and first["what"], "text": "" if first else report.get("built"), "hint": no_pr})
+            left = report.get("left")
+            needs.append({**card, "kind": "Review", "strong": "Check first:" if first else "Left for you:" if left else "",
+                          "after": first["what"] if first else left, "hint": no_pr,
+                          "text": f"Left for you: {left}" if first and left else "" if first else report.get("built")})
         elif state.startswith("blocked"):
             q = report["question"]
             needs.append({**card, "kind": "Question", "title": q["ask"] or card["title"], "text": q["why"],
@@ -153,7 +155,8 @@ def open_task(task_id):
     task = next((t for t in ap.load_tasks(config) if t["id"] == task_id and not t["problem"]), None)
     if not task:
         return "That task isn't in the queue any more. Reload the page."
-    files = [Path(config["root"]) / task["repo"] / f for f in task["files"] if f.endswith(".md")]
+    files = [Path(config["root"]) / task["repo"] / f for f in task["sources"]
+             if f.endswith(".md") and not ap.LINK.fullmatch(f)]
     missing = [f.name for f in files if not f.is_file()]
     subprocess.run(["open", "-t", ap.QUEUE / f"{task_id}.toml", *(f for f in files if f.is_file())], check=True)
     return f"{', '.join(missing)} isn't in your checkout. Pull main in that repo first." if missing else None

@@ -5,7 +5,8 @@ and you merge everything.
 
 1. **Have something to hand over.** Either a spec you approved, in the repo's own format or from
    [spec-template.md](skills/queue/spec-template.md), or only an idea. For an idea the worker
-   researches, assumes the answers to its own questions, and hands back a spec with mockups.
+   researches, assumes the answers to its own questions, and hands back a spec with mockups. Or a PR
+   to review: the worker pushes its fixes to that PR's own branch.
 2. **Say "queue it"**, or type `/queue`. That writes one task file in `local/queue/`.
 3. **Overnight**, the dispatcher ([dispatcher.md](agents/dispatcher.md)) starts one orchestrator per
    task ([worker.md](agents/worker.md)), each in its own worktree and branch. The orchestrator
@@ -20,7 +21,7 @@ they live, is up to each repo. For example `local/queue/my-app-dark-mode.toml`:
 ```toml
 repo = "my-app"
 task = "Build phase 1 only."
-files = ["docs/specs/2026-12-26-dark-mode-design.md"]   # may be empty: then `task` says it all
+sources = ["docs/specs/2026-12-26-dark-mode-design.md"]   # paths or links, or none
 queued = 2026-12-27T18:30:00
 after = ["my-app-settings-page"]   # optional: must be done and merged first
 
@@ -31,7 +32,8 @@ effort = "high"
 
 For an idea, the same with
 `task = "Research the 'saved searches' idea and write a spec with mockups. Don't build it."` and
-`files = ["ideas.md"]`.
+`sources = ["ideas.md"]`. For a review, `task = "Review this PR and fix the real problems."` and the
+PR's link in `sources`.
 
 ## Set up
 
@@ -70,7 +72,8 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 
 ## Good to know
 
-- A task waits until its files are on `main` (on GitHub, if the repo has a remote).
+- A task waits until the files in its `sources` are on `main` (on GitHub, if the repo has a remote).
+  A link never makes it wait. Workers can open public pages and what `gh` can reach.
 - Finished tasks move to `local/queue/finished/`.
 - A repo is skipped while too many of its results wait for your review, and a task that keeps
   failing waits for you. `limits` in `local/config.json` sets both. Hitting a usage limit, or
@@ -81,7 +84,7 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
 - Without a PR, a branch counts as merged once `main` has its changes, also after a squash. If one
   keeps counting as waiting for review, delete the branch.
-- Changing a task's files, such as its spec, doesn't restart a stuck task. Editing the task does.
+- Changing a task's sources, such as its spec, doesn't restart a stuck task. Editing the task does.
 - A partly done task doesn't release the tasks that wait for it. Take it out of their `after` if
   what it built is enough.
 - The page works on this Mac only, and loads its font from Google. It reads your usage from

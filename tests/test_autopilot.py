@@ -50,7 +50,7 @@ elif mode == "empty":
 else:
     print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
         "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "checks": "", "decisions": [],
-        "left": "", "question": {"ask": "", "why": "", "recommend": ""}}}))
+        "left": os.environ.get("LEFT", ""), "question": {"ask": "", "why": "", "recommend": ""}}}))
 '''
 
 GH = r'''#!/usr/bin/env python3
@@ -128,8 +128,8 @@ class Base(unittest.TestCase):
         out, err = p.communicate(timeout=50)
         return json.loads(out) if p.returncode == 0 else err.strip()
 
-    def add(self, id, *args, repo="one", file="docs/a.md", task="Build it."):
-        return self.call("add", "--repo", repo, "--id", id, "--task", task, *(["--file", file] if file else []), *args)
+    def add(self, id, *args, repo="one", source="docs/a.md", task="Build it."):
+        return self.call("add", "--repo", repo, "--id", id, "--task", task, *(["--source", source] if source else []), *args)
 
     def work(self, fake="done", run="n", skip=(), **options):
         return self.call("work", "--run", run, *skip, FAKE=fake, **options)
@@ -165,7 +165,7 @@ class Queue(Base):
         self.assertTrue(Path(guard).samefile(ROOT / "agents" / "guard.py"))
         brief = (self.home / "brief").read_text()
         self.assertIn('Phase "2" only – ✓', brief)
-        self.assertIn("Its files:\n- `docs/a.md`", brief)
+        self.assertIn("Its sources:\n- `docs/a.md`", brief)
         self.assertNotIn("Earlier attempts", brief)
         self.assertTrue((self.home / "queue/finished/t.toml").exists())
         self.assertEqual(self.states(), {})
@@ -174,20 +174,20 @@ class Queue(Base):
         self.assertIn("no known task", self.add("x", "--after", "nope"))
         self.assertIn("gpt", self.add("x", "--model", "gpt"))
         self.assertIn("fable", self.add("x", "--model", "fable", repo="two").lower())
-        self.assertIn("no such file", self.add("x", file="docs/zzz.md"))
+        self.assertIn("no such file", self.add("x", source="docs/zzz.md"))
         for path in (str(self.root / "one/docs/a.md"), "../two/docs/a.md"):
-            self.assertIn("from the repo's root", self.add("x", file=path))
+            self.assertIn("from the repo's root", self.add("x", source=path))
         (self.root / "one/docs/a.md").write_text("edited")
         self.assertIn("differs", self.add("x"))
         self.assertFalse((self.home / "queue").exists())
 
     def test_add_accepts_a_dotted_path_and_a_taken_name(self):
-        self.add("t", file="./docs/a.md")
+        self.add("t", source="./docs/a.md")
         self.assertEqual(self.states(), {"t": "ready"})
         self.assertEqual(self.add("t")["queued"], "t-2")
 
     def test_a_task_needs_no_file(self):
-        self.add("t", file=None, task="Look into saved searches.")
+        self.add("t", source=None, task="Look into saved searches.")
         self.assertEqual(self.work()["status"], "done")
         brief = (self.home / "brief").read_text()
         self.assertTrue(brief.endswith("Look into saved searches."), brief[-80:])
@@ -198,7 +198,7 @@ class Queue(Base):
         self.git("one", "switch", "-qc", "feat")
         (self.root / "one/docs/n.md").write_text("new")
         self.commit("one")
-        self.assertEqual(self.add("n", file="docs/n.md")["waits_for_main"], ["docs/n.md"])
+        self.assertEqual(self.add("n", source="docs/n.md")["waits_for_main"], ["docs/n.md"])
         self.git("one", "switch", "-q", "main")
         self.assertIn("to reach main", self.states()["n"])
         self.git("one", "merge", "-q", "feat")
@@ -212,8 +212,8 @@ class Queue(Base):
         self.add("t")
         (self.home / "queue/broken.toml").write_text("repo = ")
         self.assertIn("can't read", self.states()["broken"])
-        for name, line, want in (("typo", 'task = "x"\nfile = ["docs/a.md"]', "unknown field: file"), ("list", 'task = ["a"]', "task must be text"),
-                                 ("none", "files = []", "task must be text"), ("text", 'task = "x"\nfiles = "a.md"', "files must be a list"),
+        for name, line, want in (("typo", 'task = "x"\nfiles = ["docs/a.md"]', "unknown field: files"), ("list", 'task = ["a"]', "task must be text"),
+                                 ("none", "sources = []", "task must be text"), ("text", 'task = "x"\nsources = "a.md"', "sources must be a list"),
                                  ("number", 'task = "x"\nafter = 5', "after must be a list"), ("lead", 'task = "x"\norchestrator = "opus"', "orchestrator must")):
             (self.home / f"queue/{name}.toml").write_text(f'repo = "one"\n{line}\n')
             self.assertIn(want, self.states()[name])
@@ -237,7 +237,7 @@ class Prerequisites(Base):
     def setUp(self):
         super().setUp()
         self.add("p")
-        self.add("d", "--after", "p", file="docs/b.md")
+        self.add("d", "--after", "p", source="docs/b.md")
 
     def test_a_blocked_or_failed_one_releases_nothing(self):
         for fake in ("blocked", "empty"):
@@ -377,7 +377,7 @@ class PullRequests(Base):
         super().setUp()
         self.remote("one")
         self.add("p")
-        self.add("d", "--after", "p", file="docs/b.md")
+        self.add("d", "--after", "p", source="docs/b.md")
 
     def test_the_link_is_found_in_any_wrapping(self):
         for n, text in enumerate((f"<{self.URL}>", f"{self.URL}.", f"[#7]({self.URL})", self.URL + "/files")):
@@ -385,6 +385,36 @@ class PullRequests(Base):
             (self.home / "queue/p.toml").unlink(missing_ok=True)
             self.assertEqual(self.work(run=str(n), PR=text)["pr"], self.URL)
             self.prs({self.URL: ["any", "MERGED"]})
+
+    def test_a_link_is_kept_as_it_is_and_never_waits(self):
+        for name in "pd":
+            (self.home / f"queue/{name}.toml").unlink()
+        link = "https://example.com//a/../b.md?x=1#y"
+        self.assertEqual(self.add("l", "--source", link, repo="two")["waits_for_main"], [])
+        self.assertEqual(self.states()["l"], "ready")
+        self.work("blocked")
+        self.assertIn(f"Its sources:\n- `docs/a.md`\n- `{link}`", (self.home / "brief").read_text())
+        self.assertIn("or a full link", self.add("x", source="example.com/b"))
+
+    def test_a_pr_and_its_review_count_once(self):
+        other = self.URL.replace("7", "8")
+        self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/o", "OPEN"]})
+        self.limit(tasks_per_repo=9)
+        self.work(PR=self.URL, LEFT="two findings")
+        (self.home / "queue/d.toml").unlink()
+        self.add("review", "--source", self.URL + "/files")
+        self.assertEqual(self.work(PR=self.URL)["task"], "review")
+        self.add("o")
+        self.assertEqual(self.states()["o"], "ready")  # two results, but one PR
+        self.work(PR=other)
+        self.add("new")
+        self.add("again", "--source", other)
+        self.assertIn("2 results", self.states()["new"])
+        self.assertEqual(self.states()["again"], "ready")  # adds no PR to read
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()['needs']))"
+        needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
+        self.assertEqual((needs[0]["text"], needs[0]["strong"], needs[0]["after"]), ("x", "Left for you:", "two findings"))
 
     def test_a_pr_the_worker_did_not_report_is_looked_up(self):
         self.prs({self.URL: ["feat/p", "OPEN"]})
