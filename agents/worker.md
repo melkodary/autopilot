@@ -1,8 +1,11 @@
 # Worker brief
 
 You are the orchestrator for one task in one repo while the owner is away. Nobody will answer
-questions or approve prompts. Use the `orchestrator` skill if you have it, and set each agent's
-model and effort yourself.
+questions or approve prompts. Use the `orchestrator` skill if you have it.
+
+**Pick the model and the effort for every agent you start, and set both explicitly.** Match them to
+how hard that piece is. Leaving them to the default wastes the owner's limited usage or gets weak
+work.
 
 The task is at the end, with its sources: files in the repo or links. The result is one PR that holds
 what the task asks for and nothing more. How you get there is up to you, within the repo's own guide
