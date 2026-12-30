@@ -114,7 +114,7 @@ def outcome(root, refs, result):
     if result["session"] in settled:
         return settled[result["session"]]
     repo = result["repo"]
-    if not result.get("pr") and repo not in refs:
+    if (not result.get("pr") or result.get("base")) and repo not in refs:
         try:
             refs[repo] = ap.main_ref(root / repo)
         except (RuntimeError, OSError):
@@ -125,19 +125,40 @@ def outcome(root, refs, result):
     return state
 
 
-def stacked(root, refs, result):
+def stacked(repo, result):
     """What the owner should know about the PR this one was built on, or nothing."""
-    if not (base := result.get("base")):
+    if not result.get("base"):
         return ""
-    below, said = name(base["task"], result["repo"]), stacking.latest(result)
-    state = outcome(root, refs, {**base, "repo": result["repo"]})
-    text = {"open": f"Built on {below}, so merge that one first.", "merged": f"Built on {below}, which is merged.",
-            "closed": f"Built on {below}, which you closed without merging, so its changes are in here too."}[state]
-    if said and said["how"] == "conflict":
+    pr, where, said = ap.pr_view(repo, result["pr"]), ap.ground(repo, result["base"]), stacking.latest(result)
+    if not pr or not where:
+        return f"Built on {name(result['base']['task'], result['repo'])}. GitHub can't be read now, so check that one before you merge."
+    now, below = where
+    title = name(now["task"], result["repo"])
+    if pr["state"] == "merged":  # and still here, so it isn't on main
+        lost = (ap.ground(repo, result) or (None, pr))[1]["state"] == "stranded"
+        return (f"It was merged into the branch of {title} after that one was merged, so it is not on main. Open a new PR from its branch, or delete the branch to give it up."
+                if lost else f"It was merged into {title}, and gets to main with that one.")
+    if below["state"] == "closed":
+        return f"Built on {title}, which you closed without merging, so its changes are in here too."
+    if below["state"] == "stranded":
+        return f"Built on {title}, which never got to main, so its changes are in here too."
+    target = "main" if below["state"] == "merged" else below["branch"]
+    text = f"Built on {title}, " + ("which is merged." if target == "main" else "so merge that one first.")
+    if pr["into"] != target and pr["into"] in stacking.chain(result["base"]):
+        text = f"Don't merge it yet: it still goes into the branch of a PR that is merged already. Autopilot points it at {'main' if target == 'main' else title} within minutes, unless it is paused or off."
+    how = said and said["how"]
+    if how == "conflict":
         text += " It conflicts with what changed there since. Queue a task that links this PR to solve it."
-    elif said and said["how"] == "updated":
+    elif how == "failed":
+        text += f" Autopilot could not update it: {said['onto']}."
+    elif how == "updated":
         text += " Autopilot has merged what changed there into it since, so the reported checks are from before that."
     return text
+
+
+def where(repo, result):
+    """Where the work is, if the PR doesn't say it all."""
+    return stacked(repo, result) if result.get("pr") else f"On the branch {result['branch']}." if result.get("branch") else ""
 
 
 def queue():
@@ -152,7 +173,6 @@ def queue():
         left = " ".join(report["left"])
         card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr")}
         first = next(iter(report["decisions"]), None)
-        no_pr = stacked(root, refs, r) if r.get("pr") else f"On the branch {r['branch']}." if r.get("branch") else ""
         ended = r["status"] == "done" and outcome(root, refs, r)
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
@@ -160,7 +180,7 @@ def queue():
                            "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended:
             needs.append({**card, "kind": "Review", "strong": "Check first:" if first else "Left for you:" if left else "",
-                          "after": first["what"] if first else left, "hint": no_pr,
+                          "after": first["what"] if first else left, "hint": where(root / r["repo"], r),
                           "text": f"Left for you: {left}" if first and left else "" if first else report["built"]})
         elif state.startswith("blocked"):
             q = report["question"]
@@ -170,7 +190,7 @@ def queue():
         elif state.startswith("partial"):
             needs.append({**card, "kind": "Partly done", "text": report["built"], "stuck": True,
                           "strong": "Left:" if left else "", "after": left,
-                          "hint": no_pr})
+                          "hint": where(root / r["repo"], r)})
         elif state.startswith("failed"):
             needs.append({**card, "kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again."
                           if state.startswith("failed to end") else f"It failed and has no attempts left. The last error: {r['error']}",

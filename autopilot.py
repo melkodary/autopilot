@@ -244,13 +244,32 @@ def is_on(repo, ref, commit):
 
 
 def pr_view(repo, pr):
-    """{state, into, commit}: into which branch it goes, and its merge commit. None if it can't be read."""
-    code, out = gh(repo, "pr", "view", pr, "--json", "state,baseRefName,mergeCommit")
+    """{state, branch, into, commit, at, fork}: the branch it is on and the one it goes into, its merge commit and
+    when it was merged. None if it can't be read."""
+    code, out = gh(repo, "pr", "view", pr, "--json", "state,headRefName,baseRefName,mergeCommit,mergedAt,isCrossRepository")
     try:
         found = json.loads(out) if code == 0 else {}
-        return {"state": found["state"].lower(), "into": found["baseRefName"], "commit": (found["mergeCommit"] or {}).get("oid")}
+        return {"state": found["state"].lower(), "branch": found["headRefName"], "into": found["baseRefName"],
+                "commit": (found["mergeCommit"] or {}).get("oid"), "at": found["mergedAt"] or "", "fork": found["isCrossRepository"]}
     except (ValueError, KeyError):
         return None
+
+
+def ground(repo, base):
+    """Where the work of this PR is now: (the PR, what GitHub says of it). That is another one further down if
+    it was merged into that. The state is "stranded" if it went into a branch that had been merged already,
+    so it never gets to main. None if GitHub can't tell."""
+    found = pr_view(repo, base["pr"])
+    below = base.get("base")
+    while found and found["state"] == "merged" and below:
+        if found["into"] != below["branch"]:  # further down, or main
+            below = below.get("base")
+            continue
+        under = pr_view(repo, below["pr"])
+        if under and under["state"] == "merged" and under["at"] < found["at"]:
+            return base, found | {"state": "stranded"}
+        base, found, below = below, under, below.get("base")
+    return found and (base, found)
 
 
 def review_state(repo, ref, event):
@@ -258,10 +277,10 @@ def review_state(repo, ref, event):
     branch = event.get("branch")
     pr = event.get("pr") or (find_pr(repo, branch) if branch and ref == "origin/main" else None)
     if pr and event.get("base"):
-        found = pr_view(repo, pr) or {"state": "open"}
-        if found["state"] == "merged" and found["into"] == event["base"]["branch"]:
-            return review_state(repo, ref, event["base"])  # it is on main once the PR below it is
-        return found["state"]
+        state = (ground(repo, event) or (None, {"state": "open"}))[1]["state"]
+        if state != "stranded":
+            return state
+        pr = None  # GitHub calls it merged, but only its branch can tell when it is on main
     if pr:
         code, state = gh(repo, "pr", "view", pr, "--json", "state", "-q", ".state")
         return state.lower() if code == 0 and state else "open"
@@ -283,10 +302,16 @@ def fetch_branch(repo, branch):
 def top_of(repo, results):
     """What a task that comes after all these open PRs can start from: the one that holds the others. Or
     None. As {task, session, branch, pr, head, base}."""
-    heads = [(r, fetch_branch(repo, r["branch"])) for r in results]
-    for r, head in heads:
-        if head and all(h and git(repo, "merge-base", "--is-ancestor", h, head)[0] == 0 for _, h in heads):
-            return {**{k: r[k] for k in ("task", "session", "branch", "pr")}, "head": head, "base": r.get("base")}
+    found = []
+    for r in results:
+        now, view = ground(repo, r) or (r, None)
+        if not view or view["state"] != "open" or view["fork"]:
+            return None
+        found.append(({**{k: now[k] for k in ("task", "session", "pr")}, "branch": view["branch"],
+                       "head": fetch_branch(repo, view["branch"]), "base": now.get("base")}))
+    for one in found:
+        if all(o["head"] and one["head"] and git(repo, "merge-base", "--is-ancestor", o["head"], one["head"])[0] == 0 for o in found):
+            return one
     return None
 
 
@@ -375,8 +400,12 @@ def look(config):
             id, deep, base = base["task"], deep + 1, last[base["task"]].get("base")
         return id, deep
 
-    def reviewed(result):
-        return review_state(root / result["repo"], refs[result["repo"]], result)
+    states = {}
+
+    def reviewed(result):  # asked once, so that one failing call can't make it two things in one look
+        if result["session"] not in states:
+            states[result["session"]] = review_state(root / result["repo"], refs[result["repo"]], result)
+        return states[result["session"]]
 
     usable = [t for t in tasks if not t["problem"]]
     needed = {t["repo"] for t in usable} | {last[i]["repo"] for t in usable for i in t["after"] if i in last}
@@ -450,8 +479,12 @@ def look(config):
         # that only mentions an open PR gets the same pass: at most one PR too many.
         own = {m[0] for s in t["sources"] if (m := PR_URL.match(s))}
         # A stack is one thing to review, so joining it adds none.
-        waiting = {open_results[t["repo"]][bottom(t["repo"], i)[0]] for i, pr in open_results[t["repo"]].items()
-                   if i != t["id"] and pr not in own} - own - mine_too
+        there, lowest_of = open_results[t["repo"]], {}
+        for i, pr in there.items():
+            low = there[bottom(t["repo"], i)[0]]
+            if low != pr or pr not in lowest_of:  # a review of a stacked PR doesn't know the stack
+                lowest_of[pr] = low
+        waiting = {lowest_of[pr] for i, pr in there.items() if i != t["id"]} - {lowest_of.get(pr, pr) for pr in own} - mine_too
         if len(waiting) >= limits["unreviewed_per_repo"]:
             return f"{len(waiting)} results in {t['repo']} wait for your review"
         return "ready"
@@ -946,7 +979,7 @@ def cmd_work(args):
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, interrupted)
 
-    if not getattr(args, "always", False):  # `watch` does this itself
+    if not getattr(args, "always", False):  # `watch` does this itself, all the time
         stacking.catch_up(config)
     while True:
         found = cmd_next(args)

@@ -81,7 +81,7 @@ class Watch:
     def __init__(self):
         self.child, self.started, self.found, self.seen = None, None, None, None
         self.usage, self.usage_at, self.active_at, self.active, self.tried = None, 0, 0, None, 0
-        self.limited, self.looked, self.broken = {}, 0, 0
+        self.limited, self.looked, self.broken, self.caught_up = {}, 0, 0, 0
         self.said = read(STATUS) or {}
         self.files = {f: f.stat().st_mtime_ns for f in self.code()}
         self.changed, self.paused = None, False
@@ -133,7 +133,6 @@ class Watch:
         """What is ready, in order. Asks GitHub only when a file changed, or after five minutes."""
         files = sorted((str(p), p.stat().st_mtime_ns) for p in [*ap.QUEUE.glob("*.toml"), ap.ORDER, ap.LEDGER, ap.LOCAL / "config.json"] if p.exists())
         if files != self.seen or time.time() - self.looked > GITHUB:
-            stacking.catch_up(config)
             ready = [t for t in ap.look(config) if ap.can_start(t)]
             self.found = ap.plan(ready, ap.events("claim"), None, float("inf"))
             self.seen, self.looked = files, time.time()
@@ -170,7 +169,11 @@ class Watch:
         """One look. Returns what to say, or the arguments to start a task with."""
         config, controls = ap.load_config(), ap.controls()
         self.paused = False
-        if self.busy():
+        busy = self.busy()
+        if not controls["held"] and time.time() - self.caught_up > GITHUB:  # also while a task runs, which takes hours
+            stacking.catch_up(config)
+            self.caught_up = time.time()
+        if busy:
             return "running", ""
         ap.tidy_up(config)
         if controls["held"]:

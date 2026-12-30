@@ -124,16 +124,20 @@ else:
 GH = r'''#!/usr/bin/env python3
 import json, os, sys
 file = os.environ["AUTOPILOT_HOME"] + "/prs.json"
-prs = json.load(open(file))  # url: [branch, state, the branch it goes into, its merge commit]
+prs = json.load(open(file))  # url: [branch, state, the branch it goes into, its merge commit, when it was merged]
 if sys.argv[2] == "edit":
+    if os.path.exists(os.environ["AUTOPILOT_HOME"] + "/no-edit"):
+        sys.exit(1)
     prs[sys.argv[3]][2] = sys.argv[sys.argv.index("--base") + 1]
     json.dump(prs, open(file, "w"))
 elif sys.argv[2] == "view":
     if sys.argv[3] not in prs:
         sys.exit(1)
     if "-q" not in sys.argv:
-        _, state, into, commit = [*prs[sys.argv[3]], "main", None][:4] if len(prs[sys.argv[3]]) == 2 else [*prs[sys.argv[3]], None][:4]
-        print(json.dumps({"state": state, "baseRefName": into, "mergeCommit": commit and {"oid": commit}}))
+        pr = prs[sys.argv[3]]
+        branch, state, into, commit, at = pr + ["main", None, None][len(pr) - 2:]
+        print(json.dumps({"state": state, "headRefName": branch, "baseRefName": into, "mergeCommit": commit and {"oid": commit},
+                          "mergedAt": at, "isCrossRepository": False}))
         sys.exit()
     print(prs[sys.argv[3]][1])
 else:
@@ -721,8 +725,20 @@ class Stacking(Base):
         self.assertEqual((ran["task"], ran["status"]), (id, "done"))
         self.git("one", "push", "-q", "origin", ran["branch"])
         self.open[id] = [ran["branch"], "OPEN", (ran.get("base") or {}).get("branch", "main")]
-        self.prs({self.pr[i]: p for i, p in self.open.items()})
+        self.sync()
         return ran
+
+    def sync(self):
+        self.prs({self.pr[i]: p for i, p in self.open.items()})
+
+    def goes_into(self, id):
+        return json.loads((self.home / "prs.json").read_text())[self.pr[id]][2]
+
+    def hint(self, id):
+        return next(n["hint"] for n in self.ui("ui.queue()['needs']") if n["task"] == id)
+
+    def on_main(self, id):
+        return f"-{id}-" in self.remote_git("ls-tree", "--name-only", "main")
 
     def commit_to(self, branch, file, text):
         """A commit on GitHub, made elsewhere."""
@@ -735,16 +751,20 @@ class Stacking(Base):
         for args in (["add", "."], ["commit", "-qm", "c"], ["push", "-q", "origin", f"HEAD:{branch}"]):
             subprocess.run(["git", *args], cwd=other, env=self.env, check=True)
 
-    def squash(self, id):
-        """Merges the PR as GitHub does with "Squash and merge", and deletes its branch."""
+    def squash(self, id, into="main", keep=False):
+        """Merges the PR as GitHub does with "Squash and merge", and deletes its branch. GitHub keeps its last commit."""
         branch, other = self.open[id][0], self.dir / "other"
-        self.commit_to("main", "elsewhere.txt", "main went on\n")
-        for args in (["merge", "-q", "--squash", f"origin/{branch}"], ["commit", "-qm", "squashed"], ["push", "-q", "origin", "HEAD:main"],
-                     ["push", "-q", "origin", f":{branch}"]):
+        self.commit_to("main", "elsewhere.txt", f"main went on before {id}\n")
+        for args in (["fetch", "-q"], ["checkout", "-q", "-B", "x", f"origin/{into}"], ["merge", "-q", "--squash", f"origin/{branch}"],
+                     ["commit", "-qm", "squashed"], ["push", "-q", "origin", f"HEAD:{into}"],
+                     ["push", "-q", "origin", f"origin/{branch}:refs/pull/{self.pr[id][-1]}/head"], *([] if keep else [["push", "-q", "origin", f":{branch}"]])):
             subprocess.run(["git", *args], cwd=other, env=self.env, check=True, capture_output=True)
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=other, text=True).strip()
-        self.open[id] = [branch, "MERGED", "main", commit]
-        self.prs({self.pr[i]: p for i, p in self.open.items()})
+        self.merges = getattr(self, "merges", 0) + 1
+        for i in self.open:
+            self.open[i][2] = self.goes_into(i)
+        self.open[id] = [branch, "MERGED", into, commit, f"2026-01-01T00:00:0{self.merges}Z"]
+        self.sync()
         return commit
 
     def ui(self, code):
@@ -754,10 +774,12 @@ class Stacking(Base):
     def remote_git(self, *args):
         return subprocess.run(["git", *args], cwd=self.dir / "one.git", capture_output=True, text=True).stdout.strip()
 
-    def catch_up(self):
+    def catch_up(self, says=""):
         code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, stacking; stacking.catch_up(autopilot.load_config())"
         p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
-        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertEqual(p.returncode, 0)
+        self.assertIn(says, p.stderr)
+        self.assertEqual(bool(p.stderr), bool(says), p.stderr)
 
 
 class StackStarting(Stacking):
@@ -809,6 +831,32 @@ class StackStarting(Stacking):
         self.add("apart", "--after", "a", "--after", "e", "--stack")
         self.assertIn("can't start from its PR", self.states()["apart"])
 
+    def test_a_review_of_a_stacked_pr_joins_its_stack(self):
+        self.limit(unreviewed_per_repo=2)
+        self.build("a")
+        self.build("b")
+        for id in "dc":
+            self.call("remove", id)
+        self.add("z")
+        self.add("review", source=self.pr["b"])
+        self.call("order", "review")
+        self.assertEqual(self.work(PR=self.pr["b"])["task"], "review")
+        self.assertEqual(self.states()["z"], "ready")
+        self.limit(unreviewed_per_repo=1)
+        self.add("fix", source=self.pr["b"])
+        self.assertEqual(self.states()["fix"], "ready")
+
+    def test_one_failing_call_to_github_does_not_break_the_look(self):
+        self.build("a")
+        self.open["a"][1] = "MERGED"
+        self.sync()
+        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot as ap
+calls, gh = [], ap.gh
+ap.gh = lambda *args: calls.append(1) or (gh(*args) if len(calls) == 1 else (1, ""))
+ap.look(ap.load_config())"""
+        p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
+        self.assertEqual(p.stderr, "")
+
     def test_a_source_may_be_in_the_pr_below(self):
         self.build("a")
         self.commit_to(self.open["a"][0], "docs/new.md", "spec\n")
@@ -828,6 +876,7 @@ class StackKeptUp(Stacking):
         self.commit_to(b["branch"], "shared.txt", "from b\n")
         self.commit_to(self.open["a"][0], "late.txt", "added to a while b was open\n")
         commit = self.squash("a")
+        self.git("one", "fetch", "-q", "--prune")  # so only GitHub knows how far a went
         self.catch_up()
         self.assertEqual(self.remote_git("show", f"{b['branch']}:shared.txt"), "from b")
         self.assertEqual(self.remote_git("show", f"{b['branch']}:late.txt"), "added to a while b was open")
@@ -835,6 +884,7 @@ class StackKeptUp(Stacking):
         own = self.remote_git("diff", "--name-only", f"main...{b['branch']}").split()
         self.assertEqual([f for f in own if not f.startswith("autopilot-b-")], ["shared.txt"])
         self.assertEqual(json.loads((self.home / "prs.json").read_text())[self.pr["b"]][2], "main")
+        self.git("one", "fetch", "-q", "--prune")
         after = self.remote_git("rev-parse", b["branch"])
         self.commit_to("main", "more.txt", "x\n")
         self.catch_up()
@@ -869,9 +919,102 @@ class StackKeptUp(Stacking):
         self.prs({self.pr[i]: p for i, p in self.open.items()})
         self.call("edit", "c", "--stack", "no")
         self.assertEqual(self.states()["c"], "waits for b to be merged")
-        self.open["a"][1] = "MERGED"
-        self.prs({self.pr[i]: p for i, p in self.open.items()})
+        self.assertIn("gets to main with that one", self.hint("b"))
+        self.squash("a")
         self.assertEqual(self.states()["c"], "ready")
+
+    def test_merged_too_late_into_the_pr_below_never_gets_to_main(self):
+        self.build("a")
+        self.build("b")
+        self.call("edit", "c", "--stack", "no")
+        self.squash("a", keep=True)
+        self.assertIn("Don't merge it yet", self.hint("b"))
+        self.squash("b", into=self.open["a"][0], keep=True)
+        self.assertFalse(self.on_main("b"))
+        self.assertEqual(self.states()["c"], "waits for b to be merged")
+        self.assertIn("not on main", self.hint("b"))
+
+    def test_a_conflict_still_points_it_at_main(self):
+        self.build("a")
+        b = self.build("b")
+        self.commit_to(b["branch"], "elsewhere.txt", "b\n")
+        self.squash("a", keep=True)
+        (self.home / "no-edit").touch()
+        self.catch_up(says="can't point it at main")
+        self.catch_up(says="can't point it at main")
+        self.assertIn("Don't merge it yet", self.hint("b"))
+        (self.home / "no-edit").unlink()
+        self.catch_up()
+        self.assertEqual(self.goes_into("b"), "main")
+        self.assertEqual([e["how"] for e in self.ledger("stack")], ["failed", "conflict"])
+
+    def test_merged_from_the_top_down(self):
+        a = self.build("a")
+        b = self.build("b")
+        c = self.build("c")
+        self.commit_to(b["branch"], "line.txt", "b\n")
+        self.catch_up()
+        self.commit_to(c["branch"], "line.txt", "c\n")
+        self.squash("b", into=a["branch"], keep=True)
+        self.catch_up()
+        self.assertEqual(self.goes_into("c"), a["branch"])
+        self.squash("a", keep=True)
+        self.catch_up()
+        self.assertEqual(self.goes_into("c"), "main")
+        self.assertEqual(self.remote_git("merge-base", "main", c["branch"]), self.remote_git("rev-parse", "main"))
+        self.assertEqual(self.remote_git("show", f"{c['branch']}:line.txt"), "c")
+        self.squash("c")
+        self.assertTrue(self.on_main("c"))
+        self.assertNotIn("conflict", [e["how"] for e in self.ledger("stack")])
+
+    def test_it_pushes_only_to_the_branch_github_names(self):
+        self.build("a")
+        b = self.build("b")
+        file = self.home / "ledger.jsonl"
+        file.write_text(file.read_text().replace(f'"branch": "{b["branch"]}"', '"branch": "main"'))
+        self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
+        main = self.remote_git("rev-parse", "main")
+        self.catch_up()
+        self.assertEqual(self.remote_git("rev-parse", "main"), main)
+        self.assertEqual(self.remote_git("show", f"{b['branch']}:fix.txt"), "fixed")
+        self.open["b"][0] = "main"
+        self.sync()
+        self.commit_to(self.open["a"][0], "fix.txt", "again\n")
+        self.catch_up(says="doesn't push to")
+        self.assertEqual(self.remote_git("rev-parse", "main"), main)
+
+    def test_the_repos_own_hooks_do_not_run(self):
+        self.build("a")
+        b = self.build("b")
+        hook = self.root / "one/.git/hooks/pre-push"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
+        self.catch_up()
+        self.assertEqual(self.remote_git("show", f"{b['branch']}:fix.txt"), "fixed")
+
+    def test_git_failing_is_not_a_conflict(self):
+        self.build("a")
+        self.build("b")
+        self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
+        real, fake = shutil.which("git"), self.dir / "bin/git"
+        fake.write_text(f'#!/bin/sh\n[ "$1" = merge-tree ] && exit 129\nexec {real} "$@"\n')
+        fake.chmod(0o755)
+        self.catch_up(says="git can't merge")
+        self.assertEqual([e["how"] for e in self.ledger("stack")], ["failed"])
+
+    def test_what_main_removed_stays_removed(self):
+        self.build("a")
+        b = self.build("b")
+        self.commit_to("main", "bad.txt", "bad\n")
+        other = self.dir / "other"
+        for args in (["fetch", "-q"], ["checkout", "-q", "-B", "x", f"origin/{b['branch']}"], ["merge", "-q", "--no-edit", "origin/main"],
+                     ["push", "-q", "origin", f"HEAD:{b['branch']}"], ["checkout", "-q", "-B", "x", "origin/main"], ["rm", "-q", "bad.txt"],
+                     ["commit", "-qm", "revert"], ["push", "-q", "origin", "HEAD:main"]):
+            subprocess.run(["git", *args], cwd=other, env=self.env, check=True, capture_output=True)
+        self.squash("a")
+        self.catch_up()
+        self.assertNotIn("bad.txt", self.remote_git("ls-tree", "--name-only", b["branch"]))
 
     def test_a_worker_that_paused_keeps_what_it_was_built_on(self):
         self.build("a")
@@ -944,8 +1087,9 @@ class Page(Base):
         self.assertEqual((first["cost"], first["agents"]), ("$1.50 at API prices", [{"role": "Review it", "on": "Opus, high effort"}]))
         self.assertEqual((second["cost"], second["agents"]), ("At least $2.50 at API prices", [
             {"role": "Find it", "on": "Explore, Haiku 5.5"}, {"role": "Fix it", "on": ""}]))
-        (folder / "s.jsonl").write_text(json.dumps(said("2026-01-01T10:01:00.000Z")) + '\n{"type": "cost-state"}\n')
-        self.assertEqual(self.ui("ui.nights()")[0]["tasks"][0]["cost"], "")  # kept in another way than we know
+        for odd in ({}, {"totalCostUSD": None}, {"totalCostUSD": "1.2"}):  # kept in another way than we know
+            (folder / "s.jsonl").write_text(json.dumps(said("2026-01-02T10:01:00.000Z")) + "\n" + json.dumps({"type": "cost-state", **odd}) + "\n")
+            self.assertEqual(self.ui("ui.nights()")[0]["tasks"][0]["cost"], "")
 
     def test_a_task_out_of_attempts_says_so_whatever_the_limit(self):
         self.limit(attempts=1)

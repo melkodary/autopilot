@@ -72,8 +72,12 @@ def spent(session, start, end):
             return {"cost": "", "agents": None}
         costs = cached(totals, path)
         agents = [cached(agent, m) for m in path.with_suffix("").glob("subagents/**/*.meta.json")]
+        return part(costs, agents, start, end)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {"cost": "", "agents": None}  # Claude Code may change what it keeps, and the page must go on
+
+
+def part(costs, agents, start, end):
     before = [c for c in costs if c[0] < start]
     until = [c for c in costs if not end or c[0] < end]
     cost = ""
