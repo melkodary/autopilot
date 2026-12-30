@@ -228,7 +228,10 @@ class Watch:
         except (Exception, SystemExit) as err:  # a config being edited, a disk that is full: say so and go on
             kind, what = "waiting", f"Waiting: something is wrong ({err})"
             self.broken = time.time() + 60
-        self.say(kind, what)
+        try:
+            self.say(kind, what)
+        except OSError as err:  # such as a full disk: the page then says what was last known
+            print(err, flush=True)
 
 
 def watch(args):
@@ -357,10 +360,12 @@ def off(args):
     if ap.lately() is not None:
         ap.append({"type": "off"})
     STATUS.unlink(missing_ok=True)  # or the next `on` would tell of every result in between
+    paused = ap.controls()["held"]
     ap.set_controls(held=False, keep_going_until=0)  # or the nightly run would be held for good
     now, waits = ap.running(ap.load_config()), [t for t in ap.paused() if (ap.QUEUE / f"{t}.toml").exists()]
     said = f"{now['task']} is still running, and ends or pauses by itself." if now else "Nothing is running."
-    return {"on": False, "now": said + (f" Paused, until it is on again: {', '.join(waits)}." if waits else "")}
+    return {"on": False, "now": said + (f" Paused, until it is on again: {', '.join(waits)}." if waits else "")} | (
+        {"pause": "\"Pause autopilot\" was cleared too, so a nightly run would start tasks again."} if paused else {})
 
 
 # The page's buttons

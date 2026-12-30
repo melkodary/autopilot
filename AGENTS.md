@@ -1,11 +1,11 @@
 # Autopilot, for agents
 
-- **This checkout may be the live one.** The nightly run uses the owner's checkout as it is,
-  unfinished edits and other branches included. Work in a separate worktree, or leave it on
+- **This checkout may be the live one.** Autopilot runs from the owner's checkout as it is, at any
+  time, unfinished edits and other branches included. Work in a separate worktree, or leave it on
   `main` with the tests passing.
-- **`autopilot.py` works on the owner's real queue.** `work` and `run` start a real worker on a real repo,
-  and `add`, `edit`, `order`, `retry`, `remove` and `end` write to the queue and the ledger. To try something, point `AUTOPILOT_HOME`
-  at a temporary folder whose `config.json` has a throwaway `root`, and `AUTOPILOT_CLAUDE` at a
+- **`autopilot.py` works on the owner's real queue.** Treat every command as live: some
+  start a real worker on a real repo, and most write to the queue or the ledger. To try something,
+  point `AUTOPILOT_HOME` at a temporary folder whose `config.json` has a throwaway `root`, and `AUTOPILOT_CLAUDE` at a
   stand-in. Without the stand-in, they still start the real Claude.
 - **`on` and `off` change what macOS runs for the owner**, whatever `AUTOPILOT_HOME` is. Leave them to the
   owner. The tests put stand-ins for `launchctl` first on the `PATH`.

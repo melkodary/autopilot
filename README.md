@@ -88,7 +88,7 @@ page shows. Use one of the two, not both.
 - A running task pauses at 85% of the 5-hour limit or 90% of the weekly one (`pause_at` in
   `local/config.json`), when you are back and the last hour's rate would use up the 5-hour limit, or
   when your usage can't be read. That goes for "Run now" too. It pauses at its next step, once the
-  agents it started are done, so it can take a while.
+  agents and commands it started are done, so it can take ten minutes or more.
 - A paused task goes on by itself, in the same session and before new ones, once a task may start
   again. Until then you can only remove it. It isn't a failure, and the pause isn't part of
   `worker_hours`. If its session is lost, it starts again on its branch.

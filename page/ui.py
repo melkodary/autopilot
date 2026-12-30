@@ -66,7 +66,8 @@ def nights():
         tasks, last = [], {}  # a task that was paused and went on has a row for each part, and counts once
         for c, r in (pair for pair in runs if pair[0]["run"] == run_id):
             if r:
-                status, to = r["status"], when(r)
+                # When a worker was found left behind says nothing about when it stopped.
+                status, to = r["status"], when(c) + timedelta(minutes=10) if r.get("orphan") else when(r)
             elif now and now["session"] == c["session"]:
                 status, to = "running", datetime.now(timezone.utc)
             else:
