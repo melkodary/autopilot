@@ -1363,6 +1363,9 @@ class Pausing(Pauses):
         self.assertEqual(self.call("list")["running"], "t")  # though this session has a result
         self.finish()
         self.ended("paused", "done")
+        ledger = (self.home / "ledger.jsonl").read_text()
+        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot as ap; print([r['status'] for c, r in ap.runs()], ap.left_behind())"
+        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "['paused', 'done'] []", ledger)
         first, again = self.ledger("claim")
         self.assertEqual((first["session"], first["branch"]), (again["session"], again["branch"]))
         self.assertNotIn(again["pid"], (None, first["pid"]))  # of the script that runs it now
