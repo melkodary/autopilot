@@ -64,7 +64,7 @@ article p{max-width:66ch;overflow-wrap:anywhere}
 .side li{padding:12px 0;border-top:1px solid var(--rule)}
 .side li b,.side li small{display:block}
 .side li small{font-size:14px;color:var(--soft)}
-.side ol li{display:flex;gap:14px}
+.side li{display:flex;gap:14px}
 .warning{background:var(--amber);border-radius:4px;padding:10px 14px}
 .meter{position:relative;height:10px;border-radius:2px;background:#cbd5e4}
 .meter i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#2c5fc4}
@@ -76,6 +76,15 @@ article p{max-width:66ch;overflow-wrap:anywhere}
 .icon:hover:enabled{background:#d5deeb;color:var(--ink)}
 .icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .icon:disabled{opacity:.35;cursor:default}
+.grip{flex:none;margin:-4px -10px 0 0;cursor:grab;touch-action:none}
+.side li.dragged{position:relative;z-index:1;background:#fff;border-radius:2px;box-shadow:0 0 0 8px #fff,0 6px 24px 8px rgb(16 27 52 / .25);user-select:none}
+.dragged .grip{cursor:grabbing}
+.drop-before,.drop-after{position:relative}
+.drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:#2c5fc4}
+.drop-after::before{top:auto;bottom:-2px}
+.running{padding:16px 18px;border-left:6px solid #2c5fc4}
+.running b,.running small{display:block;overflow-wrap:anywhere}
+.running small{font-size:14px;color:var(--soft)}
 .tools [role=alert]{flex-basis:100%;padding:0 12px 8px}
 .plain{min-height:44px;margin:-10px -8px;padding:0 8px;border:0;background:none;font-size:14px;color:var(--soft);text-decoration:underline;text-underline-offset:3px}
 .plain:hover{color:var(--ink)}
@@ -232,19 +241,21 @@ function runNow(t, button) {
   act('/run', t.id, button)
 }
 
-let moves = 0, sending = Promise.resolve()
-function move(t, by) {
+let moves = 0, sending = Promise.resolve(), dragging = false
+function move(t, to) {  // to: its place among the other tasks of the next run
   const q = queue, at = q.tonight.indexOf(t)
-  if (at >= 0) {  // shown at once: working out the queue again takes seconds
-    q.tonight.splice(at, 1)
-    q.tonight.splice(at + by, 0, t)
-  } else {  // its repo is full, so it takes the place of that repo's last task
+  if (at === to) return
+  // Shown at once: working out the queue again takes seconds.
+  if (at >= 0) q.tonight.splice(at, 1)
+  else {  // its repo is full, so that repo's last task makes room
     const last = q.tonight.findLastIndex(x => x.repo === t.repo)
     q.waiting.splice(q.waiting.indexOf(t), 1)
-    const [out] = q.tonight.splice(last, 1, t);
+    const [out] = q.tonight.splice(last, 1);
     [t.detail, out.detail] = [`${t.repo}, on the next run`, t.detail]
     q.waiting.unshift(out)
+    if (last < to) to--
   }
+  q.tonight.splice(to, 0, t)
   drawQueue()
   const place = q.tonight.indexOf(t) + 1, mine = ++moves
   const tasks = [...q.tonight, ...q.waiting.filter(x => x.ready)].map(x => x.id)
@@ -254,6 +265,53 @@ function move(t, by) {
     if (problem) say(problem)
     if (mine === moves) load()
   })
+}
+
+function drag(t, event) {
+  if (event.button || dragging) return
+  const grip = event.currentTarget, row = grip.closest('li'), list = $('tonight'), others = [...list.children].filter(li => li !== row)
+  const at = queue.tonight.indexOf(t), from = event.clientY + scrollY
+  let y = event.clientY, to = at
+  dragging = true
+  grip.setPointerCapture(event.pointerId)
+  row.classList.add('dragged')
+  const clear = () => others.forEach(li => li.classList.remove('drop-before', 'drop-after'))
+  function follow() {
+    if (!dragging) return
+    if (y < 60) scrollBy(0, -10)
+    else if (y > innerHeight - 60 && row.getBoundingClientRect().bottom < document.documentElement.scrollHeight - scrollY) scrollBy(0, 10)
+    row.style.transform = `translateY(${y + scrollY - from}px)`
+    clear()
+    to = others.filter(li => { const box = li.getBoundingClientRect(); return y > box.top + box.height / 2 }).length
+    if (at < 0 && y > list.getBoundingClientRect().bottom) to = at  // still among the waiting ones
+    if (to !== at) others[to] ? others[to].classList.add('drop-before') : others.at(-1).classList.add('drop-after')
+    requestAnimationFrame(follow)
+  }
+  function end(drop) {
+    if (!dragging) return
+    dragging = false
+    removeEventListener('keydown', escape, true)
+    grip.onpointermove = grip.onpointerup = grip.onpointercancel = null
+    clear()
+    row.classList.remove('dragged')
+    row.style.transform = ''
+    if (drop && to !== at) move(t, to)
+    else drawQueue()  // whatever arrived meanwhile
+  }
+  const escape = e => { if (e.key === 'Escape') end(false) }
+  addEventListener('keydown', escape, true)
+  grip.onpointermove = e => { y = e.clientY }
+  grip.onpointerup = () => end(true)
+  grip.onpointercancel = () => end(false)
+  follow()
+}
+
+function moveByKey(t, event) {
+  const by = {ArrowUp: -1, ArrowDown: 1}[event.key], at = queue.tonight.indexOf(t)
+  if (!by || dragging) return
+  event.preventDefault()
+  if (at < 0) { if (by < 0) move(t, queue.tonight.length) }
+  else if (queue.tonight[at + by]) move(t, at + by)
 }
 
 function needCard(n) {
@@ -377,40 +435,47 @@ function room(u) {
 }
 
 const ICONS = {
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
-  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  move: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
   run: '<path d="M7 4.5v15l12-7.5z"/>',
   edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9zM14.5 6l3.5 3.5"/>',
   remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'}
 
 function drawQueue() {
+  if (dragging) return  // the drop draws it
   const focused = document.activeElement?.id
   const q = queue, warning = usage?.limits.find(l => l.warning && (l.key !== 'fable' || q.fable_next))?.warning
   $('needs').replaceChildren(el('h2', {}, 'Needs you'), q.needs.length
     ? el('div', {className: 'sheet'}, q.needs.map(needCard)) : el('p', {}, 'Nothing to review or answer.'))
-  const tool = (what, t, label, onclick, disabled = false) => {
-    const button = el('button', {className: 'icon', id: `${what}-${t.id}`, ariaLabel: label, title: label, disabled, onclick})
+  const tool = (what, t, label, onclick) => {
+    const button = el('button', {className: 'icon', id: `${what}-${t.id}`, ariaLabel: label, title: label, onclick})
     button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[what]}</svg>`
     return button
   }
-  const item = (t, i) => el('div', {className: 'item'}, el('b', {}, t.name), el('small', {}, t.detail),
+  const grip = t => {
+    if (!t.ready || q.tonight.length + q.waiting.filter(x => x.ready).length < 2) return null
+    const button = tool('move', t, `Move ${t.name}: drag it, or use the up and down arrow keys`)
+    button.classList.add('grip')
+    button.onpointerdown = e => drag(t, e)
+    button.onkeydown = e => moveByKey(t, e)
+    return button
+  }
+  const item = t => el('div', {className: 'item'}, el('b', {}, t.name), el('small', {}, t.detail),
     el('div', {className: 'tools row'},
-      i !== undefined ? [tool('up', t, `Move ${t.name} up`, () => move(t, -1), i === 0), tool('down', t, `Move ${t.name} down`, () => move(t, 1), i === q.tonight.length - 1)]
-        : t.ready && q.tonight.some(x => x.repo === t.repo) ? tool('up', t, `Move ${t.name} into the next run`, () => move(t, 0)) : null,
       t.able ? tool('run', t, `Run ${t.name} now`, e => runNow(t, e.currentTarget)) : null,
       q.edit[t.id] ? tool('edit', t, `Edit ${t.name}`, () => openForm(t.id)) : null,
       tool('remove', t, `Remove ${t.name}`, e => act('/remove', t.id, e.currentTarget))))
   $('side').replaceChildren(
-    el('div', {className: 'stack'}, el('h2', {}, q.running ? 'Running now' : `Next run at ${q.runs_at}`),
-      q.running ? el('p', {}, q.running) : null,
+    ...(q.running ? [el('div', {className: 'stack'}, el('h2', {}, 'Running now'),
+      el('div', {className: 'sheet running'}, el('b', {}, q.running.name), el('small', {}, q.running.detail),
+        el('small', {}, `Started at ${clock(q.running.from)}, ${length(Math.max(0, Date.now() - q.running.from))} ago`)))] : []),
+    el('div', {className: 'stack'}, el('h2', {}, q.running && !q.running.by_hand ? 'Up next' : `Next run at ${q.runs_at}`),
       warning && q.tonight.length ? el('p', {className: 'warning'}, warning) : null,
-      q.tonight.length ? el('ol', {}, q.tonight.map((t, i) => el('li', {}, el('b', {}, i + 1), item(t, i))))
+      q.tonight.length ? el('ol', {id: 'tonight'}, q.tonight.map((t, i) => el('li', {}, el('b', {}, i + 1), item(t), grip(t))))
         : el('p', {}, 'Nothing is ready to run.'),
       el('div', {}, addButton)),
-    ...(q.waiting.length ? [el('div', {className: 'stack'}, el('h3', {}, 'Waiting'), el('ul', {}, q.waiting.map(t => el('li', {}, item(t)))))] : []),
+    ...(q.waiting.length ? [el('div', {className: 'stack'}, el('h3', {}, 'Waiting'), el('ul', {}, q.waiting.map(t => el('li', {}, item(t), grip(t)))))] : []),
     el('div', {className: 'stack'}, el('h3', {}, 'Room to run'), room(usage)))
-  const again = focused && $(focused)
-  if (again) (again.disabled ? $(focused.replace(/^(up|down)-/, (_, way) => way === 'up' ? 'down-' : 'up-')) : again)?.focus()
+  if (focused) $(focused)?.focus()
 }
 
 async function load() {
@@ -438,6 +503,8 @@ async function load() {
   }
 }
 load()
+// While a task runs, so that its end shows by itself.
+setInterval(() => { if (queue?.running && !document.hidden && !dragging && !$('add').open) load() }, 60000)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load() })
 </script>
 </body>

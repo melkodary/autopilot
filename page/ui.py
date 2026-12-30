@@ -157,7 +157,12 @@ def queue():
         return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "detail": detail,
                 "ready": t["state"] == "ready", "able": bool(t.get("able")) and not now}
 
-    return {"form": form, "edit": edit, "needs": needs, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
+    def doing(claim):
+        t = next((t for t in tasks if t["id"] == claim["task"] and t.get("model")), None)
+        return {"name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND),
+                "detail": claim["repo"] + (f", led by {t['model'].capitalize()} at {t['effort']} effort" if t else "")}
+
+    return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now),
             "runs_at": config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t, f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort") for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}

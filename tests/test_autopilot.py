@@ -660,6 +660,8 @@ class Page(Base):
         running = self.ui("[ui.nights()[0], ui.queue()]")
         self.assertIn("by hand", running[0]["label"])
         self.assertNotIn("one-c", running[1]["edit"])
+        now = running[1]["running"]
+        self.assertEqual((now["name"], now["detail"], now["by_hand"]), ("C", "one, led by Opus at high effort", True))
         os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
         end = time.time() + 20
         while not self.ledger():
