@@ -49,6 +49,7 @@ MODELS = ("fable", "opus", "sonnet", "haiku")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 STUCK = ("partial", "blocked", "failed")  # how the state of a task that waits for the owner starts
 GRACE = 10  # seconds a worker gets to clean up before it is killed
+PATIENCE = 120  # seconds a command such as `git fetch` gets
 USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
 LINK = re.compile(r"https?://\S+")
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
@@ -88,8 +89,18 @@ def load_config():
 
 
 def run(*cmd, cwd=None):
-    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
-    return p.returncode, p.stdout.strip()
+    """(its exit code, what it printed). One that hangs, as after a sleep, is ended with what it started."""
+    p = subprocess.Popen(cmd, cwd=cwd, text=True, start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        out = p.communicate(timeout=PATIENCE)[0].strip()
+        return p.returncode, out
+    except subprocess.TimeoutExpired:
+        return 124, ""
+    finally:
+        if p.returncode is None:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.communicate()
 
 
 def git(repo, *args):
@@ -106,14 +117,20 @@ def gh(repo, *args):
 def events(kind=None):
     if not LEDGER.exists():
         return []
-    log = [json.loads(line) for line in LEDGER.read_text().splitlines() if line.strip()]
+    log = []
+    for line in LEDGER.read_text().splitlines():
+        try:
+            log.append(json.loads(line))
+        except ValueError:  # empty, or cut short by a power cut
+            pass
     return [e for e in log if kind in (None, e["type"])]
 
 
 def append(event):
     event["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    cut_short = LEDGER.exists() and LEDGER.stat().st_size and not LEDGER.read_bytes().endswith(b"\n")
     with LEDGER.open("a") as f:
-        f.write(json.dumps(event) + "\n")
+        f.write("\n" * bool(cut_short) + json.dumps(event) + "\n")
 
 
 def take_lock(patience=1.0):
@@ -342,9 +359,15 @@ def look(config):
 
 
 def running(config):
-    """The claim of a worker still at it. One with no result is taken as crashed once it is old."""
+    """The claim of a worker still at it. One with no result is taken as crashed once it is old, unless its
+    script still runs: the time a worker gets stands still while the Mac sleeps."""
     stale = datetime.now(timezone.utc) - timedelta(hours=config["limits"]["stale_claim_hours"])
-    return next((c for c in left_behind() if datetime.fromisoformat(c["at"]) > stale), None)
+    return next((c for c in left_behind() if datetime.fromisoformat(c["at"]) > stale or at_work(c)), None)
+
+
+def at_work(claim):
+    """Whether the script that made this claim still runs. The number alone may be another program's by now."""
+    return "pid" in claim and "autopilot" in run("ps", "-ww", "-o", "command=", "-p", str(claim["pid"]))[1]
 
 
 def cmd_list(args):
@@ -382,20 +405,36 @@ def tidy_up(config):
 
 def stop_session(session):
     """Ends the worker with this session id, if it still runs, and what it started."""
-    def groups():
+    def workers():
         rows = (line.split(None, 2) for line in run("ps", "-axww", "-o", "pid=,pgid=,command=")[1].splitlines())
         # A worker leads its own group. Anything else that only mentions the id is left alone.
         return [int(r[1]) for r in rows if len(r) == 3 and r[0] == r[1] and f"--session-id {session}" in r[2]]
 
+    started = [group for worker in workers() for group in groups_under(worker)]
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        for group in groups():
-            try:
-                os.killpg(group, sig)
-            except ProcessLookupError:
-                pass
+        kill_groups(workers(), sig)
         end = time.monotonic() + GRACE
-        while groups() and time.monotonic() < end:
+        while workers() and time.monotonic() < end:
             time.sleep(0.1)
+    kill_groups(started, signal.SIGKILL)
+
+
+def groups_under(pid):
+    """The process groups of what this process started. A worker's shells each have one of their own."""
+    rows = [[int(n) for n in line.split()] for line in run("ps", "-ax", "-o", "pid=,ppid=,pgid=")[1].splitlines()]
+    found, groups = {pid}, set()
+    while more := [(child, group) for child, parent, group in rows if parent in found and child not in found]:
+        found |= {child for child, _ in more}
+        groups |= {group for _, group in more}
+    return groups
+
+
+def kill_groups(groups, sig):
+    for group in groups:
+        try:
+            os.killpg(group, sig)
+        except (ProcessLookupError, PermissionError):  # gone, which macOS also says as "not permitted"
+            pass
 
 
 def keep_awake():
@@ -664,16 +703,15 @@ def clean_env():
 
 def stop(worker):
     """End the worker and what it started: ask first, then kill."""
+    started = groups_under(worker.pid)
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(worker.pid, sig)
-        except ProcessLookupError:
-            return
+        kill_groups([worker.pid], sig)
         try:
             worker.communicate(timeout=GRACE)
-            return
+            break
         except subprocess.TimeoutExpired:
             pass
+    kill_groups(started, signal.SIGKILL)
 
 
 def launch(task, cwd, session, worktree, hours):
@@ -713,6 +751,8 @@ def cmd_work(args):
     by_hand = args.run.endswith(BY_HAND)
     # Held until this script ends, so two runs can't pick the same task.
     lock = take_lock()
+    if not lock and (left := left_behind()) and not any(at_work(c) for c in left):
+        lock = take_lock(3 * GRACE)  # `watch` holds it to stop a worker whose script is gone
     if not lock:
         now = running(config)
         if now and now["run"].endswith(BY_HAND) and not by_hand:
@@ -752,7 +792,7 @@ def cmd_work(args):
     worktree = f"autopilot-{task['id'][:50]}-{session[:4]}"
     branch = f"worktree-{worktree}"
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
-    append({"type": "claim", "run": args.run, "branch": branch, **same})
+    append({"type": "claim", "run": args.run, "branch": branch, "pid": os.getpid(), **same})
     keep_awake()
     broke = None
     try:

@@ -47,6 +47,12 @@ if mode not in ("blocked", "empty"):
 if mode in ("slow", "deaf"):
     open(home + "/working", "w").close()
     time.sleep(60)
+if mode == "stubborn":  # with a command in a group of its own, as Claude Code's shells are
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    shell = subprocess.Popen(["sleep", "61"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    open(home + "/shell", "w").write(str(shell.pid))
+    open(home + "/working", "w").close()
+    time.sleep(60)
 if mode == "wait":
     open(home + "/working", "w").close()
     while not os.path.exists(home + "/finish"):
@@ -133,6 +139,15 @@ class Base(unittest.TestCase):
 
     def save_config(self):
         (self.home / "config.json").write_text(json.dumps(self.config))
+
+    def assertGone(self, pid):
+        end = time.time() + 5
+        while time.time() < end:
+            state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+            if not state or state.startswith("Z"):
+                return
+            time.sleep(0.05)
+        self.fail(f"process {pid} still runs")
 
     def limit(self, **limits):
         self.config["limits"] |= limits
@@ -465,6 +480,36 @@ class Stopping(Base):
             self.assertFalse(self.alive())
             self.assertEqual(self.ledger()[-1]["status"], "stopped")
         self.assertEqual(self.work(run="next")["attempt"], 1)
+
+    def test_what_a_worker_started_ends_with_it(self):
+        self.limit(worker_hours=3 / 3600)
+        self.assertEqual(self.work("stubborn", grace=1)["status"], "failed")
+        self.assertGone(int((self.home / "shell").read_text()))
+
+    def test_a_long_sleep_does_not_make_a_running_task_look_crashed(self):
+        self.limit(stale_claim_hours=0)
+        p = self.start("work", "--run", "n", FAKE="slow")
+        self.addCleanup(p.communicate)
+        self.addCleanup(p.terminate)
+        self.wait_for("working")
+        self.assertEqual(self.call("list")["running"], "t")
+        p.terminate()
+        p.communicate()
+        self.assertIsNone(self.call("list")["running"])
+
+    def test_a_ledger_that_was_cut_short_is_read_on(self):
+        self.work("empty")
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write('{"type": "cla')
+        self.assertEqual(self.work()["attempt"], 2)
+        lines = (self.home / "ledger.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(l)["type"] for l in lines if l != '{"type": "cla'], ["claim", "result"] * 2)
+
+    def test_a_command_that_hangs_is_ended_with_what_it_started(self):
+        code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot; autopilot.PATIENCE = 0.5; "
+                f"print(autopilot.run('sh', '-c', 'sleep 62 & echo $! > {self.home}/shell; wait')[0])")
+        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True, timeout=20).strip(), "124")
+        self.assertGone(int((self.home / "shell").read_text()))
 
     def test_a_worker_that_cannot_start_does_not_stall_the_queue(self):
         result = self.work(AUTOPILOT_CLAUDE="/nowhere/claude")
@@ -1072,6 +1117,14 @@ class Holding(Watching):
         self.says("three tasks in a row hit a usage limit")
         self.stays(3)
 
+    def test_after_a_usage_limit_it_waits_for_the_reset_that_usage_shows(self):
+        code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always; from datetime import *; "
+                "always.ap.append({'type': 'result', 'status': 'limited', 'session': 's'}); w = always.Watch(); config = always.ap.load_config(); "
+                "soon, late = (datetime.now(timezone.utc) + timedelta(hours=h) for h in (3, 50)); "
+                "w.read_usage = lambda wait: {'five_hour': (99, soon), 'weekly': (95, late), 'fable': (1, None)}; "
+                "assert w.after_a_limit(config) == late.timestamp()")
+        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+
     def test_the_page_says_what_it_does(self):
         def program():
             out = subprocess.run([sys.executable, "-c", f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; "
@@ -1136,11 +1189,16 @@ class Surviving(Watching):
         self.kill_work()
         worker = int((self.home / "pid").read_text())
         self.assertTrue(self.alive())
+        session = self.ledger("claim")[0]["session"]
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "--session-id", session])  # in our group
+        self.addCleanup(other.communicate)
+        self.addCleanup(other.kill)
         (self.home / "working").unlink()
         self.watch()
         self.wait_for("working")
         with self.assertRaises(ProcessLookupError):
             os.kill(worker, 0)
+        self.assertIsNone(other.poll())  # it only mentions the session
         self.assertEqual([(r["status"], r["orphan"]) for r in self.ledger()], [("stopped", True)])
         self.assertIn(self.ledger()[0]["branch"], (self.home / "brief").read_text())  # its work is built on
         self.kill_work()
@@ -1172,6 +1230,24 @@ class Surviving(Watching):
         self.assertIsNone(p.poll())  # not while a task runs
         (self.home / "finish").touch()
         self.assertEqual(p.wait(10), 0)
+
+    def test_the_night_waits_for_a_worker_that_is_being_stopped(self):
+        self.fake("stubborn")
+        first = self.watch()
+        self.wait_for("working")
+        first.kill()
+        self.kill_work()
+        self.fake("done")
+        self.limit(unreviewed_per_repo=9)
+        self.press_pause()  # so that only the night starts something
+        self.watch()
+        time.sleep(1)  # into the two seconds it is given to end
+        (self.home / "controls.json").unlink()
+        self.assertNotEqual(self.work().get("reason"), "another run is at work")
+        self.assertGone(int((self.home / "shell").read_text()))
+
+    def press_pause(self):
+        (self.home / "controls.json").write_text('{"held": true}')
 
     def test_off_leaves_the_running_task_alone(self):
         self.watch()
