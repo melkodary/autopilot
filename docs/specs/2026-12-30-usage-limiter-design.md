@@ -60,8 +60,8 @@ An always-on autopilot shares the plan with the owner. It should use what they l
 - [x] Given a paused task and usage back under the marks, then the same session id goes on and the task
       ends with one report and one PR.
 - [x] Given a worker that is handing in its report, when a pause is asked for, then the report arrives.
-- [ ] Tried once by hand: a real worker on Opus in auto mode, in a throwaway repo, paused for over an
-      hour and resumed.
+- [x] Tried once by hand: a real worker on Opus in auto mode, in a throwaway repo, paused for over an
+      hour and resumed. Done on 30 December 2026, with a tiny task and a pause of 62 minutes.
 
 **Verify with:** `python3 tests/test_autopilot.py`
 
