@@ -2,7 +2,8 @@
 """The autopilot page, on this Mac only: python3 autopilot.py page
 
 It reads the ledger, the queue, GitHub and your Claude usage. It can add,
-edit, reorder, run, open, retry and remove a task, nothing else.
+edit, reorder, run, open, retry and remove a task, and hold or release
+the program that starts them, nothing else.
 """
 import argparse
 import hashlib
@@ -17,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import always
 import autopilot as ap
 from usage import usage
 
@@ -84,7 +86,7 @@ def nights():
         parts = [f"{number(n)} {SAY[s]}" for s, n in sorted(counts.items(), key=lambda i: list(SAY).index(i[0]))]
         said = ", ".join(parts) or "nothing ran"
         ran = f"{number(len(tasks)).capitalize()} {'task' if len(tasks) == 1 else 'tasks'} ran. " if tasks else ""
-        closing = end["why"] if end else "" if "running" in counts or run_id.endswith(ap.BY_HAND) else "The run ended without a closing note."
+        closing = end["why"] if end else ""
         out.append({"label": day(run_id), "headline": said[:1].upper() + said[1:],
                     "summary": ran + closing, "tasks": tasks})
     return out
@@ -138,13 +140,15 @@ def queue():
                           "strong": "Left:" if report["left"] else "", "after": report["left"],
                           "hint": no_pr})
         elif state.startswith("failed"):
-            needs.append({**card, "kind": "Failed", "text": f"It failed and has no attempts left. The last error: {r['error']}",
+            needs.append({**card, "kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again."
+                          if state.startswith("failed to end") else f"It failed and has no attempts left. The last error: {r['error']}",
                           "stuck": True})
     recent = sorted(reversed(recent), key=lambda r: -r["at"])  # of two in the same second, the later one first
     kinds = ("Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     ready = [t for t in tasks if t["state"] == "ready"]
-    now, tonight = ap.running(config), ap.plan(ready, ap.events("claim"), None, limits["tasks_per_repo"])
+    on = always.program()["on"]  # then there is no next night, and no limit per repo
+    now, tonight = ap.running(config), ap.plan(ready, ap.events("claim"), None, float("inf") if on else limits["tasks_per_repo"])
     waiting = [t for t in tasks if t not in tonight and not t["state"].startswith(ap.STUCK)
                and not (now and now["task"] == t["id"])]
 
@@ -180,7 +184,7 @@ def queue():
         return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND)}
 
     return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "recent": recent[:RECENT],
-            "runs_at": config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
+            "runs_at": None if on else config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
 
@@ -264,6 +268,12 @@ def run_now(task_id):
     return None
 
 
+def press(button, *args):
+    """One of the buttons that hold or release the program."""
+    button(*args)
+    answers["/queue"].forget()
+
+
 class Cached:
     """Keeps a slow answer for a while. One request works it out, the others wait for it."""
 
@@ -283,8 +293,11 @@ class Cached:
 
 actions = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
            "/remove": lambda sent: change(ap.cmd_remove, name=sent["task"]), "/add": add_task,
-           "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"])}
-answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180)}
+           "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
+           "/hold": lambda sent: press(always.set_held, bool(sent["on"])), "/keep-going": lambda sent: press(always.keep_going, bool(sent["on"])),
+           "/go-on": lambda sent: press(ap.cmd_go_on, None)}
+answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180),
+           "/program": Cached(always.program, 0)}
 
 
 class Page(BaseHTTPRequestHandler):
@@ -338,7 +351,7 @@ class Page(BaseHTTPRequestHandler):
 
 def version():
     """Changes whenever a file the page is made of does."""
-    files = [ap.ROOT / "autopilot.py", *sorted(Path(__file__).parent.glob("*.*"))]
+    files = [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", *sorted(Path(__file__).parent.glob("*.*"))]
     return "-".join(str(f.stat().st_mtime_ns) for f in files if f.suffix in (".py", ".html"))
 
 
@@ -350,7 +363,7 @@ def restart_on_change(started):
         try:
             now = version()
             if now != started and now == before:
-                for f in (ap.ROOT / "autopilot.py", *Path(__file__).parent.glob("*.py")):
+                for f in (ap.ROOT / "autopilot.py", ap.ROOT / "always.py", *Path(__file__).parent.glob("*.py")):
                     compile(f.read_text(), str(f), "exec")  # a half-finished edit must not take the page down
                 print("The files changed, so the page is starting again.", flush=True)
                 os.execv(sys.executable, [sys.executable, str(ap.ROOT / "autopilot.py"), *sys.argv[1:]])

@@ -9,9 +9,9 @@ and you merge everything.
    to review: the worker pushes its fixes to that PR's own branch.
 2. **Say "queue it"**, type `/queue`, or fill in "Add a task" on the page, which uses no agent. That
    writes one task file in `local/queue/`.
-3. **Overnight**, the dispatcher ([dispatcher.md](agents/dispatcher.md)) starts one orchestrator per
-   task ([worker.md](agents/worker.md)), each in its own worktree and branch. The orchestrator
-   chooses its own agents.
+3. **While you are away**, [always.py](always.py) starts one orchestrator per task
+   ([worker.md](agents/worker.md)), each in its own worktree and branch. The orchestrator chooses its
+   own agents. Or, with a nightly task, the dispatcher ([dispatcher.md](agents/dispatcher.md)) does.
 4. **Read the report**, look at the riskiest decisions, and merge or close each PR. To change
    something, queue a new task that links the PR. A spec that came from an idea is built only when
    you queue it too.
@@ -44,9 +44,13 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 1. `mkdir -p local && cp config.example.json local/config.json`, then set the folder your repos are in
    and name them. Git ignores `local/`.
 2. Link the skills, from this folder: `mkdir -p ~/.claude/skills && ln -sfn "$PWD"/skills/* ~/.claude/skills/`
-3. In the Claude app, add a nightly scheduled task in auto mode with the prompt "Read
-   <this folder>/agents/dispatcher.md and follow it. AUTOPILOT is <this folder>." A small model is enough.
-   Set `runs_at` in `local/config.json` to its time, which the page shows.
+3. `python3 autopilot.py on`. macOS then keeps autopilot and its page running, also after a restart.
+   `off` stops that, and lets a running task finish.
+
+Or let it work at night only: instead of step 3, add a nightly scheduled task in auto mode in the
+Claude app, with the prompt "Read <this folder>/agents/dispatcher.md and follow it. AUTOPILOT is
+<this folder>." A small model is enough. Set `runs_at` in `local/config.json` to its time, which the
+page shows. Use one of the two, not both.
 
 ## Use
 
@@ -59,6 +63,9 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 | Change what runs first | Drag a task on the page by its dots, or `python3 autopilot.py order <task> <task>` |
 | Run a task now | Choose it on the page, then Run now, or `python3 autopilot.py run <task>` |
 | Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
+| Let it work while you do, until your 5-hour limit resets | "Keep going" on the page |
+| Have nothing start | "Leave it all to me" on the page. Press it again to go on |
+| Let it go on after it stopped itself | "Go on" on the page, or `python3 autopilot.py go-on` |
 | Add a repo, or change a limit | `local/config.json` |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
 
@@ -75,6 +82,11 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 
 ## Good to know
 
+- Switched on, a task starts once you haven't used Claude Code on this Mac for 30 minutes and your
+  usage is under the `stop_at` marks in `local/config.json`. The page says what it waits for. It reads
+  the times in Claude Code's transcripts, not what was said.
+- It stops itself after two failures in a row, or three usage limits in a row, and tells you.
+- `tasks_per_repo` counts for the nightly run only.
 - A task waits until the files in its `sources` are on `main` (on GitHub, if the repo has a remote).
   A link never makes it wait. Workers can open public pages and what `gh` can reach.
 - Finished tasks move to `local/queue/finished/`.
@@ -99,4 +111,5 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
   starts again by itself when its files change.
 - The skills are in [skills](skills). `~/.claude/skills` holds a link to each, so moving this folder
   means making those links again.
-- The Claude app must be open and the Mac awake with its lid open.
+- The Mac must be awake with its lid open. On power, a running task keeps it awake. The Claude app must
+  be open for the nightly run only.

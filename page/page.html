@@ -34,6 +34,12 @@ header .act:hover{background:#ffc654}
 #strip{background:#1a2848;color:#eaf0fa}
 #strip .wrap{gap:0 40px;align-items:center;min-height:52px;padding-top:4px;padding-bottom:4px}
 #strip p>span{color:#b6c4dd}
+#strip .hold{gap:8px;margin-left:auto}
+@media(max-width:700px){#strip .hold{margin:4px 0 8px}}
+#strip .hold button{min-height:44px;padding:0 14px;border:1px solid #7f92bb;border-radius:4px;background:none;color:inherit;font-size:14px}
+#strip .hold button:not([aria-pressed=true]):hover{background:#26375f}
+#strip .hold [aria-pressed=true]{background:#eaf0fa;border-color:#eaf0fa;color:var(--night);font-weight:700}
+#strip .hold button:disabled{opacity:.6}
 .link{min-height:44px;padding:0;border:0;background:none;color:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .log{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px 32px;align-items:start;padding-top:24px;padding-bottom:56px}
 .nights button{display:block;width:100%;min-height:56px;padding:8px 14px;border:0;border-top:1px solid #dfe5ee;background:none;text-align:left}
@@ -200,7 +206,7 @@ form textarea{resize:vertical}
 <script>
 const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', Running: '--sky', Review: '--sky'}
 const $ = id => document.getElementById(id)
-let version = null, queue = null, usage = null, nights = null, picked = 0, open = null, view = location.hash === '#nights' ? 'nights' : 'queue'
+let version = null, program = null, queue = null, usage = null, nights = null, picked = 0, open = null, view = location.hash === '#nights' ? 'nights' : 'queue'
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag)
@@ -250,7 +256,7 @@ function drawNights() {
     el('div', {className: 'sheet nights', role: 'group', ariaLabel: 'Choose a night'}, nights.map((n, i) =>
       el('button', {id: `night-${i}`, ariaPressed: String(i === picked), onclick: () => { picked = i; open = 0; drawNights() }}, el('b', {}, n.label), el('small', {}, n.headline)))),
     el('div', {}, el('h1', {}, night.headline), el('p', {className: 'summary'}, night.summary), night.tasks.length ? timeline(night) : null)]
-    : [el('div', {}, el('h1', {}, 'No nights yet'), el('p', {className: 'summary'}, 'Add a task, or say \u201cqueue it\u201d about an idea or a spec in any of your repos. The first run after that shows up here.'))]))
+    : [el('div', {}, el('h1', {}, 'No nights yet'), el('p', {className: 'summary'}, 'Add a task, or say \u201cqueue it\u201d about an idea or a spec in any of your repos. What it does shows up here.'))]))
   if (focused) $(focused)?.focus()
 }
 
@@ -431,7 +437,7 @@ const PANELS = {
   done: t => [t.built ? el('p', {}, t.built) : null, facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]]),
     t.pr ? el('div', {className: 'buttons row'}, prLink(t)) : null],
   running: t => [...taskText(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`), el('p', {className: 'small soft'}, 'It can\u2019t be changed or stopped from here while it runs.')],
-  next: t => [...taskText(t, `Number ${queue.tonight.indexOf(t) + 1} on the next run`), tools(t)],
+  next: t => [...taskText(t, `Number ${queue.tonight.indexOf(t) + 1} ${queue.runs_at ? 'on the next run' : 'in line'}`), tools(t)],
   waiting: t => [...taskText(t, t.note), tools(t)]}
 function taskText(t, state) {
   return [t.task ? el('p', {className: 'said', dir: 'auto'}, t.task) : null,
@@ -572,14 +578,47 @@ const ICONS = {
 
 const meter = l => el('div', {className: 'meter', ariaHidden: 'true'}, el('i', {style: `width:${Math.min(l.used, 100)}%`}), el('b', {style: `left:${l.stop}%`}))
 
+// What the program that starts tasks is doing, and the owner's say in it.
+function hold() {
+  if (!program?.on || program.kind === 'off') return null
+  const press = (id, text, path, on, said, title) => el('button', {id, title, ...(on === null ? {} : {ariaPressed: String(on)}), onclick: async e => {
+    e.currentTarget.disabled = true
+    const problem = await post(path, {on: !on})
+    say(problem || said)
+    await look()
+    $(id)?.focus()
+    setTimeout(look, 6000)  // by then it has looked again too
+  }}, text)
+  return el('div', {className: 'hold row', role: 'group', ariaLabel: 'When autopilot works'},
+    program.kind === 'stopped' ? press('go-on', 'Go on', '/go-on', null, 'It starts tasks again.', 'Start tasks again') : null,
+    program.held ? null : press('keep-going', 'Keep going', '/keep-going', !!program.keep_going_until, program.keep_going_until ? 'It waits again while you work.' : 'It also starts tasks while you work, until your 5-hour limit resets.',
+      program.keep_going_until ? `Starts tasks while you work, until ${clock(program.keep_going_until)}` : 'Start tasks also while you work'),
+    press('leave-it', 'Leave it all to me', '/hold', program.held, program.held ? 'It starts tasks again.' : queue?.running ? 'Nothing new starts. The running task goes on to its end.' : 'Nothing starts until you press it again.', 'Start nothing until this is pressed again'))
+}
+async function look() {
+  try {
+    const r = await fetch('/program'), before = JSON.stringify(program)
+    if (!r.ok) return
+    program = await r.json()
+    if (!queue || dragging) return
+    // A task started or ended since the queue was read.
+    const behind = program.on && (program.kind === 'running') !== !!queue.running && !$('add').open
+    if (behind && !loading) load()
+    if (before === JSON.stringify(program)) return
+    const focused = document.activeElement?.id
+    drawTop()
+    if (focused && document.activeElement?.id !== focused) $(focused)?.focus({preventScroll: true})
+  } catch {}  // load() says so when the page is gone
+}
+
 function drawTop() {
   const q = queue, last = nights?.find(n => !n.tasks.some(t => t.status === 'Running')), r = q.running
   $('tab-queue').textContent = `Queue (${q.tonight.length + q.waiting.length + (r ? 1 : 0)})`
   addButton.disabled = false
   $('strip').replaceChildren(el('div', {className: 'wrap row'},
-    el('p', {}, el('span', {}, 'Now: '), r ? [el('button', {className: 'link', id: `row-running-${r.id}`, onclick: e => { show('queue'); choose('running', r.id, e) }}, r.name), `, for ${length(Math.max(0, Date.now() - r.from))}`] : 'nothing is running'),
-    el('p', {}, el('span', {}, `Next run at ${q.runs_at}: `), q.tonight.length ? `${q.tonight.length} ${q.tonight.length === 1 ? 'task' : 'tasks'}` : 'nothing is ready'),
-    last ? el('p', {}, el('span', {}, `${last.label}: `), el('button', {className: 'link', id: 'last-night', onclick: () => { picked = nights.indexOf(last); open = 0; drawNights(); show('nights') }}, last.headline)) : null))
+    el('p', {}, el('span', {}, 'Now: '), r ? [el('button', {className: 'link', id: `row-running-${r.id}`, onclick: e => { show('queue'); choose('running', r.id, e) }}, r.name), `, for ${length(Math.max(0, Date.now() - r.from))}`] : !program ? 'nothing is running' : program.text || 'starting a task'),
+    q.runs_at ? el('p', {}, el('span', {}, `Next run at ${q.runs_at}: `), q.tonight.length ? `${q.tonight.length} ${q.tonight.length === 1 ? 'task' : 'tasks'}` : 'nothing is ready') : null,
+    last ? el('p', {}, el('span', {}, `${last.label}: `), el('button', {className: 'link', id: 'last-night', onclick: () => { picked = nights.indexOf(last); open = 0; drawNights(); show('nights') }}, last.headline)) : null, hold()))
   const warning = usage?.limits.find(l => l.warning && (l.key !== 'fable' || q.fable_next))?.warning
   $('warning').hidden = !warning || !q.tonight.length
   $('warning').textContent = warning || ''
@@ -630,7 +669,7 @@ function drawQueue() {
       }}, `Show ${list.length - some.length} more`) : null)
   }
   if (chosen) { const found = find(); if (found) chosen.kind = found.kind }
-  const title = q.running && !q.running.by_hand ? 'Up next' : `Next run at ${q.runs_at}`
+  const title = !q.runs_at ? 'Next' : q.running && !q.running.by_hand ? 'Up next' : `Next run at ${q.runs_at}`
   const shown = [group('needs', 'Needs you', 'kinds'),
     group('next', title, '', filtered ? 'clear the filter to reorder' : movable ? 'drag to reorder' : '')
       || (filtered ? null : el('section', {className: 'group'}, el('h2', {}, title), el('p', {}, 'Nothing is ready to run.'))),
@@ -642,8 +681,10 @@ function drawQueue() {
 }
 $('words').oninput = () => { words = $('words').value; drawQueue() }
 
+let loading = false
 async function load() {
   const before = moves
+  loading = true
   try {
     const n = await fetch('/nights')
     version ??= n.headers.get('X-Version')
@@ -657,6 +698,7 @@ async function load() {
     const fresh = await r.json()
     if (before !== moves) return  // worked out before the last move, which loads again
     queue = fresh
+    await look()
     drawQueue()
     const u = await fetch('/usage')
     usage = u.ok ? await u.json() : {limits: []}
@@ -664,12 +706,15 @@ async function load() {
   } catch (err) {
     $('list').replaceChildren(el('h2', {}, 'Can\u2019t load the queue'), el('p', {}, `${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`))
     $('panel').hidden = true
+  } finally {
+    loading = false
   }
 }
 drawView()
 load()
-// While a task runs, so that its end shows by itself.
-setInterval(() => { if (queue?.running && !document.hidden && !dragging && !$('add').open) load() }, 60000)
+// So that what starts and ends shows by itself.
+setInterval(() => { if (!document.hidden) look() }, 10000)
+setInterval(() => { if (!document.hidden && !dragging && !$('add').open) load() }, 60000)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load() })
 </script>
 </body>

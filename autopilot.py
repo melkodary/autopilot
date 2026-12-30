@@ -12,8 +12,11 @@
   autopilot.py work --run ID                                run that task to its end
   autopilot.py end  --run ID --why TEXT --usage 5H WEEK FABLE   close the night, for the page
   autopilot.py page [--port N]                              open the page at http://localhost:8787
+  autopilot.py on | off                                     let macOS keep it running, or stop that
+  autopilot.py go-on                                        start tasks again after it stopped itself
+  autopilot.py watch                                        what `on` keeps running: starts tasks by itself
 
---run names the night (a date), so the per-repo limit counts within it. The ledger is
+--run names the night or the day (a date), so the per-repo limit counts within it. The ledger is
 append-only. This script writes nothing to a repo itself, apart from `git fetch`.
 """
 import argparse
@@ -21,11 +24,13 @@ import errno
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import signal
 import subprocess
 import sys
+import time
 import tomllib
 import unicodedata
 import uuid
@@ -38,6 +43,7 @@ LOCAL = Path(os.environ.get("AUTOPILOT_HOME", ROOT / "local"))  # the owner's ow
 LEDGER, QUEUE = LOCAL / "ledger.jsonl", LOCAL / "queue"
 FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"
 ORDER = QUEUE / "order.json"  # the owner's own order. Not in the task files: a changed file is a fresh start.
+CONTROLS = LOCAL / "controls.json"  # what the owner set with the page's two buttons
 BY_HAND = "-by-hand"  # how the name of a run that the owner started for one task ends
 MODELS = ("fable", "opus", "sonnet", "haiku")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -108,6 +114,58 @@ def append(event):
     event["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with LEDGER.open("a") as f:
         f.write(json.dumps(event) + "\n")
+
+
+def take_lock(patience=1.0):
+    """The ledger's lock, held for as long as a worker runs, or None. `watch` holds it for an instant
+    while it looks, so one try is not enough."""
+    lock, end = LEDGER.open("a"), time.monotonic() + patience
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return lock
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                lock.close()
+                return None
+            time.sleep(0.05)
+
+
+def controls():
+    try:
+        found = json.loads(CONTROLS.read_text())
+    except FileNotFoundError:
+        found = {}
+    return {"held": bool(found.get("held")), "keep_going_until": found.get("keep_going_until") or 0}
+
+
+def set_controls(**changes):
+    draft = CONTROLS.with_suffix(".new")
+    draft.write_text(json.dumps(controls() | changes))
+    draft.replace(CONTROLS)
+
+
+def lately():
+    """The results since `on` or the owner's last "Go on". None while it isn't switched on."""
+    found = None
+    for e in events():
+        if e["type"] == "on" or e["type"] == "go_on" and found is not None:
+            found = []
+        elif e["type"] == "off":
+            found = None
+        elif e["type"] == "result" and found is not None:
+            found.append(e)
+    return found
+
+
+def stopped_itself():
+    """Why nothing starts until the owner says "Go on", or None. A stopped run says nothing either way."""
+    ends = [r["status"] for r in lately() or [] if r["status"] != "stopped"]
+    if ends[-2:] == ["failed"] * 2:
+        return "two tasks in a row failed"
+    if ends[-3:] == ["limited"] * 3:
+        return "three tasks in a row hit a usage limit"
+    return None
 
 
 def main_ref(repo):
@@ -257,6 +315,8 @@ def look(config):
             return "done"
         if result and result["status"] in ("partial", "blocked") and result["version"] == t["version"]:
             return f"{result['status']}, waiting for you to edit it or try again"
+        if [r.get("orphan") for r in results if r["task"] == t["id"] and r["version"] == t["version"]][-2:] == [True] * 2:
+            return "failed to end twice, waiting for you"
         if len(tries) >= limits["attempts"]:
             return f"failed {len(tries)} times, waiting for you"
         for before in t["after"]:
@@ -283,10 +343,8 @@ def look(config):
 
 def running(config):
     """The claim of a worker still at it. One with no result is taken as crashed once it is old."""
-    finished = {r["session"] for r in events("result")}
     stale = datetime.now(timezone.utc) - timedelta(hours=config["limits"]["stale_claim_hours"])
-    return next((c for c in events("claim") if c["session"] not in finished
-                 and datetime.fromisoformat(c["at"]) > stale), None)
+    return next((c for c in left_behind() if datetime.fromisoformat(c["at"]) > stale), None)
 
 
 def cmd_list(args):
@@ -295,6 +353,67 @@ def cmd_list(args):
     return {"running": now and now["task"],
             "tasks": [{k: t.get(k) for k in ("id", "repo", "instruction", "sources", "model", "effort", "state")}
                       for t in look(config)]}
+
+
+def left_behind():
+    """Claims with no result. Unless somebody holds the lock, the script that would write it is gone.
+    Only a task's latest claim counts: a result for an older one would hide what came after it."""
+    finished = {r["session"] for r in events("result")}
+    latest = {c["task"]: c for c in events("claim")}
+    return [c for c in latest.values() if c["session"] not in finished]
+
+
+def tidy_up(config):
+    """Stops workers whose script is gone, and writes down that they stopped. Returns their claims."""
+    if not left_behind() or not (lock := take_lock(0)):
+        return []
+    with lock:
+        gone = left_behind()  # again: one may have ended before the lock was free
+        for claim in gone:
+            stop_session(claim["session"])
+            cwd = Path(config["root"]) / claim["repo"]
+            branch = own_branch(cwd, claim["branch"], None)
+            append({"type": "result", **{k: claim[k] for k in ("task", "repo", "version", "session")}, "status": "stopped",
+                    "orphan": True, "error": "autopilot itself was stopped while it ran", "branch": branch, "pr": None,
+                    "head": git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
+                    "model": None, "effort": None, "models": [], "report": None})
+    return gone
+
+
+def stop_session(session):
+    """Ends the worker with this session id, if it still runs, and what it started."""
+    def groups():
+        rows = (line.split(None, 2) for line in run("ps", "-axww", "-o", "pid=,pgid=,command=")[1].splitlines())
+        # A worker leads its own group. Anything else that only mentions the id is left alone.
+        return [int(r[1]) for r in rows if len(r) == 3 and r[0] == r[1] and f"--session-id {session}" in r[2]]
+
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for group in groups():
+            try:
+                os.killpg(group, sig)
+            except ProcessLookupError:
+                pass
+        end = time.monotonic() + GRACE
+        while groups() and time.monotonic() < end:
+            time.sleep(0.1)
+
+
+def keep_awake():
+    """Keeps the Mac awake until this script ends, if it is on power."""
+    try:
+        subprocess.Popen(["caffeinate", "-s", "-w", str(os.getpid())], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:  # not a Mac
+        pass
+
+
+def own_branch(cwd, branch, reported):
+    """The branch the work is on. The worker may have named its own: without a report, its worktree still tells."""
+    tree = cwd / ".claude" / "worktrees" / branch.removeprefix("worktree-")
+    for name in (reported, tree.is_dir() and git(tree, "branch", "--show-current")[1]):
+        if name and git(cwd, "rev-parse", "--verify", "--quiet", name)[0] == 0:
+            return name
+    return branch
 
 
 def plan(ready, claims, run_id, per_repo):
@@ -330,11 +449,12 @@ def cmd_next(args):
             sys.exit(f"{only} can't run now: {task['state']}")
         return chosen(task, [])
     claims, held, ready = events("claim"), [], []
+    per_repo = math.inf if getattr(args, "always", False) else config["limits"]["tasks_per_repo"]
     for t in look(config):
         tonight = sum(c["repo"] == t["repo"] and c["run"] == args.run for c in claims)
         if t["state"] == "ready" and any(name in t["model"] for name in args.skip):
             t["state"] = f"{t['model']} is over its usage limit"
-        if t["state"] == "ready" and tonight >= config["limits"]["tasks_per_repo"]:
+        if t["state"] == "ready" and tonight >= per_repo:
             t["state"] = f"{t['repo']} reached its limit for this run"
         if t["state"] == "ready":
             ready.append(t)
@@ -343,7 +463,7 @@ def cmd_next(args):
     if not ready:
         return {"next": None, "reason": "nothing ready", "held": held}
 
-    return chosen(plan(ready, claims, args.run, config["limits"]["tasks_per_repo"])[0], held)
+    return chosen(plan(ready, claims, args.run, per_repo)[0], held)
 
 
 def slug(name):
@@ -563,8 +683,11 @@ def launch(task, cwd, session, worktree, hours):
            "--session-id", session, "--name", f"autopilot: {task['id']}", "--worktree", worktree,
            "--permission-mode", "auto", "--permission-prompts", "none",
            "--settings", worker_settings(), "--strict-mcp-config"]
-    p = subprocess.Popen(cmd, cwd=cwd, env=clean_env(), text=True, start_new_session=True,
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        p = subprocess.Popen(cmd, cwd=cwd, env=clean_env(), text=True, start_new_session=True,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as err:  # a failure, not a stop: trying again and again would not help
+        return None, [], f"the worker can't start: {err}"
     try:
         out, err = p.communicate(brief(task), timeout=hours * 3600)
     except subprocess.TimeoutExpired:
@@ -587,18 +710,22 @@ def launch(task, cwd, session, worktree, hours):
 
 def cmd_work(args):
     config = load_config()
+    by_hand = args.run.endswith(BY_HAND)
     # Held until this script ends, so two runs can't pick the same task.
-    lock = LEDGER.open("a")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    lock = take_lock()
+    if not lock:
         now = running(config)
-        if now and now["run"].endswith(BY_HAND) and not args.run.endswith(BY_HAND):
+        if now and now["run"].endswith(BY_HAND) and not by_hand:
             # A task the owner started must not cost them the night. Usage has changed since, so
             # this goes back to the dispatcher instead of on to a task.
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            with LEDGER.open("a") as wait:
+                fcntl.flock(wait, fcntl.LOCK_EX)
             return {"waited_for": now["task"]}
         return {"next": None, "reason": "another run is at work"}
+    if not by_hand and controls()["held"]:
+        return {"next": None, "reason": "the owner holds it: \"Leave it all to me\" is on"}
+    if not by_hand and (why := stopped_itself()):
+        return {"next": None, "reason": f"it stopped itself, because {why}"}
 
     def interrupted(number, frame):
         for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
@@ -626,26 +753,24 @@ def cmd_work(args):
     branch = f"worktree-{worktree}"
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
     append({"type": "claim", "run": args.run, "branch": branch, **same})
+    keep_awake()
     broke = None
     try:
         report, models, error = launch(task, cwd, session, worktree, config["limits"]["worker_hours"])
-    except BaseException as err:  # stopped from outside, or it couldn't start
+    except BaseException as err:  # stopped from outside, or a mistake in this script
         report, models, error, broke = None, [], str(err) or repr(err), err
 
+    # Only a stop is free. A mistake would come back, so it has to count as a failure.
+    stopped = isinstance(broke, (SystemExit, KeyboardInterrupt))
     if report:
         status = report["status"]
-    elif broke:
+    elif stopped:
         status = "stopped"
     else:
         status = "limited" if USAGE_LIMIT.search(error) else "failed"
-    # The worker may have named its own branch. Without a report, its worktree still tells.
-    tree = cwd / ".claude" / "worktrees" / worktree
-    for name in (report and report["branch"], tree.is_dir() and git(tree, "branch", "--show-current")[1]):
-        if name and git(cwd, "rev-parse", "--verify", "--quiet", name)[0] == 0:
-            branch = name
-            break
+    branch = own_branch(cwd, branch, report and report["branch"])
     link = PR_URL.search(report["pr"]) if report else None
-    pr = link[0] if link else None if broke else find_pr(cwd, branch)
+    pr = link[0] if link else None if stopped else find_pr(cwd, branch)
     result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,
               "head": git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None,
               "model": task["model"], "effort": task["effort"], "models": models, "report": report}
@@ -670,6 +795,17 @@ def cmd_end(args):
     return {"ok": True}
 
 
+def cmd_go_on(args):
+    append({"type": "go_on"})
+    return {"ok": True}
+
+
+def cmd_always(args):
+    sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+    import always
+    return getattr(always, args.cmd)(args)
+
+
 def cmd_page(args):
     sys.path.insert(0, str(ROOT / "page"))
     import ui
@@ -692,6 +828,9 @@ def main():
         s = sub.add_parser(name)
         s.add_argument("--run", required=True)
         s.add_argument("--skip", action="append", default=[], help="a model to leave out, such as fable")
+        s.add_argument("--always", action="store_true", help="without the limit per repo, which is for a night")
+    for name in ("on", "off", "watch", "go-on"):
+        sub.add_parser(name)
     s = sub.add_parser("end")
     s.add_argument("--run", required=True)
     s.add_argument("--why", required=True)
@@ -720,7 +859,8 @@ def main():
     s.add_argument("--port", type=int, default=8787)
     args = p.parse_args()
     done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "edit": cmd_edit, "order": cmd_order,
-            "run": cmd_run, "retry": cmd_retry, "remove": cmd_remove, "end": cmd_end, "page": cmd_page}[args.cmd](args)
+            "run": cmd_run, "retry": cmd_retry, "remove": cmd_remove, "end": cmd_end, "page": cmd_page,
+            "go-on": cmd_go_on, "on": cmd_always, "off": cmd_always, "watch": cmd_always}[args.cmd](args)
     json.dump(done, sys.stdout, indent=2)
     print()
 

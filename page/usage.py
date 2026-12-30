@@ -62,11 +62,22 @@ def next_run(runs_at, now):
     return at if at > now else at + timedelta(days=1)
 
 
+def last_saved():
+    """The newest reading that the nightly run or `watch` left, or None."""
+    left = [e for e in ap.events("end") if e["usage"]][-1:]
+    try:
+        left.append(json.loads((ap.LOCAL / "usage.json").read_text()))
+    except (OSError, ValueError):
+        pass
+    return max(left, key=lambda e: datetime.fromisoformat(e["at"]), default=None)
+
+
 def usage():
     config, now = ap.load_config(), datetime.now().astimezone()
-    run, found, saved = next_run(config["runs_at"], now), live(now), None
+    # Switched on, there is no next run to wait for: a limit over its mark matters now.
+    run, found, saved = now if ap.lately() is not None else next_run(config["runs_at"], now), live(now), None
     if not found:
-        saved = next((e for e in reversed(ap.events("end")) if e["usage"]), None)
+        saved = last_saved()
         found = {k: (v, None) for k, v in saved["usage"].items()} if saved else {}
     limits = []
     for key, name, setting, _, waits in LIMITS:

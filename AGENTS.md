@@ -7,6 +7,8 @@
   and `add`, `edit`, `order`, `retry`, `remove` and `end` write to the queue and the ledger. To try something, point `AUTOPILOT_HOME`
   at a temporary folder whose `config.json` has a throwaway `root`, and `AUTOPILOT_CLAUDE` at a
   stand-in. Without the stand-in, they still start the real Claude.
+- **`on` and `off` change what macOS runs for the owner**, whatever `AUTOPILOT_HOME` is. Leave them to the
+  owner. The tests put stand-ins for `launchctl` first on the `PATH`.
 - **This repo is public.** Keep the owner's repo names, home-folder paths and anything from
   `local/` out of files and commit messages. The tests check the files, not the messages.
 
