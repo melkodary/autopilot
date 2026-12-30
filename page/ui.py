@@ -140,7 +140,7 @@ def queue():
         elif state.startswith("failed"):
             needs.append({**card, "kind": "Failed", "text": f"It failed and has no attempts left. The last error: {r['error']}",
                           "stuck": True})
-    recent.sort(key=lambda r: r["at"], reverse=True)
+    recent = sorted(reversed(recent), key=lambda r: -r["at"])  # of two in the same second, the later one first
     kinds = ("Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     ready = [t for t in tasks if t["state"] == "ready"]
