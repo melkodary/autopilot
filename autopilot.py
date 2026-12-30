@@ -723,7 +723,7 @@ def cmd_work(args):
             return {"waited_for": now["task"]}
         return {"next": None, "reason": "another run is at work"}
     if not by_hand and controls()["held"]:
-        return {"next": None, "reason": "the owner holds it: \"Leave it all to me\" is on"}
+        return {"next": None, "reason": "the owner holds it: \"Pause autopilot\" is on"}
     if not by_hand and (why := stopped_itself()):
         return {"next": None, "reason": f"it stopped itself, because {why}"}
 

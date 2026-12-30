@@ -170,7 +170,7 @@ class Watch:
             return "running", ""
         ap.tidy_up(config)
         if controls["held"]:
-            return "held", "Held by you"
+            return "held", "Paused by you"
         if why := ap.stopped_itself():
             return "stopped", f"Stopped itself: {why}"
         ready = self.look(config)
@@ -258,7 +258,7 @@ def program():
     elif said.get("kind") == "running":
         kind, text = "running", ""
     elif controls["held"]:
-        kind, text = "held", "Held by you"
+        kind, text = "held", "Paused by you"
     elif why:
         kind, text = "stopped", f"Stopped itself: {why}"
     elif said.get("kind") in (None, "held", "stopped"):  # the owner just changed that

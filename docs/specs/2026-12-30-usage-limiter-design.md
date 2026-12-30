@@ -31,13 +31,13 @@ An always-on autopilot shares the plan with the owner. It should use what they l
 - **Not a failure.** A pause is its own status, `paused`, and not an attempt. A paused task can't be
   edited, or run a second time; removing it gives up its session. If the session can't be
   resumed, the task starts again on its earlier branch, as a stopped one does today.
-- **The page** says why work is paused and when it is expected to go on. "Leave it all to me" now also
+- **The page** says why work is paused and when it is expected to go on. "Pause autopilot" now also
   pauses the running worker, and "Keep going" lets a paused one go on while usage
   is under the marks for starting.
 
 ## Acceptance checks
 
-- [ ] Given a running worker, when "Leave it all to me" is pressed, then it pauses at its next step.
+- [ ] Given a running worker, when "Pause autopilot" is pressed, then it pauses at its next step.
 - [ ] Given a worker and usage at 86%, when usage is next checked, then the worker ends with
       `tool_deferred`, the ledger says `paused`, and no attempt is counted.
 - [ ] Given a paused worker with a subagent running, then the subagent's work is finished and kept.

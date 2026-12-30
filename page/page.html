@@ -593,7 +593,7 @@ function hold() {
     program.kind === 'stopped' ? press('go-on', 'Go on', '/go-on', null, 'It starts tasks again.', 'Start tasks again') : null,
     program.held ? null : press('keep-going', 'Keep going', '/keep-going', !!program.keep_going_until, program.keep_going_until ? 'It waits again while you work.' : 'It also starts tasks while you work, until your 5-hour limit resets.',
       program.keep_going_until ? `Starts tasks while you work, until ${clock(program.keep_going_until)}` : 'Start tasks also while you work'),
-    press('leave-it', 'Leave it all to me', '/hold', program.held, program.held ? 'It starts tasks again.' : queue?.running ? 'Nothing new starts. The running task goes on to its end.' : 'Nothing starts until you press it again.', 'Start nothing until this is pressed again'))
+    press('leave-it', 'Pause autopilot', '/hold', program.held, program.held ? 'It starts tasks again.' : queue?.running ? 'Nothing new starts. The running task goes on to its end.' : 'Nothing starts until you press it again.', 'Start nothing until this is pressed again'))
 }
 async function look() {
   try {

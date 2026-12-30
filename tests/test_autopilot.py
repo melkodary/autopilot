@@ -993,12 +993,12 @@ class Holding(Watching):
     def test_held_by_the_owner_also_after_a_restart_and_for_the_night(self):
         self.press("ui.actions['/hold']({'on': True})")
         self.watch()
-        self.says("Held by you")
+        self.says("Paused by you")
         self.watchers[-1].kill()
         self.watch()
         self.stays(0)
         self.watchers[-1].kill()  # so that the night is not told that a run is at work
-        self.assertIn("Leave it all to me", self.work()["reason"])
+        self.assertIn("Pause autopilot", self.work()["reason"])
         self.assertEqual(self.call("run", "t")["status"], "done")
         self.add("u")
         self.watch()
@@ -1087,7 +1087,7 @@ class Holding(Watching):
         self.assertEqual((found["on"], found["kind"], runs_at), (True, "waiting", None))
         self.assertIn("you're working", found["text"])
         self.press("ui.actions['/hold']({'on': True})")
-        self.assertEqual(program()[0]["text"], "Held by you")
+        self.assertEqual(program()[0]["text"], "Paused by you")
         self.assertEqual(self.call("run", "t")["status"], "done")
         self.assertNotIn("closing note", json.dumps(program()[2]))
 

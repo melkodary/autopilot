@@ -64,7 +64,7 @@ page shows. Use one of the two, not both.
 | Run a task now | Choose it on the page, then Run now, or `python3 autopilot.py run <task>` |
 | Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
 | Let it work while you do, until your 5-hour limit resets | "Keep going" on the page |
-| Have nothing start | "Leave it all to me" on the page. Press it again to go on |
+| Have nothing start | "Pause autopilot" on the page. Press it again to go on |
 | Let it go on after it stopped itself | "Go on" on the page, or `python3 autopilot.py go-on` |
 | Add a repo, or change a limit | `local/config.json` |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
