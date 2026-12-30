@@ -47,6 +47,12 @@ These hold even where the repo's guide says otherwise.
 
 ## Report
 
-You end by filling in a report, which the owner reads on a page in the morning. Write it for someone
-who has not seen your work: plain sentences, no file lists. Say what happened: a check you did not
-run is "not run", and a failing one is "failed". Name any source you couldn't open.
+You end by filling in a report, which the owner reads on a page, often on a phone. The page draws each
+field as its own section, so put each fact in the field it belongs to, once. Write for someone who has
+not seen your work: short plain sentences, one point per item, no file lists and no Markdown.
+
+- `built` is the result on its own. `changes` says what it consists of.
+- In `checks`, a check you did not run is "not run", and one that ended with a failure is "failed",
+  also when your change did not cause it. The note says so.
+- `left` is only what the owner has to do. A problem you came across and did not fix goes in `noticed`.
+- Name any source you couldn't open in `left`.

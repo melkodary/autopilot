@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The autopilot page, on this Mac only: python3 autopilot.py page
 
-It reads the ledger, the queue, GitHub and your Claude usage. It can add,
-edit, reorder, run, open, retry and remove a task, and hold or release
-the program that starts them, nothing else.
+It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
+keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
+remove a task, and hold or release the program that starts them, nothing else.
 """
 import argparse
 import hashlib
@@ -21,6 +21,7 @@ from pathlib import Path
 
 import always
 import autopilot as ap
+from spent import spent
 from usage import usage
 
 STATUS = {"done": "Done", "partial": "Partly done", "blocked": "Question", "failed": "Failed",
@@ -57,6 +58,17 @@ def day(run_id):
         return run_id
 
 
+def sections(result):
+    """What the worker reported. In older reports the checks and what is left are one text each."""
+    report = {"built": "", "changes": [], "checks": [], "decisions": [], "left": [], "noticed": [],
+              "question": {"ask": "", "why": "", "recommend": ""}} | (result.get("report") or {})
+    if isinstance(report["checks"], str):
+        report["checks"] = [{"what": part, "result": "", "note": ""} for part in report["checks"].split("\n\n") if part.strip()]
+    if isinstance(report["left"], str):
+        report["left"] = [report["left"]] if report["left"].strip() else []
+    return report
+
+
 def nights():
     config = ap.load_config()
     claims, ends = ap.events("claim"), {e["run"]: e for e in ap.events("end")}
@@ -74,16 +86,18 @@ def nights():
                 status, to = "failed", when(c) + timedelta(minutes=10)
             last[c["session"]] = status
             r = r or {}
-            report = r.get("report") or {}
+            report = sections(r)
+            went_on = next((when(o) for o in claims if o["session"] == c["session"] and when(o) > when(c)), None)
             error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
             problem = error[:1].upper() + error[1:] or ("Still working." if status == "running" else "It stopped without leaving a result.")
             tasks.append({
                 "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
-                "status": STATUS[status], "built": report.get("built") or problem,
+                "status": STATUS[status], "built": report["built"] or problem, "reported": bool(r.get("report")), "pr": r.get("pr"),
                 "lead": f"{r['model'].capitalize()}, {r['effort']} effort" if r.get("model") else "",
-                "models": ", ".join(r.get("models") or []), "checks": report.get("checks", ""),
+                "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
-                "decisions": report.get("decisions", []), "left": report.get("left", "")})
+                **{k: report[k] for k in ("changes", "checks", "decisions", "left", "noticed", "question")},
+                **spent(c["session"], when(c), went_on)})
         end, counts = ends.get(run_id), Counter(last.values())
         parts = [f"{number(n)} {SAY[s]}" for s, n in sorted(counts.items(), key=lambda i: list(SAY).index(i[0]))]
         said = ", ".join(parts) or "nothing ran"
@@ -118,20 +132,20 @@ def queue():
     last = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
             for t in tasks if t["state"].startswith(ap.STUCK)}
     for r in (last | {r["task"]: r for r in ap.events("result")}).values():
-        state, report = states.get(r["task"], ""), r.get("report") or {}
+        state, report = states.get(r["task"], ""), sections(r)
+        left = " ".join(report["left"])
         card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr")}
-        first = next(iter(report.get("decisions", [])), None)
+        first = next(iter(report["decisions"]), None)
         no_pr = "" if r.get("pr") or not r.get("branch") else f"On the branch {r['branch']}."
         ended = r["status"] == "done" and outcome(root, refs, r)
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
-            recent.append({"id": r["task"], "built": report.get("built"), "name": card["title"], "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)),
+            recent.append({"id": r["task"], "built": report["built"], "name": card["title"], "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)),
                            "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended:
-            left = report.get("left")
             needs.append({**card, "kind": "Review", "strong": "Check first:" if first else "Left for you:" if left else "",
                           "after": first["what"] if first else left, "hint": no_pr,
-                          "text": f"Left for you: {left}" if first and left else "" if first else report.get("built")})
+                          "text": f"Left for you: {left}" if first and left else "" if first else report["built"]})
         elif state.startswith("blocked"):
             q = report["question"]
             needs.append({**card, "kind": "Question", "title": q["ask"] or card["title"], "text": q["why"],
@@ -139,7 +153,7 @@ def queue():
                           "hint": "Add your answer to the task and it runs again."})
         elif state.startswith("partial"):
             needs.append({**card, "kind": "Partly done", "text": report["built"], "stuck": True,
-                          "strong": "Left:" if report["left"] else "", "after": report["left"],
+                          "strong": "Left:" if left else "", "after": left,
                           "hint": no_pr})
         elif state.startswith("failed"):
             needs.append({**card, "kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again."

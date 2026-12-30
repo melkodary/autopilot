@@ -67,6 +67,7 @@ page shows. Use one of the two, not both.
 | Pause the running task, and have nothing start | "Pause autopilot" on the page. Press it again to go on |
 | Let it go on after it stopped itself | "Go on" on the page, or `python3 autopilot.py go-on` |
 | Add a repo, or change a limit | `local/config.json` |
+| See what a run cost and which subagents worked on it | Open its task under Nights. The cost is what the API would charge, not a bill. Both go when Claude Code deletes the session, after 30 days by default |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
 
 | Folder | Holds |

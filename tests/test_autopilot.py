@@ -70,8 +70,8 @@ if "--resume" in a:
         mode = "done"
     if mode == "done":
         print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
-            "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "checks": "", "decisions": [],
-            "left": "", "question": {"ask": "", "why": "", "recommend": ""}}}))
+            "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "changes": [], "checks": [], "decisions": [], "noticed": [],
+            "left": [], "question": {"ask": "", "why": "", "recommend": ""}}}))
     else:
         print(json.dumps({"is_error": True, "result": mode}))
     sys.exit()
@@ -114,8 +114,8 @@ elif mode == "empty":
     print(json.dumps({"result": "hi"}))
 else:
     print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
-        "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "checks": "", "decisions": [],
-        "left": os.environ.get("LEFT", ""), "question": {"ask": "", "why": "", "recommend": ""}}}))
+        "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "changes": [], "checks": [], "decisions": [], "noticed": [],
+        "left": list(filter(None, [os.environ.get("LEFT")])), "question": {"ask": "", "why": "", "recommend": ""}}}))
 '''
 
 GH = r'''#!/usr/bin/env python3
@@ -711,6 +711,49 @@ class Page(Base):
         self.assertEqual([n["title"] for n in queue["needs"]], ["T"])
         self.assertEqual(len(queue["tonight"]), 1)
 
+    def test_older_reports_have_the_same_sections(self):
+        self.add("t")
+        self.work()
+        result, = self.ledger()
+        result["report"] = {"status": "done", "branch": "b", "pr": "", "built": "x", "checks": "Tests passed.\n\nLint: not run.",
+                            "decisions": [{"what": "w", "if_you_disagree": "i"}], "left": "Deploy it.", "question": result["report"]["question"]}
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write(json.dumps(result) + "\n")
+        task = self.ui("ui.nights()")[0]["tasks"][0]
+        self.assertEqual([c["what"] for c in task["checks"]], ["Tests passed.", "Lint: not run."])
+        self.assertEqual((task["left"], task["changes"], task["noticed"]), (["Deploy it."], [], []))
+        self.assertEqual(self.ui("ui.queue()")["needs"][0]["text"], "Left for you: Deploy it.")
+
+    def test_a_task_shows_its_cost_and_its_subagents(self):
+        """A worker that was paused: each part shows what was spent and started in it."""
+        parts = [{"type": "claim", "run": run, "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": "s", "at": at}
+                 for run, at in (("2026-01-01", "2026-01-01T10:00:00+00:00"), ("2026-01-02", "2026-01-02T10:00:00+00:00"))]
+        (self.home / "ledger.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts))
+        self.assertEqual([(n["tasks"][0]["cost"], n["tasks"][0]["agents"]) for n in self.ui("ui.nights()")], [("", None)] * 2)
+
+        def said(at):
+            return {"type": "assistant", "timestamp": at}
+
+        def cost(dollars, **more):
+            return {"type": "cost-state", "totalCostUSD": dollars, **more}
+        folder = self.dir / "transcripts/a-project"
+        (folder / "s/subagents/deeper").mkdir(parents=True)
+        lines = [said("2026-01-01T10:01:00.000Z"), cost(1.5), said("2026-01-02T10:01:00.000Z"), cost(4, hasUnknownModelCost=True)]
+        (folder / "s.jsonl").write_text("\n".join(map(json.dumps, lines)) + '\n{"timestamp": "cut o')
+        for file, at, about in (
+                ("agent-1", "2026-01-01T10:05:00.000Z", {"agentType": "general-purpose", "description": "Review it", "model": "opus", "effort": "high"}),
+                ("deeper/agent-2", "2026-01-02T10:09:00.000Z", {"agentType": "general-purpose", "description": "Fix it"}),
+                ("agent-3", "2026-01-02T10:05:00.000Z", {"agentType": "Explore", "description": "Find it", "model": "claude-haiku-5-5"}),
+                ("agent-4", "2026-01-02T10:06:00.000Z", {"stoppedForCopy": True})):
+            (folder / f"s/subagents/{file}.meta.json").write_text(json.dumps(about))
+            (folder / f"s/subagents/{file}.jsonl").write_text(json.dumps(said(at)) + "\n")
+        second, first = (n["tasks"][0] for n in self.ui("ui.nights()"))
+        self.assertEqual((first["cost"], first["agents"]), ("$1.50 at API prices", [{"role": "Review it", "on": "Opus, high effort"}]))
+        self.assertEqual((second["cost"], second["agents"]), ("At least $2.50 at API prices", [
+            {"role": "Find it", "on": "Explore, Haiku 5.5"}, {"role": "Fix it", "on": ""}]))
+        (folder / "s.jsonl").write_text(json.dumps(said("2026-01-01T10:01:00.000Z")) + '\n{"type": "cost-state"}\n')
+        self.assertEqual(self.ui("ui.nights()")[0]["tasks"][0]["cost"], "")  # kept in another way than we know
+
     def test_a_task_out_of_attempts_says_so_whatever_the_limit(self):
         self.limit(attempts=1)
         self.add("t")
@@ -857,7 +900,7 @@ class Page(Base):
     def test_it_starts_again_when_its_files_change(self):
         copy = self.dir / "copy"
         (copy / "page").mkdir(parents=True)
-        for name in ("autopilot.py", "always.py", "pausing.py", "page/ui.py", "page/usage.py", "page/page.html"):
+        for name in ("autopilot.py", "always.py", "pausing.py", "page/ui.py", "page/spent.py", "page/usage.py", "page/page.html"):
             (copy / name).write_text((ROOT / name).read_text())
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))

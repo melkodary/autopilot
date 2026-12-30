@@ -66,17 +66,30 @@ def fields(**props):
     return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
 
 
-# What a worker hands back. The page and the nightly report are both made from this.
+def listed(what, items):
+    return {"type": "array", "description": what, "items": items}
+
+
+# What a worker hands back. The page and the nightly report are both made from this. Claude Code refuses
+# a report that doesn't fit, so its sections are always there. Lengths are only asked for: a worker that
+# kept breaking a hard limit would end with no report at all.
 REPORT = fields(
     status={"enum": ["done", "partial", "blocked"]},
     branch=text("the branch the work is on"),
     pr=text("the full URL of the PR the work is on, new or existing, or empty"),
     built=text("what the PR gives the owner, in one or two sentences: what someone can now do, or what a document says"),
-    checks=text("which checks ran and how each ended: passed, failed or not run"),
-    decisions={"type": "array", "description": "every choice the task, its sources or the guide did not settle, riskiest first",
-               "items": fields(what=text("what you decided and why, in one sentence"),
-                               if_you_disagree=text("how big the change would be, and what it touches"))},
-    left=text("steps skipped or left for the owner, or empty"),
+    changes=listed("what is different now, most important first, at most six", text("one change, in one short sentence")),
+    checks=listed("every check that ran or should have, one each", fields(
+        what=text("the check, in a few words, such as: Unit tests"),
+        result={"enum": ["passed", "failed", "not run"]},
+        note=text("what the result alone doesn't say, in one or two sentences: what failed, or why it was not run. Else empty"))),
+    decisions=listed("every choice the task, its sources or the guide did not settle, riskiest first", fields(
+        what=text("what you decided, in one short sentence"),
+        why=text("the reason, in one sentence"),
+        size={"enum": ["small", "medium", "large"], "description": "how much work it is to change if the owner disagrees"},
+        if_you_disagree=text("what that change touches, in one sentence"))),
+    left=listed("what the owner has to do, and any part of the task you skipped, one step each", text("one step, in one sentence")),
+    noticed=listed("problems you found and did not fix, outside this task", text("one problem, in one sentence")),
     question=fields(ask=text("only when blocked, else empty: the question, in one sentence"),
                     why=text("what is unclear and why a wrong guess would waste the task"),
                     recommend=text("your recommendation and its reason")))
