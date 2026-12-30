@@ -545,6 +545,24 @@ class PullRequests(Base):
         self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
         self.assertEqual((needs[0]["text"], needs[0]["strong"], needs[0]["after"]), ("x", "Left for you:", "two findings"))
 
+    def test_the_page_lists_what_was_merged_or_closed_lately(self):
+        other = self.URL.replace("7", "8")
+        self.limit(tasks_per_repo=9)
+        self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/o", "OPEN"]})
+        self.work(PR=self.URL)
+        self.add("o")
+        self.work(PR=other)
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; q = ui.queue(); print(json.dumps([q['recent'], q['needs']]))"
+
+        def page():
+            recent, needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+            return [(r["name"], r["how"], r["pr"]) for r in recent], [n["task"] for n in needs]
+        self.assertEqual(page(), ([], ["p", "o"]))  # it still waits for the owner, so it is shown once, there
+        self.prs({self.URL: ["feat/p", "MERGED"], other: ["feat/o", "OPEN"]})
+        self.assertEqual(page(), ([("P", "merged", self.URL)], ["o"]))
+        self.prs({self.URL: ["feat/p", "MERGED"], other: ["feat/o", "CLOSED"]})
+        self.assertEqual(page(), ([("O", "closed without a merge", other), ("P", "merged", self.URL)], []))
+
     def test_a_pr_the_worker_did_not_report_is_looked_up(self):
         self.prs({self.URL: ["feat/p", "OPEN"]})
         self.limit(worker_hours=3 / 3600)

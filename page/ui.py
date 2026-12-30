@@ -25,6 +25,7 @@ STATUS = {"done": "Done", "partial": "Partly done", "blocked": "Question", "fail
 SAY = {"done": "finished", "partial": "partly done", "blocked": "has a question", "failed": "failed",
        "limited": "hit a usage limit", "stopped": "stopped early", "running": "running"}
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+RECENT = 5
 settled = {}
 
 
@@ -89,26 +90,27 @@ def nights():
     return out
 
 
-def is_open(root, refs, result):
-    """Whether a result still waits for a merge. A merged or closed one is asked about only once."""
+def outcome(root, refs, result):
+    """merged | open | closed, for a finished result. A merged or closed one is asked about only once."""
     if result["session"] in settled:
-        return False
+        return settled[result["session"]]
     repo = result["repo"]
     if not result.get("pr") and repo not in refs:
         try:
             refs[repo] = ap.main_ref(root / repo)
         except (RuntimeError, OSError):
-            return True  # can't tell now, so keep showing it
-    if ap.review_state(root / repo, refs.get(repo), result) == "open":
-        return True
-    settled[result["session"]] = True
-    return False
+            return "open"  # can't tell now, so keep showing it
+    state = ap.review_state(root / repo, refs.get(repo), result)
+    if state != "open":
+        settled[result["session"]] = state
+    return state
 
 
 def queue():
     config = ap.load_config()
     root, limits, tasks = Path(config["root"]), config["limits"], ap.look(config)
     states, refs, needs = {t["id"]: t["state"] for t in tasks}, {}, []
+    recent = []
     last = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
             for t in tasks if t["state"].startswith(ap.STUCK)}
     for r in (last | {r["task"]: r for r in ap.events("result")}).values():
@@ -116,7 +118,12 @@ def queue():
         card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr")}
         first = next(iter(report.get("decisions", [])), None)
         no_pr = "" if r.get("pr") or not r.get("branch") else f"On the branch {r['branch']}."
-        if r["status"] == "done" and is_open(root, refs, r):
+        ended = r["status"] == "done" and outcome(root, refs, r)
+        if ended in ("merged", "closed"):
+            left_work = r.get("pr") or r.get("branch")
+            recent.append({"name": card["title"], "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)),
+                           "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
+        elif ended:
             left = report.get("left")
             needs.append({**card, "kind": "Review", "strong": "Check first:" if first else "Left for you:" if left else "",
                           "after": first["what"] if first else left, "hint": no_pr,
@@ -133,6 +140,7 @@ def queue():
         elif state.startswith("failed"):
             needs.append({**card, "kind": "Failed", "text": f"It failed and has no attempts left. The last error: {r['error']}",
                           "stuck": True})
+    recent.sort(key=lambda r: r["at"], reverse=True)
     kinds = ("Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     ready = [t for t in tasks if t["state"] == "ready"]
@@ -162,7 +170,7 @@ def queue():
         return {"name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND),
                 "detail": claim["repo"] + (f", led by {t['model'].capitalize()} at {t['effort']} effort" if t else "")}
 
-    return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now),
+    return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "recent": recent[:RECENT],
             "runs_at": config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t, f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort") for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}

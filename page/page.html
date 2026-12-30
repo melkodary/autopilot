@@ -82,6 +82,7 @@ article p{max-width:66ch;overflow-wrap:anywhere}
 .drop-before,.drop-after{position:relative}
 .drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:#2c5fc4}
 .drop-after::before{top:auto;bottom:-2px}
+.recent a{display:inline-flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:#2450a4;font-size:14px;text-underline-offset:3px}
 .running{padding:16px 18px;border-left:6px solid #2c5fc4}
 .running b,.running small{display:block;overflow-wrap:anywhere}
 .running small{font-size:14px;color:var(--soft)}
@@ -155,6 +156,7 @@ function el(tag, props = {}, ...kids) {
   return e
 }
 const clock = m => new Date(m).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})
+const date = m => new Date(m).toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'})
 const length = ms => { const m = Math.round(ms / 6e4); return (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min' }
 
 function timeline(night) {
@@ -474,6 +476,9 @@ function drawQueue() {
         : el('p', {}, 'Nothing is ready to run.'),
       el('div', {}, addButton)),
     ...(q.waiting.length ? [el('div', {className: 'stack'}, el('h3', {}, 'Waiting'), el('ul', {}, q.waiting.map(t => el('li', {}, item(t), grip(t)))))] : []),
+    ...(q.recent.length ? [el('div', {className: 'stack recent'}, el('h3', {}, 'Recently done'), el('ul', {}, q.recent.map(t =>
+      el('li', {}, el('div', {className: 'item'}, el('b', {}, t.name), el('small', {}, `${t.repo}, ${t.how}. Finished ${date(t.at)}.`),
+        t.pr ? el('a', {href: t.pr, target: '_blank', rel: 'noreferrer', ariaLabel: `Open the PR for ${t.name}`}, 'Open the PR') : null)))))] : []),
     el('div', {className: 'stack'}, el('h3', {}, 'Room to run'), room(usage)))
   if (focused) $(focused)?.focus()
 }

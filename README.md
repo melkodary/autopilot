@@ -52,7 +52,7 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 
 | To | Do this |
 |---|---|
-| Add a task, see the nights, what needs you and what is next | `python3 autopilot.py page`, then http://localhost:8787 |
+| Add a task, see the nights, what needs you, what is next and what was done lately | `python3 autopilot.py page`, then http://localhost:8787 |
 | See every task and why it waits | `python3 autopilot.py list` |
 | Take a task out | The bin on the page, or `python3 autopilot.py remove <task>`. Its file is kept in `local/queue/removed/` |
 | Change a task, or answer a blocked one | The pencil on the page, or edit the task file |
