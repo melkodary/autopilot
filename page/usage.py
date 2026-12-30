@@ -1,5 +1,6 @@
 """How much of the owner's plan is used: read from Claude Code now, or else saved by the last run."""
 import json
+import os
 import re
 import subprocess
 from datetime import datetime, timedelta
@@ -54,6 +55,33 @@ def live(now):
         return parse(json.loads(p.stdout)["result"], now)
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
         return None
+
+
+def save(found):
+    """Keeps a reading, for when the page can't read it, and the last hour's, for `rate`."""
+    now, five = datetime.now().astimezone(), found["five_hour"][0]
+    try:
+        hour = json.loads((ap.LOCAL / "usage.json").read_text()).get("hour", [])
+    except (OSError, ValueError):
+        hour = []
+    if hour and five < hour[-1][1]:  # the limit was reset meanwhile
+        hour = []
+    hour = [[at, used] for at, used in hour if at > now.timestamp() - 3600] + [[now.timestamp(), five]]
+    draft = ap.LOCAL / f"usage.{os.getpid()}.new"  # `watch` and a worker's script may both be at it
+    draft.write_text(json.dumps({"usage": {k: v for k, (v, _) in found.items()}, "at": now.isoformat(timespec="seconds"), "hour": hour}))
+    draft.replace(ap.LOCAL / "usage.json")
+    return hour
+
+
+def runs_out(found, hour):
+    """Whether the last hour's rate would use up the 5-hour limit before it resets. After less than a
+    quarter of an hour there is no rate to speak of."""
+    (start, before), (end, used) = hour[0], hour[-1]
+    if end - start < 900:
+        return False
+    reset = found["five_hour"][1]
+    left = reset.timestamp() - end if reset else 5 * 3600
+    return used + (used - before) / (end - start) * left >= 100
 
 
 def next_run(runs_at, now):

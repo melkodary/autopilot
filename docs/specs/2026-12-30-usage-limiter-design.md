@@ -1,6 +1,20 @@
-# Draft: pause workers while the owner needs the plan
+# Pause workers while the owner needs the plan
 
-**Status:** the owner approved the plan on 30 December 2026, not yet this text. From [this research](../research/usage-limiter.md).
+**Status:** built on 30 December 2026, after the owner approved the plan and asked for this to be
+built. The answers below were assumed and are the owner's to correct. From
+[this research](../research/usage-limiter.md).
+
+**Decided while building**
+
+- "Run now" while "Leave it all to me" is on runs the task, as before. Pressing it again pauses it.
+- "Keep going" also switches off the pause for the last hour's rate, or the two would take turns.
+- The rate needs a quarter of an hour of readings. A mark for pausing never counts as lower than the
+  one for starting.
+- A pause that is no longer needed before the worker got to it is taken back.
+- A task whose file is changed by hand while paused starts afresh, as any edited task does.
+- With the nightly run only, a paused task goes on in the next run.
+- In auto mode, Claude Code refuses the step a session paused at once, because its check of that step
+  is no longer valid. It tells the worker to try again, and that works.
 
 **Answers assumed, riskiest first**
 
@@ -37,13 +51,13 @@ An always-on autopilot shares the plan with the owner. It should use what they l
 
 ## Acceptance checks
 
-- [ ] Given a running worker, when "Leave it all to me" is pressed, then it pauses at its next step.
-- [ ] Given a worker and usage at 86%, when usage is next checked, then the worker ends with
+- [x] Given a running worker, when "Leave it all to me" is pressed, then it pauses at its next step.
+- [x] Given a worker and usage at 86%, when usage is next checked, then the worker ends with
       `tool_deferred`, the ledger says `paused`, and no attempt is counted.
-- [ ] Given a paused worker with a subagent running, then the subagent's work is finished and kept.
-- [ ] Given a paused task and usage back under the marks, then the same session id goes on and the task
+- [x] Given a paused worker with a subagent running, then the subagent's work is finished and kept.
+- [x] Given a paused task and usage back under the marks, then the same session id goes on and the task
       ends with one report and one PR.
-- [ ] Given a worker that is handing in its report, when a pause is asked for, then the report arrives.
+- [x] Given a worker that is handing in its report, when a pause is asked for, then the report arrives.
 - [ ] Tried once by hand: a real worker on Opus in auto mode, in a throwaway repo, paused for over an
       hour and resumed.
 

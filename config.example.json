@@ -10,7 +10,9 @@
     "stale_claim_hours": 6,
     "stop_at_5_hour_percent": 70,
     "stop_at_weekly_percent": 80,
-    "stop_at_fable_weekly_percent": 80
+    "stop_at_fable_weekly_percent": 80,
+    "pause_at_5_hour_percent": 85,
+    "pause_at_weekly_percent": 90
   },
   "repos": [
     { "name": "my-app" },

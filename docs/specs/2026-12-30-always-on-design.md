@@ -8,7 +8,7 @@ owner's to correct. Built in two PRs: this spec first, then
 
 1. **No more nightly report in the Claude app.** The page and a notification on the Mac replace it. So
    nothing reaches the owner's phone, unless they look at the PRs on GitHub.
-2. Until pausing is built, a task that has started runs to its end, up to `worker_hours`, also when the
+2. *No longer so: [pausing](2026-12-30-usage-limiter-design.md) is built.* Until pausing is built, a task that has started runs to its end, up to `worker_hours`, also when the
    owner comes back, and can use up the rest of the 5-hour limit. So the owner leaves this off, apart
    from trying it, until pausing is built too.
 3. The limit of two tasks per repo per night goes away. The limit on results waiting for review stays,

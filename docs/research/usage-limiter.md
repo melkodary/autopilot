@@ -113,6 +113,7 @@ About [deferring](https://code.claude.com/docs/en/hooks#defer-a-tool-call-for-la
   today, so it must learn the difference.
 - Resume with `--resume` and **no prompt**, and pass the permission mode and settings again.
 - The hook must let `StructuredOutput` through. In one trial it held back a finished worker's report.
+- In auto mode the deferred call is refused once on resuming ("no verdict"), and Claude makes it again.
 - The pause isn't instant: it waits for a long subagent or command to end.
 
 **What it costs.** The main session's prompt cache [lasts an hour](https://code.claude.com/docs/en/prompt-caching#cache-lifetime)

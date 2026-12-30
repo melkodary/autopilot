@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for workers: refuses pushes to the default branch, and merges.
+"""PreToolUse hook for workers: refuses pushes to the default branch, and merges. It also pauses a worker.
 
 It reads the command the way a shell splits it, so text inside a commit message or a PR body
 is left alone. It catches a worker that forgets or misreads the rule. It is not a sandbox: a
 script the worker writes and runs, or a command built inside a quoted "$(...)", is not seen here.
+
+To pause, it defers the main session's next step once the file it is given exists. Claude then ends,
+and the same session can go on later with that step. Subagents go on, or their work would be lost,
+and so does the report.
 """
 import json
 import os
@@ -158,4 +162,9 @@ class Shell:
 
 if __name__ == "__main__":
     data = json.load(sys.stdin)
-    Shell(data.get("cwd") or os.getcwd()).run(data.get("tool_input", {}).get("command", ""))
+    if sys.argv[1:] and os.path.exists(sys.argv[1]) and not data.get("agent_id") and data.get("tool_name") != "StructuredOutput":
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "defer"}}))
+        sys.exit()
+    command = data.get("tool_input", {}).get("command")
+    if isinstance(command, str):
+        Shell(data.get("cwd") or os.getcwd()).run(command)

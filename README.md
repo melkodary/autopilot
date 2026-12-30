@@ -38,7 +38,7 @@ PR's link in `sources`.
 
 ## Set up
 
-You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or later (tested on 3.14). Check
+You need a Mac with the Claude desktop app, Claude Code 2.1.349 or later, `gh` and Python 3.11 or later (tested on 3.14). Check
 `python3 --version`: the one that comes with macOS is too old.
 
 1. `mkdir -p local && cp config.example.json local/config.json`, then set the folder your repos are in
@@ -63,8 +63,8 @@ page shows. Use one of the two, not both.
 | Change what runs first | Drag a task on the page by its dots, or `python3 autopilot.py order <task> <task>` |
 | Run a task now | Choose it on the page, then Run now, or `python3 autopilot.py run <task>` |
 | Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
-| Let it work while you do, until your 5-hour limit resets | "Keep going" on the page |
-| Have nothing start | "Leave it all to me" on the page. Press it again to go on |
+| Let it start or go on while you work, until your 5-hour limit resets | "Keep going" on the page |
+| Pause the running task, and have nothing start | "Leave it all to me" on the page. Press it again to go on |
 | Let it go on after it stopped itself | "Go on" on the page, or `python3 autopilot.py go-on` |
 | Add a repo, or change a limit | `local/config.json` |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
@@ -85,17 +85,24 @@ page shows. Use one of the two, not both.
 - Switched on, a task starts once you haven't used Claude Code on this Mac for 30 minutes and your
   usage is under the `stop_at` marks in `local/config.json`. The page says what it waits for. It reads
   the times in Claude Code's transcripts, not what was said.
+- A running task pauses at 85% of the 5-hour limit or 90% of the weekly one (`pause_at` in
+  `local/config.json`), when you are back and the last hour's rate would use up the 5-hour limit, or
+  when your usage can't be read. That goes for "Run now" too. It pauses at its next step, once the
+  agents it started are done, so it can take a while.
+- A paused task goes on by itself, in the same session and before new ones, once a task may start
+  again. Until then you can only remove it. It isn't a failure, and the pause isn't part of
+  `worker_hours`. If its session is lost, it starts again on its branch.
 - It stops itself after two failures in a row, or three usage limits in a row, and tells you.
 - `tasks_per_repo` counts for the nightly run only.
 - A task waits until the files in its `sources` are on `main` (on GitHub, if the repo has a remote).
   A link never makes it wait. Workers can open public pages and what `gh` can reach.
 - Finished tasks move to `local/queue/finished/`.
 - A repo is skipped while too many of its results wait for your review, and a task that keeps
-  failing waits for you. `limits` in `local/config.json` sets both. Hitting a usage limit, or
-  stopping the run, doesn't count as a failure.
+  failing waits for you. `limits` in `local/config.json` sets both. Hitting a usage limit, stopping the
+  run or pausing it doesn't count as a failure.
 - Tasks you put in order run first, in that order. The rest follow: a run finishes the repo it is
   on, then goes to the one left longest. `local/queue/order.json` keeps your order.
-- Running a task now ignores the limits per repo and your usage, but not what a task waits for. Only one task
+- Running a task now ignores the limits per repo and the marks for starting, but not what a task waits for. Only one task
   runs at a time. If one is still going when the night starts, the night waits for it.
 - Workers can't merge or push to `main`: [guard.py](agents/guard.py) refuses it, for workers only.
   It catches mistakes. It is not a sandbox.

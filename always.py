@@ -23,7 +23,7 @@ NAMES = {"watch": "local.autopilot.watch", "page": "local.autopilot.page"}
 AGENTS = Path(os.environ.get("AUTOPILOT_AGENTS", Path.home() / "Library" / "LaunchAgents"))
 TRANSCRIPTS = Path(os.environ.get("AUTOPILOT_TRANSCRIPTS", Path.home() / ".claude" / "projects"))
 TICK = float(os.environ.get("AUTOPILOT_TICK", 5))  # seconds between looks at the queue's files
-STATUS, LOCK, READING = ap.LOCAL / "watch.json", ap.LOCAL / "watch.lock", ap.LOCAL / "usage.json"
+STATUS, LOCK = ap.LOCAL / "watch.json", ap.LOCAL / "watch.lock"
 AWAY = 30  # minutes without a request before the owner counts as away
 FRESH, AGAIN, GITHUB = 60, 300, 300  # seconds: usage to start on, usage over a mark, merges on GitHub
 HOUR = 3600
@@ -83,11 +83,11 @@ class Watch:
         self.limited, self.looked, self.broken = {}, 0, 0
         self.said = read(STATUS) or {}
         self.files = {f: f.stat().st_mtime_ns for f in self.code()}
-        self.changed = None
+        self.changed, self.paused = None, False
 
     @staticmethod
     def code():
-        return [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "page" / "usage.py"]
+        return [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "pausing.py", ap.ROOT / "page" / "usage.py"]
 
     def updated(self):
         """Whether autopilot's own files changed, have settled, and can be read."""
@@ -107,7 +107,8 @@ class Watch:
         results = ap.events("result")
         if "results" in self.said:
             for r in results[self.said["results"]:]:
-                notify(*ended(r))
+                if r["status"] != "paused":  # it only waits
+                    notify(*ended(r))
         if kind == "stopped" and self.said.get("kind") != "stopped":
             notify("Autopilot stopped itself", text)
         now = {"kind": kind, "text": text, "results": len(results)}
@@ -131,7 +132,7 @@ class Watch:
         """What is ready, in order. Asks GitHub only when a file changed, or after five minutes."""
         files = sorted((str(p), p.stat().st_mtime_ns) for p in [*ap.QUEUE.glob("*.toml"), ap.ORDER, ap.LEDGER, ap.LOCAL / "config.json"] if p.exists())
         if files != self.seen or time.time() - self.looked > GITHUB:
-            ready = [t for t in ap.look(config) if t["state"] == "ready"]
+            ready = [t for t in ap.look(config) if ap.can_start(t)]
             self.found = ap.plan(ready, ap.events("claim"), None, float("inf"))
             self.seen, self.looked = files, time.time()
         return self.found
@@ -141,13 +142,13 @@ class Watch:
         if time.time() - self.usage_at > wait:
             self.usage, self.usage_at = usage.live(datetime.now().astimezone()), time.time()
             if self.usage:
-                write(READING, {"usage": {k: v for k, (v, _) in self.usage.items()}, "at": datetime.now().astimezone().isoformat(timespec="seconds")})
+                usage.save(self.usage)
         return self.usage
 
     def after_a_limit(self, config):
         """Until when nothing starts because the last worker hit a usage limit, or 0."""
         since = ap.lately()
-        results = [r for r in (ap.events("result") if since is None else since) if r["status"] != "stopped"]
+        results = [r for r in (ap.events("result") if since is None else since) if r["status"] not in ("stopped", "paused")]
         if not results or results[-1]["status"] != "limited":
             return 0
         last = results[-1]
@@ -166,6 +167,7 @@ class Watch:
     def decide(self):
         """One look. Returns what to say, or the arguments to start a task with."""
         config, controls = ap.load_config(), ap.controls()
+        self.paused = False
         if self.busy():
             return "running", ""
         ap.tidy_up(config)
@@ -176,6 +178,7 @@ class Watch:
         ready = self.look(config)
         if not ready:
             return "idle", "Nothing is ready to start" if any(ap.QUEUE.glob("*.toml")) else "Nothing to do"
+        self.paused = bool(ready[0].get("paused"))
         if time.time() - self.tried < 60:
             return "waiting", "Waiting: the last task didn't start. It tries again in a minute"
         if (until := self.after_a_limit(config)) > time.time():
@@ -220,6 +223,8 @@ class Watch:
             if kind == "start":
                 self.start(what)
                 kind, what = "running", ""
+            elif self.paused and kind == "waiting":
+                what = re.sub("Starts( again)?", "Goes on", what.replace("Waiting", "Paused", 1))
         except (Exception, SystemExit) as err:  # a config being edited, a disk that is full: say so and go on
             kind, what = "waiting", f"Waiting: something is wrong ({err})"
             self.broken = time.time() + 60
@@ -353,8 +358,9 @@ def off(args):
         ap.append({"type": "off"})
     STATUS.unlink(missing_ok=True)  # or the next `on` would tell of every result in between
     ap.set_controls(held=False, keep_going_until=0)  # or the nightly run would be held for good
-    now = ap.running(ap.load_config())
-    return {"on": False, "now": f"{now['task']} is still running, and ends by itself." if now else "Nothing is running."}
+    now, waits = ap.running(ap.load_config()), [t for t in ap.paused() if (ap.QUEUE / f"{t}.toml").exists()]
+    said = f"{now['task']} is still running, and ends or pauses by itself." if now else "Nothing is running."
+    return {"on": False, "now": said + (f" Paused, until it is on again: {', '.join(waits)}." if waits else "")}
 
 
 # The page's buttons

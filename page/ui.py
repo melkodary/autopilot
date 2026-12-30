@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,9 +24,9 @@ import autopilot as ap
 from usage import usage
 
 STATUS = {"done": "Done", "partial": "Partly done", "blocked": "Question", "failed": "Failed",
-          "limited": "Hit a usage limit", "stopped": "Stopped", "running": "Running"}
+          "limited": "Hit a usage limit", "stopped": "Stopped", "paused": "Paused", "running": "Running"}
 SAY = {"done": "finished", "partial": "partly done", "blocked": "has a question", "failed": "failed",
-       "limited": "hit a usage limit", "stopped": "stopped early", "running": "running"}
+       "limited": "hit a usage limit", "stopped": "stopped early", "paused": "paused", "running": "running"}
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 RECENT = 5
 settled = {}
@@ -59,22 +60,22 @@ def day(run_id):
 def nights():
     config = ap.load_config()
     claims, ends = ap.events("claim"), {e["run"]: e for e in ap.events("end")}
-    results, now = {r["session"]: r for r in ap.events("result")}, ap.running(config)
+    runs, now = ap.runs(), ap.running(config)
     out = []
     for run_id in sorted({c["run"] for c in claims} | set(ends), reverse=True)[:14]:
-        tasks, counts = [], {}
-        for c in (c for c in claims if c["run"] == run_id):
-            r = results.get(c["session"])
+        tasks, last = [], {}  # a task that was paused and went on has a row for each part, and counts once
+        for c, r in (pair for pair in runs if pair[0]["run"] == run_id):
             if r:
                 status, to = r["status"], when(r)
             elif now and now["session"] == c["session"]:
                 status, to = "running", datetime.now(timezone.utc)
             else:
                 status, to = "failed", when(c) + timedelta(minutes=10)
-            counts[status] = counts.get(status, 0) + 1
+            last[c["session"]] = status
             r = r or {}
             report = r.get("report") or {}
-            problem = (r.get("error") or "")[:1].upper() + (r.get("error") or "")[1:] or ("Still working." if status == "running" else "It stopped without leaving a result.")
+            error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
+            problem = error[:1].upper() + error[1:] or ("Still working." if status == "running" else "It stopped without leaving a result.")
             tasks.append({
                 "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
                 "status": STATUS[status], "built": report.get("built") or problem,
@@ -82,10 +83,10 @@ def nights():
                 "models": ", ".join(r.get("models") or []), "checks": report.get("checks", ""),
                 "branch": r.get("branch") or c["branch"],
                 "decisions": report.get("decisions", []), "left": report.get("left", "")})
-        end = ends.get(run_id)
+        end, counts = ends.get(run_id), Counter(last.values())
         parts = [f"{number(n)} {SAY[s]}" for s, n in sorted(counts.items(), key=lambda i: list(SAY).index(i[0]))]
         said = ", ".join(parts) or "nothing ran"
-        ran = f"{number(len(tasks)).capitalize()} {'task' if len(tasks) == 1 else 'tasks'} ran. " if tasks else ""
+        ran = f"{number(len(last)).capitalize()} {'task' if len(last) == 1 else 'tasks'} ran. " if tasks else ""
         closing = end["why"] if end else ""
         out.append({"label": day(run_id), "headline": said[:1].upper() + said[1:],
                     "summary": ran + closing, "tasks": tasks})
@@ -146,10 +147,10 @@ def queue():
     recent = sorted(reversed(recent), key=lambda r: -r["at"])  # of two in the same second, the later one first
     kinds = ("Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
-    ready = [t for t in tasks if t["state"] == "ready"]
+    ready, paused = [t for t in tasks if t["state"] == "ready"], [t for t in tasks if t.get("paused") and t["state"] != "running"]
     on = always.program()["on"]  # then there is no next night, and no limit per repo
     now, tonight = ap.running(config), ap.plan(ready, ap.events("claim"), None, float("inf") if on else limits["tasks_per_repo"])
-    waiting = [t for t in tasks if t not in tonight and not t["state"].startswith(ap.STUCK)
+    waiting = [t for t in tasks if t not in tonight and t not in paused and not t["state"].startswith(ap.STUCK)
                and not (now and now["task"] == t["id"])]
 
     def called(id):
@@ -169,7 +170,7 @@ def queue():
             "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}"} for i, repo in earlier.items()]}
     edit = {t["id"]: {"name": name(t["id"], t["repo"]), "task": t["instruction"], "sources": "\n".join(t["sources"]),
                       "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"])}
-            for t in tasks if t["repo"] in form["repos"] and not (now and now["task"] == t["id"])}
+            for t in tasks if t["repo"] in form["repos"] and t not in paused and not (now and now["task"] == t["id"])}
 
     def about(t):
         return {"led": f"{t['model'].capitalize()}, {t['effort']} effort", "task": t["instruction"], "sources": t["sources"],
@@ -181,9 +182,10 @@ def queue():
 
     def doing(claim):
         t = next((t for t in tasks if t["id"] == claim["task"]), None)
-        return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND)}
+        return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND),
+                "pausing": (ap.PAUSES / claim["session"]).exists()}
 
-    return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "recent": recent[:RECENT],
+    return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) for t in paused], "recent": recent[:RECENT],
             "runs_at": None if on else config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}

@@ -32,7 +32,50 @@ if os.path.exists(home + "/fake"):
 if "/usage" in a:
     print(json.dumps({"result": open(home + "/usage").read()}))
     sys.exit()
-open(home + "/brief", "w").write(sys.stdin.read())
+said = sys.stdin.read()
+open(home + "/calls", "a").write(json.dumps({"args": a, "said": said}) + "\n")
+
+def step(tool, **who):
+    """Asks the hook in the settings, as Claude does before each step. False if it is held back."""
+    hook = json.loads(a[a.index("--settings") + 1])["hooks"]["PreToolUse"][0]
+    if tool != hook.get("matcher", tool):
+        return True
+    p = subprocess.run(hook["hooks"][0]["command"], shell=True, input=json.dumps({"tool_name": tool, "tool_input": {}, **who}), capture_output=True, text=True, check=True)
+    return '"defer"' not in p.stdout
+
+def steps(name, branch):
+    """Works in small steps, until it is told to finish or to pause."""
+    while mode != "report" and not os.path.exists(home + "/finish"):
+        time.sleep(0.05)
+        open(home + "/working", "w").close()
+        if not step("Read"):
+            if step("Read", agent_id="a1"):  # Claude waits for these before it ends
+                open(home + "/agent", "w").write("finished")
+            print(json.dumps({"is_error": False, "stop_reason": "tool_deferred", "result": "", "modelUsage": {"n": {}}}))
+            sys.exit()
+    while mode == "report" and not os.path.exists(home + "/pause/" + session):
+        open(home + "/working", "w").close()
+        time.sleep(0.05)
+    if not step("StructuredOutput"):
+        sys.exit("the report was held back")
+
+if "--resume" in a:
+    session = a[a.index("--resume") + 1]
+    open(home + "/pid", "w").write(str(os.getpid()))
+    if not os.path.exists(home + "/session-" + session):
+        sys.exit("No conversation found with session ID: " + session)
+    name, branch = open(home + "/session-" + session).read().split()
+    if mode in ("steps", "report"):
+        steps(name, branch)
+        mode = "done"
+    if mode == "done":
+        print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
+            "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "checks": "", "decisions": [],
+            "left": "", "question": {"ask": "", "why": "", "recommend": ""}}}))
+    else:
+        print(json.dumps({"is_error": True, "result": mode}))
+    sys.exit()
+open(home + "/brief", "w").write(said)
 open(home + "/args", "w").write(" ".join(a))
 open(home + "/pid", "w").write(str(os.getpid()))
 if mode == "deaf":
@@ -44,6 +87,11 @@ if mode not in ("blocked", "empty"):
     for n in "12":
         open(f"{tree}/{name}-{n}.txt", "w").write("x\n")
         subprocess.run("git add . && git commit -qm w", shell=True, cwd=tree, check=True)
+if mode in ("steps", "report"):
+    session = a[a.index("--session-id") + 1]
+    open(home + "/session-" + session, "w").write(name + " " + branch)
+    steps(name, branch)
+    mode = "done"
 if mode in ("slow", "deaf"):
     open(home + "/working", "w").close()
     time.sleep(60)
@@ -721,9 +769,9 @@ class Page(Base):
         return found, {l["key"]: l for l in found["limits"]}
 
     @staticmethod
-    def text(weekly, resets, fable=10):
+    def text(weekly, resets, fable=10, five=16):
         when = f"{resets:%b} {resets.day} at {resets.hour % 12 or 12}{resets:%p}".replace("AM", "am").replace("PM", "pm")
-        return (f"You are using your subscription\n\nCurrent session: 16% used \u00b7 2h 18m of 5h \u00b7 resets {when} (UTC)\n"
+        return (f"You are using your subscription\n\nCurrent session: {five}% used \u00b7 2h 18m of 5h \u00b7 resets {when} (UTC)\n"
                 f"Current week (all models): {weekly}% used \u00b7 day 5 of 7 \u00b7 resets {when} (UTC)\n"
                 f"Current week (Fable): {fable}% used \u00b7 resets {when} (UTC)\n")
 
@@ -762,7 +810,7 @@ class Page(Base):
     def test_it_starts_again_when_its_files_change(self):
         copy = self.dir / "copy"
         (copy / "page").mkdir(parents=True)
-        for name in ("autopilot.py", "always.py", "page/ui.py", "page/usage.py", "page/page.html"):
+        for name in ("autopilot.py", "always.py", "pausing.py", "page/ui.py", "page/usage.py", "page/page.html"):
             (copy / name).write_text((ROOT / name).read_text())
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -862,8 +910,10 @@ class Watching(Base):
                 except ProcessLookupError:
                     pass
 
-    def use(self, weekly, fable=10):
-        (self.home / "usage").write_text(Page.text(weekly, datetime.now(timezone.utc) + timedelta(days=2), fable))
+    def use(self, weekly, fable=10, five=16, hours=48):
+        draft = self.home / "usage.next"  # in one step, or it could be read half written
+        draft.write_text(Page.text(weekly, datetime.now(timezone.utc) + timedelta(hours=hours), fable, five))
+        draft.replace(self.home / "usage")
 
     def fake(self, mode):
         (self.home / "fake").write_text(mode)
@@ -1154,17 +1204,23 @@ class Surviving(Watching):
     def test_it_ends_itself_only_when_its_files_can_be_read(self):
         copy = self.dir / "copy"
         (copy / "page").mkdir(parents=True)
-        for name in ("autopilot.py", "always.py", "page/usage.py"):
+        for name in ("autopilot.py", "always.py", "pausing.py", "page/usage.py"):
             (copy / name).write_text((ROOT / name).read_text())
         shutil.copytree(ROOT / "agents", copy / "agents")
         (self.home / "queue/t.toml").unlink()
-        p = subprocess.Popen([sys.executable, copy / "autopilot.py", "watch"], env=self.env | {"AUTOPILOT_TICK": "0.1"}, stdout=subprocess.PIPE, text=True)
-        self.watchers.append(p)
+
+        def watch():
+            self.watchers.append(subprocess.Popen([sys.executable, copy / "autopilot.py", "watch"], env=self.env | {"AUTOPILOT_TICK": "0.1"}, stdout=subprocess.PIPE, text=True))
+            return self.watchers[-1]
+        p = watch()
         self.says("Nothing to do")
         good = (copy / "always.py").read_text()
         (copy / "always.py").write_text(good + "\ndef half(")
         time.sleep(1)
         self.assertIsNone(p.poll())
+        (copy / "always.py").write_text(good)
+        self.assertEqual(p.wait(10), 0)
+        p = watch()
         self.add("t")
         self.wait_for("working")
         (copy / "always.py").write_text(good + "\n")
@@ -1183,6 +1239,330 @@ class Surviving(Watching):
         self.ended("done")
 
 
+class Pauses(Watching):
+    """A worker pauses while the owner needs the plan, and the same session goes on later. The checks are
+    in the classes below."""
+
+    def setUp(self):
+        super().setUp()
+        self.env |= {"AUTOPILOT_TICK": "0.1", "AUTOPILOT_CHECK": "0.3"}
+        self.limit(unreviewed_per_repo=9)
+        self.add("t")
+        self.fake("steps")
+
+    def ui(self, code):
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps({code}))"
+        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+
+    def hold(self, on):
+        self.ui(f"ui.actions['/hold']({{'on': {on}}})")
+
+    def pause(self):
+        """Starts the task and pauses it with the button."""
+        self.watch()
+        self.wait_for("working")
+        self.hold(True)
+        self.ended("paused")
+
+    def calls(self):
+        return [json.loads(line) for line in (self.home / "calls").read_text().splitlines()]
+
+    def finish(self):
+        (self.home / "finish").touch()
+
+
+class Pausing(Pauses):
+    def test_the_owner_pauses_it_and_the_same_session_goes_on(self):
+        url = "https://github.com/o/r/pull/7"
+        self.prs({url: ["feat/x", "OPEN"]})
+        self.env |= {"PR": url, "BRANCH": "feat/x"}
+        self.pause()
+        self.assertFalse(self.alive())
+        self.stays(1)
+        self.assertIn("Leave it all to me", self.ledger()[0]["error"])
+        self.hold(False)
+        self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
+        self.assertEqual(self.call("list")["running"], "t")  # though this session has a result
+        self.finish()
+        self.ended("paused", "done")
+        first, again = self.ledger("claim")
+        self.assertEqual((first["session"], first["branch"]), (again["session"], again["branch"]))
+        self.assertEqual({r["session"] for r in self.ledger()}, {first["session"]})
+        before, after = self.calls()
+        self.assertEqual(after["said"], "")
+        args = after["args"]
+        self.assertEqual(args[args.index("--resume") + 1], first["session"])
+        self.assertNotIn("--worktree", args)
+        for setting in ("--settings", "--model", "--effort", "--permission-mode", "--permission-prompts", "--json-schema", "--name"):
+            self.assertEqual(args[args.index(setting) + 1], before["args"][before["args"].index(setting) + 1], setting)
+        self.assertEqual([r["pr"] for r in self.ledger()], [None, url])
+        self.assertEqual(self.ledger()[1]["models"], ["m", "n"])
+        self.assertEqual(self.states(), {})
+        self.wait_for("osascript")
+        told = [json.loads(line)[-2] for line in (self.home / "osascript").read_text().splitlines()]
+        self.assertEqual(told, ["t is done"])
+
+    def test_a_mark_pauses_it_and_costs_no_attempt(self):
+        for over, under in (({"weekly": 5, "five": 86}, {"weekly": 5, "five": 84}), ({"weekly": 91}, {"weekly": 89})):
+            with self.subTest(over):
+                for name in ("working", "finish"):
+                    (self.home / name).unlink(missing_ok=True)
+                before = len(self.ledger("claim"))
+                if before:
+                    self.add("again")
+                self.use(5)
+                self.watch()
+                self.wait_for("working")
+                self.use(**under)
+                self.stays(before + 1)
+                self.assertTrue(self.alive())  # over the marks for starting, which don't pause
+                self.use(**over)
+                self.until(lambda: len(self.ledger()) == before + 1, "the pause")
+                self.assertEqual(self.ledger()[-1]["status"], "paused")
+                self.assertIn("% used", self.ledger()[-1]["error"])
+                self.says("Paused for the")
+                self.assertEqual(self.call("next", "--run", "x")["next"]["attempt"], 1)
+                self.use(**under)
+                self.stays(before + 1)  # until it is under the marks for starting
+                self.use(5)
+                self.until(lambda: len(self.ledger("claim")) == before + 2, "it goes on")
+                self.finish()
+                self.until(lambda: len(self.ledger()) == before + 2, "its result")
+                self.assertEqual(self.ledger()[-1]["status"], "done")
+                self.watchers[-1].kill()
+                self.watchers[-1].wait()
+
+    def test_usage_that_cannot_be_read_twice_pauses_it(self):
+        self.watch()
+        self.wait_for("working")
+        (self.home / "usage").write_text("Usage: plenty left")
+        self.ended("paused")
+        self.assertIn("can't be read", self.ledger()[0]["error"])
+        code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import pausing; "
+                "p = pausing.Pause(pausing.ap.load_config(), 's', False); p.check(); print(p.reason()); p.check(); print(p.reason())")
+        said = subprocess.check_output([sys.executable, "-c", code], env=self.env | {"AUTOPILOT_CHECK": "99"}, text=True)
+        self.assertEqual(said.splitlines(), ["None", "your usage can't be read"])  # not at the first
+
+    def test_the_last_hours_rate_pauses_it_only_when_the_owner_is_back(self):
+        def an_hour_of_use():
+            (self.home / "usage.json").write_text(json.dumps({"usage": {}, "at": "2026-01-01T00:00:00+00:00", "hour": [[time.time() - 1800, 40]]}))
+        self.watch()
+        self.wait_for("working")
+        self.use(5, five=60, hours=3)  # 20% in half an hour, and three hours to go
+        an_hour_of_use()
+        self.stays(1)
+        self.assertTrue(self.alive())
+        self.transcript("mine/a.jsonl")
+        self.ended("paused")
+        self.assertIn("rate", self.ledger()[0]["error"])
+        self.says("Paused: you're working. Goes on when you've been away")
+        self.ui("ui.actions['/keep-going']({'on': True})")
+        self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
+        self.stays(2)
+        self.finish()
+        self.ended("paused", "done")
+
+    def test_a_rate_needs_time_and_a_limit_that_was_not_reset(self):
+        sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+        import usage
+        now = datetime.now().astimezone()
+
+        def out(*hour, hours=2):
+            at = now.timestamp()
+            return usage.runs_out({"five_hour": (hour[-1][1], now + timedelta(hours=hours))}, [[at - ago * 60, used] for ago, used in hour])
+        self.assertTrue(out((60, 20), (0, 50)))
+        self.assertFalse(out((60, 40), (0, 50)))
+        self.assertFalse(out((5, 20), (0, 50)))
+        self.assertFalse(out((60, 20), (0, 50), hours=1))
+        kept, usage.ap.LOCAL = usage.ap.LOCAL, self.home
+        self.addCleanup(setattr, usage.ap, "LOCAL", kept)
+        for used, readings in ((70, 1), (75, 2), (4, 1), (6, 2)):  # a new window starts afresh
+            self.assertEqual(len(usage.save({"five_hour": (used, None), "weekly": (5, None)})), readings)
+
+    def test_subagents_finish_and_their_work_is_kept(self):
+        self.pause()
+        self.assertEqual((self.home / "agent").read_text(), "finished")
+
+    def test_a_report_is_never_held_back(self):
+        self.fake("report")
+        self.watch()
+        self.wait_for("working")
+        self.hold(True)
+        self.ended("done")
+        self.assertEqual(list((self.home / "pause").iterdir()), [])
+
+    def test_a_pause_is_taken_back_when_its_reason_is_gone(self):
+        self.fake("wait")  # in a long step
+        self.watch()
+        self.wait_for("working")
+        self.hold(True)
+        self.until(lambda: list((self.home / "pause").glob("*")), "the pause is asked for")
+        self.assertTrue(self.ui("ui.queue()['running']['pausing']"))
+        self.hold(False)
+        self.until(lambda: not list((self.home / "pause").glob("*")), "it is taken back")
+        self.finish()
+        self.ended("done")
+
+
+class PausingByHand(Pauses):
+    def test_it_pauses_without_the_program_that_starts_tasks(self):
+        by_hand = self.start("run", "t")
+        self.wait_for("working")
+        self.hold(True)
+        self.assertEqual(json.loads(by_hand.communicate(timeout=20)[0])["status"], "paused")
+        self.assertIn("Leave it all to me", self.work()["reason"])
+        self.assertIn("can't run now: paused", self.call("run", "t"))
+        self.hold(False)
+        self.finish()
+        self.assertEqual(self.work()["status"], "done")  # the nightly run goes on with it
+
+    def test_it_pauses_when_that_program_was_restarted(self):
+        self.watch()
+        self.wait_for("working")
+        self.watchers[-1].kill()
+        self.watchers[-1].wait()
+        self.hold(True)
+        self.ended("paused")
+        self.watch()
+        self.stays(1)
+
+    def test_run_now_goes_on_while_held_until_that_is_pressed_again(self):
+        self.hold(True)
+        by_hand = self.start("run", "t")
+        self.addCleanup(by_hand.communicate)
+        self.wait_for("working")
+        self.stays(1)
+        self.assertTrue(self.alive())
+        self.hold(False)
+        time.sleep(0.5)
+        self.hold(True)
+        self.ended("paused")
+
+    def test_a_paused_task_goes_before_new_ones_and_counts_once(self):
+        self.limit(tasks_per_repo=1)
+        self.add("u")
+        self.call("order", "t", "u")
+        ran = self.start("work", "--run", "n")
+        self.wait_for("working")
+        self.hold(True)
+        ran.communicate(timeout=20)
+        self.hold(False)
+        self.call("order", "u", "t")
+        self.finish()
+        found = self.call("next", "--run", "n")
+        self.assertEqual((found["next"]["id"], len(found["held"])), ("t", 1))  # its repo has had its one task
+        self.assertEqual(self.work()["task"], "t")
+        self.assertIsNone(self.work()["next"])
+        self.limit(tasks_per_repo=2)
+        self.assertEqual(self.work()["task"], "u")
+        night, = self.ui("ui.nights()")
+        self.assertEqual((night["headline"], night["summary"]), ("Two finished", "Two tasks ran. "))
+        self.assertEqual([t["status"] for t in night["tasks"]], ["Paused", "Done", "Done"])
+
+    def test_it_can_be_removed_but_not_changed(self):
+        self.pause()
+        for args in (("edit", "t", "--task", "x"), ("run", "t"), ("retry", "t")):
+            self.assertIn("paused", self.call(*args))
+        queue = self.ui("ui.queue()")
+        row, = queue["paused"]
+        self.assertEqual((row["id"], row["able"], queue["tonight"], queue["waiting"], queue["edit"]), ("t", False, [], [], {}))
+        self.assertIn("you pressed", row["note"])
+        self.call("remove", "t")
+        self.add("u")
+        self.hold(False)
+        self.finish()
+        self.ended("paused", "done")
+        self.assertEqual(self.ledger("claim")[-1]["task"], "u")
+
+
+class GoingOn(Pauses):
+    def test_a_file_changed_by_hand_is_a_fresh_start(self):
+        self.pause()
+        file = self.home / "queue/t.toml"
+        file.write_text(file.read_text().replace("Build it.", "Build less."))
+        self.hold(False)
+        self.finish()
+        self.ended("paused", "done")
+        self.assertNotEqual(*(c["session"] for c in self.ledger("claim")))
+        self.assertIn("Build less.", (self.home / "brief").read_text())
+
+    def test_a_session_that_cannot_be_resumed_starts_again_on_its_branch(self):
+        self.pause()
+        branch = self.ledger()[0]["branch"]
+        for file in self.home.glob("session-*"):
+            file.unlink()
+        self.finish()
+        self.hold(False)
+        self.ended("paused", "stopped", "done")
+        self.assertIn("No conversation found", self.ledger()[1]["error"])
+        self.assertIn(f"Earlier attempts left work on these branches, newest first: `{branch}`", (self.home / "brief").read_text())
+        self.assertEqual([c["session"] == self.ledger("claim")[0]["session"] for c in self.ledger("claim")], [True, True, False])
+
+    def test_a_worktree_that_is_gone_never_sends_it_to_the_owners_checkout(self):
+        self.pause()
+        self.git("one", "worktree", "remove", "--force", f".claude/worktrees/{self.ledger()[0]['branch'].removeprefix('worktree-')}")
+        self.finish()
+        self.hold(False)
+        self.ended("paused", "stopped", "done")
+        self.assertNotIn("--resume", [a for c in self.calls() for a in c["args"]])
+
+    def test_the_time_paused_is_not_counted(self):
+        self.limit(worker_hours=6 / 3600)
+        ran = self.start("work", "--run", "n")
+        self.wait_for("working")
+        time.sleep(3)
+        self.hold(True)
+        ran.communicate(timeout=20)
+        time.sleep(4)  # with the time it worked, this is over the limit
+        self.hold(False)
+        started = time.time()
+        ran = self.start("work", "--run", "n")
+        self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
+        time.sleep(0.7)
+        self.assertTrue(self.alive())
+        ran.communicate(timeout=20)
+        self.assertLess(time.time() - started, 5.5)  # and the time before the pause is
+        self.assertEqual([r["status"] for r in self.ledger()], ["paused", "failed"])
+        self.assertIn("stopped after", self.ledger()[1]["error"])
+        self.assertEqual(self.call("next", "--run", "x")["next"]["attempt"], 2)
+
+    def test_a_resumed_worker_left_behind_is_stopped_and_nothing_else(self):
+        self.pause()
+        session = self.ledger()[0]["session"]
+        looking = subprocess.Popen(["python3", "-c", "import time; time.sleep(60)", "--resume", session], start_new_session=True)
+        self.addCleanup(looking.wait)
+        self.addCleanup(looking.kill)
+        (self.home / "working").unlink()
+        self.hold(False)
+        self.wait_for("working")
+        self.watchers[-1].kill()
+        Surviving.kill_work(self)
+        worker = int((self.home / "pid").read_text())
+        self.assertTrue(self.alive())
+        self.watch()
+        self.until(lambda: len(self.ledger("claim")) == 3, "it starts again")
+        with self.assertRaises(ProcessLookupError):
+            os.kill(worker, 0)
+        self.assertIsNone(looking.poll())  # the owner, looking into that session
+        self.finish()
+        self.ended("paused", "stopped", "done")
+        self.assertTrue(self.ledger()[1]["orphan"])
+
+    def test_it_neither_counts_as_a_failure_nor_clears_one(self):
+        def stopped(*statuses):
+            log = [{"type": "on", "at": "2026-01-01T00:00:00+00:00"}, *({"type": "result", "status": s, "session": s, "task": "t"} for s in statuses)]
+            (self.home / "ledger.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log))
+            return self.ui("ui.ap.stopped_itself()")
+        self.assertIsNone(stopped("paused", "paused", "paused"))
+        self.assertIsNone(stopped("failed", "paused"))
+        self.assertIn("failed", stopped("failed", "paused", "failed"))
+        self.assertIn("limit", stopped("limited", "limited", "paused", "limited"))
+
+    def test_off_says_what_stays_paused(self):
+        self.pause()
+        self.assertIn("Paused, until it is on again: t", self.call("off")["now"])
+
+
 class OnAndOff(Base):
     def switch(self, how, home=None, **env):
         """Runs it from a copy with a .git folder, because it refuses to run from a worktree."""
@@ -1190,7 +1570,7 @@ class OnAndOff(Base):
         if not copy.exists():
             (copy / "page").mkdir(parents=True)
             (copy / ".git").mkdir()
-            for name in ("autopilot.py", "always.py", "page/usage.py"):
+            for name in ("autopilot.py", "always.py", "pausing.py", "page/usage.py"):
                 (copy / name).write_text((ROOT / name).read_text())
         p = subprocess.run([sys.executable, copy / "autopilot.py", how], env=self.env | env, capture_output=True, text=True)
         return json.loads(p.stdout) if p.returncode == 0 else p.stderr.strip()
@@ -1293,6 +1673,22 @@ class Guard(Base):
         self.check(0, ["git switch -c new && git push -u origin HEAD", "git checkout -b new; git push origin new"], self.main)
 
 
+class GuardPauses(Base):
+    def test_only_the_main_sessions_next_step_is_deferred(self):
+        file = self.home / "it's asked"
+
+        def ask(tool, **who):
+            call = json.dumps({"cwd": str(self.root), "tool_name": tool, "tool_input": {"command": "git push origin main"} if tool == "Bash" else {}, **who})
+            p = subprocess.run([sys.executable, ROOT / "agents" / "guard.py", file], input=call, env=self.env, capture_output=True, text=True)
+            return p.returncode, json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"] if p.stdout else None
+        self.assertEqual((ask("Read"), ask("Bash")), ((0, None), (2, None)))
+        file.touch()
+        for tool in ("Read", "Bash", "Agent", "Edit", "Skill"):
+            self.assertEqual(ask(tool), (0, "defer"), tool)
+        self.assertEqual(ask("StructuredOutput"), (0, None))
+        self.assertEqual((ask("Read", agent_id="a"), ask("Bash", agent_id="a")), ((0, None), (2, None)))
+
+
 class Sizes(Base):
     def test_docs_over_their_limit_fail(self):
         repo = self.dir / "docs-repo"
@@ -1366,8 +1762,10 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         unittest.main()
     # Every group at the same time: they share nothing.
+    def leaves(kind):
+        return [leaf for c in kind.__subclasses__() for leaf in leaves(c)] or [kind]
     groups = [subprocess.Popen([sys.executable, __file__, c.__name__], stderr=subprocess.PIPE, text=True)
-              for c in (*Base.__subclasses__(), *Watching.__subclasses__(), Rules) if c is not Watching]
+              for c in (*leaves(Base), Rules)]
     for group in groups:
         print(group.args[-1], group.communicate()[1], sep="\n")
     sys.exit(any(g.returncode for g in groups))

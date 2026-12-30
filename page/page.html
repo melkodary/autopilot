@@ -204,7 +204,7 @@ form textarea{resize:vertical}
   </form>
 </dialog>
 <script>
-const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', Running: '--sky', Review: '--sky'}
+const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', Paused: '--grey', Running: '--sky', Review: '--sky'}
 const $ = id => document.getElementById(id)
 let version = null, program = null, queue = null, usage = null, nights = null, picked = 0, open = null, view = location.hash === '#nights' ? 'nights' : 'queue'
 
@@ -306,7 +306,7 @@ async function act(path, task, button) {
 }
 
 function runNow(t, button) {
-  if (!confirm(`Run \u201c${t.name}\u201d now?\n\nIt starts a worker, which uses your Claude usage and can\u2019t be stopped from this page.`)) return
+  if (!confirm(`Run \u201c${t.name}\u201d now?\n\nIt starts a worker, which uses your Claude usage. From this page it can be paused, not stopped.`)) return
   say('Starting it\u2026')
   act('/run', t.id, button)
 }
@@ -389,7 +389,7 @@ const LIMIT = {next: 10, waiting: 6}, all = {}
 const narrow = matchMedia('(max-width:860px)')
 let chosen = null, repo = '', words = ''  // chosen: the group and the id of the task in the panel
 
-const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, name: n.title})), running: q.running ? [q.running] : [], next: q.tonight, waiting: q.waiting, done: q.recent})
+const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, name: n.title})), running: q.running ? [q.running] : [], paused: q.paused, next: q.tonight, waiting: q.waiting, done: q.recent})
 function find() {  // the chosen task, also when it is in another group by now
   const groups = rows(queue)
   for (const kind of [chosen.kind, ...Object.keys(groups)]) {
@@ -436,12 +436,16 @@ const PANELS = {
       el('button', {className: 'act quiet', id: `open-${n.id}`, onclick: e => act('/open', n.id, e.currentTarget)}, 'Open its files')] : null)],
   done: t => [t.built ? el('p', {}, t.built) : null, facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]]),
     t.pr ? el('div', {className: 'buttons row'}, prLink(t)) : null],
-  running: t => [...taskText(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`), el('p', {className: 'small soft'}, 'It can\u2019t be changed or stopped from here while it runs.')],
+  running: t => [...taskText(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`), el('p', {className: 'small soft'}, t.pausing ? 'It pauses at its next step. Agents it started finish first.' : 'It can\u2019t be changed or stopped from here while it runs. \u201cLeave it all to me\u201d pauses it.')],
+  paused: t => [...taskText(t, t.note, goesOn()), el('p', {className: 'small soft'}, 'It can\u2019t be changed while it is paused. Removing it gives up the session, and leaves its branch.'), tools(t)],
   next: t => [...taskText(t, `Number ${queue.tonight.indexOf(t) + 1} ${queue.runs_at ? 'on the next run' : 'in line'}`), tools(t)],
   waiting: t => [...taskText(t, t.note), tools(t)]}
-function taskText(t, state) {
+// When a paused task goes on: what the program waits for now.
+const goesOn = () => ({held: 'When you press \u201cLeave it all to me\u201d again', stopped: 'When you press \u201cGo on\u201d', running: 'After the task that runs now'})[program?.kind]
+  || (program?.on ? program.text.replace(/^.*Goes on (.)/, (_, first) => first.toUpperCase()) : 'With the next nightly run, or once autopilot is switched on')
+function taskText(t, state, next) {
   return [t.task ? el('p', {className: 'said', dir: 'auto'}, t.task) : null,
-    facts([['State', state], ['Repo', t.repo], ['Led by', t.led], ['Runs after', t.after?.join(', ')],
+    facts([['State', state], ['Goes on', next], ['Repo', t.repo], ['Led by', t.led], ['Runs after', t.after?.join(', ')],
       ['Sources', t.sources?.length ? t.sources.map(s => el('div', {}, /^https?:/.test(s) ? el('a', {href: s, target: '_blank', rel: 'noreferrer'}, s) : s)) : null]])]
 }
 const tools = t => el('div', {className: 'buttons row'},
@@ -591,9 +595,9 @@ function hold() {
   }}, text)
   return el('div', {className: 'hold row', role: 'group', ariaLabel: 'When autopilot works'},
     program.kind === 'stopped' ? press('go-on', 'Go on', '/go-on', null, 'It starts tasks again.', 'Start tasks again') : null,
-    program.held ? null : press('keep-going', 'Keep going', '/keep-going', !!program.keep_going_until, program.keep_going_until ? 'It waits again while you work.' : 'It also starts tasks while you work, until your 5-hour limit resets.',
+    program.held ? null : press('keep-going', 'Keep going', '/keep-going', !!program.keep_going_until, program.keep_going_until ? 'It waits again while you work.' : 'It also starts tasks, and goes on with a paused one, while you work, until your 5-hour limit resets.',
       program.keep_going_until ? `Starts tasks while you work, until ${clock(program.keep_going_until)}` : 'Start tasks also while you work'),
-    press('leave-it', 'Leave it all to me', '/hold', program.held, program.held ? 'It starts tasks again.' : queue?.running ? 'Nothing new starts. The running task goes on to its end.' : 'Nothing starts until you press it again.', 'Start nothing until this is pressed again'))
+    press('leave-it', 'Leave it all to me', '/hold', program.held, program.held ? 'It starts tasks again.' : queue?.running ? 'The running task pauses at its next step, and nothing new starts.' : 'Nothing starts until you press it again.', 'Pause the running task, and start nothing until this is pressed again'))
 }
 async function look() {
   try {
@@ -611,12 +615,19 @@ async function look() {
   } catch {}  // load() says so when the page is gone
 }
 
+// "Dark mode is paused: you're working. Goes on when ..."
+function isPaused(t) {
+  const why = program?.text || ''
+  return [el('button', {className: 'link', id: `row-top-${t.id}`, onclick: e => { show('queue'); choose('paused', t.id, e) }}, t.name),
+    why.startsWith('Paused') ? ` is p${why.slice(1)}` : ` is paused. ${why}`]
+}
 function drawTop() {
   const q = queue, last = nights?.find(n => !n.tasks.some(t => t.status === 'Running')), r = q.running
-  $('tab-queue').textContent = `Queue (${q.tonight.length + q.waiting.length + (r ? 1 : 0)})`
+  $('tab-queue').textContent = `Queue (${q.tonight.length + q.waiting.length + q.paused.length + (r ? 1 : 0)})`
   addButton.disabled = false
   $('strip').replaceChildren(el('div', {className: 'wrap row'},
-    el('p', {}, el('span', {}, 'Now: '), r ? [el('button', {className: 'link', id: `row-running-${r.id}`, onclick: e => { show('queue'); choose('running', r.id, e) }}, r.name), `, for ${length(Math.max(0, Date.now() - r.from))}`] : !program ? 'nothing is running' : program.text || 'starting a task'),
+    el('p', {}, el('span', {}, 'Now: '), r ? [el('button', {className: 'link', id: `row-running-${r.id}`, onclick: e => { show('queue'); choose('running', r.id, e) }}, r.name), `, for ${length(Math.max(0, Date.now() - r.from))}${r.pausing ? '. It pauses at its next step' : ''}`]
+      : q.paused.length ? isPaused(q.paused[0]) : !program ? 'nothing is running' : program.text || 'starting a task'),
     q.runs_at ? el('p', {}, el('span', {}, `Next run at ${q.runs_at}: `), q.tonight.length ? `${q.tonight.length} ${q.tonight.length === 1 ? 'task' : 'tasks'}` : 'nothing is ready') : null,
     last ? el('p', {}, el('span', {}, `${last.label}: `), el('button', {className: 'link', id: 'last-night', onclick: () => { picked = nights.indexOf(last); open = 0; drawNights(); show('nights') }}, last.headline)) : null, hold()))
   const warning = usage?.limits.find(l => l.warning && (l.key !== 'fable' || q.fable_next))?.warning
@@ -631,11 +642,11 @@ function drawQueue() {
   if (dragging) return  // the drop draws it
   const focused = document.activeElement?.id, q = queue, groups = rows(q), everything = Object.values(groups).flat()
   drawTop()
-  const size = [...groups.running, ...q.tonight, ...q.waiting].length, filtered = !!(repo || words)
+  const size = [...groups.running, ...q.paused, ...q.tonight, ...q.waiting].length, filtered = !!(repo || words)
   $('find').hidden = size < 10 && !filtered
   const repos = q.form.repos.filter(r => r === repo || everything.some(t => t.repo === r))
   $('repos').replaceChildren(...['', ...repos].map(r => el('button', {className: 'chip', id: `repo-${r}`, ariaPressed: String(r === repo), onclick: () => { repo = r; drawQueue() }},
-    r ? `${r} ${[...groups.running, ...q.tonight, ...q.waiting].filter(t => t.repo === r).length}` : 'All repos')))
+    r ? `${r} ${[...groups.running, ...q.paused, ...q.tonight, ...q.waiting].filter(t => t.repo === r).length}` : 'All repos')))
   const match = t => (!repo || t.repo === repo) && t.name.toLowerCase().includes(words.trim().toLowerCase())
   const movable = q.tonight.length + q.waiting.filter(t => t.ready).length > 1
   const grip = t => {
@@ -650,7 +661,7 @@ function drawQueue() {
   const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left'}
   const cells = {
     needs: n => [el('span', {className: 'tag', style: `background:var(${COLOUR[n.kind]});justify-self:start`}, n.kind), n.name, SHORT[n.kind] || n.strong.replace(':', '')],
-    next: t => [el('span', {className: 'more'}, q.tonight.indexOf(t) + 1), t.name, t.led], waiting: t => [null, t.name, t.ready ? 'On a later run' : t.note], done: t => [null, t.name, `${t.how[0].toUpperCase()}${t.how.slice(1)}, ${date(t.at)}`]}
+    paused: t => [null, t.name, t.note], next: t => [el('span', {className: 'more'}, q.tonight.indexOf(t) + 1), t.name, t.led], waiting: t => [null, t.name, t.ready ? 'On a later run' : t.note], done: t => [null, t.name, `${t.how[0].toUpperCase()}${t.how.slice(1)}, ${date(t.at)}`]}
   const group = (kind, title, className, note) => {
     const list = groups[kind].filter(match), limit = LIMIT[kind]
     if (!list.length) return null
@@ -670,7 +681,7 @@ function drawQueue() {
   }
   if (chosen) { const found = find(); if (found) chosen.kind = found.kind }
   const title = !q.runs_at ? 'Next' : q.running && !q.running.by_hand ? 'Up next' : `Next run at ${q.runs_at}`
-  const shown = [group('needs', 'Needs you', 'kinds'),
+  const shown = [group('needs', 'Needs you', 'kinds'), group('paused', 'Paused', 'unnumbered'),
     group('next', title, '', filtered ? 'clear the filter to reorder' : movable ? 'drag to reorder' : '')
       || (filtered ? null : el('section', {className: 'group'}, el('h2', {}, title), el('p', {}, 'Nothing is ready to run.'))),
     group('waiting', 'Waiting', 'unnumbered'), group('done', 'Recently done', 'unnumbered')].filter(Boolean)

@@ -44,11 +44,14 @@ LEDGER, QUEUE = LOCAL / "ledger.jsonl", LOCAL / "queue"
 FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"
 ORDER = QUEUE / "order.json"  # the owner's own order. Not in the task files: a changed file is a fresh start.
 CONTROLS = LOCAL / "controls.json"  # what the owner set with the page's two buttons
+PAUSES = Path(os.path.abspath(LOCAL / "pause"))  # a file here, named after a session, asks that worker to pause. It says why.
 BY_HAND = "-by-hand"  # how the name of a run that the owner started for one task ends
 MODELS = ("fable", "opus", "sonnet", "haiku")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 STUCK = ("partial", "blocked", "failed")  # how the state of a task that waits for the owner starts
+FREE = ("limited", "stopped", "paused")  # results that say nothing about the task, so they are no attempt
 GRACE = 10  # seconds a worker gets to clean up before it is killed
+LOOK = min(2, float(os.environ.get("AUTOPILOT_TICK", 2)))  # seconds between looks at whether a worker should pause
 USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
 LINK = re.compile(r"https?://\S+")
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
@@ -116,6 +119,25 @@ def append(event):
         f.write(json.dumps(event) + "\n")
 
 
+def runs():
+    """Every claim with its result, or None: [(claim, result)]. A session that was paused has a claim
+    for each time it went on, so a result belongs to the latest claim before it."""
+    found, latest = [], {}
+    for e in events():
+        if e["type"] == "claim":
+            latest[e["session"]] = len(found)
+            found.append((e, None))
+        elif e["type"] == "result" and e["session"] in latest:
+            found[latest[e["session"]]] = found[latest[e["session"]]][0], e
+    return found
+
+
+def paused():
+    """{task: its result} for each task whose latest run was paused, whatever became of its file."""
+    latest = {c["task"]: r for c, r in runs()}
+    return {task: r for task, r in latest.items() if r and r["status"] == "paused"}
+
+
 def take_lock(patience=1.0):
     """The ledger's lock, held for as long as a worker runs, or None. `watch` holds it for an instant
     while it looks, so one try is not enough."""
@@ -159,8 +181,8 @@ def lately():
 
 
 def stopped_itself():
-    """Why nothing starts until the owner says "Go on", or None. A stopped run says nothing either way."""
-    ends = [r["status"] for r in lately() or [] if r["status"] != "stopped"]
+    """Why nothing starts until the owner says "Go on", or None. A stopped or paused run says nothing either way."""
+    ends = [r["status"] for r in lately() or [] if r["status"] not in ("stopped", "paused")]
     if ends[-2:] == ["failed"] * 2:
         return "two tasks in a row failed"
     if ends[-3:] == ["limited"] * 3:
@@ -268,13 +290,15 @@ def load_tasks(config):
 
 def look(config):
     """Sets each task's `state`: "ready", or the reason it waits. One that is ready, or waits only
-    for the owner's reviews, is `able` to run when they ask for it."""
+    for the owner's reviews, is `able` to run when they ask for it. A paused one has its last result
+    as `paused`, and goes on by itself."""
     root, limits = Path(config["root"]), config["limits"]
     claims, results, tasks = events("claim"), events("result"), load_tasks(config)
     retries = Counter(r["task"] for r in events("retry"))
     last = {r["task"]: r for r in results}
-    # A usage limit, or a run that was stopped, says nothing about the task: not an attempt.
-    excused = {r["session"] for r in results if r["status"] in ("limited", "stopped")}
+    ended = {c["session"]: r for c, r in runs()}  # how each session's latest run ended, or None
+    excused = {s for s, r in ended.items() if r and r["status"] in FREE}
+    waiting_to_go_on = paused()
     branches = {r["session"]: r["branch"] for r in results}
     refs, now = {}, running(config)
 
@@ -287,7 +311,7 @@ def look(config):
     for name in needed:
         try:
             refs[name] = main_ref(root / name)
-            open_results[name] = {i: r.get("pr") or i for i, r in last.items() if r["repo"] == name and reviewed(r) == "open"}
+            open_results[name] = {i: r.get("pr") or i for i, r in last.items() if r["repo"] == name and r["status"] != "paused" and reviewed(r) == "open"}
         except (RuntimeError, OSError) as err:
             refs[name] = err
 
@@ -297,19 +321,24 @@ def look(config):
         if now and now["task"] == t["id"]:
             return "running"
         ref, repo = refs[t["repo"]], root / t["repo"]
-        if isinstance(ref, Exception):
-            return str(ref)
-        missing = [s for s in t["sources"] if not LINK.fullmatch(s) and git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{s}")[0]]
-        if missing:
-            return f"waits for {', '.join(missing)} to reach main"
         # An edited task, or a retry, is a new version, which gets a fresh start. A change in its sources
         # is not: a list of ideas changes with every new idea.
         t["version"] = version(t["text"], retries[t["id"]])
+        held = waiting_to_go_on.get(t["id"])
+        if held and held["version"] == t["version"]:  # else its file was changed by hand, which gives the session up
+            t |= {"paused": held, "model": held["model"], "effort": held["effort"]}
+        if isinstance(ref, Exception):
+            return str(ref)
         mine = [c for c in claims if c["task"] == t["id"]]
         left = dict.fromkeys(branches.get(c["session"], c["branch"]) for c in reversed(mine))
         t["earlier"] = [b for b in left if git(repo, "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]
-        tries = [c for c in mine if c["version"] == t["version"] and c["session"] not in excused]
+        tries = {c["session"] for c in mine if c["version"] == t["version"]} - excused
         t["attempt"] = len(tries) + 1
+        if t.get("paused"):
+            return f"paused, because {held['error']}"
+        missing = [s for s in t["sources"] if not LINK.fullmatch(s) and git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{s}")[0]]
+        if missing:
+            return f"waits for {', '.join(missing)} to reach main"
         result = last.get(t["id"])
         if result and result["status"] == "done":
             return "done"
@@ -358,9 +387,8 @@ def cmd_list(args):
 def left_behind():
     """Claims with no result. Unless somebody holds the lock, the script that would write it is gone.
     Only a task's latest claim counts: a result for an older one would hide what came after it."""
-    finished = {r["session"] for r in events("result")}
-    latest = {c["task"]: c for c in events("claim")}
-    return [c for c in latest.values() if c["session"] not in finished]
+    latest = {c["task"]: (c, r) for c, r in runs()}
+    return [c for c, r in latest.values() if not r]
 
 
 def tidy_up(config):
@@ -371,6 +399,7 @@ def tidy_up(config):
         gone = left_behind()  # again: one may have ended before the lock was free
         for claim in gone:
             stop_session(claim["session"])
+            (PAUSES / claim["session"]).unlink(missing_ok=True)
             cwd = Path(config["root"]) / claim["repo"]
             branch = own_branch(cwd, claim["branch"], None)
             append({"type": "result", **{k: claim[k] for k in ("task", "repo", "version", "session")}, "status": "stopped",
@@ -382,10 +411,13 @@ def tidy_up(config):
 
 def stop_session(session):
     """Ends the worker with this session id, if it still runs, and what it started."""
+    # Its name follows the id, which tells it from the owner looking into the same session.
+    worker = re.compile(rf"--(session-id|resume) {re.escape(session)} --name autopilot: ")
+
     def groups():
         rows = (line.split(None, 2) for line in run("ps", "-axww", "-o", "pid=,pgid=,command=")[1].splitlines())
         # A worker leads its own group. Anything else that only mentions the id is left alone.
-        return [int(r[1]) for r in rows if len(r) == 3 and r[0] == r[1] and f"--session-id {session}" in r[2]]
+        return [int(r[1]) for r in rows if len(r) == 3 and r[0] == r[1] and worker.search(r[2])]
 
     for sig in (signal.SIGTERM, signal.SIGKILL):
         for group in groups():
@@ -416,13 +448,24 @@ def own_branch(cwd, branch, reported):
     return branch
 
 
+def can_start(task):
+    """Whether it is ready, or paused and can go on. The run decides when."""
+    return task["state"] == "ready" or task["state"].startswith("paused")
+
+
+def started(claims, run_id):
+    """How many tasks of each repo a run has started. One that was paused and went on counts once."""
+    return Counter({c["session"]: c["repo"] for c in claims if c["run"] == run_id}.values())
+
+
 def plan(ready, claims, run_id, per_repo):
-    """The ready tasks in the order a run takes them: first the ones the owner put in order. For the
-    rest, it finishes the repo it is on, then goes to the one left longest, oldest task first."""
+    """The ready tasks in the order a run takes them: first what was paused, whatever the limit per
+    repo, since it has begun. Then the ones the owner put in order. For the rest, it finishes the repo it is on, then goes to the one left longest, oldest task first."""
     rank = {name: i for i, name in enumerate(load_order())}
-    used = Counter(c["repo"] for c in claims if c["run"] == run_id)
+    used = started(claims, run_id)
     seen = {c["repo"]: c["at"] for c in claims}
-    left, order = list(ready), []
+    order = sorted((t for t in ready if t.get("paused")), key=lambda t: t["paused"]["at"])
+    left = [t for t in ready if not t.get("paused")]
     while free := [t for t in left if used[t["repo"]] < per_repo]:
         task = min(free, key=lambda t: (rank.get(t["id"], len(rank)), not used[t["repo"]], seen.get(t["repo"], "")))
         left.remove(task)
@@ -437,7 +480,8 @@ def cmd_next(args):
 
     def chosen(task, held):
         return {"next": {k: task[k] for k in ("id", "repo", "instruction", "sources", "model", "effort", "version",
-                                              "attempt", "earlier")}, "held": held}
+                                              "attempt", "earlier")}
+                | {"paused": task.get("paused")}, "held": held}
 
     if now:
         return {"next": None, "reason": f"a worker is still running: {now['task']}"}
@@ -451,12 +495,12 @@ def cmd_next(args):
     claims, held, ready = events("claim"), [], []
     per_repo = math.inf if getattr(args, "always", False) else config["limits"]["tasks_per_repo"]
     for t in look(config):
-        tonight = sum(c["repo"] == t["repo"] and c["run"] == args.run for c in claims)
-        if t["state"] == "ready" and any(name in t["model"] for name in args.skip):
-            t["state"] = f"{t['model']} is over its usage limit"
-        if t["state"] == "ready" and tonight >= per_repo:
-            t["state"] = f"{t['repo']} reached its limit for this run"
-        if t["state"] == "ready":
+        tonight, go = started(claims, args.run)[t["repo"]], can_start(t)
+        if go and any(name in t["model"] for name in args.skip):
+            go, t["state"] = False, f"{t['model']} is over its usage limit"
+        if go and tonight >= per_repo and not t.get("paused"):
+            go, t["state"] = False, f"{t['repo']} reached its limit for this run"
+        if go:
             ready.append(t)
         else:
             held.append(f"{t['id']}: {t['state']}")
@@ -564,6 +608,8 @@ def cmd_edit(args):
         sys.exit(f"no task called {args.name} is in the queue")
     if now and now["task"] == args.name:
         sys.exit("that task is running")
+    if (held := paused().get(args.name)) and held["version"] == version(task.get("text"), sum(r["task"] == args.name for r in events("retry"))):
+        sys.exit("that task is paused, and goes on by itself. Remove it to give up what it was doing")
     repo = next((r for r in config["repos"] if r["name"] == task["repo"]), None)
     if not repo:  # also when the file can't be read
         sys.exit(task["problem"])
@@ -648,9 +694,10 @@ def brief(task):
     return "\n".join(lines)
 
 
-def worker_settings():
-    """The settings as text, with the guard's real place filled in."""
-    return (ROOT / "agents" / "worker-settings.json").read_text().replace("AUTOPILOT", str(ROOT))
+def worker_settings(session="none"):
+    """The settings as text, with the real places of the guard and of this session's pause file."""
+    places = {"AUTOPILOT": str(ROOT), "PAUSE": str(PAUSES / session)}
+    return re.sub("AUTOPILOT|PAUSE", lambda m: places[m[0]], (ROOT / "agents" / "worker-settings.json").read_text())
 
 
 def claude():
@@ -676,31 +723,57 @@ def stop(worker):
             pass
 
 
-def launch(task, cwd, session, worktree, hours):
-    """Run the worker to its end. Returns (its report or None, the models used, what went wrong or None)."""
+class Paused(str):
+    """Why a worker was paused."""
+
+
+class Lost(str):
+    """Why a paused session can't go on."""
+
+
+def launch(task, cwd, session, worktree, hours, pause):
+    """Run the worker to its end, or until it pauses. Returns (its report or None, the models used, what
+    went wrong or None). What went wrong is a Paused or a Lost, if it was that."""
+    going_on = task["paused"]
+    if going_on and not (cwd / ".claude" / "worktrees" / worktree).is_dir():
+        return None, [], Lost("its worktree is gone")  # without it, Claude would work in the owner's checkout
     cmd = [*claude(), "--json-schema", json.dumps(REPORT),
            "--model", task["model"], "--effort", task["effort"],
-           "--session-id", session, "--name", f"autopilot: {task['id']}", "--worktree", worktree,
+           "--resume" if going_on else "--session-id", session, "--name", f"autopilot: {task['id']}",
+           *([] if going_on else ["--worktree", worktree]),  # a resumed session goes back to its own
            "--permission-mode", "auto", "--permission-prompts", "none",
-           "--settings", worker_settings(), "--strict-mcp-config"]
+           "--settings", worker_settings(session), "--strict-mcp-config"]
     try:
         p = subprocess.Popen(cmd, cwd=cwd, env=clean_env(), text=True, start_new_session=True,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as err:  # a failure, not a stop: trying again and again would not help
         return None, [], f"the worker can't start: {err}"
+    said = "" if going_on else brief(task)
+    end = time.monotonic() + hours * 3600 - (going_on["seconds"] if going_on else 0)
     try:
-        out, err = p.communicate(brief(task), timeout=hours * 3600)
-    except subprocess.TimeoutExpired:
-        stop(p)
-        return None, [], f"stopped after {hours} hours"
+        while True:
+            try:
+                out, err = p.communicate(said, timeout=max(0, min(LOOK, end - time.monotonic())))
+                break
+            except subprocess.TimeoutExpired:
+                said = None  # it has that already
+            if time.monotonic() >= end:
+                stop(p)
+                return None, [], f"stopped after {hours} hours"
+            pause.look()
     except BaseException:
         stop(p)
         raise
     try:
         data = json.loads(out)
     except ValueError:
-        return None, [], (err or out).strip()[-500:] or f"exit code {p.returncode}"
+        why = (err or out).strip()[-500:] or f"exit code {p.returncode}"
+        return None, [], Lost(why) if going_on else why
     models = sorted(data.get("modelUsage", {}))
+    if data.get("stop_reason") == "tool_deferred":
+        return None, models, Paused(pause.why or "a hook asked for it")
+    if data.get("stop_reason") == "tool_deferred_unavailable":
+        return None, models, Lost(str(data.get("result"))[-500:])
     # An API error, such as a usage limit, can still exit 0: is_error is what tells.
     if data.get("is_error"):
         return None, models, str(data.get("result") or data.get("subtype"))[-500:]
@@ -747,33 +820,43 @@ def cmd_work(args):
             continue
         if version(text, sum(r["task"] == task["id"] for r in events("retry"))) == task["version"]:
             break
-    cwd = Path(config["root"]) / task["repo"]
-    session = str(uuid.uuid4())
+    cwd, going_on = Path(config["root"]) / task["repo"], task["paused"]
+    session = going_on["session"] if going_on else str(uuid.uuid4())
     worktree = f"autopilot-{task['id'][:50]}-{session[:4]}"
     branch = f"worktree-{worktree}"
+    sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+    import pausing  # now, so that it is as old as this script when the files change meanwhile
+    pause = pausing.Pause(config, session, by_hand)
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
     append({"type": "claim", "run": args.run, "branch": branch, **same})
     keep_awake()
-    broke = None
+    broke, before, begun = None, going_on["seconds"] if going_on else 0, time.monotonic()
     try:
-        report, models, error = launch(task, cwd, session, worktree, config["limits"]["worker_hours"])
+        report, models, error = launch(task, cwd, session, worktree, config["limits"]["worker_hours"], pause)
     except BaseException as err:  # stopped from outside, or a mistake in this script
         report, models, error, broke = None, [], str(err) or repr(err), err
+    pause.over()
 
     # Only a stop is free. A mistake would come back, so it has to count as a failure.
-    stopped = isinstance(broke, (SystemExit, KeyboardInterrupt))
+    stopped = isinstance(broke, (SystemExit, KeyboardInterrupt)) or isinstance(error, Lost)
     if report:
         status = report["status"]
+    elif isinstance(error, Paused):
+        status = "paused"
     elif stopped:
         status = "stopped"
+        if isinstance(error, Lost):  # so it starts again, on the branch it left
+            error = f"the paused session can't go on: {error}"
     else:
         status = "limited" if USAGE_LIMIT.search(error) else "failed"
     branch = own_branch(cwd, branch, report and report["branch"])
     link = PR_URL.search(report["pr"]) if report else None
-    pr = link[0] if link else None if stopped else find_pr(cwd, branch)
+    pr = link[0] if link else None if status in ("stopped", "paused") else find_pr(cwd, branch)
     result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,
               "head": git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None,
-              "model": task["model"], "effort": task["effort"], "models": models, "report": report}
+              "model": task["model"], "effort": task["effort"], "models": sorted({*models, *(going_on["models"] if going_on else [])}), "report": report}
+    if status == "paused":  # how long it has worked, for `worker_hours`
+        result["seconds"] = round(before + time.monotonic() - begun)
     append({"type": "result", **result})
     if broke:
         raise broke
