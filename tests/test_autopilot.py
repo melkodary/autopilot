@@ -670,6 +670,7 @@ class Page(Base):
         new = self.ui("ui.queue()")
         self.assertEqual((new["edit"]["one-b"]["task"], new["edit"]["one-b"]["after"]), ("Answer: yes", "one-a\none-c"))
         self.assertFalse(new["waiting"][0]["able"])
+        self.assertEqual((new["waiting"][0]["note"], new["waiting"][0]["after"]), ("Waits for A to be done", ["A", "C"]))
         self.assertIn("can't run now: waits for one-a", self.ui("ui.run_now('one-b')"))
         self.env["FAKE"] = "slow"
         self.assertIsNone(self.ui("ui.run_now('one-c')"))
@@ -679,7 +680,8 @@ class Page(Base):
         self.assertIn("by hand", running[0]["label"])
         self.assertNotIn("one-c", running[1]["edit"])
         now = running[1]["running"]
-        self.assertEqual((now["name"], now["detail"], now["by_hand"]), ("C", "one, led by Opus at high effort", True))
+        self.assertEqual((now["id"], now["name"], now["repo"], now["led"], now["task"], now["by_hand"]),
+                         ("one-c", "C", "one", "Opus, high effort", "Build it.", True))
         os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
         end = time.time() + 20
         while not self.ledger():

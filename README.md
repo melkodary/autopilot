@@ -54,10 +54,10 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 |---|---|
 | Add a task, see the nights, what needs you, what is next and what was done lately | `python3 autopilot.py page`, then http://localhost:8787 |
 | See every task and why it waits | `python3 autopilot.py list` |
-| Take a task out | The bin on the page, or `python3 autopilot.py remove <task>`. Its file is kept in `local/queue/removed/` |
-| Change a task, or answer a blocked one | The pencil on the page, or edit the task file |
+| Take a task out | Choose it on the page, then Remove, or `python3 autopilot.py remove <task>`. Its file is kept in `local/queue/removed/` |
+| Change a task, or answer a blocked one | Choose it on the page, then Edit, or edit the task file |
 | Change what runs first | Drag a task on the page by its dots, or `python3 autopilot.py order <task> <task>` |
-| Run a task now | The play button on the page, or `python3 autopilot.py run <task>` |
+| Run a task now | Choose it on the page, then Run now, or `python3 autopilot.py run <task>` |
 | Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
 | Add a repo, or change a limit | `local/config.json` |
 | See the history | `local/ledger.jsonl`, one line per start and per result |

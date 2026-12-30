@@ -6,7 +6,7 @@
 <title>Autopilot</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap">
 <style>
-:root{--night:#101b34;--ink:#14203a;--ground:#e8edf4;--soft:#4a5872;--rule:#c2cddd;--sky:#a9cbff;--amber:#ffb627;--grey:#c9d3e3;--red:#ff9c86;--dim:#a9b8d3}
+:root{--night:#101b34;--ink:#14203a;--ground:#e8edf4;--soft:#4a5872;--rule:#c2cddd;--sky:#a9cbff;--amber:#ffb627;--grey:#c9d3e3;--red:#ff9c86;--blue:#2c5fc4}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.5 B612,system-ui,sans-serif}
 h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0}
@@ -19,74 +19,99 @@ button{font:inherit;color:inherit;cursor:pointer}
 .small{font-size:14px}
 .soft{color:var(--soft)}
 header{background:var(--night);color:#eaf0fa}
-header .wrap{padding-top:28px;padding-bottom:36px;gap:26px}
-.top{align-items:center;justify-content:space-between;gap:14px 24px}
+.top{align-items:center;gap:8px 28px;padding-top:10px;padding-bottom:10px}
 .brand{font-size:18px;font-weight:700}
-.nights{gap:6px}
-.nights button{min-height:44px;padding:6px 14px;border:1px solid #5a6c94;border-radius:4px;background:none;font-size:14px}
-.nights button[aria-pressed=true]{background:#eaf0fa;border-color:#eaf0fa;color:var(--night)}
-h1{font-size:34px;line-height:1.2;text-wrap:balance}
-.summary{color:#c3cfe4;max-width:70ch;margin-top:8px}
-.scroll{overflow-x:auto;padding:3px}
-.scroll>div{min-width:600px}
-.track{position:relative;height:76px;background:#1a2848;border-radius:4px}
-.track i{position:absolute;top:0;bottom:0;width:1px;background:#30416a}
-.track button{position:absolute;top:8px;height:60px;padding:0 10px;border:0;border-radius:3px;color:var(--night);text-align:left;overflow:hidden}
-.track button[aria-pressed=true]{box-shadow:0 0 0 3px var(--night),0 0 0 6px #fff;z-index:1}
-.track span{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.track span:first-child{font-size:14px;font-weight:700}
-.ticks{position:relative;height:20px;margin-top:8px;font-size:13px;color:var(--dim)}
+.tab{min-height:44px;padding:0 4px;border:0;border-bottom:3px solid transparent;background:none}
+.tab[aria-pressed=true]{border-color:var(--amber);font-weight:700}
+.room{display:flex;flex-wrap:wrap;gap:6px 20px;min-height:44px;margin-left:auto;padding:4px 8px;border:0;border-radius:4px;background:none;font-size:13px;align-items:center;text-align:left}
+.room:hover{background:#1a2848}
+.room .meter{width:110px;height:6px;margin-top:4px;background:#3a4b73}
+.room .meter i{background:var(--sky)}.room .meter b{top:-3px;bottom:-3px;width:2px;background:#fff}
+#room{inset:72px 24px auto auto;width:min(360px,calc(100vw - 32px));padding:20px;border:0;border-radius:4px;background:#fff;color:var(--ink);box-shadow:0 6px 24px 4px rgb(16 27 52 / .25)}
+#room:popover-open{display:grid;gap:14px}
+header .act{background:var(--amber);color:var(--night)}
+header .act:hover{background:#ffc654}
+#strip{background:#1a2848;color:#eaf0fa}
+#strip .wrap{gap:0 40px;align-items:center;min-height:52px;padding-top:4px;padding-bottom:4px}
+#strip p>span{color:#b6c4dd}
+.link{min-height:44px;padding:0;border:0;background:none;color:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.log{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px 32px;align-items:start;padding-top:24px;padding-bottom:56px}
+.nights button{display:block;width:100%;min-height:56px;padding:8px 14px;border:0;border-top:1px solid #dfe5ee;background:none;text-align:left}
+.nights button:first-child{border-top:0}
+.nights small{display:block;font-size:14px;color:var(--soft)}
+.nights button:hover,.span:hover{background:#f3f6fb}
+.nights button[aria-pressed=true],.span[aria-expanded=true]{background:#dce8fb;box-shadow:inset 4px 0 #2c5fc4}
+h1{font-size:26px;line-height:1.2;text-wrap:balance}
+.summary{color:var(--soft);max-width:70ch;padding:4px 0 16px}
+.span,.axis{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:16px;align-items:center;width:100%;padding:6px 14px}
+.span{min-height:52px;border:0;border-top:1px solid #dfe5ee;background:none;text-align:left}
+.span b,.span small{display:block}.span b{overflow-wrap:anywhere}.span small{font-size:13px;color:var(--soft)}
+.track{position:relative;height:22px;background:var(--ground)}
+.track i{position:absolute;top:0;bottom:0;width:1px;background:var(--rule)}
+.track .bar{width:auto;min-width:4px;border-radius:2px}
+.ticks{position:relative;height:18px;font-size:13px;color:var(--soft)}
 .ticks span{position:absolute;transform:translateX(-50%)}
 .ticks span:first-child{transform:none}.ticks span:last-child{transform:translateX(-100%)}
-.task{gap:28px 48px;border-top:1px solid #30416a;padding-top:24px}
+.task{gap:22px 40px;border-top:1px solid #dfe5ee;padding:18px 18px 24px}
 .task>*{min-width:0;gap:12px}
-.task h2{font-size:20px;line-height:1.3}
 .task h3{font-size:15px}
-.task dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14px}
-.task dt{color:var(--dim)}
-.task dd{overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14px}
+dt{color:var(--soft)}
+dd{overflow-wrap:anywhere}
 .task li span{display:block}
-.task li span+span{font-size:14px;color:#b6c4dd}
+.task li span+span{font-size:14px;color:var(--soft)}
 .task ol{gap:12px}
-main{padding-top:36px!important;padding-bottom:56px!important;gap:40px 48px;align-items:flex-start}
-main h2{font-size:22px}
-main h3{font-size:17px;line-height:1.35}
-.needs{flex:999 1 540px;min-width:0;gap:16px}
-.side{flex:1 1 340px;min-width:0;gap:28px}
-.side>div{gap:14px}
+main h2{font-size:17px}
+.find{gap:8px;padding-top:20px}
+.find input{flex:1 1 200px;min-width:0;min-height:44px;padding:0 12px;border:1px solid #7c8aa5;border-radius:4px;background:#fff;color:inherit;font:inherit}
+.chip{min-height:44px;padding:0 12px;border:1px solid #7c8aa5;border-radius:4px;background:none;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:32px;align-items:start;padding-top:20px;padding-bottom:56px}
+#list{gap:22px;min-width:0}
+.group h2{padding-bottom:8px}
+.group h2 span{margin-left:10px;font-size:14px;font-weight:400;color:var(--soft)}
+.group li{display:flex;align-items:center;border-top:1px solid #dfe5ee;background:#fff}
+.group li:first-child{border-top:0;border-radius:4px 4px 0 0}.group li:last-child{border-radius:0 0 4px 4px}
+.line{flex:1;display:grid;grid-template-columns:24px minmax(0,1fr) 84px minmax(0,220px);gap:12px;align-items:center;min-width:0;min-height:44px;padding:4px 14px;border:0;background:none;text-align:left}
+.kinds .line{grid-template-columns:96px minmax(0,1fr) 84px minmax(0,200px)}
+.unnumbered .line{grid-template-columns:minmax(0,1fr) 84px minmax(0,270px)}
+.nogrip{flex:none;width:44px}
+.grip+.line,.nogrip+.line{padding-left:4px}
+.line b,.line span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.line .more{font-size:14px;color:var(--soft)}
+.group li:hover{background:#f3f6fb}
+.group li.chosen{background:#dce8fb;box-shadow:inset 4px 0 #2c5fc4}
+#panel{position:sticky;top:16px;max-height:calc(100dvh - 32px);overflow:auto;padding:22px;gap:14px}
+#panel h2{font-size:20px;line-height:1.3;overflow-wrap:anywhere}
+#panel h2:focus{outline:0}
+#panel p{overflow-wrap:anywhere}
+#panel .said{white-space:pre-line}
+.buttons{gap:8px;align-items:center}
+.buttons [role=alert]{flex-basis:100%}
+.act.quiet{background:none;border:1px solid #7c8aa5;color:var(--ink);font-weight:400}
+.act.quiet:hover{background:var(--ground)}
+.act svg{margin-right:8px}
+#close{display:none}
+#shade{display:none}
 .sheet{background:#fff;border-radius:6px}
-article{padding:22px 24px;gap:10px}
-article+article{border-top:1px solid #d5dde9}
-article p{max-width:66ch;overflow-wrap:anywhere}
 .tag{border-radius:3px;padding:2px 8px;font-size:13px;font-weight:700}
 .act{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:var(--ink);color:#fff;font-weight:700;text-decoration:none}
 .act:hover{background:#24365e}
-.side li{padding:12px 0;border-top:1px solid var(--rule)}
-.side li b,.side li small{display:block}
-.side li small{font-size:14px;color:var(--soft)}
-.side li{display:flex;gap:14px}
-.warning{background:var(--amber);border-radius:4px;padding:10px 14px}
+.warning{margin-top:16px;background:var(--amber);border-radius:4px;padding:10px 14px}
 .meter{position:relative;height:10px;border-radius:2px;background:#cbd5e4}
 .meter i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#2c5fc4}
 .meter b{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink)}
 [hidden]{display:none!important}
-.item{flex:1;min-width:0;overflow-wrap:anywhere}
-.tools{align-items:center;margin:2px 0 -8px -12px}
 .icon{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:4px;background:none;color:var(--soft)}
 .icon:hover:enabled{background:#d5deeb;color:var(--ink)}
-.icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .icon:disabled{opacity:.35;cursor:default}
-.grip{flex:none;margin:-4px -10px 0 0;cursor:grab;touch-action:none}
-.side li.dragged{position:relative;z-index:1;background:#fff;border-radius:2px;box-shadow:0 0 0 8px #fff,0 6px 24px 8px rgb(16 27 52 / .25);user-select:none}
+.grip{flex:none;cursor:grab;touch-action:none}
+.group li.dragged{position:relative;z-index:1;background:#fff;border-radius:2px;box-shadow:0 0 0 8px #fff,0 6px 24px 8px rgb(16 27 52 / .25);user-select:none}
 .dragged .grip{cursor:grabbing}
 .drop-before,.drop-after{position:relative}
 .drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:#2c5fc4}
 .drop-after::before{top:auto;bottom:-2px}
-.recent a{display:inline-flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:#2450a4;font-size:14px;text-underline-offset:3px}
-.running{padding:16px 18px;border-left:6px solid #2c5fc4}
-.running b,.running small{display:block;overflow-wrap:anywhere}
-.running small{font-size:14px;color:var(--soft)}
-.tools [role=alert]{flex-basis:100%;padding:0 12px 8px}
 .plain{min-height:44px;margin:-10px -8px;padding:0 8px;border:0;background:none;font-size:14px;color:var(--soft);text-decoration:underline;text-underline-offset:3px}
 .plain:hover{color:var(--ink)}
 .act:disabled{opacity:.6;cursor:default}
@@ -105,15 +130,43 @@ form textarea{resize:vertical}
 .problem{background:var(--red);border-radius:4px;padding:10px 14px;overflow-wrap:anywhere}
 #said{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:12px 18px;border-radius:4px;background:var(--ink);color:#fff}
 #said:empty{display:none}
+.empty{gap:10px;align-items:flex-start}
+@media(max-width:860px){
+  .wrap{padding-left:16px;padding-right:16px}
+  .cols,.log{grid-template-columns:minmax(0,1fr)}
+  .nights{max-height:250px;overflow:auto}
+  .room{order:9;margin:0 -8px}
+  #room{inset:auto 16px 16px}
+  .line,.kinds .line{grid-template-columns:24px minmax(0,1fr) minmax(0,64px)}.kinds .line{grid-template-columns:92px minmax(0,1fr) minmax(0,56px)}.unnumbered .line{grid-template-columns:minmax(0,1fr) minmax(0,64px)}
+  .line .last{display:none}
+  .span,.axis{grid-template-columns:minmax(0,130px) minmax(0,1fr)}
+  #panel{position:fixed;z-index:3;inset:auto 0 0;max-height:80dvh;border-radius:12px 12px 0 0}
+  #panel.idle{display:none}
+  #close{display:inline-flex}
+  body.covered{overflow:hidden}
+  .covered #shade{display:block;position:fixed;z-index:2;inset:0;background:rgb(16 27 52 / .6)}
+}
 .pair{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-bottom:5px}
 </style>
 </head>
 <body>
-<header><div class="wrap stack" id="night"></div></header>
-<main class="wrap row">
-  <section class="needs stack" id="needs"></section>
-  <section class="side stack" id="side"></section>
+<header>
+  <div class="wrap row top"><span class="brand">Autopilot</span>
+    <nav class="row" style="gap:20px"><button class="tab" id="tab-queue">Queue</button><button class="tab" id="tab-nights">Nights</button></nav>
+    <button class="room" id="meters" popovertarget="room" hidden></button>
+    <button class="act" id="add-task" disabled>Add a task</button></div>
+  <div id="strip"></div>
+</header>
+<div id="room" popover></div>
+<main>
+  <div id="queue">
+    <div class="wrap"><p class="warning" id="warning" hidden></p>
+      <div class="find row" id="find" hidden><input type="search" id="words" placeholder="Find a task" aria-label="Find a task" autocomplete="off"><div class="row" id="repos" style="gap:8px" role="group" aria-label="Show one repo"></div></div></div>
+    <div class="wrap cols"><div class="stack" id="list"></div><section class="sheet stack" id="panel" aria-label="The chosen task" hidden></section></div>
+  </div>
+  <div class="wrap log" id="nights" hidden></div>
 </main>
+<div id="shade"></div>
 <p id="said" role="status"></p>
 <dialog id="add" aria-labelledby="add-title">
   <form class="stack" id="form">
@@ -147,7 +200,7 @@ form textarea{resize:vertical}
 <script>
 const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', Running: '--sky', Review: '--sky'}
 const $ = id => document.getElementById(id)
-let version = null, queue = null, usage = null, nights = null, picked = 0, open = null
+let version = null, queue = null, usage = null, nights = null, picked = 0, open = null, view = location.hash === '#nights' ? 'nights' : 'queue'
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag)
@@ -166,27 +219,24 @@ function timeline(night) {
   const from = Math.floor(first / step) * step, steps = Math.max(4, Math.ceil((last - from) / step))
   const at = m => (m - from) / (steps * step) * 100
   const ticks = Array.from({length: steps + 1}, (_, i) => from + i * step)
-  let edge = 0  // a very short task still gets a bar you can click, so the next one may start a little late
-  const bars = night.tasks.map((t, i) => {
-    const left = Math.max(at(t.from), edge), width = Math.max(at(t.to) - left, 4)
-    edge = left + width
-    return el('button', {style: `left:${left}%;width:calc(${width}% - 3px);background:var(${COLOUR[t.status]})`,
-      title: `${t.name}: ${t.status}`, ariaLabel: `${t.name}: ${t.status}`, ariaPressed: String(i === open),
-      onclick: () => { open = i; drawNight() }}, width < 8 ? [] : [el('span', {}, t.name), el('span', {}, t.status)])
-  })
-  return el('div', {className: 'scroll'}, el('div', {},
-    el('div', {className: 'track'}, ticks.slice(1, -1).map(m => el('i', {style: `left:${at(m)}%`})), bars),
-    el('div', {className: 'ticks', ariaHidden: 'true'}, ticks.map(m => el('span', {style: `left:${at(m)}%`}, clock(m))))))
+  const lines = ticks.slice(1, -1).map(m => `left:${at(m)}%`)
+  return el('div', {className: 'sheet'}, night.tasks.map((t, i) => [
+    el('button', {className: 'span', id: `ran-${i}`, ariaExpanded: String(i === open), onclick: () => { open = i === open ? -1 : i; drawNights() }},
+      el('span', {}, el('b', {}, t.name), el('small', {}, t.status)),
+      el('span', {className: 'track', ariaHidden: 'true'}, lines.map(style => el('i', {style})),
+        el('i', {className: 'bar', style: `left:min(${at(t.from)}%, 100% - 4px);width:${at(t.to) - at(t.from)}%;background:var(${t.status === 'Done' ? '--blue' : COLOUR[t.status]})`}))),
+    i === open ? taskDetail(t) : null]),
+    el('div', {className: 'axis', ariaHidden: 'true'}, el('span'), el('div', {className: 'ticks'}, ticks.filter((_, i) => innerWidth > 860 || !i || i === steps).map(m => el('span', {style: `left:${at(m)}%`}, clock(m))))))
 }
 
+const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
+
 function taskDetail(t) {
-  const facts = [['Repo', t.repo], ['Ran', `${clock(t.from)} to ${clock(t.to)}, ${length(t.to - t.from)}`],
-    ['Led by', t.lead], ['Models', t.models], ['Checks', t.checks], ['Branch', t.branch]]
   return el('div', {className: 'task row'},
-    el('div', {className: 'stack', style: 'flex:1 1 320px'},
-      el('h2', {}, t.name), el('p', {}, t.built),
-      el('dl', {}, facts.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
-    el('div', {className: 'stack', style: 'flex:1.3 1 380px'},
+    el('div', {className: 'stack', style: 'flex:1 1 260px'}, el('p', {}, t.built),
+      facts([['Repo', t.repo], ['Ran', `${clock(t.from)} to ${clock(t.to)}, ${length(t.to - t.from)}`],
+        ['Led by', t.lead], ['Models', t.models], ['Checks', t.checks], ['Branch', t.branch]])),
+    el('div', {className: 'stack', style: 'flex:1.3 1 280px'},
       el('h3', {}, 'Decisions it made without you'),
       t.decisions.length
         ? el('ol', {className: 'stack'}, t.decisions.map(d => el('li', {}, el('span', {}, d.what), el('span', {}, `If you disagree: ${d.if_you_disagree}`))))
@@ -194,18 +244,29 @@ function taskDetail(t) {
       t.left ? el('p', {className: 'small'}, el('strong', {}, 'Left for you: '), t.left) : null))
 }
 
-function drawNight() {
-  const top = el('div', {className: 'top row'}, el('span', {className: 'brand'}, 'Autopilot'),
-    el('div', {className: 'nights row', role: 'group', ariaLabel: 'Choose a night'}, nights.map((n, i) =>
-      el('button', {ariaPressed: String(i === picked), onclick: () => { picked = i; open = 0; drawNight() }}, n.label))))
-  const night = nights[picked]
-  if (!night) return $('night').replaceChildren(top, el('div', {}, el('h1', {}, 'No nights yet'),
-    el('p', {className: 'summary'}, 'Add a task below, or say \u201cqueue it\u201d about an idea or a spec in any of your repos. The first run after that shows up here.')))
-  const focus = document.activeElement?.closest('#night') && [...$('night').querySelectorAll('button')].indexOf(document.activeElement)
-  $('night').replaceChildren(top, el('div', {}, el('h1', {}, night.headline), el('p', {className: 'summary'}, night.summary)),
-    ...(night.tasks.length ? [timeline(night), taskDetail(night.tasks[open] || night.tasks[0])] : []))
-  if (typeof focus === 'number') $('night').querySelectorAll('button')[focus]?.focus()
+function drawNights() {
+  const focused = document.activeElement?.id, night = nights[picked]
+  $('nights').replaceChildren(...(night ? [
+    el('div', {className: 'sheet nights', role: 'group', ariaLabel: 'Choose a night'}, nights.map((n, i) =>
+      el('button', {id: `night-${i}`, ariaPressed: String(i === picked), onclick: () => { picked = i; open = 0; drawNights() }}, el('b', {}, n.label), el('small', {}, n.headline)))),
+    el('div', {}, el('h1', {}, night.headline), el('p', {className: 'summary'}, night.summary), night.tasks.length ? timeline(night) : null)]
+    : [el('div', {}, el('h1', {}, 'No nights yet'), el('p', {className: 'summary'}, 'Add a task, or say \u201cqueue it\u201d about an idea or a spec in any of your repos. The first run after that shows up here.'))]))
+  if (focused) $(focused)?.focus()
 }
+
+function show(next) {
+  view = next
+  history.replaceState(null, '', view === 'nights' ? '#nights' : location.pathname)
+  drawView()
+}
+function drawView() {
+  for (const v of ['queue', 'nights']) {
+    $(v).hidden = view !== v
+    $(`tab-${v}`).ariaPressed = String(view === v)
+  }
+  cover()
+}
+for (const v of ['queue', 'nights']) $(`tab-${v}`).onclick = () => show(v)
 
 let quiet
 function say(text) {
@@ -232,6 +293,7 @@ async function act(path, task, button) {
   if (problem) tools.append(el('span', {className: 'small', role: 'alert'}, problem))
   else if (path !== '/open') {
     say(DONE[path])
+    if (path === '/remove') choose(null)
     addButton.focus()
     load()
   }
@@ -253,11 +315,12 @@ function move(t, to) {  // to: its place among the other tasks of the next run
     const last = q.tonight.findLastIndex(x => x.repo === t.repo)
     q.waiting.splice(q.waiting.indexOf(t), 1)
     const [out] = q.tonight.splice(last, 1);
-    [t.detail, out.detail] = [`${t.repo}, on the next run`, t.detail]
+    [t.note, out.note] = ['', t.note]
     q.waiting.unshift(out)
     if (last < to) to--
   }
   q.tonight.splice(to, 0, t)
+  if (to >= LIMIT.next) all.next = true  // never moved out of sight
   drawQueue()
   const place = q.tonight.indexOf(t) + 1, mine = ++moves
   const tasks = [...q.tonight, ...q.waiting.filter(x => x.ready)].map(x => x.id)
@@ -316,18 +379,82 @@ function moveByKey(t, event) {
   else if (queue.tonight[at + by]) move(t, at + by)
 }
 
-function needCard(n) {
-  return el('article', {className: 'stack'},
-    el('div', {className: 'row', style: 'align-items:center;gap:6px 12px'},
+const LIMIT = {next: 10, waiting: 6}, all = {}
+const narrow = matchMedia('(max-width:860px)')
+let chosen = null, repo = '', words = ''  // chosen: the group and the id of the task in the panel
+
+const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, name: n.title})), running: q.running ? [q.running] : [], next: q.tonight, waiting: q.waiting, done: q.recent})
+function find() {  // the chosen task, also when it is in another group by now
+  const groups = rows(queue)
+  for (const kind of [chosen.kind, ...Object.keys(groups)]) {
+    const t = groups[kind].find(t => t.id === chosen.id)
+    if (t) return {kind, t}
+  }
+}
+
+function choose(kind, id, event) {
+  const before = chosen
+  chosen = kind && {kind, id}
+  drawQueue()
+  if (!chosen && before) $(`row-${before.kind}-${before.id}`)?.focus()
+  // By mouse on a wide window the focus stays in the list. Otherwise the panel is where you go on.
+  else if (chosen && (narrow.matches || !event?.detail)) $('chosen')?.focus()
+}
+
+function cover() {  // on a narrow window the panel covers the page
+  const covered = narrow.matches && !!chosen && view === 'queue'
+  document.body.classList.toggle('covered', covered)
+  for (const e of [document.querySelector('header'), $('list'), $('find')]) e.inert = covered
+}
+narrow.onchange = () => { cover(); if (nights) drawNights() }
+$('shade').onclick = () => choose(null)
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && chosen && !dragging && !$('add').open && !$('room').matches(':popover-open') && e.target !== $('words')) choose(null)
+})
+
+function button(what, t, label, onclick, className = 'act quiet') {
+  const b = el('button', {className, id: `${what}-${t.id}`, onclick}, label)
+  b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[what]}</svg>`)
+  return b
+}
+const prLink = t => t.pr ? el('a', {className: 'act', id: `pr-${t.id}`, href: t.pr, target: '_blank', rel: 'noreferrer'}, 'Open the PR') : null
+
+const PANELS = {
+  needs: n => [el('div', {className: 'row', style: 'align-items:center;gap:6px 12px'},
       el('span', {className: 'tag', style: `background:var(${COLOUR[n.kind]})`}, n.kind), el('span', {className: 'small soft'}, n.repo)),
-    el('h3', {}, n.title), n.text ? el('p', {}, n.text) : null,
-    n.strong ? el('p', {}, el('strong', {}, n.strong + ' '), n.after) : null,
-    el('div', {className: 'row', style: 'align-items:center;gap:8px 18px'},
-      n.pr ? el('a', {className: 'act', href: n.pr, target: '_blank', rel: 'noreferrer'}, 'Open the PR') : null,
-      n.stuck ? [queue.edit[n.task] ? el('button', {className: 'act', id: `edit-${n.task}`, onclick: () => openForm(n.task)}, 'Edit the task') : null,
-        el('button', {className: 'act', id: `retry-${n.task}`, onclick: e => act('/retry', n.task, e.currentTarget)}, 'Try again'),
-        el('button', {className: 'plain', style: 'margin:0', id: `open-${n.task}`, onclick: e => act('/open', n.task, e.currentTarget)}, 'Open its files')] : null,
-      n.hint ? el('span', {className: 'small soft'}, n.hint) : null))
+    n.text ? el('p', {}, n.text) : null, n.strong ? el('p', {}, el('strong', {}, n.strong + ' '), n.after) : null,
+    n.hint ? el('p', {className: 'small soft'}, n.hint) : null,
+    el('div', {className: 'buttons row'}, prLink(n), n.stuck ? [
+      queue.edit[n.id] ? button('edit', n, 'Edit the task', () => openForm(n.id), 'act') : null,
+      el('button', {className: 'act quiet', id: `retry-${n.id}`, onclick: e => act('/retry', n.id, e.currentTarget)}, 'Try again'),
+      el('button', {className: 'act quiet', id: `open-${n.id}`, onclick: e => act('/open', n.id, e.currentTarget)}, 'Open its files')] : null)],
+  done: t => [t.built ? el('p', {}, t.built) : null, facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]]),
+    t.pr ? el('div', {className: 'buttons row'}, prLink(t)) : null],
+  running: t => [...taskText(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`), el('p', {className: 'small soft'}, 'It can\u2019t be changed or stopped from here while it runs.')],
+  next: t => [...taskText(t, `Number ${queue.tonight.indexOf(t) + 1} on the next run`), tools(t)],
+  waiting: t => [...taskText(t, t.note), tools(t)]}
+function taskText(t, state) {
+  return [t.task ? el('p', {className: 'said', dir: 'auto'}, t.task) : null,
+    facts([['State', state], ['Repo', t.repo], ['Led by', t.led], ['Runs after', t.after?.join(', ')],
+      ['Sources', t.sources?.length ? t.sources.map(s => el('div', {}, /^https?:/.test(s) ? el('a', {href: s, target: '_blank', rel: 'noreferrer'}, s) : s)) : null]])]
+}
+const tools = t => el('div', {className: 'buttons row'},
+  t.able ? button('run', t, 'Run now', e => runNow(t, e.currentTarget), 'act') : null,
+  queue.edit[t.id] ? button('edit', t, 'Edit', () => openForm(t.id)) : null,
+  t.ready && queue.tonight.indexOf(t) !== 0 ? button('top', t, 'Move to the top', () => { move(t, 0); $('chosen')?.focus() }) : null,
+  button('remove', t, 'Remove', e => act('/remove', t.id, e.currentTarget)))
+
+function drawPanel() {
+  const found = chosen && find(), panel = $('panel')
+  if (found) chosen.kind = found.kind
+  panel.hidden = false
+  panel.classList.toggle('idle', !chosen)
+  panel.replaceChildren(...(chosen ? [
+    el('h2', {id: 'chosen', tabIndex: -1}, found ? found.t.name : 'That task isn\u2019t here any more'),
+    ...(found ? PANELS[found.kind](found.t).filter(Boolean) : [el('p', {}, 'It was removed, or finished a while ago. The Nights tab shows what ran.')]),
+    el('div', {}, el('button', {className: 'act quiet', id: 'close', onclick: () => choose(null)}, 'Close'))]
+    : [el('p', {className: 'soft'}, 'Choose a task to read it, edit it or run it.')]))
+  cover()
 }
 
 const form = $('form'), field = form.elements
@@ -392,7 +519,8 @@ function openForm(id) {
   $('add').showModal()
 }
 
-const addButton = el('button', {className: 'act', id: 'add-task', onclick: () => openForm()}, 'Add a task')
+const addButton = $('add-task')
+addButton.onclick = () => openForm()
 document.querySelector('.starts').append(...Object.entries(STARTS).map(([label, text]) =>
   el('button', {type: 'button', onclick: () => start(text)}, label)))
 field.task.oninput = field.sources.oninput = suggestName
@@ -431,57 +559,88 @@ function room(u) {
   if (!u.limits.length) return [el('p', {className: 'soft'}, 'Can\u2019t read your usage now.')]
   return [
     ...u.limits.map(l => el('div', {}, el('div', {className: 'pair'}, el('span', {}, l.name), el('span', {}, `${l.used}% used, stops at ${l.stop}%`)),
-      el('div', {className: 'meter', ariaHidden: 'true'}, el('i', {style: `width:${Math.min(l.used, 100)}%`}), el('b', {style: `left:${l.stop}%`})),
-      l.resets ? el('small', {className: 'soft'}, `Resets ${l.resets}`) : null)),
+      meter(l), l.resets ? el('small', {className: 'soft'}, `Resets ${l.resets}`) : null)),
     el('p', {className: 'small soft'}, (u.live ? '' : `Can\u2019t read your usage now. This is from the last run, ${u.saved}. `) + 'No new task starts past the dark mark.')]
 }
 
 const ICONS = {
   move: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
+  top: '<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>',
   run: '<path d="M7 4.5v15l12-7.5z"/>',
   edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9zM14.5 6l3.5 3.5"/>',
   remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'}
 
+const meter = l => el('div', {className: 'meter', ariaHidden: 'true'}, el('i', {style: `width:${Math.min(l.used, 100)}%`}), el('b', {style: `left:${l.stop}%`}))
+
+function drawTop() {
+  const q = queue, last = nights?.find(n => !n.tasks.some(t => t.status === 'Running')), r = q.running
+  $('tab-queue').textContent = `Queue (${q.tonight.length + q.waiting.length + (r ? 1 : 0)})`
+  addButton.disabled = false
+  $('strip').replaceChildren(el('div', {className: 'wrap row'},
+    el('p', {}, el('span', {}, 'Now: '), r ? [el('button', {className: 'link', id: `row-running-${r.id}`, onclick: e => { show('queue'); choose('running', r.id, e) }}, r.name), `, for ${length(Math.max(0, Date.now() - r.from))}`] : 'nothing is running'),
+    el('p', {}, el('span', {}, `Next run at ${q.runs_at}: `), q.tonight.length ? `${q.tonight.length} ${q.tonight.length === 1 ? 'task' : 'tasks'}` : 'nothing is ready'),
+    last ? el('p', {}, el('span', {}, `${last.label}: `), el('button', {className: 'link', id: 'last-night', onclick: () => { picked = nights.indexOf(last); open = 0; drawNights(); show('nights') }}, last.headline)) : null))
+  const warning = usage?.limits.find(l => l.warning && (l.key !== 'fable' || q.fable_next))?.warning
+  $('warning').hidden = !warning || !q.tonight.length
+  $('warning').textContent = warning || ''
+  $('meters').hidden = !usage
+  $('meters').replaceChildren(...(usage?.limits.length ? usage.limits.map(l => el('span', {}, `${l.name} ${l.used}%`, meter(l))) : ['Usage unknown']))
+  $('room').replaceChildren(el('h2', {}, 'Room to run'), ...room(usage))
+}
+
 function drawQueue() {
   if (dragging) return  // the drop draws it
-  const focused = document.activeElement?.id
-  const q = queue, warning = usage?.limits.find(l => l.warning && (l.key !== 'fable' || q.fable_next))?.warning
-  $('needs').replaceChildren(el('h2', {}, 'Needs you'), q.needs.length
-    ? el('div', {className: 'sheet'}, q.needs.map(needCard)) : el('p', {}, 'Nothing to review or answer.'))
-  const tool = (what, t, label, onclick) => {
-    const button = el('button', {className: 'icon', id: `${what}-${t.id}`, ariaLabel: label, title: label, onclick})
-    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[what]}</svg>`
-    return button
-  }
+  const focused = document.activeElement?.id, q = queue, groups = rows(q), everything = Object.values(groups).flat()
+  drawTop()
+  const size = [...groups.running, ...q.tonight, ...q.waiting].length, filtered = !!(repo || words)
+  $('find').hidden = size < 10 && !filtered
+  const repos = q.form.repos.filter(r => r === repo || everything.some(t => t.repo === r))
+  $('repos').replaceChildren(...['', ...repos].map(r => el('button', {className: 'chip', id: `repo-${r}`, ariaPressed: String(r === repo), onclick: () => { repo = r; drawQueue() }},
+    r ? `${r} ${[...groups.running, ...q.tonight, ...q.waiting].filter(t => t.repo === r).length}` : 'All repos')))
+  const match = t => (!repo || t.repo === repo) && t.name.toLowerCase().includes(words.trim().toLowerCase())
+  const movable = q.tonight.length + q.waiting.filter(t => t.ready).length > 1
   const grip = t => {
-    if (!t.ready || q.tonight.length + q.waiting.filter(x => x.ready).length < 2) return null
-    const button = tool('move', t, `Move ${t.name}: drag it, or use the up and down arrow keys`)
-    button.classList.add('grip')
-    button.onpointerdown = e => drag(t, e)
-    button.onkeydown = e => moveByKey(t, e)
-    return button
+    if (filtered || !t.ready || !movable) return null
+    const label = `Move ${t.name}: drag it, or use the up and down arrow keys`
+    const b = button('move', t, '', null, 'icon grip')
+    b.title = b.ariaLabel = label
+    b.onpointerdown = e => drag(t, e)
+    b.onkeydown = e => moveByKey(t, e)
+    return b
   }
-  const item = t => el('div', {className: 'item'}, el('b', {}, t.name), el('small', {}, t.detail),
-    el('div', {className: 'tools row'},
-      t.able ? tool('run', t, `Run ${t.name} now`, e => runNow(t, e.currentTarget)) : null,
-      q.edit[t.id] ? tool('edit', t, `Edit ${t.name}`, () => openForm(t.id)) : null,
-      tool('remove', t, `Remove ${t.name}`, e => act('/remove', t.id, e.currentTarget))))
-  $('side').replaceChildren(
-    ...(q.running ? [el('div', {className: 'stack'}, el('h2', {}, 'Running now'),
-      el('div', {className: 'sheet running'}, el('b', {}, q.running.name), el('small', {}, q.running.detail),
-        el('small', {}, `Started at ${clock(q.running.from)}, ${length(Math.max(0, Date.now() - q.running.from))} ago`)))] : []),
-    el('div', {className: 'stack'}, el('h2', {}, q.running && !q.running.by_hand ? 'Up next' : `Next run at ${q.runs_at}`),
-      warning && q.tonight.length ? el('p', {className: 'warning'}, warning) : null,
-      q.tonight.length ? el('ol', {id: 'tonight'}, q.tonight.map((t, i) => el('li', {}, el('b', {}, i + 1), item(t), grip(t))))
-        : el('p', {}, 'Nothing is ready to run.'),
-      el('div', {}, addButton)),
-    ...(q.waiting.length ? [el('div', {className: 'stack'}, el('h3', {}, 'Waiting'), el('ul', {}, q.waiting.map(t => el('li', {}, item(t), grip(t)))))] : []),
-    ...(q.recent.length ? [el('div', {className: 'stack recent'}, el('h3', {}, 'Recently done'), el('ul', {}, q.recent.map(t =>
-      el('li', {}, el('div', {className: 'item'}, el('b', {}, t.name), el('small', {}, `${t.repo}, ${t.how}. Finished ${date(t.at)}.`),
-        t.pr ? el('a', {href: t.pr, target: '_blank', rel: 'noreferrer', ariaLabel: `Open the PR for ${t.name}`}, 'Open the PR') : null)))))] : []),
-    el('div', {className: 'stack'}, el('h3', {}, 'Room to run'), room(usage)))
-  if (focused) $(focused)?.focus()
+  const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left'}
+  const cells = {
+    needs: n => [el('span', {className: 'tag', style: `background:var(${COLOUR[n.kind]});justify-self:start`}, n.kind), n.name, SHORT[n.kind] || n.strong.replace(':', '')],
+    next: t => [el('span', {className: 'more'}, q.tonight.indexOf(t) + 1), t.name, t.led], waiting: t => [null, t.name, t.ready ? 'On a later run' : t.note], done: t => [null, t.name, `${t.how[0].toUpperCase()}${t.how.slice(1)}, ${date(t.at)}`]}
+  const group = (kind, title, className, note) => {
+    const list = groups[kind].filter(match), limit = LIMIT[kind]
+    if (!list.length) return null
+    const some = !limit || all[kind] || list.length <= limit + 2 ? list : list.slice(0, limit)  // never hides just one or two
+    return el('section', {className: `group ${className}`}, el('h2', {}, title, el('span', {}, note ? `${list.length}, ${note}` : list.length)),
+      el(kind === 'next' ? 'ol' : 'ul', kind === 'next' ? {id: 'tonight'} : {}, some.map(t => {
+        const [first, label, last] = cells[kind](t), on = chosen?.kind === kind && chosen.id === t.id
+        return el('li', {className: on ? 'chosen' : ''}, grip(t) || (kind === 'waiting' && movable && !filtered ? el('span', {className: 'nogrip'}) : null), el('button', {className: 'line', id: `row-${kind}-${t.id}`, ariaPressed: String(on), onclick: e => choose(kind, t.id, e)},
+          first, el('b', {}, label), el('span', {className: 'more'}, t.repo || 'Unknown repo'), el('span', {className: 'more last', title: last || ''}, last)))
+      })),
+      some.length < list.length ? el('button', {className: 'link', id: `all-${kind}`, onclick: () => {
+        const next = list[some.length]
+        all[kind] = true
+        drawQueue()
+        $(`row-${kind}-${next.id}`).focus()
+      }}, `Show ${list.length - some.length} more`) : null)
+  }
+  if (chosen) { const found = find(); if (found) chosen.kind = found.kind }
+  const title = q.running && !q.running.by_hand ? 'Up next' : `Next run at ${q.runs_at}`
+  const shown = [group('needs', 'Needs you', 'kinds'),
+    group('next', title, '', filtered ? 'clear the filter to reorder' : movable ? 'drag to reorder' : '')
+      || (filtered ? null : el('section', {className: 'group'}, el('h2', {}, title), el('p', {}, 'Nothing is ready to run.'))),
+    group('waiting', 'Waiting', 'unnumbered'), group('done', 'Recently done', 'unnumbered')].filter(Boolean)
+  $('list').replaceChildren(...(!everything.length ? [el('div', {className: 'empty stack'}, el('h1', {}, 'The queue is empty'), el('p', {}, 'Add a task, or say \u201cqueue it\u201d about an idea or a spec in any of your repos.'))]
+    : shown.length ? shown : [el('div', {className: 'empty stack'}, el('p', {}, 'No task matches.'), el('button', {className: 'act quiet', id: 'clear', onclick: () => { repo = words = $('words').value = ''; drawQueue(); $('words').focus() }}, 'Clear the filter'))]))
+  drawPanel()
+  if (focused && document.activeElement?.id !== focused) $(focused)?.focus({preventScroll: true})
 }
+$('words').oninput = () => { words = $('words').value; drawQueue() }
 
 async function load() {
   const before = moves
@@ -491,8 +650,8 @@ async function load() {
     if (version !== n.headers.get('X-Version') && !$('add').open) return location.reload()  // the page itself was updated
     nights = await n.json()
     if (open === null) open = 0
-    drawNight()
-    if (!$('needs').firstChild) $('needs').replaceChildren(el('h2', {}, 'Needs you'), el('p', {className: 'soft'}, 'Checking GitHub\u2026'))
+    if (!dragging) drawNights()
+    if (!queue) $('list').replaceChildren(el('p', {className: 'soft'}, 'Reading the queue and checking GitHub\u2026'))
     const r = await fetch('/queue')
     if (!r.ok) throw new Error(await r.text())
     const fresh = await r.json()
@@ -503,10 +662,11 @@ async function load() {
     usage = u.ok ? await u.json() : {limits: []}
     drawQueue()
   } catch (err) {
-    $('needs').replaceChildren(el('h2', {}, 'Can\u2019t load the queue'),
-      el('p', {}, `${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`))
+    $('list').replaceChildren(el('h2', {}, 'Can\u2019t load the queue'), el('p', {}, `${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`))
+    $('panel').hidden = true
   }
 }
+drawView()
 load()
 // While a task runs, so that its end shows by itself.
 setInterval(() => { if (queue?.running && !document.hidden && !dragging && !$('add').open) load() }, 60000)

@@ -121,7 +121,7 @@ def queue():
         ended = r["status"] == "done" and outcome(root, refs, r)
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
-            recent.append({"name": card["title"], "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)),
+            recent.append({"id": r["task"], "built": report.get("built"), "name": card["title"], "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)),
                            "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended:
             left = report.get("left")
@@ -148,9 +148,15 @@ def queue():
     waiting = [t for t in tasks if t not in tonight and not t["state"].startswith(ap.STUCK)
                and not (now and now["task"] == t["id"])]
 
+    def called(id):
+        """The name of a task that another one waits for, which may be long gone."""
+        return name(id, next((r["name"] for r in config["repos"] if id.startswith(f"{r['name']}-")), ""))
+
     def why(t):
-        text = "Its repo has enough to do on the next run." if t["state"] == "ready" else t["state"]
-        return f"{t['repo'] or 'Unknown repo'}: {text}"
+        text = "on a later run, because the next one has enough for this repo" if t["state"] == "ready" else t["state"]
+        for id in t.get("after", []):
+            text = text.replace(f"waits for {id}", f"waits for {called(id)}")
+        return text[:1].upper() + text[1:]
 
     # What a new task can wait for: one still in the queue, or one waiting for its merge.
     earlier = {t["id"]: t["repo"] for t in tasks if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
@@ -161,18 +167,21 @@ def queue():
                       "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"])}
             for t in tasks if t["repo"] in form["repos"] and not (now and now["task"] == t["id"])}
 
-    def item(t, detail):
-        return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "detail": detail,
+    def about(t):
+        return {"led": f"{t['model'].capitalize()}, {t['effort']} effort", "task": t["instruction"], "sources": t["sources"],
+                "after": [called(id) for id in t["after"]]} if not t["problem"] else {}
+
+    def item(t, note=""):
+        return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "note": note, **about(t),
                 "ready": t["state"] == "ready", "able": bool(t.get("able")) and not now}
 
     def doing(claim):
-        t = next((t for t in tasks if t["id"] == claim["task"] and t.get("model")), None)
-        return {"name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND),
-                "detail": claim["repo"] + (f", led by {t['model'].capitalize()} at {t['effort']} effort" if t else "")}
+        t = next((t for t in tasks if t["id"] == claim["task"]), None)
+        return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND)}
 
     return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "recent": recent[:RECENT],
             "runs_at": config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
-            "tonight": [item(t, f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort") for t in tonight],
+            "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
 
 

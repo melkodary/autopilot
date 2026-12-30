@@ -1,9 +1,9 @@
 # The page with many tasks
 
-**Draft, not approved.** Open the [mockups](mockups/2026-12-30-page-for-many-tasks.html) in a
+**Built on 30 December 2026: layout A, both phases.** Open the [mockups](mockups/2026-12-30-page-for-many-tasks.html) in a
 browser. The yellow bar switches between three layouts and 0, 4, 24 or 50 tasks.
 
-## Answers assumed, riskiest first
+## Answers assumed
 
 1. **Opening the page, you first want what needs you and what is next, not last night.** So the
    queue comes first and the nights move to a tab, with last night's result in one line on top.
@@ -66,8 +66,7 @@ A takes one thing from B: a waiting task names the task it waits for.
 
 ## Phases
 
-Two PRs, each useful alone: **1.** the top, the list, the panel and finding. **2.** the Nights tab.
-Until 2 lands, the Nights tab shows today's timeline.
+None: it was built in one go.
 
 ## Out of scope
 
