@@ -3,6 +3,9 @@
 
   autopilot.py add --repo R --id NAME --task TEXT [--source PATH_OR_LINK ...]   queue a task
   autopilot.py retry NAME                                   give a stuck task a fresh start
+  autopilot.py edit NAME [--task TEXT] [--source X ...]     change a task, which gives it a fresh start
+  autopilot.py order NAME [NAME ...]                        run these first, in this order
+  autopilot.py run NAME                                     run a task now, whatever the limits per repo
   autopilot.py remove NAME                                  take a task out of the queue
   autopilot.py list                                         every queued task and its state
   autopilot.py next --run ID                                what would run next
@@ -34,6 +37,8 @@ ROOT = Path(__file__).resolve().parent
 LOCAL = Path(os.environ.get("AUTOPILOT_HOME", ROOT / "local"))  # the owner's own files
 LEDGER, QUEUE = LOCAL / "ledger.jsonl", LOCAL / "queue"
 FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"
+ORDER = QUEUE / "order.json"  # the owner's own order. Not in the task files: a changed file is a fresh start.
+BY_HAND = "-by-hand"  # how the name of a run that the owner started for one task ends
 MODELS = ("fable", "opus", "sonnet", "haiku")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 STUCK = ("partial", "blocked", "failed")  # how the state of a task that waits for the owner starts
@@ -168,6 +173,17 @@ def field_problem(data):
     return None
 
 
+def version(text, retries):
+    return hashlib.sha1(f"{text}{retries}".encode()).hexdigest()[:12]
+
+
+def load_order():
+    try:
+        return json.loads(ORDER.read_text())
+    except (OSError, ValueError):
+        return []
+
+
 def load_tasks(config):
     """Every task file, oldest first. One that can't be used carries a `problem`."""
     repos, tasks = {r["name"]: r for r in config["repos"]}, []
@@ -193,7 +209,8 @@ def load_tasks(config):
 
 
 def look(config):
-    """Sets each task's `state`: "ready", or the reason it waits. Also returns the refs used."""
+    """Sets each task's `state`: "ready", or the reason it waits. One that is ready, or waits only
+    for the owner's reviews, is `able` to run when they ask for it."""
     root, limits = Path(config["root"]), config["limits"]
     claims, results, tasks = events("claim"), events("result"), load_tasks(config)
     retries = Counter(r["task"] for r in events("retry"))
@@ -229,7 +246,7 @@ def look(config):
             return f"waits for {', '.join(missing)} to reach main"
         # An edited task, or a retry, is a new version, which gets a fresh start. A change in its sources
         # is not: a list of ideas changes with every new idea.
-        t["version"] = hashlib.sha1(f"{t['text']}{retries[t['id']]}".encode()).hexdigest()[:12]
+        t["version"] = version(t["text"], retries[t["id"]])
         mine = [c for c in claims if c["task"] == t["id"]]
         left = dict.fromkeys(branches.get(c["session"], c["branch"]) for c in reversed(mine))
         t["earlier"] = [b for b in left if git(repo, "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]
@@ -250,6 +267,7 @@ def look(config):
                 return f"waits for {before}, which can't be checked: {refs[result['repo']]}"
             if reviewed(result) != "merged":
                 return f"waits for {before} to be merged"
+        t["able"] = True
         # A build and its review are one PR to read, and working on an open PR adds none. A task
         # that only mentions an open PR gets the same pass: at most one PR too many.
         own = {m[0] for s in t["sources"] if (m := PR_URL.match(s))}
@@ -280,13 +298,14 @@ def cmd_list(args):
 
 
 def plan(ready, claims, run_id, per_repo):
-    """The ready tasks in the order a run takes them: it finishes the repo it is on, then goes to
-    the one left longest. Within a repo, the oldest task goes first."""
+    """The ready tasks in the order a run takes them: first the ones the owner put in order. For the
+    rest, it finishes the repo it is on, then goes to the one left longest, oldest task first."""
+    rank = {name: i for i, name in enumerate(load_order())}
     used = Counter(c["repo"] for c in claims if c["run"] == run_id)
     seen = {c["repo"]: c["at"] for c in claims}
     left, order = list(ready), []
     while free := [t for t in left if used[t["repo"]] < per_repo]:
-        task = min(free, key=lambda t: (not used[t["repo"]], seen.get(t["repo"], "")))
+        task = min(free, key=lambda t: (rank.get(t["id"], len(rank)), not used[t["repo"]], seen.get(t["repo"], "")))
         left.remove(task)
         order.append(task)
         used[task["repo"]] += 1
@@ -294,10 +313,22 @@ def plan(ready, claims, run_id, per_repo):
 
 
 def cmd_next(args):
-    config = load_config()
+    config, only = load_config(), getattr(args, "only", None)
     now = running(config)
+
+    def chosen(task, held):
+        return {"next": {k: task[k] for k in ("id", "repo", "instruction", "sources", "model", "effort", "version",
+                                              "attempt", "earlier")}, "held": held}
+
     if now:
         return {"next": None, "reason": f"a worker is still running: {now['task']}"}
+    if only:
+        task = next((t for t in look(config) if t["id"] == only), None)
+        if not task:
+            sys.exit(f"no task called {only} is in the queue")
+        if not task.get("able"):
+            sys.exit(f"{only} can't run now: {task['state']}")
+        return chosen(task, [])
     claims, held, ready = events("claim"), [], []
     for t in look(config):
         tonight = sum(c["repo"] == t["repo"] and c["run"] == args.run for c in claims)
@@ -312,9 +343,7 @@ def cmd_next(args):
     if not ready:
         return {"next": None, "reason": "nothing ready", "held": held}
 
-    task = plan(ready, claims, args.run, config["limits"]["tasks_per_repo"])[0]
-    return {"next": {k: task[k] for k in ("id", "repo", "instruction", "sources", "model", "effort", "version",
-                                          "attempt", "earlier")}, "held": held}
+    return chosen(plan(ready, claims, args.run, config["limits"]["tasks_per_repo"])[0], held)
 
 
 def slug(name):
@@ -323,24 +352,23 @@ def slug(name):
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:60].rstrip("-")
 
 
-def cmd_add(args):
-    config = load_config()
-    repo = next((r for r in config["repos"] if r["name"] == args.repo), None)
-    if not repo:
-        sys.exit(f"{args.repo} is not in config.json. Known: {', '.join(r['name'] for r in config['repos'])}")
-    model, effort = args.model or config["orchestrator"]["model"], args.effort or config["orchestrator"]["effort"]
-    if problem := model_problem(repo, model, effort):
-        sys.exit(problem)
-    known = {p.stem for p in QUEUE.glob("*.toml")} | {e["task"] for e in events("claim")}
-    if unknown := set(args.after) - known:
-        sys.exit(f"no known task to run after: {', '.join(unknown)}")
-    if not args.task.strip():
-        sys.exit("the task is empty: say what to do")
-    args.source = [s if LINK.fullmatch(s) else os.path.normpath(s) for s in args.source]
-    paths = [s for s in args.source if not LINK.fullmatch(s)]
+def known_tasks():
+    return {p.stem for p in QUEUE.glob("*.toml")} | {e["task"] for e in events("claim")}
+
+
+def check_after(names):
+    if unknown := set(names) - known_tasks():
+        sys.exit(f"no known task to run after: {', '.join(sorted(unknown))}")
+
+
+def check_sources(config, repo, sources):
+    """Refuses a source that could never be read. Returns the files that aren't on main yet."""
+    paths = [s for s in sources if not LINK.fullmatch(s)]
     if outside := [p for p in paths if p.startswith(("/", ".."))]:
         sys.exit(f"give the file's path from the repo's root, not {outside[0]}")
-    path = Path(config["root"]) / args.repo
+    if not paths:
+        return []
+    path = Path(config["root"]) / repo
     ref, waits = main_ref(path), []
     # A file may only be in the worktree this is run from, if that is a checkout of the same repo.
     common = ("rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -351,30 +379,116 @@ def cmd_add(args):
         local = next((p for p in (here / file, path / file) if p.is_file()), None)
         if code:
             if not local and not git(path, "log", "--all", "-1", "--format=%h", "--", file)[1]:
-                sys.exit(f"no such file in {args.repo}: {file} (give its path from the repo's root, or a full link)")
+                sys.exit(f"no such file in {repo}: {file} (give its path from the repo's root, or a full link)")
             waits.append(file)
         elif local and git(path, "hash-object", str(local))[1] != on_main:
             # Queued now, the worker would read the older text.
             sys.exit(f"{local} differs from the one on {ref}. Get it there first, then queue it.")
+    return waits
+
+
+def tidy(source):
+    return source if LINK.fullmatch(source) else os.path.normpath(source)
+
+
+def write_task(name, data):
+    """Writes the task file in one step, so nothing reads half of it."""
+    def toml(value):
+        if hasattr(value, "isoformat"):  # a date, which TOML writes without quotes
+            return value.isoformat()
+        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+    lines = [f"{key} = {toml(data[key])}" for key in ("repo", "task", "sources", "queued", "after") if key in data]
+    if data.get("orchestrator"):
+        lines += ["", "[orchestrator]", *(f"{key} = {toml(value)}" for key, value in data["orchestrator"].items())]
+    QUEUE.mkdir(exist_ok=True)
+    draft = QUEUE / f"{name}.toml.new"
+    draft.write_text("\n".join([*lines, ""]))
+    draft.replace(QUEUE / f"{name}.toml")
+
+
+def cmd_add(args):
+    config = load_config()
+    repo = next((r for r in config["repos"] if r["name"] == args.repo), None)
+    if not repo:
+        sys.exit(f"{args.repo} is not in config.json. Known: {', '.join(r['name'] for r in config['repos'])}")
+    model, effort = args.model or config["orchestrator"]["model"], args.effort or config["orchestrator"]["effort"]
+    if problem := model_problem(repo, model, effort):
+        sys.exit(problem)
+    check_after(args.after)
+    if not args.task.strip():
+        sys.exit("the task is empty: say what to do")
+    sources = [tidy(s) for s in args.source]
+    waits = check_sources(config, args.repo, sources)
     base = slug(args.id)
     if not base:
         sys.exit("the name needs letters a to z or digits")
-    name, n = base, 2
+    known, name, n = known_tasks(), base, 2
     while name in known:
         name, n = f"{base}-{n}", n + 1
-
-    def toml(value):
-        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
-
-    lines = [f"repo = {toml(args.repo)}", f"task = {toml(args.task)}", f"sources = {toml(args.source)}",
-             f"queued = {datetime.now().isoformat(timespec='seconds')}"]
+    data = {"repo": args.repo, "task": args.task, "sources": sources, "queued": datetime.now().replace(microsecond=0)}
     if args.after:
-        lines.append(f"after = {toml(args.after)}")
-    lines += ["", "[orchestrator]", f"model = {toml(model)}", f"effort = {toml(effort)}", ""]
-    QUEUE.mkdir(exist_ok=True)
-    (QUEUE / f"{name}.toml").write_text("\n".join(lines))
+        data["after"] = args.after
+    write_task(name, data | {"orchestrator": {"model": model, "effort": effort}})
     return {"queued": name, "file": str(QUEUE / f"{name}.toml"), "model": model, "effort": effort,
             "waits_for_main": waits}
+
+
+def cmd_edit(args):
+    """Changes what is given and leaves the rest. Its repo and name stay: its history hangs on them."""
+    config = load_config()
+    now = running(config)
+    tasks = {t["id"]: t for t in load_tasks(config)}
+    task = tasks.get(args.name)
+    if not task:
+        sys.exit(f"no task called {args.name} is in the queue")
+    if now and now["task"] == args.name:
+        sys.exit("that task is running")
+    repo = next((r for r in config["repos"] if r["name"] == task["repo"]), None)
+    if not repo:  # also when the file can't be read
+        sys.exit(task["problem"])
+    data = tomllib.loads(task["text"])
+    before = json.dumps(data, default=str)
+    if args.task is not None and args.task.strip() != data["task"].strip():
+        if not args.task.strip():
+            sys.exit("the task is empty: say what to do")
+        data["task"] = args.task
+    # Only what is new is checked: a source that changed meanwhile must not stop an answer.
+    if args.source is not None:
+        old = data.get("sources", [])
+        sources = [s if s in old else tidy(s) for s in args.source if s]
+        check_sources(config, repo["name"], [s for s in sources if s not in old])
+        if sources != old:
+            data["sources"] = sources
+    if args.after is not None:
+        old, after = data.get("after", []), [a for a in args.after if a]
+        check_after(set(after) - set(old))
+        ahead = list(after)
+        for name in ahead:  # grows as it goes: everything the task would wait for
+            if name == args.name:
+                sys.exit(f"{args.name} would wait for itself")
+            ahead += [a for a in tasks.get(name, {}).get("after", []) if a not in ahead]
+        if after != old:
+            data["after"] = after
+    model, effort = args.model or task["model"], args.effort or task["effort"]
+    if problem := model_problem(repo, model, effort):
+        sys.exit(problem)
+    changed = {k: v for k, v in (("model", model), ("effort", effort)) if v != task[k]}
+    if changed:
+        data["orchestrator"] = data.get("orchestrator", {}) | changed
+    if json.dumps(data, default=str) == before:
+        return {"edited": None, "reason": "nothing changed"}
+    write_task(args.name, data)
+    return {"edited": args.name}
+
+
+def cmd_order(args):
+    here = {p.stem for p in QUEUE.glob("*.toml")}
+    if unknown := [n for n in args.names if n not in here]:
+        sys.exit(f"no task called {unknown[0]} is in the queue")
+    order = list(dict.fromkeys([*args.names, *(n for n in load_order() if n in here)]))
+    ORDER.write_text(json.dumps(order))
+    return {"order": order}
 
 
 def cmd_retry(args):
@@ -399,6 +513,8 @@ def cmd_remove(args):
     REMOVED.mkdir(exist_ok=True)
     kept = REMOVED / f"{args.name}-{datetime.now():%Y%m%d-%H%M%S}.toml"
     file.rename(kept)
+    if args.name in (order := load_order()):  # a later task may get this name
+        ORDER.write_text(json.dumps([n for n in order if n != args.name]))
     return {"removed": args.name, "kept_as": str(kept)}
 
 
@@ -476,6 +592,12 @@ def cmd_work(args):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
+        now = running(config)
+        if now and now["run"].endswith(BY_HAND) and not args.run.endswith(BY_HAND):
+            # A task the owner started must not cost them the night. Usage has changed since, so
+            # this goes back to the dispatcher instead of on to a task.
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return {"waited_for": now["task"]}
         return {"next": None, "reason": "another run is at work"}
 
     def interrupted(number, frame):
@@ -491,8 +613,12 @@ def cmd_work(args):
         task = found["next"]
         if not task:
             return found
-        # Looking takes seconds, and the owner may have removed the task meanwhile.
-        if (QUEUE / f"{task['id']}.toml").exists():
+        # Looking takes seconds, and the owner may have removed or edited the task meanwhile.
+        try:
+            text = (QUEUE / f"{task['id']}.toml").read_text()
+        except FileNotFoundError:
+            continue
+        if version(text, sum(r["task"] == task["id"] for r in events("retry"))) == task["version"]:
             break
     cwd = Path(config["root"]) / task["repo"]
     session = str(uuid.uuid4())
@@ -531,6 +657,11 @@ def cmd_work(args):
         FINISHED.mkdir(exist_ok=True)
         file.rename(FINISHED / file.name)
     return {**result, "attempt": task["attempt"], "held": found["held"]}
+
+
+def cmd_run(args):
+    found = cmd_work(argparse.Namespace(run=f"{datetime.now():%Y-%m-%d}{BY_HAND}", skip=[], only=args.name))
+    return found if "status" in found else sys.exit(found["reason"])
 
 
 def cmd_end(args):
@@ -573,14 +704,23 @@ def main():
     s.add_argument("--after", action="append", default=[], help="a task that must be merged first")
     for name in ("model", "effort"):
         s.add_argument(f"--{name}")
-    for name in ("retry", "remove"):
+    s = sub.add_parser("edit")
+    s.add_argument("name")
+    s.add_argument("--task")
+    s.add_argument("--source", action="append", help="replaces all its sources. Give \"\" for none")
+    s.add_argument("--after", action="append", help="replaces all it waits for. Give \"\" for nothing")
+    for name in ("model", "effort"):
+        s.add_argument(f"--{name}")
+    s = sub.add_parser("order")
+    s.add_argument("names", nargs="+", metavar="name")
+    for name in ("retry", "remove", "run"):
         s = sub.add_parser(name)
         s.add_argument("name")
     s = sub.add_parser("page")
     s.add_argument("--port", type=int, default=8787)
     args = p.parse_args()
-    done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "retry": cmd_retry, "remove": cmd_remove, "end": cmd_end,
-            "page": cmd_page}[args.cmd](args)
+    done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "edit": cmd_edit, "order": cmd_order,
+            "run": cmd_run, "retry": cmd_retry, "remove": cmd_remove, "end": cmd_end, "page": cmd_page}[args.cmd](args)
     json.dump(done, sys.stdout, indent=2)
     print()
 

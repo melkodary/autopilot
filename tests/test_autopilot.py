@@ -233,6 +233,106 @@ class Queue(Base):
         self.assertEqual(self.work()["task"], "t")
 
 
+class ByTheOwner(Base):
+    """Editing, ordering and running a task by hand."""
+
+    def test_an_edit_changes_only_what_is_given_and_starts_afresh(self):
+        self.add("t", task="Build it.\n\u2713")
+        file = self.home / "queue/t.toml"
+        before = file.read_text()
+        self.assertIsNone(self.call("edit", "t", "--task", "Build it.\n\u2713", "--source", "docs/a.md", "--model", "opus")["edited"])
+        self.assertEqual(file.read_text(), before)  # so it keeps its attempts
+        self.work("blocked")
+        self.assertIn("blocked", self.states()["t"])
+        self.assertEqual(self.call("edit", "t", "--task", 'Say "hi".', "--effort", "low"), {"edited": "t"})
+        self.assertEqual(self.states()["t"], "ready")
+        queued = next(l for l in before.splitlines() if l.startswith("queued"))
+        self.assertIn(queued, file.read_text())
+        task, = self.call("list")["tasks"]
+        self.assertEqual((task["instruction"], task["sources"], task["model"], task["effort"]), ('Say "hi".', ["docs/a.md"], "opus", "low"))
+        self.call("edit", "t", "--source", "")
+        self.assertEqual(self.call("list")["tasks"][0]["sources"], [])
+        self.assertEqual([p.name for p in (self.home / "queue").iterdir()], ["t.toml"])
+
+    def test_an_edit_leaves_the_default_model_to_the_config(self):
+        self.add("x")
+        (self.home / "queue/t.toml").write_text('repo = "one"\ntask = "x"\nqueued = 2026-01-01 00:00:00\n')
+        self.call("edit", "t", "--task", "y")
+        self.assertNotIn("orchestrator", (self.home / "queue/t.toml").read_text())
+        self.assertEqual(self.states()["t"], "ready")
+
+    def test_an_edit_refuses_what_could_never_run(self):
+        self.add("t")
+        self.add("u", "--after", "t")
+        self.add("v", "--after", "u")
+        for want, *args in (("wait for itself", "t", "--after", "v"), ("wait for itself", "t", "--after", "t"), ("no known task", "t", "--after", "nope"),
+                            ("no such file", "t", "--source", "docs/zzz.md"), ("empty", "t", "--task", " "), ("gpt", "t", "--model", "gpt"),
+                            ("no task called", "nope", "--task", "x")):
+            self.assertIn(want, self.call("edit", *args))
+        (self.root / "one/docs/a.md").write_text("edited")
+        self.assertEqual(self.call("edit", "t", "--task", "An answer."), {"edited": "t"})  # its old source is left alone
+        p = self.start("work", "--run", "n", FAKE="slow")
+        self.wait_for("working")
+        self.assertIn("is running", self.call("edit", "t", "--task", "x"))
+        p.terminate()
+        p.communicate(timeout=20)
+
+    def test_a_task_edited_while_it_is_being_picked_runs_as_edited(self):
+        self.add("t")
+        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot as ap
+pick, file = ap.cmd_next, ap.QUEUE / "t.toml"
+def slow(args):
+    found = pick(args)
+    file.write_text(file.read_text().replace("Build it.", "Build less."))
+    return found
+ap.cmd_next = slow
+ap.main()"""
+        subprocess.check_output([sys.executable, "-c", code, "work", "--run", "n"], env=self.env, cwd=self.root / "one", text=True)
+        self.assertIn("Build less.", (self.home / "brief").read_text())
+        self.assertEqual(len(self.ledger("claim")), 1)
+
+    def test_the_owners_order_comes_first_and_is_no_fresh_start(self):
+        self.limit(unreviewed_per_repo=9)
+        for id, repo in (("a1", "one"), ("a2", "one"), ("a3", "one"), ("b1", "two")):
+            self.add(id, repo=repo)
+        self.assertIn("no task called nope", self.call("order", "nope"))
+        self.call("order", "b1", "a3")
+        self.assertEqual(self.call("order", "a3", "a1")["order"], ["a3", "a1", "b1"])
+        self.work("empty")
+        self.call("order", "a3")
+        self.assertEqual(self.work("empty", run="m")["attempt"], 2)
+        self.assertEqual([self.work(run="o").get("task") for _ in range(4)], ["a1", "b1", "a2", None])
+        self.call("remove", "a3")
+        self.assertNotIn("a3", (self.home / "queue/order.json").read_text())
+
+    def test_run_ignores_the_limits_but_nothing_else(self):
+        self.limit(unreviewed_per_repo=1, tasks_per_repo=1)
+        for id in "tuv":
+            self.add(id)
+        self.add("w", "--after", "v")
+        self.assertEqual(self.call("run", "u", FAKE="done")["task"], "u")
+        self.assertTrue(self.ledger("claim")[0]["run"].endswith("-by-hand"))
+        self.assertIn("wait for your review", self.states()["t"])
+        self.assertEqual(self.call("run", "t", FAKE="blocked")["status"], "blocked")
+        self.assertIn("can't run now: blocked", self.call("run", "t"))
+        self.assertIn("can't run now: waits for v", self.call("run", "w"))
+        self.assertIn("no task called", self.call("run", "nope"))
+
+    def test_the_night_waits_for_a_task_run_by_hand(self):
+        self.add("t")
+        self.add("u", repo="two")
+        by_hand = self.start("run", "t", FAKE="slow")
+        self.wait_for("working")
+        self.assertIn("another run is at work", self.call("run", "u"))
+        night = self.start("work", "--run", "n")
+        with self.assertRaises(subprocess.TimeoutExpired):
+            night.wait(1.5)
+        by_hand.terminate()
+        by_hand.communicate(timeout=20)
+        self.assertEqual(json.loads(night.communicate(timeout=20)[0]), {"waited_for": "t"})
+        self.assertEqual(len(self.ledger("claim")), 1)
+
+
 class Prerequisites(Base):
     def setUp(self):
         super().setUp()
@@ -537,6 +637,35 @@ class Page(Base):
         form = self.ui("ui.queue()['form']")
         self.assertEqual((form["repos"], {t["id"] for t in form["earlier"]}), (["one", "two"], {"one-saved-searches", "one-again"}))
 
+    def test_the_page_edits_orders_and_runs(self):
+        for id in ("one-a", "one-b", "one-c"):
+            self.add(id)
+        queue = self.ui("ui.queue()")
+        self.assertEqual([t["id"] for t in queue["tonight"]], ["one-a", "one-b"])
+        self.assertTrue(queue["waiting"][0]["ready"] and queue["waiting"][0]["able"])
+        self.assertIsNone(self.ui("ui.set_order(['one-c', 'finished-meanwhile', 'one-a'])"))
+        self.assertEqual([t["id"] for t in self.ui("ui.queue()['tonight']")], ["one-c", "one-a"])
+        old = queue["edit"]["one-b"]
+        form = {k: old[k] for k in ("sources", "after", "model", "effort", "stamp")} | {"id": "one-b", "task": "Answer: yes", "after": "one-a\none-c"}
+        self.assertIsNone(self.ui(f"ui.edit_task({form!r})"))
+        self.assertIn("has changed since", self.ui(f"ui.edit_task({form!r})"))
+        new = self.ui("ui.queue()")
+        self.assertEqual((new["edit"]["one-b"]["task"], new["edit"]["one-b"]["after"]), ("Answer: yes", "one-a\none-c"))
+        self.assertFalse(new["waiting"][0]["able"])
+        self.assertIn("can't run now: waits for one-a", self.ui("ui.run_now('one-b')"))
+        self.env["FAKE"] = "slow"
+        self.assertIsNone(self.ui("ui.run_now('one-c')"))
+        self.wait_for("working")  # it outlives the process that started it
+        self.assertIn("C is still running", self.ui("ui.run_now('one-a')"))
+        running = self.ui("[ui.nights()[0], ui.queue()]")
+        self.assertIn("by hand", running[0]["label"])
+        self.assertNotIn("one-c", running[1]["edit"])
+        os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
+        end = time.time() + 20
+        while not self.ledger():
+            self.assertLess(time.time(), end)
+            time.sleep(0.05)
+
     def usage(self, text=None, runs_at="01:11"):
         (self.home / "usage").write_text(text or "")
         self.config["runs_at"] = runs_at
@@ -654,7 +783,7 @@ class Page(Base):
         self.assertEqual(self.states()["t"], "ready")
         self.assertEqual(json.loads(get("/queue")[1])["needs"], [])  # not the answer from before
         form = {"repo": "two", "name": "new", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low"}
-        for path, body in (("/add", form), ("/remove", {"task": "t"})):
+        for path, body in (("/add", form), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form)):
             self.assertEqual(post(path, body, Origin="http://evil.example"), 403)
             self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
         self.assertEqual(set(self.states()), {"t"})

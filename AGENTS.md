@@ -3,10 +3,10 @@
 - **This checkout may be the live one.** The nightly run uses the owner's checkout as it is,
   unfinished edits and other branches included. Work in a separate worktree, or leave it on
   `main` with the tests passing.
-- **`autopilot.py` works on the owner's real queue.** `work` starts a real worker on a real repo,
-  and `add`, `retry`, `remove` and `end` write to the queue and the ledger. To try something, point `AUTOPILOT_HOME`
+- **`autopilot.py` works on the owner's real queue.** `work` and `run` start a real worker on a real repo,
+  and `add`, `edit`, `order`, `retry`, `remove` and `end` write to the queue and the ledger. To try something, point `AUTOPILOT_HOME`
   at a temporary folder whose `config.json` has a throwaway `root`, and `AUTOPILOT_CLAUDE` at a
-  stand-in. Without the stand-in, `work` still starts the real Claude.
+  stand-in. Without the stand-in, they still start the real Claude.
 - **This repo is public.** Keep the owner's repo names, home-folder paths and anything from
   `local/` out of files and commit messages. The tests check the files, not the messages.
 

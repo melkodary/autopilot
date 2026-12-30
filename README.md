@@ -54,8 +54,10 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 |---|---|
 | Add a task, see the nights, what needs you and what is next | `python3 autopilot.py page`, then http://localhost:8787 |
 | See every task and why it waits | `python3 autopilot.py list` |
-| Take a task out | "Remove" on the page, or `python3 autopilot.py remove <task>`. Its file is kept in `local/queue/removed/` |
-| Answer a blocked task | Edit the task file |
+| Take a task out | The bin on the page, or `python3 autopilot.py remove <task>`. Its file is kept in `local/queue/removed/` |
+| Change a task, or answer a blocked one | The pencil on the page, or edit the task file |
+| Change what runs first | The arrows on the page, or `python3 autopilot.py order <task> <task>` |
+| Run a task now | The play button on the page, or `python3 autopilot.py run <task>` |
 | Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
 | Add a repo, or change a limit | `local/config.json` |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
@@ -79,6 +81,10 @@ You need a Mac with the Claude desktop app, Claude Code, `gh` and Python 3.11 or
 - A repo is skipped while too many of its results wait for your review, and a task that keeps
   failing waits for you. `limits` in `local/config.json` sets both. Hitting a usage limit, or
   stopping the run, doesn't count as a failure.
+- Tasks you put in order run first, in that order. The rest follow: a run finishes the repo it is
+  on, then goes to the one left longest. `local/queue/order.json` keeps your order.
+- Running a task now ignores the limits per repo and your usage, but not what a task waits for. Only one task
+  runs at a time. If one is still going when the night starts, the night waits for it.
 - Workers can't merge or push to `main`: [guard.py](agents/guard.py) refuses it, for workers only.
   It catches mistakes. It is not a sandbox.
 - Workers get none of your connectors (Drive, 1Password and so on).

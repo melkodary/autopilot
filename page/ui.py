@@ -2,13 +2,15 @@
 """The autopilot page, on this Mac only: python3 autopilot.py page
 
 It reads the ledger, the queue, GitHub and your Claude usage. It can add,
-open, retry and remove a task, nothing else.
+edit, reorder, run, open, retry and remove a task, nothing else.
 """
 import argparse
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -45,8 +47,8 @@ def ms(moment):
 
 def day(run_id):
     try:
-        d = datetime.strptime(run_id, "%Y-%m-%d")
-        return f"{d:%a} {d.day} {d:%b}"
+        d = datetime.strptime(run_id.removesuffix(ap.BY_HAND), "%Y-%m-%d")
+        return f"{d:%a} {d.day} {d:%b}{', by hand' if run_id.endswith(ap.BY_HAND) else ''}"
     except ValueError:
         return run_id
 
@@ -81,7 +83,7 @@ def nights():
         parts = [f"{number(n)} {SAY[s]}" for s, n in sorted(counts.items(), key=lambda i: list(SAY).index(i[0]))]
         said = ", ".join(parts) or "nothing ran"
         ran = f"{number(len(tasks)).capitalize()} {'task' if len(tasks) == 1 else 'tasks'} ran. " if tasks else ""
-        closing = end["why"] if end else "" if "running" in counts else "The run ended without a closing note."
+        closing = end["why"] if end else "" if "running" in counts or run_id.endswith(ap.BY_HAND) else "The run ended without a closing note."
         out.append({"label": day(run_id), "headline": said[:1].upper() + said[1:],
                     "summary": ran + closing, "tasks": tasks})
     return out
@@ -147,11 +149,22 @@ def queue():
     form = {"repos": [r["name"] for r in config["repos"]], "efforts": ap.EFFORTS, "chosen": config["orchestrator"],
             "models": list(dict.fromkeys([*ap.MODELS, config["orchestrator"]["model"]])),
             "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}"} for i, repo in earlier.items()]}
-    return {"form": form, "needs": needs, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
+    edit = {t["id"]: {"name": name(t["id"], t["repo"]), "task": t["instruction"], "sources": "\n".join(t["sources"]),
+                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"])}
+            for t in tasks if t["repo"] in form["repos"] and not (now and now["task"] == t["id"])}
+
+    def item(t, detail):
+        return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "detail": detail,
+                "ready": t["state"] == "ready", "able": bool(t.get("able")) and not now}
+
+    return {"form": form, "edit": edit, "needs": needs, "running": now and f"{name(now['task'], now['repo'])}, in {now['repo']}",
             "runs_at": config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
-            "tonight": [{"id": t["id"], "name": name(t["id"], t["repo"]), "detail": f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort"}
-                        for t in tonight if not (now and now["task"] == t["id"])],
-            "waiting": [{"id": t["id"], "name": name(t["id"], t["repo"] or ""), "detail": why(t)} for t in waiting]}
+            "tonight": [item(t, f"{t['repo']}, led by {t['model'].capitalize()} at {t['effort']} effort") for t in tonight],
+            "waiting": [item(t, why(t)) for t in waiting]}
+
+
+def stamp(text):
+    return hashlib.sha1(text.encode()).hexdigest()
 
 
 def open_task(task_id):
@@ -196,6 +209,39 @@ def add_task(form):
                   after=[form["after"]] if form["after"] else [], model=form["model"], effort=form["effort"])
 
 
+def edit_task(form):
+    file = next((p for p in ap.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
+    if file and stamp(file.read_text()) != form["stamp"]:
+        return "The task file has changed since this page read it. Copy what you typed, then reload the page."
+    return change(ap.cmd_edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
+                  source=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines())
+
+
+def set_order(names):
+    here = {p.stem for p in ap.QUEUE.glob("*.toml")}  # one may have finished since the page was read
+    return change(ap.cmd_order, names=[n for n in names if n in here])
+
+
+def run_now(task_id):
+    """Starts the task in a process of its own, which outlives this page. Returns once it has started."""
+    config = ap.load_config()
+    if now := ap.running(config):
+        return f"{name(now['task'], now['repo'])} is still running. Only one task runs at a time."
+    with tempfile.TemporaryFile("w+") as said:
+        started = subprocess.Popen([sys.executable, ap.ROOT / "autopilot.py", "run", "--", task_id], start_new_session=True,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=said)
+        while started.poll() is None:
+            if (now := ap.running(config)) and now["task"] == task_id:
+                break
+            time.sleep(0.2)
+        answers["/queue"].forget()
+        if started.returncode:
+            said.seek(0)
+            why = (said.read().strip().splitlines() or ["It stopped without saying why"])[-1]
+            return f"{why[:1].upper()}{why[1:]}."
+    return None
+
+
 class Cached:
     """Keeps a slow answer for a while. One request works it out, the others wait for it."""
 
@@ -214,7 +260,8 @@ class Cached:
 
 
 actions = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
-           "/remove": lambda sent: change(ap.cmd_remove, name=sent["task"]), "/add": add_task}
+           "/remove": lambda sent: change(ap.cmd_remove, name=sent["task"]), "/add": add_task,
+           "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"])}
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180)}
 
 
