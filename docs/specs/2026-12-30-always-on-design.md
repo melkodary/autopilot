@@ -34,7 +34,7 @@ which autopilot can't do. If both are on, still only one worker runs at a time.
 - the owner hasn't used Claude Code on this Mac for 30 minutes. Autopilot's own workers don't count
 - usage is under the `stop_at_…` marks. Over only the Fable mark, Fable tasks wait and others go on
 - nothing else is running
-- the owner hasn't pressed "Leave it all to me", and it hasn't stopped itself after failures
+- the owner hasn't pressed "Pause autopilot", and it hasn't stopped itself after failures
 
 If usage or the owner's activity can't be read, nothing starts, the page says so, and it tries again a
 few minutes later. The queue's files are looked at every few seconds, GitHub at most every five minutes.
@@ -71,10 +71,10 @@ after failures. Only `run <task>`, which is "Run now", ignores that.
   - "Running: Dark mode, for 12 minutes"
   - "Waiting: you're working. Starts when you've been away for 30 minutes"
   - "Waiting for the weekly limit, which resets on Wed 6 Jan at 20:00"
-  - "Nothing to do" / "Held by you" / "Stopped after two failures" / "Not switched on"
+  - "Nothing to do" / "Paused by you" / "Stopped after two failures" / "Not switched on"
 - **"Keep going"** ignores the owner being active until the 5-hour limit resets, or for 5 hours if no reset
   is shown. The marks still hold.
-- **"Leave it all to me"** starts nothing until it is pressed again, also after a restart.
+- **"Pause autopilot"** starts nothing until it is pressed again, also after a restart.
 - "Run now" works as today, whatever these say, unless a worker is running.
 - "Next run" becomes "Next". The Nights tab stays as it is, with a date as the run's name. A date without
   a closing note no longer says that one is missing.
@@ -106,7 +106,7 @@ With a temporary `AUTOPILOT_HOME` and a stand-in worker, unless it says otherwis
       attempt is counted.
 - [ ] Given activity that can't be read, then nothing starts and the page says why.
 - [ ] Given `off` during a task, then the task still ends with its result in the ledger.
-- [ ] Given "Leave it all to me", when the program restarts, or the nightly run calls `work`, then still
+- [ ] Given "Pause autopilot", when the program restarts, or the nightly run calls `work`, then still
       nothing starts, but "Run now" does. Given "Keep going", then an active owner doesn't hold it back.
 - [ ] Given only the Fable mark reached, then a Fable task waits and an Opus task starts.
 - [ ] By the owner, once: `on`, log out and in, and one small real task goes from queued to a PR. Then `off`

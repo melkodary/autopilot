@@ -82,6 +82,8 @@ if mode == "deaf":
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 name = a[a.index("--worktree") + 1]
 tree, branch = ".claude/worktrees/" + name, os.environ.get("BRANCH", "worktree-" + name)
+if os.path.exists(home + "/branch"):
+    branch = open(home + "/branch").read()
 subprocess.run(["git", "worktree", "add", "-q", "-b", branch, tree], check=True)
 if mode not in ("blocked", "empty"):
     for n in "12":
@@ -1043,12 +1045,12 @@ class Holding(Watching):
     def test_held_by_the_owner_also_after_a_restart_and_for_the_night(self):
         self.press("ui.actions['/hold']({'on': True})")
         self.watch()
-        self.says("Held by you")
+        self.says("Paused by you")
         self.watchers[-1].kill()
         self.watch()
         self.stays(0)
         self.watchers[-1].kill()  # so that the night is not told that a run is at work
-        self.assertIn("Leave it all to me", self.work()["reason"])
+        self.assertIn("Pause autopilot", self.work()["reason"])
         self.assertEqual(self.call("run", "t")["status"], "done")
         self.add("u")
         self.watch()
@@ -1137,7 +1139,7 @@ class Holding(Watching):
         self.assertEqual((found["on"], found["kind"], runs_at), (True, "waiting", None))
         self.assertIn("you're working", found["text"])
         self.press("ui.actions['/hold']({'on': True})")
-        self.assertEqual(program()[0]["text"], "Held by you")
+        self.assertEqual(program()[0]["text"], "Paused by you")
         self.assertEqual(self.call("run", "t")["status"], "done")
         self.assertNotIn("closing note", json.dumps(program()[2]))
 
@@ -1279,7 +1281,7 @@ class Pausing(Pauses):
         self.pause()
         self.assertFalse(self.alive())
         self.stays(1)
-        self.assertIn("Leave it all to me", self.ledger()[0]["error"])
+        self.assertIn("Pause autopilot", self.ledger()[0]["error"])
         self.hold(False)
         self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
         self.assertEqual(self.call("list")["running"], "t")  # though this session has a result
@@ -1410,7 +1412,7 @@ class PausingByHand(Pauses):
         self.wait_for("working")
         self.hold(True)
         self.assertEqual(json.loads(by_hand.communicate(timeout=20)[0])["status"], "paused")
-        self.assertIn("Leave it all to me", self.work()["reason"])
+        self.assertIn("Pause autopilot", self.work()["reason"])
         self.assertIn("can't run now: paused", self.call("run", "t"))
         self.hold(False)
         self.finish()
@@ -1437,6 +1439,18 @@ class PausingByHand(Pauses):
         time.sleep(0.5)
         self.hold(True)
         self.ended("paused")
+
+    def test_the_button_counts_while_run_now_is_still_picking(self):
+        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot as ap
+pick = ap.cmd_next
+def slow(args):
+    found = pick(args)
+    ap.set_controls(held=True)
+    return found
+ap.cmd_next = slow
+ap.main()"""
+        out = subprocess.check_output([sys.executable, "-c", code, "run", "t"], env=self.env, cwd=self.root / "one", text=True, timeout=20)
+        self.assertEqual(json.loads(out)["status"], "paused")
 
     def test_a_paused_task_goes_before_new_ones_and_counts_once(self):
         self.limit(tasks_per_repo=1)
@@ -1499,11 +1513,14 @@ class GoingOn(Pauses):
         self.assertEqual([c["session"] == self.ledger("claim")[0]["session"] for c in self.ledger("claim")], [True, True, False])
 
     def test_a_worktree_that_is_gone_never_sends_it_to_the_owners_checkout(self):
+        self.env["BRANCH"] = "feat/mine"
         self.pause()
-        self.git("one", "worktree", "remove", "--force", f".claude/worktrees/{self.ledger()[0]['branch'].removeprefix('worktree-')}")
+        self.git("one", "worktree", "remove", "--force", f".claude/worktrees/{self.ledger('claim')[0]['branch'].removeprefix('worktree-')}")
+        (self.home / "branch").write_text("feat/again")  # the next one can't have the same
         self.finish()
         self.hold(False)
         self.ended("paused", "stopped", "done")
+        self.assertIn("`feat/mine`", (self.home / "brief").read_text())  # the one it named itself
         self.assertNotIn("--resume", [a for c in self.calls() for a in c["args"]])
 
     def test_the_time_paused_is_not_counted(self):

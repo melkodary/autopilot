@@ -306,7 +306,7 @@ async function act(path, task, button) {
 }
 
 function runNow(t, button) {
-  if (!confirm(`Run \u201c${t.name}\u201d now?\n\nIt starts a worker, which uses your Claude usage. From this page it can be paused, not stopped.`)) return
+  if (!confirm(`Run \u201c${t.name}\u201d now?\n\nIt starts a worker, which uses your Claude usage. From this page it can${canHold() ? ' be paused, not stopped' : '\u2019t be stopped'}.`)) return
   say('Starting it\u2026')
   act('/run', t.id, button)
 }
@@ -436,12 +436,12 @@ const PANELS = {
       el('button', {className: 'act quiet', id: `open-${n.id}`, onclick: e => act('/open', n.id, e.currentTarget)}, 'Open its files')] : null)],
   done: t => [t.built ? el('p', {}, t.built) : null, facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]]),
     t.pr ? el('div', {className: 'buttons row'}, prLink(t)) : null],
-  running: t => [...taskText(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`), el('p', {className: 'small soft'}, t.pausing ? 'It pauses at its next step. Agents it started finish first.' : 'It can\u2019t be changed or stopped from here while it runs. \u201cLeave it all to me\u201d pauses it.')],
+  running: t => [...taskText(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`), el('p', {className: 'small soft'}, t.pausing ? 'It pauses at its next step. Agents it started finish first.' : 'It can\u2019t be changed or stopped from here while it runs.' + (canHold() ? ' \u201cPause autopilot\u201d pauses it too.' : ''))],
   paused: t => [...taskText(t, t.note, goesOn()), el('p', {className: 'small soft'}, 'It can\u2019t be changed while it is paused. Removing it gives up the session, and leaves its branch.'), tools(t)],
   next: t => [...taskText(t, `Number ${queue.tonight.indexOf(t) + 1} ${queue.runs_at ? 'on the next run' : 'in line'}`), tools(t)],
   waiting: t => [...taskText(t, t.note), tools(t)]}
 // When a paused task goes on: what the program waits for now.
-const goesOn = () => ({held: 'When you press \u201cLeave it all to me\u201d again', stopped: 'When you press \u201cGo on\u201d', running: 'After the task that runs now'})[program?.kind]
+const goesOn = () => ({held: 'When you press \u201cPause autopilot\u201d again', stopped: 'When you press \u201cGo on\u201d', running: 'After the task that runs now'})[program?.kind]
   || (program?.on ? program.text.replace(/^.*Goes on (.)/, (_, first) => first.toUpperCase()) : 'With the next nightly run, or once autopilot is switched on')
 function taskText(t, state, next) {
   return [t.task ? el('p', {className: 'said', dir: 'auto'}, t.task) : null,
@@ -583,8 +583,9 @@ const ICONS = {
 const meter = l => el('div', {className: 'meter', ariaHidden: 'true'}, el('i', {style: `width:${Math.min(l.used, 100)}%`}), el('b', {style: `left:${l.stop}%`}))
 
 // What the program that starts tasks is doing, and the owner's say in it.
+const canHold = () => !!program?.on && program.kind !== 'off'
 function hold() {
-  if (!program?.on || program.kind === 'off') return null
+  if (!canHold()) return null
   const press = (id, text, path, on, said, title) => el('button', {id, title, ...(on === null ? {} : {ariaPressed: String(on)}), onclick: async e => {
     e.currentTarget.disabled = true
     const problem = await post(path, {on: !on})
@@ -597,7 +598,7 @@ function hold() {
     program.kind === 'stopped' ? press('go-on', 'Go on', '/go-on', null, 'It starts tasks again.', 'Start tasks again') : null,
     program.held ? null : press('keep-going', 'Keep going', '/keep-going', !!program.keep_going_until, program.keep_going_until ? 'It waits again while you work.' : 'It also starts tasks, and goes on with a paused one, while you work, until your 5-hour limit resets.',
       program.keep_going_until ? `Starts tasks while you work, until ${clock(program.keep_going_until)}` : 'Start tasks also while you work'),
-    press('leave-it', 'Leave it all to me', '/hold', program.held, program.held ? 'It starts tasks again.' : queue?.running ? 'The running task pauses at its next step, and nothing new starts.' : 'Nothing starts until you press it again.', 'Pause the running task, and start nothing until this is pressed again'))
+    press('leave-it', 'Pause autopilot', '/hold', program.held, program.held ? 'It starts tasks again.' : queue?.running ? 'The running task pauses at its next step, and nothing new starts.' : 'Nothing starts until you press it again.', 'Pause the running task, and start nothing until this is pressed again'))
 }
 async function look() {
   try {
@@ -617,7 +618,7 @@ async function look() {
 
 // "Dark mode is paused: you're working. Goes on when ..."
 function isPaused(t) {
-  const why = program?.text || ''
+  const why = program?.kind === 'held' ? 'Paused: you paused autopilot. Press \u201cPause autopilot\u201d again to go on' : program?.text || ''
   return [el('button', {className: 'link', id: `row-top-${t.id}`, onclick: e => { show('queue'); choose('paused', t.id, e) }}, t.name),
     why.startsWith('Paused') ? ` is p${why.slice(1)}` : ` is paused. ${why}`]
 }
@@ -681,7 +682,7 @@ function drawQueue() {
   }
   if (chosen) { const found = find(); if (found) chosen.kind = found.kind }
   const title = !q.runs_at ? 'Next' : q.running && !q.running.by_hand ? 'Up next' : `Next run at ${q.runs_at}`
-  const shown = [group('needs', 'Needs you', 'kinds'), group('paused', 'Paused', 'unnumbered'),
+  const shown = [group('needs', 'Needs you', 'kinds'), group('paused', 'Paused tasks', 'unnumbered'),
     group('next', title, '', filtered ? 'clear the filter to reorder' : movable ? 'drag to reorder' : '')
       || (filtered ? null : el('section', {className: 'group'}, el('h2', {}, title), el('p', {}, 'Nothing is ready to run.'))),
     group('waiting', 'Waiting', 'unnumbered'), group('done', 'Recently done', 'unnumbered')].filter(Boolean)

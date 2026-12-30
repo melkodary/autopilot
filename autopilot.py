@@ -795,8 +795,9 @@ def cmd_work(args):
                 fcntl.flock(wait, fcntl.LOCK_EX)
             return {"waited_for": now["task"]}
         return {"next": None, "reason": "another run is at work"}
-    if not by_hand and controls()["held"]:
-        return {"next": None, "reason": "the owner holds it: \"Leave it all to me\" is on"}
+    held = controls()["held"]  # now: picking a task takes seconds, and the button may be pressed meanwhile
+    if not by_hand and held:
+        return {"next": None, "reason": "the owner holds it: \"Pause autopilot\" is on"}
     if not by_hand and (why := stopped_itself()):
         return {"next": None, "reason": f"it stopped itself, because {why}"}
 
@@ -826,7 +827,7 @@ def cmd_work(args):
     branch = f"worktree-{worktree}"
     sys.path[:0] = [str(ROOT), str(ROOT / "page")]
     import pausing  # now, so that it is as old as this script when the files change meanwhile
-    pause = pausing.Pause(config, session, by_hand)
+    pause = pausing.Pause(config, session, held)
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
     append({"type": "claim", "run": args.run, "branch": branch, **same})
     keep_awake()
@@ -849,7 +850,7 @@ def cmd_work(args):
             error = f"the paused session can't go on: {error}"
     else:
         status = "limited" if USAGE_LIMIT.search(error) else "failed"
-    branch = own_branch(cwd, branch, report and report["branch"])
+    branch = own_branch(cwd, going_on["branch"] if going_on else branch, report and report["branch"])
     link = PR_URL.search(report["pr"]) if report else None
     pr = link[0] if link else None if status in ("stopped", "paused") else find_pr(cwd, branch)
     result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,

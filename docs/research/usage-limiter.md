@@ -127,7 +127,7 @@ plan's limits weigh this isn't published.
 - **One line on the page:** "Paused: you're working. Goes on when you've been away for 30 minutes", or
   "Paused at 85% of the 5-hour limit. Goes on after 22:10."
 - **Two buttons:** "Keep going" ignores the owner being active until the next reset, but not the marks.
-  "Leave it all to me" pauses now and starts nothing until it is pressed again.
+  "Pause autopilot" pauses now and starts nothing until it is pressed again.
 
 ## Tried, and only read
 

@@ -20,10 +20,10 @@ MARKS = (("five_hour", "5-hour limit", "pause_at_5_hour_percent", 85, "stop_at_5
 
 
 class Pause:
-    def __init__(self, config, session, by_hand):
+    def __init__(self, config, session, held):
         self.limits, self.file = config["limits"], ap.PAUSES / session
         # One that the owner started while they held the rest goes on until they press the button again.
-        self.held_before = by_hand and ap.controls()["held"]
+        self.held_before = held
         self.checked, self.unread = time.monotonic(), 0
         self.full = self.fast = None  # why usage says to pause: a mark, or the rate while the owner works
         self.why = None  # the last reason, also once it is gone: the worker may have paused by then
@@ -52,7 +52,7 @@ class Pause:
             self.check()
             self.checked = time.monotonic()
         if controls["held"] and not self.held_before:
-            return "you pressed \"Leave it all to me\""
+            return "you pressed \"Pause autopilot\""
         return self.full or (self.fast if controls["keep_going_until"] <= time.time() else None)
 
     def check(self):
