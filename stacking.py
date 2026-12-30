@@ -9,7 +9,7 @@ from pathlib import Path
 
 import autopilot as ap
 
-over = set()  # sessions whose PR is merged or closed, so nobody has to ask GitHub again
+over = set()  # sessions whose PR is merged, so nobody has to ask GitHub again
 
 
 def catch_up(config):
@@ -21,14 +21,17 @@ def catch_up(config):
     if not todo:
         return
     now = ap.running(config)
+    at_work = [s for t in ap.load_tasks(config) if now and t["id"] == now["task"] for s in t.get("sources", [])]
     with (ap.LOCAL / "stack.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return  # `watch` and a run started by hand would both push the same
         for r in todo:
-            if now and now["task"] == r["task"]:
-                continue
+            if now and now["task"] == r["task"] or any((m := ap.PR_URL.match(s)) and m[0] == r["pr"] for s in at_work):
+                continue  # a push would come between what the worker commits and pushes
+            if r["pr"] == r["base"]["pr"]:
+                continue  # it worked on the PR below itself
             try:
                 one(root / r["repo"], r)
             except Exception as err:  # it is tried again later, and must not keep tasks from starting
@@ -40,8 +43,9 @@ def one(repo, result):
     pr = ap.pr_view(repo, result["pr"])
     if not pr:
         return
-    if pr["state"] != "open":
-        over.add(result["session"])
+    if pr["state"] != "open":  # a closed one may be opened again
+        if pr["state"] == "merged":
+            over.add(result["session"])
         return
     base = result["base"]
     now, below = ap.ground(repo, base) or (None, None)
@@ -73,7 +77,14 @@ def one(repo, result):
         # of the PR it was built on that this one has, or git would see every change twice. Unless it already
         # has newer commits of the branch below: then that would undo what was removed there.
         plain = ap.git(repo, "merge-base", onto, head)[1]
-        shared = ap.git(repo, "merge-base", last_commit(repo, base), head)[1]
+        # If the PR it was built on went into a lower one, and this has that already, the lower one tells.
+        own = ap.pr_view(repo, base["pr"])
+        old = now if own and own["commit"] and within(own["commit"], head) else base
+        shared = ""
+        for known in (last_commit(repo, old), old["head"]):
+            newer = ap.git(repo, "merge-base", known, head)[1]
+            if newer and (not shared or within(shared, newer)):  # not after a forced push there
+                shared = newer
         start = [f"--merge-base={shared}"] if shared and within(plain, shared) else []
         code, tree = ap.git(repo, "merge-tree", "--write-tree", *start, head, onto)
         if code == 1:

@@ -934,6 +934,67 @@ class StackKeptUp(Stacking):
         self.assertEqual(self.states()["c"], "waits for b to be merged")
         self.assertIn("not on main", self.hint("b"))
 
+
+class StackOddly(Stacking):
+    def test_the_pr_below_is_closed(self):
+        self.build("a")
+        self.build("b")
+        self.open["a"][1] = "CLOSED"
+        self.sync()
+        self.catch_up()
+        self.assertIn("Point it at main on GitHub before", self.hint("b"))
+        self.squash("b", into=self.open["a"][0], keep=True)
+        self.assertIn("not on main", self.hint("b"))
+
+    def test_a_partly_done_pr_that_is_merged_says_so(self):
+        self.build("a")
+        ran = self.work("partial", PR=self.pr["b"])
+        self.open["b"] = [ran["branch"], "MERGED", "main", ran["head"], "2026-01-01T00:00:09Z"]
+        self.sync()
+        self.assertEqual(self.hint("b"), "It is merged.")
+
+    def test_a_forced_push_below_is_no_conflict(self):
+        a = self.build("a")
+        b = self.build("b")
+        self.commit_to(a["branch"], "line.txt", "one\n")
+        self.catch_up()
+        self.commit_to(b["branch"], "line.txt", "two\n")
+        self.git("one", "checkout", "-q", "--detach", a["head"])
+        self.git("one", "commit", "-q", "--amend", "-m", "reworded")
+        self.git("one", "push", "-qf", "origin", f"HEAD:{a['branch']}")
+        self.git("one", "checkout", "-q", "main")
+        self.catch_up()
+        self.assertNotIn("conflict", [e["how"] for e in self.ledger("stack")])
+
+    def test_after_the_middle_one_it_follows_the_lowest(self):
+        a = self.build("a")
+        self.build("b")
+        c = self.build("c")
+        self.squash("b", into=a["branch"], keep=True)
+        self.commit_to(a["branch"], "line.txt", "a\n")
+        self.catch_up()
+        self.commit_to(c["branch"], "line.txt", "c\n")
+        self.squash("a")
+        self.catch_up()
+        self.assertEqual([e["how"] for e in self.ledger("stack")], ["updated", "updated"])
+        self.assertEqual(self.remote_git("show", f"{c['branch']}:line.txt"), "c")
+
+    def test_a_pr_a_running_task_works_on_is_left_alone(self):
+        self.build("a")
+        b = self.build("b")
+        self.add("fix", source=self.pr["b"])
+        self.call("order", "fix")
+        self.commit_to(self.open["a"][0], "late.txt", "x\n")
+        ran = self.start("work", "--run", "n", "--always", FAKE="wait", PR=self.pr["b"])
+        self.wait_for("working")
+        before = self.remote_git("rev-parse", b["branch"])
+        self.catch_up()
+        self.assertEqual(self.remote_git("rev-parse", b["branch"]), before)
+        (self.home / "finish").write_text("")
+        ran.communicate(timeout=20)
+        self.catch_up()
+        self.assertEqual(self.remote_git("show", f"{b['branch']}:late.txt"), "x")
+
     def test_a_conflict_still_points_it_at_main(self):
         self.build("a")
         b = self.build("b")

@@ -127,21 +127,20 @@ def outcome(root, refs, result):
 
 def stacked(repo, result):
     """What the owner should know about the PR this one was built on, or nothing."""
-    if not result.get("base"):
+    if not result.get("base") or result["pr"] == result["base"]["pr"]:
         return ""
     pr, where, said = ap.pr_view(repo, result["pr"]), ap.ground(repo, result["base"]), stacking.latest(result)
     if not pr or not where:
         return f"Built on {name(result['base']['task'], result['repo'])}. GitHub can't be read now, so check that one before you merge."
     now, below = where
     title = name(now["task"], result["repo"])
-    if pr["state"] == "merged":  # and still here, so it isn't on main
-        lost = (ap.ground(repo, result) or (None, pr))[1]["state"] == "stranded"
-        return (f"It was merged into the branch of {title} after that one was merged, so it is not on main. Open a new PR from its branch, or delete the branch to give it up."
-                if lost else f"It was merged into {title}, and gets to main with that one.")
-    if below["state"] == "closed":
-        return f"Built on {title}, which you closed without merging, so its changes are in here too."
-    if below["state"] == "stranded":
-        return f"Built on {title}, which never got to main, so its changes are in here too."
+    if pr["state"] == "merged":
+        state = (ap.ground(repo, result) or (now, {"state": "open"}))[1]
+        return {"merged": "It is merged.", "open": f"It was merged into {title}, and gets to main with that one."}.get(
+            state["state"], "It was merged into a branch that doesn't get to main any more, so it is not on main. Open a new PR from its branch. To give it up, remove its worktree and its branch on this Mac.")
+    if below["state"] in ("closed", "stranded"):
+        text = f"Built on {title}, " + ("which you closed without merging" if below["state"] == "closed" else "which never got to main") + ", so its changes are in here too."
+        return text + (" Point it at main on GitHub before you merge it, or it won't get there." if pr["into"] in stacking.chain(result["base"]) else "")
     target = "main" if below["state"] == "merged" else below["branch"]
     text = f"Built on {title}, " + ("which is merged." if target == "main" else "so merge that one first.")
     if pr["into"] != target and pr["into"] in stacking.chain(result["base"]):

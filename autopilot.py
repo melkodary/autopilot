@@ -257,8 +257,8 @@ def pr_view(repo, pr):
 
 def ground(repo, base):
     """Where the work of this PR is now: (the PR, what GitHub says of it). That is another one further down if
-    it was merged into that. The state is "stranded" if it went into a branch that had been merged already,
-    so it never gets to main. None if GitHub can't tell."""
+    it was merged into that. The state is "stranded" if it went into a branch that had been merged already
+    or was given up, so it never gets to main. None if GitHub can't tell."""
     found = pr_view(repo, base["pr"])
     below = base.get("base")
     while found and found["state"] == "merged" and below:
@@ -266,7 +266,7 @@ def ground(repo, base):
             below = below.get("base")
             continue
         under = pr_view(repo, below["pr"])
-        if under and under["state"] == "merged" and under["at"] < found["at"]:
+        if under and (under["state"] == "closed" or under["state"] == "merged" and under["at"] < found["at"]):
             return base, found | {"state": "stranded"}
         base, found, below = below, under, below.get("base")
     return found and (base, found)
