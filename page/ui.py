@@ -21,6 +21,7 @@ from pathlib import Path
 
 import always
 import autopilot as ap
+import stacking
 from spent import spent
 from usage import usage
 
@@ -124,6 +125,21 @@ def outcome(root, refs, result):
     return state
 
 
+def stacked(root, refs, result):
+    """What the owner should know about the PR this one was built on, or nothing."""
+    if not (base := result.get("base")):
+        return ""
+    below, said = name(base["task"], result["repo"]), stacking.latest(result)
+    state = outcome(root, refs, {**base, "repo": result["repo"]})
+    text = {"open": f"Built on {below}, so merge that one first.", "merged": f"Built on {below}, which is merged.",
+            "closed": f"Built on {below}, which you closed without merging, so its changes are in here too."}[state]
+    if said and said["how"] == "conflict":
+        text += " It conflicts with what changed there since. Queue a task that links this PR to solve it."
+    elif said and said["how"] == "updated":
+        text += " Autopilot has merged what changed there into it since, so the reported checks are from before that."
+    return text
+
+
 def queue():
     config = ap.load_config()
     root, limits, tasks = Path(config["root"]), config["limits"], ap.look(config)
@@ -136,7 +152,7 @@ def queue():
         left = " ".join(report["left"])
         card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr")}
         first = next(iter(report["decisions"]), None)
-        no_pr = "" if r.get("pr") or not r.get("branch") else f"On the branch {r['branch']}."
+        no_pr = stacked(root, refs, r) if r.get("pr") else f"On the branch {r['branch']}." if r.get("branch") else ""
         ended = r["status"] == "done" and outcome(root, refs, r)
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
@@ -182,14 +198,15 @@ def queue():
     earlier = {t["id"]: t["repo"] for t in tasks if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
     form = {"repos": [r["name"] for r in config["repos"]], "efforts": ap.EFFORTS, "chosen": config["orchestrator"],
             "models": list(dict.fromkeys([*ap.MODELS, config["orchestrator"]["model"]])),
-            "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}"} for i, repo in earlier.items()]}
+            "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}", "repo": repo} for i, repo in earlier.items()]}
     edit = {t["id"]: {"name": name(t["id"], t["repo"]), "task": t["instruction"], "sources": "\n".join(t["sources"]),
-                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"])}
+                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
+                      "repo": t["repo"], "stack": t["stack"]}
             for t in tasks if t["repo"] in form["repos"] and t not in paused and not (now and now["task"] == t["id"])}
 
     def about(t):
         return {"led": f"{t['model'].capitalize()}, {t['effort']} effort", "task": t["instruction"], "sources": t["sources"],
-                "after": [called(id) for id in t["after"]]} if not t["problem"] else {}
+                "after": [called(id) for id in t["after"]], "stack": t["stack"]} if not t["problem"] else {}
 
     def item(t, note=""):
         return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "note": note, **about(t),
@@ -249,7 +266,7 @@ def add_task(form):
         id = f"{repo}-{id}"
     return change(ap.cmd_add, repo=repo, task=form["task"].strip(), id=id,
                   source=[s.strip() for s in form["sources"].splitlines() if s.strip()],
-                  after=[form["after"]] if form["after"] else [], model=form["model"], effort=form["effort"])
+                  after=[form["after"]] if form["after"] else [], stack=bool(form.get("stack")), model=form["model"], effort=form["effort"])
 
 
 def edit_task(form):
@@ -257,7 +274,8 @@ def edit_task(form):
     if file and stamp(file.read_text()) != form["stamp"]:
         return "The task file has changed since this page read it. Copy what you typed, then reload the page."
     return change(ap.cmd_edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
-                  source=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines())
+                  source=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
+                  stack="yes" if form.get("stack") else "no")
 
 
 def set_order(names):
@@ -368,7 +386,7 @@ class Page(BaseHTTPRequestHandler):
 
 def version():
     """Changes whenever a file the page is made of does."""
-    files = [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", *sorted(Path(__file__).parent.glob("*.*"))]
+    files = [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "stacking.py", *sorted(Path(__file__).parent.glob("*.*"))]
     return "-".join(str(f.stat().st_mtime_ns) for f in files if f.suffix in (".py", ".html"))
 
 
@@ -380,7 +398,7 @@ def restart_on_change(started):
         try:
             now = version()
             if now != started and now == before:
-                for f in (ap.ROOT / "autopilot.py", ap.ROOT / "always.py", *Path(__file__).parent.glob("*.py")):
+                for f in (ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "stacking.py", *Path(__file__).parent.glob("*.py")):
                     compile(f.read_text(), str(f), "exec")  # a half-finished edit must not take the page down
                 print("The files changed, so the page is starting again.", flush=True)
                 os.execv(sys.executable, [sys.executable, str(ap.ROOT / "autopilot.py"), *sys.argv[1:]])

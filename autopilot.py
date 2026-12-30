@@ -52,6 +52,7 @@ STUCK = ("partial", "blocked", "failed")  # how the state of a task that waits f
 FREE = ("limited", "stopped", "paused")  # results that say nothing about the task, so they are no attempt
 GRACE = 10  # seconds a worker gets to clean up before it is killed
 LOOK = min(2, float(os.environ.get("AUTOPILOT_TICK", 2)))  # seconds between looks at whether a worker should pause
+DEEPEST = 3  # PRs that may be stacked, one on the other
 PATIENCE = 120  # seconds a command such as `git fetch` gets
 USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
 LINK = re.compile(r"https?://\S+")
@@ -242,10 +243,25 @@ def is_on(repo, ref, commit):
     return code == 0 and tree == git(repo, "rev-parse", f"{ref}^{{tree}}")[1]
 
 
+def pr_view(repo, pr):
+    """{state, into, commit}: into which branch it goes, and its merge commit. None if it can't be read."""
+    code, out = gh(repo, "pr", "view", pr, "--json", "state,baseRefName,mergeCommit")
+    try:
+        found = json.loads(out) if code == 0 else {}
+        return {"state": found["state"].lower(), "into": found["baseRefName"], "commit": (found["mergeCommit"] or {}).get("oid")}
+    except (ValueError, KeyError):
+        return None
+
+
 def review_state(repo, ref, event):
     """merged | open | closed, for a result that left a PR or a branch."""
     branch = event.get("branch")
     pr = event.get("pr") or (find_pr(repo, branch) if branch and ref == "origin/main" else None)
+    if pr and event.get("base"):
+        found = pr_view(repo, pr) or {"state": "open"}
+        if found["state"] == "merged" and found["into"] == event["base"]["branch"]:
+            return review_state(repo, ref, event["base"])  # it is on main once the PR below it is
+        return found["state"]
     if pr:
         code, state = gh(repo, "pr", "view", pr, "--json", "state", "-q", ".state")
         return state.lower() if code == 0 and state else "open"
@@ -254,6 +270,24 @@ def review_state(repo, ref, event):
     if commit and is_on(repo, ref, commit):
         return "merged"
     return "open" if exists else "closed"
+
+
+def fetch_branch(repo, branch):
+    """The commit GitHub has for this branch, or None."""
+    ref = f"refs/remotes/origin/{branch}"
+    if git(repo, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}")[0]:
+        return None
+    return git(repo, "rev-parse", "--verify", "--quiet", ref)[1] or None
+
+
+def top_of(repo, results):
+    """What a task that comes after all these open PRs can start from: the one that holds the others. Or
+    None. As {task, session, branch, pr, head, base}."""
+    heads = [(r, fetch_branch(repo, r["branch"])) for r in results]
+    for r, head in heads:
+        if head and all(h and git(repo, "merge-base", "--is-ancestor", h, head)[0] == 0 for _, h in heads):
+            return {**{k: r[k] for k in ("task", "session", "branch", "pr")}, "head": head, "base": r.get("base")}
+    return None
 
 
 def model_problem(repo, model, effort):
@@ -268,7 +302,7 @@ def model_problem(repo, model, effort):
 
 def field_problem(data):
     """What is wrong with a task file's fields, which the owner may have edited by hand."""
-    if unknown := set(data) - {"repo", "task", "sources", "queued", "after", "orchestrator"}:
+    if unknown := set(data) - {"repo", "task", "sources", "queued", "after", "stack", "orchestrator"}:
         return f"unknown field: {', '.join(sorted(unknown))}"
     for key in ("repo", "task"):
         if not isinstance(data.get(key), str) or not data[key].strip():
@@ -277,6 +311,8 @@ def field_problem(data):
         value = data.get(key, [])
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
             return f'{key} must be a list, such as ["a", "b"]'
+    if not isinstance(data.get("stack", False), bool):
+        return "stack must be true or false"
     chosen = data.get("orchestrator", {})
     if not isinstance(chosen, dict) or not all(isinstance(v, str) for v in chosen.values()):
         return "orchestrator must hold a model and an effort, as text"
@@ -309,7 +345,7 @@ def load_tasks(config):
             chosen = config["orchestrator"] | data.get("orchestrator", {})
             task |= {"repo": data["repo"], "instruction": data["task"], "sources": data.get("sources", []),
                      "queued": str(data.get("queued", "")), "after": data.get("after", []),
-                     "model": chosen["model"], "effort": chosen["effort"], "text": text}
+                     "stack": data.get("stack", False), "model": chosen["model"], "effort": chosen["effort"], "text": text}
         except (OSError, ValueError) as err:
             task["problem"] = f"can't read the task file: {err!r}"
             continue
@@ -331,6 +367,13 @@ def look(config):
     waiting_to_go_on = paused()
     branches = {r["session"]: r["branch"] for r in results}
     refs, now = {}, running(config)
+
+    def bottom(repo, id):
+        """The lowest open PR of the stack this task's PR is in, and how many are open from there up to it."""
+        deep, base = 1, last[id].get("base")
+        while base and base["task"] in open_results[repo] and last[base["task"]]["session"] == base["session"]:
+            id, deep, base = base["task"], deep + 1, last[base["task"]].get("base")
+        return id, deep
 
     def reviewed(result):
         return review_state(root / result["repo"], refs[result["repo"]], result)
@@ -356,7 +399,7 @@ def look(config):
         t["version"] = version(t["text"], retries[t["id"]])
         held = waiting_to_go_on.get(t["id"])
         if held and held["version"] == t["version"]:  # else its file was changed by hand, which gives the session up
-            t |= {"paused": held, "model": held["model"], "effort": held["effort"]}
+            t |= {"paused": held, "model": held["model"], "effort": held["effort"], "base": held.get("base")}
         if isinstance(ref, Exception):
             return str(ref)
         mine = [c for c in claims if c["task"] == t["id"]]
@@ -366,9 +409,10 @@ def look(config):
         t["attempt"] = len(tries) + 1
         if t.get("paused"):
             return f"paused, because {held['error']}"
-        missing = [s for s in t["sources"] if not LINK.fullmatch(s) and git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{s}")[0]]
-        if missing:
-            return f"waits for {', '.join(missing)} to reach main"
+        absent = [s for s in t["sources"] if not LINK.fullmatch(s) and git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{s}")[0]]
+        missing = f"waits for {', '.join(absent)} to reach main"
+        if absent and not (t["stack"] and t["after"]):  # else the PR it starts from may have them
+            return missing
         result = last.get(t["id"])
         if result and result["status"] == "done":
             return "done"
@@ -378,19 +422,36 @@ def look(config):
             return "failed to end twice, waiting for you"
         if len(tries) >= limits["attempts"]:
             return f"failed {len(tries)} times, waiting for you"
+        below = []
         for before in t["after"]:
             result = last.get(before)
             if not result or result["status"] != "done":
                 return f"waits for {before} to be done"
             if isinstance(refs[result["repo"]], Exception):
                 return f"waits for {before}, which can't be checked: {refs[result['repo']]}"
-            if reviewed(result) != "merged":
+            now_is = reviewed(result)
+            if now_is == "open" and t["stack"] and result["repo"] == t["repo"] and result.get("pr"):
+                below.append(result)
+            elif now_is != "merged":
                 return f"waits for {before} to be merged"
+        mine_too = set()  # the stack it joins
+        if below:
+            base = top_of(repo, below)
+            if not base:
+                return f"waits for {below[0]['task']} to be merged, because it can't start from its PR"
+            lowest, deep = bottom(t["repo"], base["task"])
+            if deep >= DEEPEST:
+                return f"waits for {lowest} to be merged, because {deep} PRs are stacked on each other"
+            t["base"], mine_too = base, {open_results[t["repo"]][lowest]}
+        if [s for s in absent if not below or git(repo, "rev-parse", "--verify", "--quiet", f"{t['base']['head']}:{s}")[0]]:
+            return missing
         t["able"] = True
         # A build and its review are one PR to read, and working on an open PR adds none. A task
         # that only mentions an open PR gets the same pass: at most one PR too many.
         own = {m[0] for s in t["sources"] if (m := PR_URL.match(s))}
-        waiting = {pr for i, pr in open_results[t["repo"]].items() if i != t["id"]} - own
+        # A stack is one thing to review, so joining it adds none.
+        waiting = {open_results[t["repo"]][bottom(t["repo"], i)[0]] for i, pr in open_results[t["repo"]].items()
+                   if i != t["id"] and pr not in own} - own - mine_too
         if len(waiting) >= limits["unreviewed_per_repo"]:
             return f"{len(waiting)} results in {t['repo']} wait for your review"
         return "ready"
@@ -438,7 +499,7 @@ def tidy_up(config):
             (PAUSES / claim["session"]).unlink(missing_ok=True)
             cwd = Path(config["root"]) / claim["repo"]
             branch = own_branch(cwd, claim["branch"], None)
-            append({"type": "result", **{k: claim[k] for k in ("task", "repo", "version", "session")}, "status": "stopped",
+            append({"type": "result", **{k: claim[k] for k in ("task", "repo", "version", "session", "base") if k in claim}, "status": "stopped",
                     "orphan": True, "error": "autopilot itself was stopped while it ran", "branch": branch, "pr": None,
                     "head": git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
                     "model": None, "effort": None, "models": [], "report": None})
@@ -533,7 +594,7 @@ def cmd_next(args):
     def chosen(task, held):
         return {"next": {k: task[k] for k in ("id", "repo", "instruction", "sources", "model", "effort", "version",
                                               "attempt", "earlier")}
-                | {"paused": task.get("paused")}, "held": held}
+                | {"paused": task.get("paused"), "base": task.get("base")}, "held": held}
 
     if now:
         return {"next": None, "reason": f"a worker is still running: {now['task']}"}
@@ -614,7 +675,7 @@ def write_task(name, data):
             return value.isoformat()
         return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
-    lines = [f"{key} = {toml(data[key])}" for key in ("repo", "task", "sources", "queued", "after") if key in data]
+    lines = [f"{key} = {toml(data[key])}" for key in ("repo", "task", "sources", "queued", "after", "stack") if key in data]
     if data.get("orchestrator"):
         lines += ["", "[orchestrator]", *(f"{key} = {toml(value)}" for key, value in data["orchestrator"].items())]
     QUEUE.mkdir(exist_ok=True)
@@ -645,6 +706,8 @@ def cmd_add(args):
     data = {"repo": args.repo, "task": args.task, "sources": sources, "queued": datetime.now().replace(microsecond=0)}
     if args.after:
         data["after"] = args.after
+        if args.stack:
+            data["stack"] = True
     write_task(name, data | {"orchestrator": {"model": model, "effort": effort}})
     return {"queued": name, "file": str(QUEUE / f"{name}.toml"), "model": model, "effort": effort,
             "waits_for_main": waits}
@@ -688,6 +751,10 @@ def cmd_edit(args):
             ahead += [a for a in tasks.get(name, {}).get("after", []) if a not in ahead]
         if after != old:
             data["after"] = after
+    if args.stack is not None:
+        data["stack"] = args.stack == "yes"
+    if not data.get("stack") or not data.get("after"):  # waiting is the default
+        data.pop("stack", None)
     model, effort = args.model or task["model"], args.effort or task["effort"]
     if problem := model_problem(repo, model, effort):
         sys.exit(problem)
@@ -743,6 +810,14 @@ def brief(task):
     if task["earlier"]:
         lines += ["", "Earlier attempts left work on these branches, newest first: "
                   + ", ".join(f"`{b}`" for b in task["earlier"])]
+    if base := task["base"]:
+        lines += ["", f"This task is stacked on another PR that is not merged yet: {base['pr']}. Your worktree already "
+                  f"starts from its branch, `{base['branch']}`, and not from `main`. So:",
+                  f"- Compare with `origin/{base['branch']}` wherever you would compare with `main`.",
+                  f"- Open your PR with `--base {base['branch']}`, and say in its first line which PR has to be merged first.",
+                  "- Push nothing to that branch. A problem in it goes in your report.",
+                  "- If that branch is gone from GitHub by then, its PR was merged: merge `origin/main` into yours, and open "
+                  "your PR against `main`."]
     return "\n".join(lines)
 
 
@@ -788,6 +863,11 @@ def launch(task, cwd, session, worktree, hours, pause):
     going_on = task["paused"]
     if going_on and not (cwd / ".claude" / "worktrees" / worktree).is_dir():
         return None, [], Lost("its worktree is gone")  # without it, Claude would work in the owner's checkout
+    if (base := task["base"]) and not going_on:
+        # Claude would start it from main. It goes on in a worktree that is there already.
+        if git(cwd, "worktree", "add", "--quiet", "--no-track", "-b", f"worktree-{worktree}",
+               str(cwd / ".claude" / "worktrees" / worktree), base["head"])[0]:
+            return None, [], f"can't make a worktree from {base['branch']}"
     cmd = [*claude(), "--json-schema", json.dumps(REPORT),
            "--model", task["model"], "--effort", task["effort"],
            "--resume" if going_on else "--session-id", session, "--name", f"autopilot: {task['id']}",
@@ -854,6 +934,10 @@ def cmd_work(args):
     if not by_hand and (why := stopped_itself()):
         return {"next": None, "reason": f"it stopped itself, because {why}"}
 
+    sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+    import pausing  # now, so that both are as old as this script when the files change meanwhile
+    import stacking
+
     def interrupted(number, frame):
         for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             signal.signal(sig, signal.SIG_IGN)
@@ -862,6 +946,8 @@ def cmd_work(args):
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, interrupted)
 
+    if not getattr(args, "always", False):  # `watch` does this itself
+        stacking.catch_up(config)
     while True:
         found = cmd_next(args)
         task = found["next"]
@@ -878,10 +964,10 @@ def cmd_work(args):
     session = going_on["session"] if going_on else str(uuid.uuid4())
     worktree = f"autopilot-{task['id'][:50]}-{session[:4]}"
     branch = f"worktree-{worktree}"
-    sys.path[:0] = [str(ROOT), str(ROOT / "page")]
-    import pausing  # now, so that it is as old as this script when the files change meanwhile
     pause = pausing.Pause(config, session, held)
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
+    if task["base"]:
+        same["base"] = task["base"]
     append({"type": "claim", "run": args.run, "branch": branch, "pid": os.getpid(), **same})
     keep_awake()
     broke, before, begun = None, going_on["seconds"] if going_on else 0, time.monotonic()
@@ -978,6 +1064,7 @@ def main():
     s.add_argument("--task", required=True, help="what to do, and what the PR should hold")
     s.add_argument("--source", action="append", default=[], help="where the work is described: a path from the repo's root, or a link")
     s.add_argument("--after", action="append", default=[], help="a task that must be merged first")
+    s.add_argument("--stack", action="store_true", help="don't wait for the merge: start from that task's open PR")
     for name in ("model", "effort"):
         s.add_argument(f"--{name}")
     s = sub.add_parser("edit")
@@ -985,6 +1072,7 @@ def main():
     s.add_argument("--task")
     s.add_argument("--source", action="append", help="replaces all its sources. Give \"\" for none")
     s.add_argument("--after", action="append", help="replaces all it waits for. Give \"\" for nothing")
+    s.add_argument("--stack", choices=("yes", "no"), help="whether it starts from the open PR of the task before it")
     for name in ("model", "effort"):
         s.add_argument(f"--{name}")
     s = sub.add_parser("order")

@@ -141,6 +141,9 @@ form .field{gap:6px;min-width:0}
 form .row>.field{flex:1 1 200px}
 form input,form select,form textarea{width:100%;min-height:44px;padding:9px 12px;border:1px solid #7c8aa5;border-radius:4px;background:#fff;color:inherit;font:inherit}
 form textarea{resize:vertical}
+form .tick{display:flex;gap:10px;padding:8px 0;font-weight:400;cursor:pointer}
+form .tick input{flex:none;width:20px;min-height:20px;height:20px;margin:1px 0 0;accent-color:var(--blue)}
+form .tick span span{display:block}
 .starts{gap:8px}
 .starts button{min-height:44px;padding:0 14px;border:1px solid #7c8aa5;border-radius:4px;background:none;font-size:14px}
 .starts button:hover{background:var(--ground)}
@@ -202,7 +205,9 @@ form textarea{resize:vertical}
     </div>
     <div class="field stack" data-new><label for="f-name">Name</label><input id="f-name" name="name" maxlength="50" required autocomplete="off"></div>
     <div class="field stack"><label for="f-after">Run after</label><select id="f-after" name="after" aria-describedby="h-after"></select>
-      <span class="small soft" id="h-after">It waits until that task is done and merged.</span></div>
+      <span class="small soft" id="h-after">It waits until that task is done and merged.</span>
+      <label class="tick" id="stack" hidden><input type="checkbox" name="stack" aria-describedby="h-stack"><span>Start before it is merged
+        <span class="small soft" id="h-stack">It starts from that task’s PR once it is done. If you then reject that PR, this work may be wasted.</span></span></label></div>
     <div class="row" style="gap:20px">
       <div class="field stack"><label for="f-model">Model</label><select id="f-model" name="model"></select></div>
       <div class="field stack"><label for="f-effort">Effort</label><select id="f-effort" name="effort"></select></div>
@@ -482,7 +487,7 @@ const goesOn = () => ({held: 'When you press \u201cPause autopilot\u201d again',
   || (program?.on ? program.text.replace(/^.*Goes on (.)/, (_, first) => first.toUpperCase()) : 'With the next nightly run, or once autopilot is switched on')
 function taskText(t, state, next) {
   return [t.task ? el('p', {className: 'said', dir: 'auto'}, t.task) : null,
-    facts([['State', state], ['Goes on', next], ['Repo', t.repo], ['Led by', t.led], ['Runs after', t.after?.join(', ')],
+    facts([['State', state], ['Goes on', next], ['Repo', t.repo], ['Led by', t.led], ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
       ['Sources', t.sources?.length ? t.sources.map(s => el('div', {}, /^https?:/.test(s) ? el('a', {href: s, target: '_blank', rel: 'noreferrer'}, s) : s)) : null]])]
 }
 const tools = t => el('div', {className: 'buttons row'},
@@ -535,10 +540,19 @@ function choices(select, options, chosen) {
   select.value = options.some(([value]) => kept && value === kept) ? kept : chosen
 }
 
-const typed = () => Object.fromEntries([...field].filter(f => f.name).map(f => [f.name, f.value]))
+const typed = () => Object.fromEntries([...field].filter(f => f.name).map(f => [f.name, f.type === 'checkbox' ? f.checked : f.value]))
 function fill(values) {
   form.reset()
-  for (const [name, value] of Object.entries(values || {})) if (value && field[name]) field[name].value = value
+  for (const [name, value] of Object.entries(values || {})) if (value && field[name]) field[name][field[name].type === 'checkbox' ? 'checked' : 'value'] = value
+  offerStack()
+}
+// Only a task in the same repo leaves a branch to start from.
+function offerStack() {
+  const repo = editing ? queue.edit[editing.id]?.repo : field.repo.value, before = field.after.value.split('\n')
+  const can = queue.form.earlier.some(t => before.includes(t.id) && t.repo === repo)
+  $('stack').hidden = !can
+  field.stack.disabled = !can
+  $('h-after').textContent = `It waits until that task is done${can && field.stack.checked ? '' : ' and merged'}.`
 }
 
 function openForm(id) {
@@ -563,6 +577,7 @@ function openForm(id) {
   choices(field.model, title(task && !f.models.includes(task.model) ? [...f.models, task.model] : f.models), f.chosen.model)
   choices(field.effort, title(f.efforts), f.chosen.effort)
   if (!same) fill(task || draft)
+  offerStack()
   $('add').showModal()
 }
 
@@ -571,6 +586,7 @@ addButton.onclick = () => openForm()
 document.querySelector('.starts').append(...Object.entries(STARTS).map(([label, text]) =>
   el('button', {type: 'button', onclick: () => start(text)}, label)))
 field.task.oninput = field.sources.oninput = suggestName
+field.repo.onchange = field.after.onchange = field.stack.onchange = offerStack
 field.name.oninput = () => { named = field.name.value !== '' }
 $('f-close').onclick = () => $('add').close()  // what was typed stays for next time
 form.onsubmit = async event => {

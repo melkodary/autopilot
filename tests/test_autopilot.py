@@ -84,7 +84,10 @@ name = a[a.index("--worktree") + 1]
 tree, branch = ".claude/worktrees/" + name, os.environ.get("BRANCH", "worktree-" + name)
 if os.path.exists(home + "/branch"):
     branch = open(home + "/branch").read()
-subprocess.run(["git", "worktree", "add", "-q", "-b", branch, tree], check=True)
+if os.path.isdir(tree):  # Claude goes on in one that is there
+    branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=tree, text=True).strip()
+else:
+    subprocess.run(["git", "worktree", "add", "-q", "-b", branch, tree], check=True)
 if mode not in ("blocked", "empty"):
     for n in "12":
         open(f"{tree}/{name}-{n}.txt", "w").write("x\n")
@@ -120,10 +123,18 @@ else:
 
 GH = r'''#!/usr/bin/env python3
 import json, os, sys
-prs = json.load(open(os.environ["AUTOPILOT_HOME"] + "/prs.json"))  # url: [branch, state]
-if sys.argv[2] == "view":
+file = os.environ["AUTOPILOT_HOME"] + "/prs.json"
+prs = json.load(open(file))  # url: [branch, state, the branch it goes into, its merge commit]
+if sys.argv[2] == "edit":
+    prs[sys.argv[3]][2] = sys.argv[sys.argv.index("--base") + 1]
+    json.dump(prs, open(file, "w"))
+elif sys.argv[2] == "view":
     if sys.argv[3] not in prs:
         sys.exit(1)
+    if "-q" not in sys.argv:
+        _, state, into, commit = [*prs[sys.argv[3]], "main", None][:4] if len(prs[sys.argv[3]]) == 2 else [*prs[sys.argv[3]], None][:4]
+        print(json.dumps({"state": state, "baseRefName": into, "mergeCommit": commit and {"oid": commit}}))
+        sys.exit()
     print(prs[sys.argv[3]][1])
 else:
     print(next((u for u, (b, _) in prs.items() if b == sys.argv[sys.argv.index("--head") + 1]), ""))
@@ -692,6 +703,188 @@ class PullRequests(Base):
         self.assertEqual(self.states()["d"], "ready")
 
 
+class Stacking(Base):
+    """Tasks a, b, c and d in one repo with a remote, each on the open PR of the one before."""
+    def setUp(self):
+        super().setUp()
+        self.remote("one")
+        self.limit(tasks_per_repo=99)
+        self.pr = {n: f"https://github.com/o/r/pull/{i}" for i, n in enumerate("abcd", 1)}
+        self.add("a")
+        for before, id in ("ab", "bc", "cd"):
+            self.add(id, "--after", before, "--stack")
+        self.open = {}
+
+    def build(self, id, **env):
+        """Lets the task run, and pushes what it made as the worker would."""
+        ran = self.work(PR=self.pr[id], **env)
+        self.assertEqual((ran["task"], ran["status"]), (id, "done"))
+        self.git("one", "push", "-q", "origin", ran["branch"])
+        self.open[id] = [ran["branch"], "OPEN", (ran.get("base") or {}).get("branch", "main")]
+        self.prs({self.pr[i]: p for i, p in self.open.items()})
+        return ran
+
+    def commit_to(self, branch, file, text):
+        """A commit on GitHub, made elsewhere."""
+        other = self.dir / "other"
+        if not other.exists():
+            subprocess.run(["git", "clone", "-q", self.dir / "one.git", other], env=self.env, check=True)
+        for args in (["fetch", "-q"], ["checkout", "-q", "-B", "x", f"origin/{branch}"]):
+            subprocess.run(["git", *args], cwd=other, env=self.env, check=True)
+        (other / file).write_text(text)
+        for args in (["add", "."], ["commit", "-qm", "c"], ["push", "-q", "origin", f"HEAD:{branch}"]):
+            subprocess.run(["git", *args], cwd=other, env=self.env, check=True)
+
+    def squash(self, id):
+        """Merges the PR as GitHub does with "Squash and merge", and deletes its branch."""
+        branch, other = self.open[id][0], self.dir / "other"
+        self.commit_to("main", "elsewhere.txt", "main went on\n")
+        for args in (["merge", "-q", "--squash", f"origin/{branch}"], ["commit", "-qm", "squashed"], ["push", "-q", "origin", "HEAD:main"],
+                     ["push", "-q", "origin", f":{branch}"]):
+            subprocess.run(["git", *args], cwd=other, env=self.env, check=True, capture_output=True)
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=other, text=True).strip()
+        self.open[id] = [branch, "MERGED", "main", commit]
+        self.prs({self.pr[i]: p for i, p in self.open.items()})
+        return commit
+
+    def ui(self, code):
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps({code}))"
+        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+
+    def remote_git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.dir / "one.git", capture_output=True, text=True).stdout.strip()
+
+    def catch_up(self):
+        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, stacking; stacking.catch_up(autopilot.load_config())"
+        p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+
+
+class StackStarting(Stacking):
+    def test_it_waits_unless_told_otherwise(self):
+        self.call("edit", "b", "--stack", "no")
+        self.assertNotIn("stack", (self.home / "queue/b.toml").read_text())
+        self.build("a")
+        self.assertEqual(self.states()["b"], "waits for a to be merged")
+        self.call("edit", "b", "--stack", "yes")
+        self.assertEqual(self.states()["b"], "ready")
+        self.call("edit", "b", "--after", "")
+        self.assertNotIn("stack", (self.home / "queue/b.toml").read_text())
+
+    def test_it_starts_from_the_pr_below_and_a_stack_counts_once(self):
+        self.limit(unreviewed_per_repo=1)
+        self.assertEqual(self.states()["b"], "waits for a to be done")
+        a = self.build("a")
+        self.add("z")
+        self.assertIn("1 results", self.states()["z"])
+        b = self.build("b")
+        self.assertEqual(self.git("one", "merge-base", a["head"], b["head"]), a["head"])
+        self.assertEqual((b["base"]["branch"], b["base"]["head"]), (a["branch"], a["head"]))
+        said = (self.home / "brief").read_text()
+        self.assertIn(f"--base {a['branch']}", said)
+        self.assertIn(self.pr["a"], said)
+        self.build("c")
+        self.assertEqual(self.states()["d"], "waits for a to be merged, because 3 PRs are stacked on each other")
+        needs = {n["task"]: n["hint"] for n in self.ui("ui.queue()['needs']")}
+        self.assertEqual((needs["a"], needs["b"]), ("", "Built on A, so merge that one first."))
+
+    def test_only_an_open_pr_in_the_same_repo_can_be_built_on(self):
+        self.build("a")
+        self.add("other", "--after", "a", "--stack", repo="two")
+        self.assertEqual(self.states()["other"], "waits for a to be merged")
+        self.open["a"][1] = "CLOSED"
+        self.prs({self.pr["a"]: self.open["a"]})
+        self.assertEqual(self.states()["b"], "waits for a to be merged")
+
+    def test_of_two_prs_it_needs_one_that_holds_both(self):
+        self.build("a")
+        self.build("b")
+        self.add("both", "--after", "a", "--after", "b", "--stack")
+        self.assertEqual(self.states()["both"], "ready")
+        self.add("e")
+        self.pr["e"] = "https://github.com/o/r/pull/9"
+        self.call("order", "e")
+        self.limit(unreviewed_per_repo=9)
+        self.build("e")
+        self.add("apart", "--after", "a", "--after", "e", "--stack")
+        self.assertIn("can't start from its PR", self.states()["apart"])
+
+    def test_a_source_may_be_in_the_pr_below(self):
+        self.build("a")
+        self.commit_to(self.open["a"][0], "docs/new.md", "spec\n")
+        self.git("one", "fetch", "-q")
+        self.add("s", "--after", "a", "--stack", source="docs/new.md")
+        self.assertEqual(self.states()["s"], "ready")
+        self.add("w", "--after", "a", source="docs/new.md")
+        self.assertIn("to reach main", self.states()["w"])
+
+
+class StackKeptUp(Stacking):
+    def test_a_squashed_pr_below_leaves_only_its_own_changes(self):
+        self.build("a")
+        # b changes a line that a added, which a plain merge of main would call a conflict
+        self.commit_to(self.open["a"][0], "shared.txt", "from a\n")
+        b = self.build("b")
+        self.commit_to(b["branch"], "shared.txt", "from b\n")
+        self.commit_to(self.open["a"][0], "late.txt", "added to a while b was open\n")
+        commit = self.squash("a")
+        self.catch_up()
+        self.assertEqual(self.remote_git("show", f"{b['branch']}:shared.txt"), "from b")
+        self.assertEqual(self.remote_git("show", f"{b['branch']}:late.txt"), "added to a while b was open")
+        self.assertEqual(self.remote_git("merge-base", commit, b["branch"]), commit)
+        own = self.remote_git("diff", "--name-only", f"main...{b['branch']}").split()
+        self.assertEqual([f for f in own if not f.startswith("autopilot-b-")], ["shared.txt"])
+        self.assertEqual(json.loads((self.home / "prs.json").read_text())[self.pr["b"]][2], "main")
+        after = self.remote_git("rev-parse", b["branch"])
+        self.commit_to("main", "more.txt", "x\n")
+        self.catch_up()
+        self.assertEqual(self.remote_git("rev-parse", b["branch"]), after)  # once is enough
+        self.assertEqual([e["how"] for e in self.ledger("stack")], ["updated"])
+        self.assertIn("before that", next(n["hint"] for n in self.ui("ui.queue()['needs']") if n["task"] == "b"))
+
+    def test_a_change_below_goes_all_the_way_up(self):
+        for id in "abc":
+            self.build(id)
+        self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
+        self.catch_up()
+        for id in "bc":
+            self.assertEqual(self.remote_git("show", f"{self.open[id][0]}:fix.txt"), "fixed")
+
+    def test_a_conflict_is_left_for_the_owner(self):
+        self.build("a")
+        b = self.build("b")
+        self.commit_to(b["branch"], "same.txt", "b\n")
+        self.commit_to(self.open["a"][0], "same.txt", "a\n")
+        before = self.remote_git("rev-parse", b["branch"])
+        self.catch_up()
+        self.catch_up()
+        self.assertEqual(self.remote_git("rev-parse", b["branch"]), before)
+        self.assertEqual([e["how"] for e in self.ledger("stack")], ["conflict"])
+        self.assertIn("conflicts", next(n["hint"] for n in self.ui("ui.queue()['needs']") if n["task"] == "b"))
+
+    def test_merged_into_the_pr_below_is_not_on_main_yet(self):
+        self.build("a")
+        self.build("b")
+        self.open["b"][1] = "MERGED"
+        self.prs({self.pr[i]: p for i, p in self.open.items()})
+        self.call("edit", "c", "--stack", "no")
+        self.assertEqual(self.states()["c"], "waits for b to be merged")
+        self.open["a"][1] = "MERGED"
+        self.prs({self.pr[i]: p for i, p in self.open.items()})
+        self.assertEqual(self.states()["c"], "ready")
+
+    def test_a_worker_that_paused_keeps_what_it_was_built_on(self):
+        self.build("a")
+        ran = self.start("work", "--run", "n", FAKE="steps", PR=self.pr["b"])
+        self.wait_for("working")
+        (self.home / "controls.json").write_text('{"held": true}')
+        self.assertEqual(json.loads(ran.communicate(timeout=20)[0])["status"], "paused")
+        (self.home / "controls.json").write_text('{"held": false}')
+        (self.home / "finish").write_text("")
+        done = self.work("steps", PR=self.pr["b"])
+        self.assertEqual((done["task"], done["status"], done["base"]["task"]), ("b", "done", "a"))
+
+
 class Page(Base):
     def test_its_data_survives_a_failed_fetch_and_a_stopped_run(self):
         self.add("t")
@@ -900,7 +1093,7 @@ class Page(Base):
     def test_it_starts_again_when_its_files_change(self):
         copy = self.dir / "copy"
         (copy / "page").mkdir(parents=True)
-        for name in ("autopilot.py", "always.py", "pausing.py", "page/ui.py", "page/spent.py", "page/usage.py", "page/page.html"):
+        for name in ("autopilot.py", "always.py", "pausing.py", "stacking.py", "page/ui.py", "page/spent.py", "page/usage.py", "page/page.html"):
             (copy / name).write_text((ROOT / name).read_text())
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -1307,7 +1500,7 @@ class Surviving(Watching):
     def test_it_ends_itself_only_when_its_files_can_be_read(self):
         copy = self.dir / "copy"
         (copy / "page").mkdir(parents=True)
-        for name in ("autopilot.py", "always.py", "pausing.py", "page/usage.py"):
+        for name in ("autopilot.py", "always.py", "pausing.py", "stacking.py", "page/usage.py"):
             (copy / name).write_text((ROOT / name).read_text())
         shutil.copytree(ROOT / "agents", copy / "agents")
         (self.home / "queue/t.toml").unlink()
@@ -1710,7 +1903,7 @@ class OnAndOff(Base):
         if not copy.exists():
             (copy / "page").mkdir(parents=True)
             (copy / ".git").mkdir()
-            for name in ("autopilot.py", "always.py", "pausing.py", "page/usage.py"):
+            for name in ("autopilot.py", "always.py", "pausing.py", "stacking.py", "page/usage.py"):
                 (copy / name).write_text((ROOT / name).read_text())
         p = subprocess.run([sys.executable, copy / "autopilot.py", how], env=self.env | env, capture_output=True, text=True)
         return json.loads(p.stdout) if p.returncode == 0 else p.stderr.strip()

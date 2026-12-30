@@ -23,7 +23,8 @@ for autopilot?" and stop until they answer. If they pass over the question, don'
    - An idea needs nothing settled: the worker assumes the answers and lists them. Don't
      interview the user.
 3. **Decide the tasks.** One task is one PR. For a spec with several phases, make one task per
-   phase, with `--after` naming the task before it. Specs that only make sense together go in one
+   phase, with `--after` naming the task before it. It then waits for the user to merge that one. Add
+   `--stack` only if they want it to start from the open PR instead. Specs that only make sense together go in one
    task. An idea's task ends at the spec. Building it is a new task, once the user has approved it.
 4. **Write the instruction**: which part of the sources, what the PR should hold, and any limit
    the user named. For example "Build phase 1 only.", "Research the 'saved searches' idea and
@@ -39,7 +40,7 @@ for autopilot?" and stop until they answer. If they pass over the question, don'
    ```
    python3 ~/.claude/skills/queue/../../autopilot.py add \
      --repo <repo> --id <repo>-<short-name> [--source <path or link>]... \
-     [--after <task>] [--model <m>] [--effort <e>] --task "$(cat <<'TASK'
+     [--after <task> [--stack]] [--model <m>] [--effort <e>] --task "$(cat <<'TASK'
    <instruction>
    TASK
    )"

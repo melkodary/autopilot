@@ -25,6 +25,7 @@ task = "Build phase 1 only."
 sources = ["docs/specs/2026-12-26-dark-mode-design.md"]   # paths or links, or none
 queued = 2026-12-27T18:30:00
 after = ["my-app-settings-page"]   # optional: must be done and merged first
+stack = true                       # optional: don't wait for the merge, start from its open PR
 
 [orchestrator]                         # optional: the default is in local/config.json
 model = "opus"
@@ -97,6 +98,11 @@ page shows. Use one of the two, not both.
 - `tasks_per_repo` counts for the nightly run only.
 - A task waits until the files in its `sources` are on `main` (on GitHub, if the repo has a remote).
   A link never makes it wait. Workers can open public pages and what `gh` can reach.
+- With "Start before it is merged" (`stack`), a task starts from the open PR of the task before it, in the
+  same repo, once that is done. Its own PR goes into that PR's branch, so it shows only its own changes. A
+  stack counts as one result waiting for your review, and is at most three PRs high. Merge from the
+  bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it, and
+  the page says so. It leaves conflicts to you.
 - Finished tasks move to `local/queue/finished/`.
 - A repo is skipped while too many of its results wait for your review, and a task that keeps
   failing waits for you. `limits` in `local/config.json` sets both. Hitting a usage limit, stopping the

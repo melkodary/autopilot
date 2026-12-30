@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import autopilot as ap
+import stacking
 import usage
 
 NAMES = {"watch": "local.autopilot.watch", "page": "local.autopilot.page"}
@@ -87,7 +88,7 @@ class Watch:
 
     @staticmethod
     def code():
-        return [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "pausing.py", ap.ROOT / "page" / "usage.py"]
+        return [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "pausing.py", ap.ROOT / "stacking.py", ap.ROOT / "page" / "usage.py"]
 
     def updated(self):
         """Whether autopilot's own files changed, have settled, and can be read."""
@@ -132,6 +133,7 @@ class Watch:
         """What is ready, in order. Asks GitHub only when a file changed, or after five minutes."""
         files = sorted((str(p), p.stat().st_mtime_ns) for p in [*ap.QUEUE.glob("*.toml"), ap.ORDER, ap.LEDGER, ap.LOCAL / "config.json"] if p.exists())
         if files != self.seen or time.time() - self.looked > GITHUB:
+            stacking.catch_up(config)
             ready = [t for t in ap.look(config) if ap.can_start(t)]
             self.found = ap.plan(ready, ap.events("claim"), None, float("inf"))
             self.seen, self.looked = files, time.time()
