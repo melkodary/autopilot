@@ -4,7 +4,8 @@
 
 **Answers assumed, riskiest first**
 
-1. Workers wait whenever the owner is using Claude Code, even with most of the limit left.
+1. A running worker isn't paused just because the owner is back, only when a mark is reached or the limit
+   would run out. No new task starts while they are active.
 2. The owner counts as away after 30 minutes without a request on this Mac. Use on claude.ai or the
    phone doesn't count. A session of theirs that is still working by itself does.
 3. The weekly limit keeps its plain 80% mark for starting, and pauses at 90%, with no pacing over the week.
@@ -23,13 +24,16 @@ An always-on autopilot shares the plan with the owner. It should use what they l
   5-hour limit or 90% of the weekly one. It also pauses when the owner is back and the last hour's rate
   would reach 100% before the reset. If usage can't be read twice in a row, it pauses.
 - **How it pauses.** A file per task asks for the pause. A hook sees it and defers the main session's
-  next tool call. Subagents finish first. The report call is never deferred.
+  next tool call, whatever the tool: today's guard looks only at `Bash`. Subagents finish first. The
+  report call is never deferred.
 - **Going on.** When starting is allowed again, the same session resumes with the same settings and no
-  prompt. A paused task goes before new ones. The time paused doesn't count towards `worker_hours`.
-- **Not a failure.** A pause is its own status, `paused`, and not an attempt. If the session can't be
+  prompt. Resuming adds a new claim for that session, so it counts as running again. A paused task goes before new ones. The time paused doesn't count towards `worker_hours`.
+- **Not a failure.** A pause is its own status, `paused`, and not an attempt. A paused task can't be
+  edited, or run a second time; removing it gives up its session. If the session can't be
   resumed, the task starts again on its earlier branch, as a stopped one does today.
 - **The page** says why work is paused and when it is expected to go on. "Leave it all to me" now also
-  pauses the running worker, and "Keep going" lets a paused one go on, unless a mark is reached.
+  pauses the running worker, and "Keep going" lets a paused one go on while usage
+  is under the marks for starting.
 
 ## Acceptance checks
 
