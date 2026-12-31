@@ -16,10 +16,11 @@ over = set()  # sessions whose PR is merged, so nobody has to ask GitHub again
 
 
 def at_work(config):
-    """(the running claim, the links of the PRs its task names), or (None, [])."""
+    """(the running claim, the links of the PRs its task names and of its own from before), or (None, [])."""
     now = store.running(config)
+    own = now and store.last_results().get(now["task"], {}).get("pr")
     sources = [s for t in taskfile.load_tasks(config) if now and t["id"] == now["task"] for s in t.get("sources", [])]
-    return now, [m[0] for s in sources if (m := github.PR_URL.match(s))]
+    return now, [m[0] for s in sources if (m := github.PR_URL.match(s))] + ([own] if own else [])
 
 
 def catch_up(config):
@@ -29,13 +30,14 @@ def catch_up(config):
     if not todo:
         return
     now, links = at_work(config)
+    begun = {task for task, f in store.sent().items() if f["began"]}  # paused or cut off, with work that isn't pushed yet
     with (store.LOCAL / "stack.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return  # `watch` and a run started by hand would both push the same
         for r in todo:
-            if now and now["task"] == r["task"] or r["pr"] in links:
+            if now and now["task"] == r["task"] or r["pr"] in links or r["task"] in begun:
                 continue  # a push would come between what the worker commits and pushes
             if r["pr"] == r["base"]["pr"]:
                 continue  # it worked on the PR below itself

@@ -2,7 +2,7 @@
 import {aimed, here, taskAt, up, where} from './address.js'
 import {checking, countdown, look, old, program, queue, trouble, upNext, usage} from './data.js'
 import {cardScreen, changesScreen} from './decisions.js'
-import {$, el, icon, link, post, put, say, since, wrong} from './dom.js'
+import {$, el, icon, link, post, put, say, several, since, wrong} from './dom.js'
 import {formScreen} from './form.js'
 import {home} from './home.js'
 import {dragging} from './move.js'
@@ -57,7 +57,7 @@ const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switc
 function state() {
   const r = queue?.running, {on, auto, kind, text = ''} = program || {}, next = upNext()
   const task = t => link(`now-${t.id}`, taskAt(t.id), {}, t.name)
-  if (r) return [r.pausing ? 'Pausing ' : 'Working on ', task(r), r.pausing ? ' at its next step' : `, for ${since(r.from)}`, !on || auto ? '' : '. Nothing starts after it']
+  if (r) return [r.pausing ? 'Pausing ' : r.changes ? `Making ${several(r.changes, 'change')} to ` : 'Working on ', r.changes && !r.pausing ? link(`now-${r.id}`, taskAt(r.id), {}, r.of) : task(r), r.pausing ? ' at its next step' : `, for ${since(r.from)}`, !on || auto ? '' : '. Nothing starts after it']
   if (!program) return ''
   if (kind === 'running') return old || !queue ? 'Working on a task' : 'Starting a task'
   if (!on) return 'Not set up to start tasks by itself. For that, run \u201cpython3 autopilot.py on\u201d'

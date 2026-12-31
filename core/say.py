@@ -32,3 +32,10 @@ def upper(text):
 
 def lower(text):
     return text[:1].lower() + text[1:]
+
+
+def came(counts):
+    """What a follow-up did with the changes: "1 changed, 1 not changed, 1 new decision"."""
+    new = counts["new"]
+    return ", ".join(text for n, text in ((counts["changed"], f"{counts['changed']} changed"), (counts["not"], f"{counts['not']} not changed"),
+                                          (new, f"{new} new decision{'s' * (new != 1)}")) if n)

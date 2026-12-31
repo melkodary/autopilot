@@ -1,12 +1,15 @@
-"""What the owner thinks of the decisions that a finished task's worker made: `local/decisions/<session>.json`.
+"""What the owner thinks of the decisions that a finished task's worker made: `local/decisions/<session>.json`. And sending
+the changes to that session, or taking them back.
 
 It holds {"decisions": {number: {"mark": "kept"} or {"mark": "change", "want": their words, "task": the new task that
-makes the change, if there is one}}}. A decision that isn't in it is still open. Its number is its place in the report.
+makes the change, if there is one, "round": the follow-up it was last sent with}}}. A decision that isn't in it is still open.
+Its number is its place in the reports of its session, one after the other.
 """
 import fcntl
 import json
 from contextlib import contextmanager
 
+import follow_up
 import store
 
 FOLDER = store.LOCAL / "decisions"
@@ -25,12 +28,36 @@ def read(session):
     return (store.read_json(FOLDER / f"{session}.json") or {}).get("decisions", {})
 
 
+def outcomes():
+    """{(session, round): {number: whether that change was made}}, for each follow-up with a report."""
+    return {(e["session"], e["round"]): {str(a["decision"]): a["done"] for a in e["report"].get("asked") or []}
+            for e in store.events("result") if e.get("round") and e.get("report")}
+
+
+def mark_of(session, number, kept, ended):
+    """Its mark as the owner sees it. `ended` is what outcomes() gave: what a follow-up did is known from its report."""
+    d = kept.get(number)
+    if not d:
+        return "open"
+    if d.get("task"):
+        return "task"
+    made = ended.get((session, d.get("round")))
+    return d["mark"] if made is None else "changed" if made.get(number) else "not"
+
+
 @contextmanager
-def changing(session):
-    """What is kept of this session, to change it. Nothing else writes meanwhile, and nothing is written after an error."""
+def locked():
+    """Held for an instant by whatever marks, sends or takes back, and by a run that begins to make the changes."""
     FOLDER.mkdir(exist_ok=True)
     with (FOLDER / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+@contextmanager
+def changing(session):
+    """What is kept of this session, to change it. Nothing else writes meanwhile, and nothing is written after an error."""
+    with locked():
         file = FOLDER / f"{session}.json"
         if file.exists() and store.read_json(file) is None:
             raise store.Refused(f"{file.name} in local/decisions can't be read. Mend or remove it first")
@@ -56,6 +83,8 @@ def decide(task, session, number, mark, want=""):
     if mark == "change" and not want.strip():
         raise store.Refused("say how you want it")
     with changing(session) as kept:
+        if task in store.sent():
+            raise store.Refused("the changes are sent, so nothing can be marked now. Take them back first, or wait until they are made")
         if new := kept.get(str(number), {}).get("task"):
             raise store.Refused(f"the task {new} makes this change already. Edit or remove that one")
         kept.pop(str(number), None)
@@ -69,14 +98,17 @@ def hand_over(task, session, asked, add):
     It holds the lock while it adds, so that two forms can't send the same change."""
     check(task, session)
     with changing(session) as kept:
-        found = [kept.get(n) or {} for n in asked]
+        being_made(task)
+        found, ended = [kept.get(n) or {} for n in asked], outcomes()
         if any(d.get("task") for d in found):
             raise store.Refused("one of these changes is in a new task already. Go back to the decisions")
-        if not found or [d.get("want") for d in found] != list(asked.values()):
+        if not found or [d.get("want") for d in found] != list(asked.values()) or any(mark_of(session, n, kept, ended) != "change" for n in asked):
             raise store.Refused("what you want changed is different by now. Go back to the decisions")
         new = add()
         for d in found:
             d["task"] = new
+        while (sent := store.follow_ups().get(task)) and sent["over"] in (None, "failed"):  # its session couldn't make them
+            back(sent)
 
 
 def let_go(task):
@@ -87,3 +119,58 @@ def let_go(task):
                 for d in kept.values():
                     if d.get("task") == task:
                         del d["task"]
+
+
+def being_made(task):
+    now = store.running(store.load_config())
+    if now and now["task"] == task:
+        raise store.Refused("the changes are being made now. Pause that first")
+
+
+def send(task, session, asked):
+    """Sends all changes, {number: the owner's words as the page showed them}, to the session that made the decisions. That
+    puts its task back in the queue. Returns the number of this round."""
+    check(task, session)
+    with changing(session) as kept:
+        if task in store.sent():
+            raise store.Refused("the changes are sent already")
+        ended = outcomes()
+        mine = {n: d for n, d in kept.items() if mark_of(session, n, kept, ended) == "change"}
+        if not mine or {n: d["want"] for n, d in mine.items()} != asked:
+            raise store.Refused("what you want changed is different by now. Look at it again first")
+        file, queued = store.FINISHED / f"{task}.toml", store.QUEUE / f"{task}.toml"
+        if not file.exists() or queued.exists():
+            raise store.Refused("its task file isn't with the finished ones any more. Queue the changes as a new task")
+        if not follow_up.remembered(session):
+            raise store.Refused(f"{follow_up.FORGOTTEN}. Queue the changes as a new task")
+        decided_now = decided(store.last_results()[task])
+        number = 1 + sum(e["session"] == session for e in store.events("changes"))
+        store.append({"type": "changes", "task": task, "session": session, "round": number, "changes": [
+            {"decision": int(n), "what": decided_now[int(n) - 1]["what"], "want": mine[n]["want"]} for n in sorted(mine, key=int)]})
+        for d in mine.values():
+            d["round"] = number
+        file.rename(queued)
+    return number
+
+
+def take_back(task):
+    """The changes aren't made, or not again after they failed. Marks and words stay."""
+    with locked():
+        sent = store.follow_ups().get(task)
+        if not sent or sent["over"] in ("made", "back"):
+            raise store.Refused("there are no changes to take back")
+        being_made(task)
+        back(sent)
+
+
+def back(sent):
+    store.append({"type": "changes_back", **{k: sent[k] for k in ("task", "session", "round")}})
+    put_away(sent["task"])
+
+
+def put_away(task):
+    """Its follow-up is over, so its file goes back to the finished ones."""
+    file = store.QUEUE / f"{task}.toml"
+    if file.exists():
+        store.FINISHED.mkdir(exist_ok=True)
+        file.rename(store.FINISHED / file.name)

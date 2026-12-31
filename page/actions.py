@@ -119,6 +119,21 @@ def decide(sent):
     return None
 
 
+def send(sent):
+    """Sends the changes to the task's session, and starts them if the owner wants them made `now`."""
+    task = sent["task"]
+    if sent["now"] and (now := store.running(store.load_config())):
+        return f"{name(now['task'], now['repo'])} is still running. Only one task runs at a time."
+    if problem := change(decisions.send, task=task, session=sent["session"], asked=sent["asked"]):
+        return problem
+    if not sent["now"] or not (problem := run_now(task)):
+        return None
+    follows = store.sent().get(task)
+    if follows and not follows["began"]:  # nothing came of it, so nothing is left waiting that the owner didn't queue
+        change(decisions.take_back, task=task)
+    return problem
+
+
 def merge(sent):
     """Merges the task's PR. Its answer is why main was not pulled after it, or nothing."""
     try:
@@ -164,4 +179,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/decide": decide, "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/decide": decide, "/send": send, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

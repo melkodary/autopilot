@@ -100,8 +100,67 @@ def runs():
 
 
 def last_results():
-    """{task: its latest result}."""
-    return {e["task"]: e for e in events("result")}
+    """{task: its latest result}. A follow-up without a report says nothing about the task, so it is passed over. One with
+    a report leaves the task as done as it was, and its decisions come after the earlier ones, which keep their numbers."""
+    found, wanted = {}, {}
+    for e in events():
+        if e["type"] == "changes":
+            wanted[e["session"], e["round"]] = {c["decision"]: c["want"] for c in e["changes"]}
+        elif e["type"] == "result":
+            if e.get("round"):
+                before = found.get(e["task"])
+                if not before or not e.get("report"):
+                    continue
+                e = whole(before, e, wanted.get((e["session"], e["round"]), {}))
+            found[e["task"]] = e
+    return found
+
+
+def whole(before, e, wanted):
+    """The result of a follow-up, with all decisions of its session. A changed one says how it is now and how it was, and one
+    that wasn't changed what was `tried`. `came` counts them."""
+    said, decided = {a["decision"]: a for a in e["report"].get("asked") or []}, []
+    for n, d in enumerate((before.get("report") or {}).get("decisions") or [], 1):
+        d = {k: v for k, v in d.items() if k != "new"}
+        if n in wanted:
+            a = said.get(n, {})
+            if a.get("done"):
+                d = {k: v for k, v in d.items() if k != "tried"} | {
+                    "what": a.get("now") or wanted[n], "why": "You asked for this.", "was": d["what"], "other_way": f"Put it back as it was: {d['what']}"}
+            else:
+                d["tried"] = {"want": wanted[n], "why": a.get("why") or "It didn\u2019t say what became of this."}
+        decided.append(d)
+    new = [d | {"new": True} for d in e["report"].get("decisions") or []]
+    changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
+    return e | {"status": before["status"], "report": e["report"] | {"decisions": decided + new},
+                "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)}}
+
+
+def follow_ups():
+    """{task: the changes that were last sent to its session}. With `over`, how that ended: "made", "failed", "back" if the owner
+    took them back, or None. `began` is when its first run did, and `last` its latest result. If they were taken back before they
+    began, what is known of an earlier try that failed still holds."""
+    found = {}
+    for e in events():
+        f = found.get(e.get("task"))
+        if e["type"] == "changes":
+            found[e["task"]] = e | {"over": None, "began": None, "last": None, "before": f if f and f["over"] == "failed" else None}
+        elif f and f["over"] != "back" and (e.get("round"), e.get("session")) == (f["round"], f["session"]):
+            if e["type"] == "changes_back":
+                f["over"] = "back"
+                if not f["began"] and f["before"]:
+                    found[e["task"]] = f["before"]
+            elif e["type"] == "claim":
+                f["began"] = f["began"] or e["at"]
+            elif e["type"] == "result":
+                twice = e.get("orphan") and (f["last"] or {}).get("orphan")
+                f |= {"last": e, "over": "made" if e.get("report") else "failed" if twice or e["status"] in ("failed", "runaway") else None}
+    return found
+
+
+def sent():
+    """The follow-ups that wait, run or are paused."""
+    return {task: f for task, f in follow_ups().items() if not f["over"]}
 
 
 def retries(task):
@@ -110,9 +169,11 @@ def retries(task):
 
 
 def paused():
-    """{task: its result} for each task whose latest run was paused, whatever became of its file."""
-    latest = {c["task"]: r for c, r in runs()}
-    return {task: r for task, r in latest.items() if r and r["status"] == "paused"}
+    """{task: its result} for each task whose latest run was paused, whatever became of its file. The pause of a follow-up is
+    gone once its changes were taken back."""
+    latest, now = {c["task"]: r for c, r in runs()}, sent()
+    return {task: r for task, r in latest.items() if r and r["status"] == "paused"
+            and (not r.get("round") or task in now and now[task]["round"] == r["round"])}
 
 
 def take_lock(patience=1.0):

@@ -29,14 +29,15 @@ def can_start(task):
 
 
 def plan(ready, claims, run_id):
-    """The ready tasks in the order a run takes them: first what was paused, since it has begun. Then the ones
-    the owner put in order. For the rest, it finishes the repo it is on, then goes to the one left longest,
-    oldest task first."""
+    """The ready tasks in the order a run takes them: first what was paused, since it has begun. Then the changes
+    that were sent to a finished task, then the ones the owner put in order. For the rest, it finishes the repo it is
+    on, then goes to the one left longest, oldest task first."""
     rank = {name: i for i, name in enumerate(store.load_order())}
     begun = {c["repo"] for c in claims if c["run"] == run_id}
     seen = {c["repo"]: c["at"] for c in claims}
     order = sorted((t for t in ready if t.get("paused")), key=lambda t: t["paused"]["at"])
-    left = [t for t in ready if not t.get("paused")]
+    order += sorted((t for t in ready if t.get("round") and not t.get("paused")), key=lambda t: t["round"]["at"])
+    left = [t for t in ready if not t.get("paused") and not t.get("round")]
     while left:
         task = min(left, key=lambda t: (rank.get(t["id"], len(rank)), t["repo"] not in begun, seen.get(t["repo"], "")))
         left.remove(task)
@@ -53,7 +54,7 @@ def pick(run, skip=(), only=None):
     def chosen(task, held):
         return {"next": {k: task[k] for k in ("id", "repo", "instruction", "sources", "model", "effort", "version",
                                               "attempt", "earlier")}
-                | {"paused": task.get("paused"), "base": task.get("base")}, "held": held}
+                | {k: task.get(k) for k in ("paused", "base", "round")}, "held": held}
 
     if now:
         return {"next": None, "reason": f"a worker is still running: {now['task']}"}
@@ -165,6 +166,8 @@ def edit(name, task=None, sources=None, after=None, stack=None, model=None, effo
         raise store.Refused(f"no task called {name} is in the queue")
     if now and now["task"] == name:
         raise store.Refused("that task is running")
+    if name in store.sent():
+        raise store.Refused("changes were sent to that task. Take them back first")
     if (held := store.paused().get(name)) and held["version"] == taskfile.version(old.get("text"), store.retries(name)):
         raise store.Refused("that task is paused. Run it now to go on, or remove it to give up what it was doing")
     repo = next((r for r in config["repos"] if r["name"] == old["repo"]), None)
@@ -235,6 +238,9 @@ def remove(name):
         raise store.Refused(f"no task called {name} is in the queue")
     if now and now["task"] == name:
         raise store.Refused("that task is running")
+    if name in store.sent():  # the task itself is done
+        decisions.take_back(name)
+        return {"removed": name, "kept_as": str(store.FINISHED / file.name)}
     if needing := [t["id"] for t in taskfile.load_tasks(config) if name in t.get("after", [])]:
         raise store.Refused(f"first remove {', '.join(needing)}, which would wait for {name} forever")
     store.REMOVED.mkdir(exist_ok=True)

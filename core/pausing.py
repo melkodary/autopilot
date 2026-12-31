@@ -21,11 +21,11 @@ MARKS = (("five_hour", "5-hour limit", "pause_at_5_hour_percent", "stop_at_5_hou
 
 
 class Pause:
-    def __init__(self, config, session, by_hand):
+    def __init__(self, config, session, by_hand, since=0):
         self.limits, self.file, self.asked = config["limits"], store.PAUSES / session, store.asked(session)
         # One run by hand is meant to run while the owner works.
         self.gives_way = config["features"]["pause_when_back"] and not by_hand
-        self.brake = brake.Worker(config, session)
+        self.brake = brake.Worker(config, session, since)
         self.checked, self.unread = time.monotonic(), 0
         self.full = self.fast = None  # why usage says to pause: a mark, or the rate while the owner works
         self.why = None  # the last reason, also once it is gone: the worker may have paused by then
