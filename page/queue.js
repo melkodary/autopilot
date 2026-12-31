@@ -2,7 +2,7 @@
 import {checking, queue, trouble} from './data.js'
 import {taskAt} from './address.js'
 import {draw} from './deck.js'
-import {$, HOW_TO_ADD, chip, date, el, icon, kind as label, link, panel, put, reading, since, title, wrong} from './dom.js'
+import {$, HOW_TO_ADD, chip, date, el, icon, label, link, panel, put, reading, since, title, upper, wrong} from './dom.js'
 import {drag, moveByKey} from './move.js'
 import {nightsList, rows, tiles} from './side.js'
 import {pauseButton, refusal} from './task.js'
@@ -38,7 +38,7 @@ const review = n => n.left.length ? 'Left for you' : n.decisions.length ? 'Decis
 const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), n.ask, SHORT[n.kind] || review(n)],
   next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), '', t.led], paused: t => [null, t.note], waiting: t => [null, t.note],
-  done: t => [null, '', `${t.how[0].toUpperCase()}${t.how.slice(1)}, ${date(t.at)}`]}
+  done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
 
 function grip(t) {
   const label = `Move ${t.name}: drag it, or use the up and down arrow keys`

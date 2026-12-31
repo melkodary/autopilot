@@ -93,7 +93,7 @@ export function put(parent, ...kids) {
 // The pieces that every screen is made of.
 export const title = (text, className = '') => el('h1', {id: 'title', tabIndex: -1, className}, text)
 export const chip = (word, tone = TONE[word]) => el('span', {className: `chip ${tone}`}, word)
-export const kind = word => el('span', {className: `kind ${TONE[word]}`}, word)
+export const label = word => el('span', {className: `kind ${TONE[word]}`}, word)
 export const link = (id, href, props, ...kids) => el('a', {id, href, ...props}, ...kids)
 export const outside = (id, href, className, text) => link(id, href, {className, target: '_blank', rel: 'noreferrer'}, text)
 export const panel = (className, ...kids) => el('section', {className: `panel ${className}`}, ...kids)

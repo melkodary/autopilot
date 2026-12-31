@@ -1,7 +1,7 @@
 // A night, and a task that ran in it.
 import {nightAt} from './address.js'
 import {nights, trouble} from './data.js'
-import {HOW_TO_ADD, chip, clock, el, icon, kind, length, link, panel, reading, several, title, wrong} from './dom.js'
+import {HOW_TO_ADD, chip, clock, el, icon, label, length, link, panel, reading, several, title, wrong} from './dom.js'
 import {details, ends, point, prLink, report, reported, section} from './report.js'
 import {nightsList, ranList, tiles} from './side.js'
 
@@ -28,7 +28,7 @@ export function nightScreen(id) {
       el('p', {className: 'small soft'}, night.summary, night.tasks.length ? ` ${sums(night)}.` : '')),
     night.tasks.length ? panel('wide', el('ol', {className: 'lines'}, night.tasks.map((t, i) => el('li', {}, link(`ran-${i + 1}`, nightAt(night, i + 1), {className: 'line ran'},
       el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, el('b', {}, t.name), el('span', {className: 'one-line small soft'}, t.question.ask || t.built)),
-      el('span', {className: 'mono small soft when'}, `${clock(t.from)} \u00b7 ${length(t.to - t.from)}`), kind(t.status), icon('go')))))) : null]}
+      el('span', {className: 'mono small soft when'}, `${clock(t.from)} \u00b7 ${length(t.to - t.from)}`), label(t.status), icon('go')))))) : null]}
 }
 
 export function ranScreen(id, n) {

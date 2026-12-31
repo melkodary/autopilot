@@ -109,7 +109,8 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - It starts again by itself when its files change.
 - Run details, on a night's task and on the same task in the queue, show the cost, the subagents, why the work was split that way, and whether the worker loaded the
   orchestrator skill. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All but
-  that reason go when Claude Code deletes the session, after 30 days by default.
+  that reason go when Claude Code deletes the session, after 30 days by default. The page keeps the latest 14 nights, so a task
+  that last ran before them shows none.
 
 ## Your files
 
