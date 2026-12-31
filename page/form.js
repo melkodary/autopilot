@@ -135,7 +135,7 @@ function renew(f) {
   }
   if (f.from) {
     f.news.hidden = stamp === f.stamp
-    if (!f.news.hidden && !f.news.firstChild) f.news.append(el('span', {className: 'grow'}, 'What you want changed is different since you began, so this can\u2019t be added. What you typed is still here.'),
+    if (!f.news.hidden && !f.news.firstChild) f.news.append(el('span', {className: 'grow'}, 'This is out of date: what you want changed, or its PR, is different since you began. What you typed is still here.'),
       el('button', {type: 'button', className: 'key', id: 'f-anew', onclick: () => { filling = null; draw(); ($('f-task') || $('title'))?.focus() }}, 'Drop it and fill it in anew'))
   }
   if (f.id) {
@@ -204,7 +204,7 @@ export function formScreen(id, from) {
     return screen(wrong('You are writing another task with changes, which isn\u2019t added yet. The page keeps one at a time.', link('other', changesAt(filling.from), {className: 'act'}, 'Go to that task'),
       el('button', {className: 'key danger', id: 'drop-other', onclick: () => { filling = null; draw(); $('title')?.focus() }}, 'Discard it and write this one')))
   }
-  if (from && !(filled(from) && queue.became[from]) && !(filling?.from === from && touched(filling).length)) {
+  if (from && !(filled(from) && queue.became?.[from]) && !(filling?.from === from && touched(filling).length)) {
     return screen(!marks || checking() ? reading('Add a task', 'Reading what you want changed\u2026') : wrong('There is nothing to change here, or it is in a new task already.', link('back', decisionsAt(from), {className: 'key'}, 'See the decisions')))
   }
   if (id && editing?.id !== id) editing = make(id)

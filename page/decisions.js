@@ -28,6 +28,7 @@ export function progress(t) {
 
 // What to ask before this PR is merged: another task may have worked on it too, and has decisions of its own.
 export function notMade(t) {
+  if (!marks) return 'What you said of its decisions can\u2019t be read now. Merge anyway?'
   const all = queue.needs.filter(n => n.cards && n.pr?.toLowerCase() === t.pr.toLowerCase()), left = all.reduce((sum, n) => sum + those(n, 'change').length, 0)
   const waits = all.flatMap(n => those(n, 'task')).filter(c => !c.task.done), names = [...new Set(waits.map(c => `\u201c${c.task.name}\u201d`))]
   return [left ? `${several(left, 'change')} ${left === 1 ? 'isn\u2019t' : 'aren\u2019t'} sent. Merge without ${left === 1 ? 'it' : 'them'}?` : '',
@@ -36,7 +37,7 @@ export function notMade(t) {
 
 // Where the changes can still go: what the overview says of it, and how the new task begins.
 function place(t) {
-  const became = queue?.became[t.id]
+  const became = queue?.became?.[t.id]
   if (!became) return ['Checking GitHub\u2026', '']
   if (t.pr) return {merged: ['The PR is merged, so these need a PR of their own.', 'This PR is merged. Make these changes in a new PR.'],
     closed: ['The PR was closed without a merge. A new task can start from its branch, and open a new PR.', 'This PR was closed. Start from its branch, make these changes, and open a new PR.'],
@@ -54,7 +55,11 @@ export function filled(id) {
 }
 
 const cards = {}  // each is made once, and keeps what is typed in it until that is sent
-export const typedWords = () => Object.values(cards).some(c => c.field.value.trim() || c.editing && c.editor.value !== markOf(c.session, c.n).want)
+export const typedWords = () => Object.values(cards).some(c => {
+  const {mark, want} = markOf(c.session, c.n)  // in a new task it can't be sent any more, and what was only put back is no news
+  return mark !== 'task' && c.field.value.trim() && c.field.value !== c.back || mark === 'change' && c.editing && c.editor.value !== want
+})
+export function forgetRefused() { for (const c of Object.values(cards)) c.refused = '' }
 let busy = false
 
 // Returns whether it was done.
@@ -72,7 +77,7 @@ async function decide(c, mark, want = '') {
     return false
   }
   c.editing = false
-  if (mark === 'open' && before.want && before.want !== c.d.other_way && !c.field.value) c.field.value = before.want  // their own words aren't lost
+  if (mark !== 'change' && before.want && before.want !== c.d.other_way && !c.field.value) c.field.value = c.back = before.want  // their own words aren't lost
   marked(c.session, now)
   return true
 }
@@ -173,11 +178,11 @@ const changes = (t, name, tone, list, ...foot) => panel('wide', el('div', {class
 export function changesScreen(id) {
   const {t, crumbs, lines, other} = chosen(id)
   if (other) return other
-  const left = those(t, 'change'), open = those(t, 'open').length, sent = those(t, 'task'), became = queue?.became[id]
+  const left = those(t, 'change'), open = those(t, 'open').length, sent = those(t, 'task'), became = queue?.became?.[id]
   const still = open ? `${several(open, 'decision')} ${open === 1 ? 'is still open. It stays as it is.' : 'are still open. They stay as they are.'}` : ''
   const screen = (...main) => ({trail: crumbs, side: list(t), lines: {all: lines, at: lines.length - 1}, main})
   if (!left.length && !sent.length) return screen(el('div', {className: 'wide stack'}, title('Nothing to change'), el('p', {className: 'soft'}, still || (t.decisions.length === 1 ? 'You kept its one decision.' : `You kept all ${t.decisions.length} decisions.`)), mergedNote(id)),
-    t.kind === 'Review' && t.pr ? panel('alert wide body stack', mergeParts(t, prLink(t, 'key'))) : t.pr ? el('div', {className: 'wide row'}, prLink(t, 'key')) : null)
+    t.kind === 'Review' && t.pr ? panel('alert wide body stack', mergeParts(t, prLink(t, 'key')), t.hint ? soft(t.hint) : null) : t.pr ? el('div', {className: 'wide row'}, prLink(t, 'key')) : null)
   const news = [...new Set(sent.map(c => c.task.id))].map(id => sent.filter(c => c.task.id === id))
   return screen(
     el('div', {className: 'wide stack'}, title(left.length ? 'What you want changed' : `Your changes are in ${news.length === 1 ? 'a new task' : 'new tasks'}`), left.length ? el('p', {className: 'soft'}, place(t)[0]) : null),

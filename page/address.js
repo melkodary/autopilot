@@ -1,6 +1,7 @@
 // Which screen the address asks for, and getting from one to the next.
 import {dragging} from './move.js'
 import {$} from './dom.js'
+import {forgetRefused} from './decisions.js'
 import {draw, lines, trail} from './deck.js'
 import {forgetRefusals} from './task.js'
 import {reveal} from './queue.js'
@@ -43,6 +44,7 @@ function arrive() {
   came = from
   history.replaceState({seen: true}, '')
   forgetRefusals()
+  forgetRefused()
   if (here !== '#queue') aim = null
   if (aim) reveal(aim)
   else if (closing && here === '#queue') reveal(null, from)

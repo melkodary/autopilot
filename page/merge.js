@@ -55,7 +55,7 @@ async function merge(t) {
   // Shown as merged at once: reading the queue again takes seconds.
   if (queue.needs.some(n => n.task === t.id)) {
     queue.needs = queue.needs.filter(n => n.task !== t.id)
-    queue.became[t.id] = 'merged'
+    if (queue.became) queue.became[t.id] = 'merged'  // the server from before an update doesn't say it
     queue.recent.unshift({...t, built: t.text, how: 'merged', at: Date.now()})
   }
   changed()
