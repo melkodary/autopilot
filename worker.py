@@ -1,0 +1,377 @@
+"""Runs one task: starts its Claude session, watches over it, and writes down how it ended."""
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+import github
+import pausing
+import shell
+import stacking
+import store
+import taskfile
+import tasks
+
+CUT_OFF = "You were stopped in the middle of a step, and can go on now. Look at what is there, then finish your task and report."
+GRACE = 10  # seconds a worker gets to clean up before it is killed
+LOOK = min(2, float(os.environ.get("AUTOPILOT_TICK", 2)))  # seconds between looks at whether a worker should pause
+USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
+
+
+def text(what):
+    return {"type": "string", "description": what}
+
+
+def fields(**props):
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+def listed(what, items):
+    return {"type": "array", "description": what, "items": items}
+
+
+# What a worker hands back. The page is made from this. Claude Code refuses
+# a report that doesn't fit, so its sections are always there. Lengths are only asked for: a worker that
+# kept breaking a hard limit would end with no report at all.
+REPORT = fields(
+    status={"enum": ["done", "partial", "blocked"]},
+    branch=text("the branch the work is on"),
+    pr=text("the full URL of the PR the work is on, new or existing, or empty"),
+    built=text("what the PR gives the owner, in one or two sentences: what someone can now do, or what a document says"),
+    changes=listed("what is different now, most important first, at most six", text("one change, in one short sentence")),
+    checks=listed("every check that ran or should have, one each", fields(
+        what=text("the check, in a few words, such as: Unit tests"),
+        result={"enum": ["passed", "failed", "not run"]},
+        note=text("what the result alone doesn't say, in one or two sentences: what failed, or why it was not run. Else empty"))),
+    decisions=listed("every choice the task, its sources or the guide did not settle, riskiest first", fields(
+        what=text("what you decided, in one short sentence"),
+        why=text("the reason, in one sentence"),
+        size={"enum": ["small", "medium", "large"], "description": "how much work it is to change if the owner disagrees"},
+        if_you_disagree=text("what that change touches, in one sentence"))),
+    left=listed("what the owner has to do, and any part of the task you skipped, one step each", text("one step, in one sentence")),
+    noticed=listed("problems you found and did not fix, outside this task", text("one problem, in one sentence")),
+    question=fields(ask=text("only when blocked, else empty: the question, in one sentence"),
+                    why=text("what is unclear and why a wrong guess would waste the task"),
+                    recommend=text("your recommendation and its reason")))
+
+
+def tidy_up(config):
+    """Stops workers whose script is gone, and writes down that they stopped. Returns their claims."""
+    if not store.left_behind() or not (lock := store.take_lock(0)):
+        return []
+    with lock:
+        gone = store.left_behind()  # again: one may have ended before the lock was free
+        for claim in gone:
+            stop_session(claim["session"])
+            # The owner wanted it paused, so it must not start again by itself.
+            pause = store.asked(claim["session"]).exists() and "model" in claim
+            for file in (store.PAUSES / claim["session"], store.asked(claim["session"])):
+                file.unlink(missing_ok=True)
+            cwd = Path(config["root"]) / claim["repo"]
+            branch = own_branch(cwd, claim["branch"], None)
+            store.append({"type": "result", **{k: claim[k] for k in ("task", "repo", "version", "session", "base") if k in claim},
+                    **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
+                       else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
+                    "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
+                    "model": claim["model"] if pause else None, "effort": claim["effort"] if pause else None, "models": [], "report": None})
+    return gone
+
+
+def stop_session(session):
+    """Ends the worker with this session id, if it still runs, and what it started."""
+    # Its name follows the id, which tells it from the owner looking into the same session.
+    worker = re.compile(rf"--(session-id|resume) {re.escape(session)} --name autopilot: ")
+
+    def workers():
+        rows = (line.split(None, 2) for line in shell.run("ps", "-axww", "-o", "pid=,pgid=,command=")[1].splitlines())
+        # A worker leads its own group. Anything else that only mentions the id is left alone.
+        return [int(r[1]) for r in rows if len(r) == 3 and r[0] == r[1] and worker.search(r[2])]
+
+    started = [group for worker in workers() for group in groups_under(worker)]
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        kill_groups(workers(), sig)
+        end = time.monotonic() + GRACE
+        while workers() and time.monotonic() < end:
+            time.sleep(0.1)
+    kill_groups(started, signal.SIGKILL)
+
+
+def groups_under(pid):
+    """The process groups of what this process started. A worker's shells each have one of their own."""
+    rows = [[int(n) for n in line.split()] for line in shell.run("ps", "-ax", "-o", "pid=,ppid=,pgid=")[1].splitlines()]
+    found, groups = {pid}, set()
+    while more := [(child, group) for child, parent, group in rows if parent in found and child not in found]:
+        found |= {child for child, _ in more}
+        groups |= {group for _, group in more}
+    return groups
+
+
+def kill_groups(groups, sig):
+    for group in groups:
+        try:
+            os.killpg(group, sig)
+        except (ProcessLookupError, PermissionError):  # gone, which macOS also says as "not permitted"
+            pass
+
+
+def keep_awake():
+    """Keeps the Mac awake until this script ends, if it is on power."""
+    try:
+        subprocess.Popen(["caffeinate", "-s", "-w", str(os.getpid())], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:  # not a Mac
+        pass
+
+
+def own_branch(cwd, branch, reported):
+    """The branch the work is on. The worker may have named its own: without a report, its worktree still tells."""
+    tree = cwd / ".claude" / "worktrees" / branch.removeprefix("worktree-")
+    for name in (reported, tree.is_dir() and shell.git(tree, "branch", "--show-current")[1]):
+        if name and shell.git(cwd, "rev-parse", "--verify", "--quiet", name)[0] == 0:
+            return name
+    return branch
+
+
+def brief(task):
+    lines = [(store.ROOT / "agents" / "worker.md").read_text(), "# This task", "", task["instruction"]]
+    if task["sources"]:
+        lines += ["", "Its sources:", *(f"- `{s}`" for s in task["sources"])]
+    if task["earlier"]:
+        lines += ["", "Earlier attempts left work on these branches, newest first: "
+                  + ", ".join(f"`{b}`" for b in task["earlier"])]
+    if base := task["base"]:
+        lines += ["", f"This task is stacked on another PR that is not merged yet: {base['pr']}. Your worktree already "
+                  f"starts from its branch, `{base['branch']}`, and not from `main`. So:",
+                  f"- Compare with `origin/{base['branch']}` wherever you would compare with `main`.",
+                  f"- Open your PR with `--base {base['branch']}`, and say in its first line which PR has to be merged first.",
+                  "- Push nothing to that branch. A problem in it goes in your report.",
+                  "- If that branch is gone from GitHub by then, its PR was merged: merge `origin/main` into yours, and open "
+                  "your PR against `main`."]
+    return "\n".join(lines)
+
+
+def worker_settings(session="none"):
+    """The settings as text, with the real places of the guard and of this session's pause file."""
+    places = {"AUTOPILOT": str(store.ROOT), "PAUSE": str(store.PAUSES / session)}
+    return re.sub("AUTOPILOT|PAUSE", lambda m: places[m[0]], (store.ROOT / "agents" / "worker-settings.json").read_text())
+
+
+def stop(worker):
+    """End the worker and what it started: ask first, then kill."""
+    started = groups_under(worker.pid)
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        kill_groups([worker.pid], sig)
+        try:
+            worker.communicate(timeout=GRACE)
+            break
+        except subprocess.TimeoutExpired:
+            pass
+    kill_groups(started, signal.SIGKILL)
+
+
+class Paused(str):
+    """Why a worker was paused."""
+
+
+class Runaway(str):
+    """Why a worker was stopped for good: it used the plan too fast."""
+
+
+class Lost(str):
+    """Why a paused session can't go on."""
+
+
+def launch(task, cwd, session, worktree, hours, pause):
+    """Run the worker to its end, or until it pauses. Returns (its report or None, the models used, what
+    went wrong or None). What went wrong is a Paused, a Runaway or a Lost, if it was that."""
+    going_on = task["paused"]
+    if going_on and not (cwd / ".claude" / "worktrees" / worktree).is_dir():
+        return None, [], Lost("its worktree is gone")  # without it, Claude would work in the owner's checkout
+    if (base := task["base"]) and not going_on:
+        # Claude would start it from main. It goes on in a worktree that is there already.
+        if shell.git(cwd, "worktree", "add", "--quiet", "--no-track", "-b", f"worktree-{worktree}",
+               str(cwd / ".claude" / "worktrees" / worktree), base["head"])[0]:
+            return None, [], f"can't make a worktree from {base['branch']}"
+    cmd = [*shell.claude(), "--json-schema", json.dumps(REPORT),
+           "--model", task["model"], "--effort", task["effort"],
+           "--resume" if going_on else "--session-id", session, "--name", f"autopilot: {task['id']}",
+           *([] if going_on else ["--worktree", worktree]),  # a resumed session goes back to its own
+           "--permission-mode", "auto", "--permission-prompts", "none",
+           "--settings", worker_settings(session), "--strict-mcp-config"]
+    try:
+        p = subprocess.Popen(cmd, cwd=cwd, env=shell.clean_env(), text=True, start_new_session=True,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as err:  # a failure, not a stop: trying again and again would not help
+        return None, [], f"the worker can't start: {err}"
+    # Claude goes on with the step it paused at. One that was cut off has no such step, so it needs a word.
+    said = brief(task) if not going_on else CUT_OFF if going_on.get("cut") else ""
+    end = time.monotonic() + hours * 3600 - (going_on["seconds"] if going_on else 0)
+    try:
+        while True:
+            try:
+                out, err = p.communicate(said, timeout=max(0, min(LOOK, end - time.monotonic())))
+                break
+            except subprocess.TimeoutExpired:
+                said = None  # it has that already
+            if time.monotonic() >= end:
+                stop(p)
+                return None, [], f"stopped after {hours} hours"
+            if why := pause.brake.look():
+                stop(p)
+                return None, [], Runaway(why)
+            pause.look()
+    except BaseException:
+        stop(p)
+        raise
+    try:
+        data = json.loads(out)
+    except ValueError:
+        why = (err or out).strip()[-500:] or f"exit code {p.returncode}"
+        return None, [], Lost(why) if going_on else why
+    models = sorted(data.get("modelUsage", {}))
+    if data.get("stop_reason") == "tool_deferred":
+        return None, models, Paused(pause.why or "a hook asked for it")
+    if data.get("stop_reason") == "tool_deferred_unavailable":
+        return None, models, Lost(str(data.get("result"))[-500:])
+    # An API error, such as a usage limit, can still exit 0: is_error is what tells.
+    if data.get("is_error"):
+        return None, models, str(data.get("result") or data.get("subtype"))[-500:]
+    report = data.get("structured_output")
+    return report, models, None if report else "the worker gave no report"
+
+
+def take_over():
+    """The lock, so two runs can't pick the same task. None if another run has it."""
+    lock = store.take_lock()
+    if not lock and (left := store.left_behind()) and not any(store.at_work(c) for c in left):
+        lock = store.take_lock(3 * GRACE)  # `watch` holds it to stop a worker whose script is gone
+    return lock
+
+
+def end_on_signals():
+    """A stop from outside ends the worker too, and is written down."""
+    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+
+    def interrupted(number, frame):
+        for sig in signals:
+            signal.signal(sig, signal.SIG_IGN)
+        sys.exit(f"stopped from outside ({signal.Signals(number).name})")
+
+    for sig in signals:
+        signal.signal(sig, interrupted)
+
+
+def pick(run, skip, only):
+    """What to run, as tasks.pick() gives it. Looking takes seconds, and the owner may have removed or edited the
+    task meanwhile: then it looks again."""
+    while True:
+        found = tasks.pick(run, skip, only)
+        task = found["next"]
+        if not task:
+            return found
+        try:
+            text = (store.QUEUE / f"{task['id']}.toml").read_text()
+        except FileNotFoundError:
+            continue
+        if taskfile.version(text, store.retries(task["id"])) == task["version"]:
+            return found
+
+
+def how_it_ended(report, error, broke, by_owner):
+    """(its status, what went wrong or None, whether the owner's pause cut it off before its next step)"""
+    # Only a stop is free. A mistake would come back, so it has to count as a failure.
+    if report:
+        return report["status"], error, False
+    if isinstance(error, Paused):
+        return "paused", error, False
+    if isinstance(error, Runaway):
+        return "runaway", error, False
+    if isinstance(error, Lost):  # so it starts again, on the branch it left
+        return "stopped", f"the paused session can't go on: {error}", False
+    if isinstance(broke, (SystemExit, KeyboardInterrupt)):
+        status = "stopped"
+    else:
+        status = "limited" if USAGE_LIMIT.search(error) else "failed"
+    if by_owner and status != "failed":
+        return "paused", error, True  # it must not start again by itself
+    return status, error, False
+
+
+def work(run, skip=(), only=None):
+    """Runs the next task to its end. Returns its result, or why nothing runs."""
+    config, by_hand = store.load_config(), run.endswith(store.BY_HAND)
+    lock = take_over()  # held until this returns
+    if not lock:
+        return {"next": None, "reason": "another run is at work"}
+    with lock:
+        if not by_hand and store.controls()["held"]:
+            return {"next": None, "reason": "the owner switched autopilot off on the page"}
+        if not by_hand and (why := store.stopped_itself()):
+            return {"next": None, "reason": f"it stopped itself, because {why}"}
+        end_on_signals()
+        if by_hand:  # `watch` does this itself, all the time, but it may be off
+            stacking.catch_up(config)
+        found = pick(run, skip, only)
+        if not found["next"]:
+            return found
+        result = run_task(config, run, found["next"])
+        return {**result, "attempt": found["next"]["attempt"], "held": found["held"]}
+
+
+def run_task(config, run, task):
+    """Starts or goes on with this task's session, and writes down its claim and its result."""
+    cwd, going_on = Path(config["root"]) / task["repo"], task["paused"]
+    session = going_on["session"] if going_on else str(uuid.uuid4())
+    worktree = f"autopilot-{task['id'][:50]}-{session[:4]}"
+    branch, by_hand = f"worktree-{worktree}", run.endswith(store.BY_HAND)
+    pause = pausing.Pause(config, session, by_hand)
+    if by_hand:
+        pause.check()
+        if pause.full:
+            raise store.Refused(f"{task['id']} can't run now: it would pause at once, because {pause.full}")
+    same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
+    if task["base"]:
+        same["base"] = task["base"]
+    broke, before, begun = None, going_on["seconds"] if going_on else 0, time.monotonic()
+    store.append({"type": "claim", "run": run, "branch": branch, "pid": os.getpid(), **same, "model": task["model"], "effort": task["effort"], "seconds": before})
+    keep_awake()
+    try:
+        report, models, error = launch(task, cwd, session, worktree, config["limits"]["worker_hours"], pause)
+    except BaseException as err:  # stopped from outside, or a mistake in this script
+        report, models, error, broke = None, [], str(err) or repr(err), err
+    by_owner = pause.asked.exists()
+    pause.clear()
+
+    status, error, cut = how_it_ended(report, error, broke, by_owner)
+    branch = own_branch(cwd, going_on["branch"] if going_on else branch, report and report["branch"])
+    link = github.PR_URL.search(report["pr"]) if report else None
+    pr = link[0] if link else None if status in ("stopped", "paused") else github.find_pr(cwd, branch)
+    result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,
+              "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None,
+              "model": task["model"], "effort": task["effort"], "models": sorted({*models, *(going_on["models"] if going_on else [])}), "report": report}
+    if status == "paused":  # how long it has worked, for `worker_hours`
+        result |= {"seconds": round(before + time.monotonic() - begun), "by_owner": by_owner, "cut": cut}
+        if by_owner:
+            result["error"] = store.BY_OWNER
+    store.append({"type": "result", **result})
+    if broke:
+        raise broke
+    file = store.QUEUE / f"{task['id']}.toml"
+    if status == "done" and file.exists():
+        store.FINISHED.mkdir(exist_ok=True)
+        file.rename(store.FINISHED / file.name)
+    return result
+
+
+def run_now(name):
+    """One task, because the owner asks for it."""
+    found = work(f"{datetime.now():%Y-%m-%d}{store.BY_HAND}", only=name)
+    if "status" not in found:
+        raise store.Refused(found["reason"])
+    return found

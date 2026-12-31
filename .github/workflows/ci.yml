@@ -21,4 +21,5 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
+      - run: pipx run ruff==0.17.8 check --output-format=github
       - run: python3 tests/test_autopilot.py

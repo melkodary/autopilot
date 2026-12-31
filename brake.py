@@ -16,12 +16,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-import autopilot as ap
+import owner
+import say
+import store
 
-TRANSCRIPTS = Path(os.environ.get("AUTOPILOT_TRANSCRIPTS", Path.home() / ".claude" / "projects"))
 SETTINGS = Path(os.environ.get("AUTOPILOT_SETTINGS", Path.home() / ".claude" / "settings.json"))
-STOPPED = Path(os.path.abspath(ap.LOCAL / "stopped"))  # a file here, named after a session, ends it. It says why.
-ALLOWED = ap.LOCAL / "allowed"  # a file here, named after a session: what it used before that doesn't count
+STOPPED = Path(os.path.abspath(store.LOCAL / "stopped"))  # a file here, named after a session, ends it. It says why.
+ALLOWED = store.LOCAL / "allowed"  # a file here, named after a session: what it used before that doesn't count
 CHECK = float(os.environ.get("AUTOPILOT_BRAKE", 15))  # seconds between looks
 WINDOW, LIMIT = 600, 20  # seconds, and dollars in that time unless config.json says otherwise
 KEPT = 7 * 24 * 3600  # seconds until a stopped session that the owner left is forgotten
@@ -39,12 +40,12 @@ def cost(message):
     hour = (used.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0
     tokens = (used.get("input_tokens") or 0, (used.get("cache_creation_input_tokens") or 0) - hour, hour,
               used.get("cache_read_input_tokens") or 0, used.get("output_tokens") or 0)
-    return sum(t * p for t, p in zip(tokens, price)) / 1e6 * (2 if used.get("speed") == "fast" else 1)
+    return sum(t * p for t, p in zip(tokens, price, strict=True)) / 1e6 * (2 if used.get("speed") == "fast" else 1)
 
 
 def session_of(path):
     """A subagent's transcript is in a folder named after its session."""
-    inside = path.relative_to(TRANSCRIPTS).parts
+    inside = path.relative_to(owner.TRANSCRIPTS).parts
     return inside[1] if len(inside) > 2 else path.stem
 
 
@@ -123,7 +124,7 @@ def limit(config):
     return said if type(said) in (int, float) and said > 0 else LIMIT
 
 
-def say(dollars, agents):
+def spending(dollars, agents):
     helped = f", with {agents} subagent{'s' * (agents != 1)}" if agents else ""
     return f"it used ${dollars:.0f} of tokens at API prices within 10 minutes{helped}"
 
@@ -140,9 +141,9 @@ class Worker:
             return None
         self.looked = time.monotonic()
         try:
-            self.meter.look([*TRANSCRIPTS.glob(f"*/{self.session}.jsonl"), *TRANSCRIPTS.glob(f"*/{self.session}/**/*.jsonl")])
+            self.meter.look([*owner.TRANSCRIPTS.glob(f"*/{self.session}.jsonl"), *owner.TRANSCRIPTS.glob(f"*/{self.session}/**/*.jsonl")])
             dollars, agents = self.meter.used(self.session)
-            return say(dollars, agents) if dollars >= self.limit else None
+            return spending(dollars, agents) if dollars >= self.limit else None
         except Exception as err:
             print(f"can't tell how fast it uses the plan: {err!r}", file=sys.stderr)
             return None
@@ -155,8 +156,8 @@ class Others:
         self.meter, self.notify, self.warned = Meter(), notify, {}
 
     def look(self):
-        most = limit(ap.load_config())
-        self.meter.look(Path(folder, file) for folder, _, files in os.walk(TRANSCRIPTS) for file in files if file.endswith(".jsonl"))
+        most = limit(store.load_config())
+        self.meter.look(Path(folder, file) for folder, _, files in os.walk(owner.TRANSCRIPTS) for file in files if file.endswith(".jsonl"))
         for old in stopped():
             if old["at"] < time.time() - KEPT:
                 let_go(old["session"])
@@ -167,14 +168,14 @@ class Others:
             dollars, agents = self.meter.used(session, start)
             if dollars < most:
                 continue
-            why = say(dollars, agents)
+            why = spending(dollars, agents)
             if session in already:
                 self.warn(session, f"Still going: {self.title(session)}", f"Autopilot stopped it, but {why} since. End it yourself")
             elif connected():
                 stop(session, self.title(session), why)
-                self.notify(f"Stopped: {self.title(session)}", f"{why[:1].upper()}{why[1:]}. To let it go on, open http://localhost:8787")
+                self.notify(f"Stopped: {self.title(session)}", f"{say.upper(why)}. To let it go on, open {store.PAGE}")
             else:
-                self.warn(session, f"Using a lot: {self.title(session)}", f"{why[:1].upper()}{why[1:]}. Autopilot can't stop it, because its hook isn't switched on")
+                self.warn(session, f"Using a lot: {self.title(session)}", f"{say.upper(why)}. Autopilot can't stop it, because its hook isn't switched on")
 
     def warn(self, session, title, text):
         if time.time() - self.warned.get(session, 0) > WINDOW:
@@ -185,7 +186,7 @@ class Others:
     def since():
         """{session: from when its use counts}. A running worker is looked at by its own script."""
         found = {}
-        for claim, result in ap.runs():
+        for claim, result in store.runs():
             found[claim["session"]] = datetime.fromisoformat(result["at"]).timestamp() + 1 if result else float("inf")
         for file in ALLOWED.glob("*"):
             at = file.stat().st_mtime
@@ -199,7 +200,7 @@ class Others:
         """What the owner calls it, or else its folder."""
         title = folder = None
         try:
-            with next(TRANSCRIPTS.glob(f"*/{session}.jsonl")).open("rb") as f:
+            with next(owner.TRANSCRIPTS.glob(f"*/{session}.jsonl")).open("rb") as f:
                 for line in f:
                     if b'"custom-title"' in line or b'"cwd"' in line and not folder:
                         entry = json.loads(line)
@@ -224,11 +225,9 @@ def keep_looking(notify):
 
 def stop(session, title, why):
     STOPPED.mkdir(exist_ok=True)
-    draft = STOPPED / f".{session}"
-    draft.write_text(json.dumps({"session": session, "title": title, "used": why, "at": time.time(), "why":
+    store.write_whole(STOPPED / session, json.dumps({"session": session, "title": title, "used": why, "at": time.time(), "why":
                                  f"Autopilot stopped this session, because {why}. Only the owner can let it go on: with \"Let it go on\" at "
-                                 f"http://localhost:8787, or `python3 {shlex.quote(str(ap.ROOT / 'autopilot.py'))} let-go`."}))
-    draft.replace(STOPPED / session)
+                                 f"{store.PAGE}, or `python3 {shlex.quote(str(store.ROOT / 'autopilot.py'))} let-go`."}))
 
 
 def stopped():
@@ -260,7 +259,7 @@ def let_go(session=None):
 def command():
     """Does nothing while no session is stopped, or when this checkout is gone. It never fails: python3 exits
     with 2 for a file it can't read, and that would block every step of every session."""
-    folder, script = shlex.quote(str(STOPPED)), shlex.quote(str(ap.ROOT / "agents" / "stopped.py"))
+    folder, script = shlex.quote(str(STOPPED)), shlex.quote(str(store.ROOT / "agents" / "stopped.py"))
     return f"if [ -d {folder} ] && [ -f {script} ]; then python3 {script} {folder} || true; fi"
 
 

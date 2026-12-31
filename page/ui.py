@@ -5,7 +5,6 @@ It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
 remove a task, pause the running one, switch the program that starts them, and change its settings, nothing else.
 """
-import argparse
 import hashlib
 import json
 import os
@@ -21,17 +20,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import always
-import autopilot as ap
+import github
+import store
+import taskfile
+import tasks
 import brake
+import look
+import restart
+import say
 import settings
 import stacking
 from spent import spent
 from usage import usage
 
-STATUS = {"done": "Done", "partial": "Partly done", "blocked": "Question", "failed": "Failed",
-          "limited": "Hit a usage limit", "stopped": "Stopped", "runaway": "Too fast", "paused": "Paused", "running": "Running"}
-SAY = {"done": "finished", "partial": "partly done", "blocked": "has a question", "failed": "failed",
-       "limited": "hit a usage limit", "stopped": "stopped early", "runaway": "used too much too fast", "paused": "paused", "running": "running"}
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 RECENT = 5
 PARTS = ("changes", "checks", "decisions", "left", "noticed")
@@ -40,7 +41,7 @@ settled = {}
 
 def name(task, repo):
     words = task.removeprefix(f"{repo}-").replace("-", " ")
-    return words[:1].upper() + words[1:]
+    return say.upper(words)
 
 
 def number(n):
@@ -57,8 +58,8 @@ def ms(moment):
 
 def day(run_id):
     try:
-        d = datetime.strptime(run_id.removesuffix(ap.BY_HAND), "%Y-%m-%d")
-        return f"{d:%a} {d.day} {d:%b}{', by hand' if run_id.endswith(ap.BY_HAND) else ''}"
+        d = datetime.strptime(run_id.removesuffix(store.BY_HAND), "%Y-%m-%d")
+        return f"{d:%a} {d.day} {d:%b}{', by hand' if run_id.endswith(store.BY_HAND) else ''}"
     except ValueError:
         return run_id
 
@@ -75,9 +76,9 @@ def sections(result):
 
 
 def nights():
-    config = ap.load_config()
-    claims, ends = ap.events("claim"), {e["run"]: e for e in ap.events("end")}
-    runs, now = ap.runs(), ap.running(config)
+    config = store.load_config()
+    claims, ends = store.events("claim"), {e["run"]: e for e in store.events("end")}  # the old nightly runs left a closing note
+    runs, now = store.runs(), store.running(config)
     out = []
     for run_id in sorted({c["run"] for c in claims} | set(ends), reverse=True)[:14]:
         tasks, last = [], {}  # a task that was paused and went on has a row for each part, and counts once
@@ -94,21 +95,21 @@ def nights():
             report = sections(r)
             went_on = next((when(o) for o in claims if o["session"] == c["session"] and when(o) > when(c)), None)
             error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
-            problem = error[:1].upper() + error[1:] or ("Still working." if status == "running" else "It stopped without leaving a result.")
+            problem = say.upper(error) or ("Still working." if status == "running" else "It stopped without leaving a result.")
             tasks.append({
                 "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
-                "status": STATUS[status], "built": report["built"] or problem, "reported": bool(r.get("report")), "pr": r.get("pr"),
+                "status": say.label(status), "built": report["built"] or problem, "reported": bool(r.get("report")), "pr": r.get("pr"),
                 "lead": f"{r['model'].capitalize()}, {r['effort']} effort" if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
                 **{k: report[k] for k in (*PARTS, "question")},
                 **spent(c["session"], when(c), went_on)})
         end, counts = ends.get(run_id), Counter(last.values())
-        parts = [f"{number(n)} {SAY[s]}" for s, n in sorted(counts.items(), key=lambda i: list(SAY).index(i[0]))]
+        parts = [f"{number(n)} {say.headline(s)}" for s, n in sorted(counts.items(), key=lambda i: list(say.STATUSES).index(i[0]))]
         said = ", ".join(parts) or "nothing ran"
         ran = f"{number(len(last)).capitalize()} {'task' if len(last) == 1 else 'tasks'} ran. " if tasks else ""
         closing = end["why"] if end else ""
-        out.append({"label": day(run_id), "headline": said[:1].upper() + said[1:],
+        out.append({"label": day(run_id), "headline": say.upper(said),
                     "summary": ran + closing, "tasks": tasks})
     return out
 
@@ -120,10 +121,10 @@ def outcome(root, refs, result):
     repo = result["repo"]
     if (not result.get("pr") or result.get("base")) and repo not in refs:
         try:
-            refs[repo] = ap.main_ref(root / repo)
+            refs[repo] = github.main_ref(root / repo)
         except (RuntimeError, OSError):
             return "open"  # can't tell now, so keep showing it
-    state = ap.review_state(root / repo, refs.get(repo), result)
+    state = github.review_state(root / repo, refs.get(repo), result)
     if state != "open":
         settled[result["session"]] = state
     return state
@@ -133,13 +134,13 @@ def stacked(repo, result):
     """What the owner should know about the PR this one was built on, or nothing."""
     if not result.get("base") or result["pr"] == result["base"]["pr"]:
         return ""
-    pr, where, said = ap.pr_view(repo, result["pr"]), ap.ground(repo, result["base"]), stacking.latest(result)
+    pr, where, said = github.pr_view(repo, result["pr"]), github.ground(repo, result["base"]), stacking.latest(result)
     if not pr or not where:
         return f"Built on {name(result['base']['task'], result['repo'])}. GitHub can't be read now, so check that one before you merge."
     now, below = where
     title = name(now["task"], result["repo"])
     if pr["state"] == "merged":
-        state = (ap.ground(repo, result) or (now, {"state": "open"}))[1]
+        state = (github.ground(repo, result) or (now, {"state": "open"}))[1]
         return {"merged": "It is merged.", "open": f"It was merged into {title}, and gets to main with that one."}.get(
             state["state"], "It was merged into a branch that doesn't get to main any more, so it is not on main. Open a new PR from its branch. To give it up, remove its worktree and its branch on this Mac.")
     if below["state"] in ("closed", "stranded"):
@@ -164,47 +165,56 @@ def where(repo, result):
     return stacked(repo, result) if result.get("pr") else f"On the branch {result['branch']}." if result.get("branch") else ""
 
 
-def queue():
-    config = ap.load_config()
-    root, limits, tasks = Path(config["root"]), config["limits"], ap.look(config)
-    states, refs, needs = {t["id"]: t["state"] for t in tasks}, {}, []
-    recent = []
-    last = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
-            for t in tasks if t["state"].startswith(ap.STUCK)}
-    for r in (last | {r["task"]: r for r in ap.events("result")}).values():
-        state, report = states.get(r["task"], ""), sections(r)
+def cards(config, queued):
+    """What needs the owner, and what was merged or closed lately."""
+    root, states, refs, needs, recent = Path(config["root"]), {t["id"]: t["state"] for t in queued}, {}, [], []
+    stuck = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
+             for t in queued if t["state"].kind in look.STUCK}
+    for r in (stuck | store.last_results()).values():
+        report = sections(r)
         told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}}
-        card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr"), **told}
+        title = name(r["task"], r["repo"])
         ended = r["status"] == "done" and outcome(root, refs, r)
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
-            recent.append({"id": r["task"], "built": report["built"], "name": card["title"], "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
+            recent.append({"id": r["task"], "built": report["built"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
                            "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
-        elif ended:
-            needs.append({**card, "kind": "Review", "text": report["built"], "hint": where(root / r["repo"], r)})
-        elif state.startswith("blocked"):
-            q = report["question"]
-            needs.append({**card, "kind": "Question", "title": q["ask"] or card["title"], "text": q["why"],
-                          "recommend": q["recommend"], "pr": None, "stuck": True,
-                          "hint": "Add your answer to the task and it runs again."})
-        elif state.startswith("partial"):
-            needs.append({**card, "kind": "Partly done", "text": report["built"], "stuck": True,
-                          "hint": where(root / r["repo"], r)})
-        elif state.startswith("failed"):
-            needs.append({**card, "kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again."
-                          if state.startswith("failed to end") else f"It failed and has no attempts left. The last error: {r['error']}",
-                          "stuck": True})
-        elif state.startswith("runaway"):
-            needs.append({**card, "kind": "Too fast", "text": f"Autopilot stopped it, because {r['error']}. Nothing starts it again until you try again.",
-                          "hint": where(root / r["repo"], r), "stuck": True})
+        elif ended or r["task"] in stuck:
+            card = {"task": r["task"], "repo": r["repo"], "title": title, "pr": r.get("pr"), **told}
+            needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
     recent = sorted(reversed(recent), key=lambda r: -r["at"])  # of two in the same second, the later one first
     kinds = ("Too fast", "Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
-    ready, paused = [t for t in tasks if t["state"] == "ready"], [t for t in tasks if t.get("paused") and t["state"] != "running"]
+    return needs, recent[:RECENT]
+
+
+def need(kind, r, report, repo):
+    """What the card of a finished or stuck task says."""
+    if kind == look.Kind.DONE:
+        return {"kind": "Review", "text": report["built"], "hint": where(repo, r)}
+    if kind == look.Kind.BLOCKED:
+        q = report["question"]
+        return {"kind": "Question", "text": q["why"], "recommend": q["recommend"], "pr": None, "stuck": True,
+                "hint": "Add your answer to the task and it runs again."} | ({"title": q["ask"]} if q["ask"] else {})
+    if kind == look.Kind.PARTIAL:
+        return {"kind": "Partly done", "text": report["built"], "stuck": True, "hint": where(repo, r)}
+    if kind == look.Kind.RUNAWAY:
+        return {"kind": "Too fast", "text": f"Autopilot stopped it, because {r['error']}. Nothing starts it again until you try again.",
+                "hint": where(repo, r), "stuck": True}
+    if kind == look.Kind.ORPHANED:
+        return {"kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again.",
+                "stuck": True}
+    return {"kind": "Failed", "text": f"It failed and has no attempts left. The last error: {r['error']}", "stuck": True}
+
+
+def queue():
+    config = store.load_config()
+    queued, now = look.look(config), store.running(config)
+    needs, recent = cards(config, queued)
+    ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
     paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
-    on = always.program()["on"]  # then there is no next night, and no limit per repo
-    now, tonight = ap.running(config), ap.plan(ready, ap.events("claim"), None, float("inf") if on else limits["tasks_per_repo"])
-    waiting = [t for t in tasks if t not in tonight and t not in paused and not t["state"].startswith(ap.STUCK)
+    tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
+    waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in look.STUCK
                and not (now and now["task"] == t["id"])]
 
     def called(id):
@@ -212,20 +222,10 @@ def queue():
         return name(id, next((r["name"] for r in config["repos"] if id.startswith(f"{r['name']}-")), ""))
 
     def why(t):
-        text = "on a later run, because the next one has enough for this repo" if t["state"] == "ready" else t["state"]
+        text = t["state"].text
         for id in t.get("after", []):
             text = text.replace(f"waits for {id}", f"waits for {called(id)}")
-        return text[:1].upper() + text[1:]
-
-    # What a new task can wait for: one still in the queue, or one waiting for its merge.
-    earlier = {t["id"]: t["repo"] for t in tasks if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
-    form = {"repos": [r["name"] for r in config["repos"]], "efforts": ap.EFFORTS, "chosen": config["orchestrator"],
-            "models": models(config), "stack": config["features"]["stack_by_default"],
-            "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}", "repo": repo} for i, repo in earlier.items()]}
-    edit = {t["id"]: {"name": name(t["id"], t["repo"]), "task": t["instruction"], "sources": "\n".join(t["sources"]),
-                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
-                      "repo": t["repo"], "stack": t["stack"]}
-            for t in tasks if t["repo"] in form["repos"] and t not in paused and not (now and now["task"] == t["id"])}
+        return say.upper(text)
 
     def about(t):
         return {"led": f"{t['model'].capitalize()}, {t['effort']} effort", "task": t["instruction"], "sources": t["sources"],
@@ -233,17 +233,37 @@ def queue():
 
     def item(t, note=""):
         return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "note": note, **about(t),
-                "ready": t["state"] == "ready", "able": bool(t.get("able")) and not now}
+                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not now}
 
     def doing(claim):
-        t = next((t for t in tasks if t["id"] == claim["task"]), None)
-        return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND),
-                "pausing": (ap.PAUSES / claim["session"]).exists() or ap.asked(claim["session"]).exists(), "asked": ap.asked(claim["session"]).exists()}
+        t = next((t for t in queued if t["id"] == claim["task"]), None)
+        asked = store.asked(claim["session"]).exists()
+        return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)),
+                "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
-    return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner"))} for t in paused], "recent": recent[:RECENT],
-            "runs_at": None if on else config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
+    return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not (now and now["task"] == t["id"])]),
+            "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner"))} for t in paused],
+            "recent": recent, "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
+
+
+def form(config, queued, needs):
+    """What can be chosen for a new task."""
+    # What it can wait for: one still in the queue, or one waiting for its merge.
+    earlier = {t["id"]: t["repo"] for t in queued if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
+    return {"repos": [r["name"] for r in config["repos"]], "efforts": taskfile.EFFORTS, "chosen": config["orchestrator"],
+            "models": taskfile.models(config), "stack": config["features"]["stack_by_default"],
+            "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}", "repo": repo} for i, repo in earlier.items()]}
+
+
+def editable(config, queued):
+    """{task: what the form shows of it}"""
+    repos = {r["name"] for r in config["repos"]}
+    return {t["id"]: {"name": name(t["id"], t["repo"]), "task": t["instruction"], "sources": "\n".join(t["sources"]),
+                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
+                      "repo": t["repo"], "stack": t["stack"]}
+            for t in queued if t["repo"] in repos}
 
 
 def stamp(text):
@@ -252,77 +272,76 @@ def stamp(text):
 
 def open_task(task_id):
     """Opens the task and the notes it names, all as text."""
-    config = ap.load_config()
-    task = next((t for t in ap.load_tasks(config) if t["id"] == task_id and not t["problem"]), None)
+    config = store.load_config()
+    task = next((t for t in taskfile.load_tasks(config) if t["id"] == task_id and not t["problem"]), None)
     if not task:
         return "That task isn't in the queue any more. Reload the page."
     files = [Path(config["root"]) / task["repo"] / f for f in task["sources"]
-             if f.endswith(".md") and not ap.LINK.fullmatch(f)]
+             if f.endswith(".md") and not taskfile.LINK.fullmatch(f)]
     missing = [f.name for f in files if not f.is_file()]
-    subprocess.run(["open", "-t", ap.QUEUE / f"{task_id}.toml", *(f for f in files if f.is_file())], check=True)
+    subprocess.run(["open", "-t", store.QUEUE / f"{task_id}.toml", *(f for f in files if f.is_file())], check=True)
     return f"{', '.join(missing)} isn't in your checkout. Pull main in that repo first." if missing else None
 
 
 def try_again(task_id):
     # Editing the task already gave it a fresh start: nothing left to do.
-    if any(t["id"] == task_id and t["state"] == "ready" for t in ap.look(ap.load_config())):
+    if any(t["id"] == task_id and t["state"].kind == look.Kind.READY for t in look.look(store.load_config())):
         answers["/queue"].forget()
         return None
-    return change(ap.cmd_retry, name=task_id)
+    return change(tasks.retry, name=task_id)
 
 
 def change(command, **args):
     """Runs one of autopilot's own commands. Returns why it was refused, or None."""
     try:
-        command(argparse.Namespace(**args))
-    except (SystemExit, RuntimeError) as err:
-        said = str(err)
-        return f"{said[:1].upper()}{said[1:]}."
+        command(**args)
+    except (store.Refused, RuntimeError) as err:
+        return f"{say.upper(str(err))}."
     finally:
         answers["/queue"].forget()
     return None
 
 
 def add_task(form):
-    repo, id = form["repo"], ap.slug(form["name"])
-    if id and not id.startswith(f"{ap.slug(repo)}-"):
+    repo, id = form["repo"], tasks.slug(form["name"])
+    if id and not id.startswith(f"{tasks.slug(repo)}-"):
         id = f"{repo}-{id}"
-    return change(ap.cmd_add, repo=repo, task=form["task"].strip(), id=id,
-                  source=[s.strip() for s in form["sources"].splitlines() if s.strip()],
+    return change(tasks.add, repo=repo, task=form["task"].strip(), id=id,
+                  sources=[s.strip() for s in form["sources"].splitlines() if s.strip()],
                   after=[form["after"]] if form["after"] else [], stack=bool(form.get("stack")), model=form["model"], effort=form["effort"])
 
 
 def edit_task(form):
-    file = next((p for p in ap.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
+    file = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
     if file and stamp(file.read_text()) != form["stamp"]:
         return "The task file has changed since this page read it. Copy what you typed, then reload the page."
-    return change(ap.cmd_edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
-                  source=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
-                  stack="yes" if form.get("stack") else "no")
+    return change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
+                  sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
+                  stack=bool(form.get("stack")))
 
 
 def set_order(names):
-    here = {p.stem for p in ap.QUEUE.glob("*.toml")}  # one may have finished since the page was read
-    return change(ap.cmd_order, names=[n for n in names if n in here])
+    here = {p.stem for p in store.QUEUE.glob("*.toml")}  # one may have finished since the page was read
+    return change(tasks.order, names=[n for n in names if n in here])
 
 
 def run_now(task_id):
     """Starts the task in a process of its own, which outlives this page. Returns once it has started."""
-    config = ap.load_config()
-    if now := ap.running(config):
+    config = store.load_config()
+    if now := store.running(config):
         return f"{name(now['task'], now['repo'])} is still running. Only one task runs at a time."
     with tempfile.TemporaryFile("w+") as said:
-        started = subprocess.Popen([sys.executable, ap.ROOT / "autopilot.py", "run", "--", task_id], start_new_session=True,
+        started = subprocess.Popen([sys.executable, store.ROOT / "autopilot.py", "run", "--", task_id], start_new_session=True,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=said)
         while started.poll() is None:
-            if (now := ap.running(config)) and now["task"] == task_id:
+            if (now := store.running(config)) and now["task"] == task_id:
                 break
             time.sleep(0.2)
         answers["/queue"].forget()
         if started.returncode:
             said.seek(0)
             why = (said.read().strip().splitlines() or ["It stopped without saying why"])[-1]
-            return f"{why[:1].upper()}{why[1:]}."
+            return f"{say.upper(why)}."
     return None
 
 
@@ -334,11 +353,11 @@ def press(button, *args):
 
 def pause(task_id, yes):
     """Asks the running task to pause until the owner runs it again, or takes that back."""
-    now = ap.running(ap.load_config())
+    now = store.running(store.load_config())
     answers["/queue"].forget()
     if not now or now["task"] != task_id:
         return "That task isn't running any more."
-    file = ap.asked(now["session"])
+    file = store.asked(now["session"])
     if yes:
         file.parent.mkdir(exist_ok=True)
         file.touch()
@@ -347,18 +366,18 @@ def pause(task_id, yes):
     return None
 
 
-def models(config):
-    return list(dict.fromkeys([*ap.MODELS, config["orchestrator"]["model"]]))
+def choices(config):
+    return {"model": taskfile.models(config), "effort": taskfile.EFFORTS}
 
 
 def all_settings():
-    config = ap.load_config()
-    options = {"model": models(config), "effort": ap.EFFORTS}
+    config = store.load_config()
+    options = choices(config)
     return [{**s, "key": settings.key(s), "value": config[s["at"][0]][s["at"][1]], "options": options.get(s["at"][1])} for s in settings.SETTINGS]
 
 
 def save_settings(changes):
-    if why := settings.save(ap.LOCAL / "config.json", changes, {"model": models(ap.load_config()), "effort": ap.EFFORTS}):
+    if why := store.change_settings(changes, choices(store.load_config())):
         return f"{why}."
     answers["/queue"].forget()
     if any(k.startswith("limits.stop_at_") for k in changes):  # it says where each limit stops
@@ -384,12 +403,20 @@ class Cached:
 
 
 actions = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
-           "/remove": lambda sent: change(ap.cmd_remove, name=sent["task"]), "/add": add_task,
+           "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
            "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180),
            "/program": Cached(always.program, 0), "/settings": Cached(all_settings, 0)}
+
+
+PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript"}
+
+
+def parts():
+    """{path: file} of what page.html loads. Nothing else in the folder is served."""
+    return {f"/{f.name}": f for f in Path(__file__).parent.iterdir() if f.suffix in PARTS_OF_PAGE}
 
 
 class Page(BaseHTTPRequestHandler):
@@ -399,7 +426,7 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Version", version())
+        self.send_header("X-Version", restart.stamp())
         self.end_headers()
         self.wfile.write(data)
 
@@ -423,6 +450,8 @@ class Page(BaseHTTPRequestHandler):
         def make():
             if self.path == "/":
                 self.reply(200, (Path(__file__).parent / "page.html").read_bytes(), "text/html")
+            elif file := parts().get(self.path):
+                self.reply(200, file.read_bytes(), PARTS_OF_PAGE[file.suffix])
             elif self.path in answers:
                 self.reply(200, json.dumps(answers[self.path].get()))
             else:
@@ -441,32 +470,17 @@ class Page(BaseHTTPRequestHandler):
         pass
 
 
-def version():
-    """Changes whenever a file the page is made of does."""
-    files = [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "settings.py", ap.ROOT / "stacking.py", *sorted(Path(__file__).parent.glob("*.*"))]
-    return "-".join(str(f.stat().st_mtime_ns) for f in files if f.suffix in (".py", ".html"))
-
-
-def restart_on_change(started):
+def restart_on_change(changes):
     """Starts this program again, in the same terminal, once its files have changed and settled."""
-    before = started
-    while True:
+    while not changes.ready():
         time.sleep(1)
-        try:
-            now = version()
-            if now != started and now == before:
-                for f in (ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "settings.py", ap.ROOT / "stacking.py", *Path(__file__).parent.glob("*.py")):
-                    compile(f.read_text(), str(f), "exec")  # a half-finished edit must not take the page down
-                print("The files changed, so the page is starting again.", flush=True)
-                os.execv(sys.executable, [sys.executable, str(ap.ROOT / "autopilot.py"), *sys.argv[1:]])
-            before = now
-        except (OSError, SyntaxError, ValueError):
-            pass
+    print("The files changed, so the page is starting again.", flush=True)
+    os.execv(sys.executable, [sys.executable, str(store.ROOT / "autopilot.py"), *sys.argv[1:]])
 
 
 def serve(port):
-    started = version()
+    changes = restart.Changes()
     server = ThreadingHTTPServer(("127.0.0.1", port), Page)
     print(f"Autopilot is at http://localhost:{port}", flush=True)
-    threading.Thread(target=restart_on_change, args=(started,), daemon=True).start()
+    threading.Thread(target=restart_on_change, args=(changes,), daemon=True).start()
     server.serve_forever()

@@ -1,10 +1,8 @@
 {
   "root": "~/Projects",
-  "runs_at": "01:11",
   "orchestrator": { "model": "opus", "effort": "high" },
   "features": { "wait_until_away": true, "pause_when_back": true, "stack_by_default": false },
   "limits": {
-    "tasks_per_repo": 2,
     "unreviewed_per_repo": 2,
     "attempts": 2,
     "worker_hours": 4,

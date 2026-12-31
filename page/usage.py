@@ -1,12 +1,13 @@
 """How much of the owner's plan is used: read from Claude Code now, or else saved by the last run."""
 import json
-import os
 import re
 import subprocess
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-import autopilot as ap
+import say
+import shell
+import store
 
 # key, name on the page, its limit in config.json, its name in `claude /usage`, what waits when it is over
 LIMITS = (("five_hour", "5-hour limit", "stop_at_5_hour_percent", "Current session", "Nothing starts"),
@@ -50,7 +51,7 @@ def parse(text, now):
 
 def live(now):
     try:
-        p = subprocess.run([*ap.claude(), "/usage", "--strict-mcp-config", "--no-session-persistence"], env=ap.clean_env(),
+        p = subprocess.run([*shell.claude(), "/usage", "--strict-mcp-config", "--no-session-persistence"], env=shell.clean_env(),
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
         return parse(json.loads(p.stdout)["result"], now)
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
@@ -58,18 +59,13 @@ def live(now):
 
 
 def save(found):
-    """Keeps a reading, for when the page can't read it, and the last hour's, for `rate`."""
+    """Keeps a reading, for when the page can't read it, and the last hour's, for `runs_out`."""
     now, five = datetime.now().astimezone(), found["five_hour"][0]
-    try:
-        hour = json.loads((ap.LOCAL / "usage.json").read_text()).get("hour", [])
-    except (OSError, ValueError):
-        hour = []
+    hour = (last_saved() or {}).get("hour", [])
     if hour and five < hour[-1][1]:  # the limit was reset meanwhile
         hour = []
     hour = [[at, used] for at, used in hour if at > now.timestamp() - 3600] + [[now.timestamp(), five]]
-    draft = ap.LOCAL / f"usage.{os.getpid()}.new"  # `watch` and a worker's script may both be at it
-    draft.write_text(json.dumps({"usage": {k: v for k, (v, _) in found.items()}, "at": now.isoformat(timespec="seconds"), "hour": hour}))
-    draft.replace(ap.LOCAL / "usage.json")
+    store.write_whole(store.LOCAL / "usage.json", json.dumps({"usage": {k: v for k, (v, _) in found.items()}, "at": now.isoformat(timespec="seconds"), "hour": hour}))
     return hour
 
 
@@ -84,26 +80,14 @@ def runs_out(found, hour):
     return used + (used - before) / (end - start) * left >= 100
 
 
-def next_run(runs_at, now):
-    hour, minute = map(int, runs_at.split(":"))
-    at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    return at if at > now else at + timedelta(days=1)
-
-
 def last_saved():
-    """The newest reading that the nightly run or `watch` left, or None."""
-    left = [e for e in ap.events("end") if e["usage"]][-1:]
-    try:
-        left.append(json.loads((ap.LOCAL / "usage.json").read_text()))
-    except (OSError, ValueError):
-        pass
-    return max(left, key=lambda e: datetime.fromisoformat(e["at"]), default=None)
+    """The newest reading that `watch` or a worker's script left, or None."""
+    return store.read_json(store.LOCAL / "usage.json")
 
 
 def usage():
-    config, now = ap.load_config(), datetime.now().astimezone()
-    # Switched on, there is no next run to wait for: a limit over its mark matters now.
-    run, found, saved = now if ap.lately() is not None else next_run(config["runs_at"], now), live(now), None
+    config, now = store.load_config(), datetime.now().astimezone()
+    found, saved = live(now), None
     if not found:
         saved = last_saved()
         found = {k: (v, None) for k, v in saved["usage"].items()} if saved else {}
@@ -112,10 +96,10 @@ def usage():
         if key not in found:
             continue
         (used, resets), stop, warning = found[key], config["limits"][setting], None
-        if used >= stop and resets and resets > run:
-            warning = f"The {name[0].lower() + name[1:] if key != 'five_hour' else name} is {round(used)}% used. {waits} until it resets on {on(resets)}."
-        elif used >= stop and not resets and key != "five_hour":  # that one resets long before the next night
-            warning = f"The {name[0].lower() + name[1:]} was {round(used)}% used at the last reading. {waits} until it resets."
+        if used >= stop and resets and resets > now:
+            warning = f"The {say.lower(name)} is {round(used)}% used. {waits} until it resets on {on(resets)}."
+        elif used >= stop and not resets and key != "five_hour":  # that one may have reset since
+            warning = f"The {say.lower(name)} was {round(used)}% used at the last reading. {waits} until it resets."
         limits.append({"key": key, "name": name, "used": round(used), "stop": stop,
                        "resets": resets and on(resets), "warning": warning})
     return {"live": not saved and bool(found), "limits": limits,

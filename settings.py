@@ -1,8 +1,8 @@
 """What the owner can change on the page. It is kept in local/config.json, where it can be edited by hand too.
 
-A setting is one entry in SETTINGS: the page draws it, and `save` checks it, from what is said there.
+A setting is one entry in SETTINGS: the page draws it, and `change` checks it, from what is said there.
 """
-import json
+import copy
 
 NUMBER, TICK, CHOICE = "number", "tick", "choice"
 START, STOP, NEW = "When a task may start", "When a running task stops", "New tasks"
@@ -67,10 +67,10 @@ def problem(setting, value, options):
     return None
 
 
-def save(path, changes, options):
-    """Writes the changes, {"limits.worker_hours": 3}, into config.json, and leaves the rest as it is.
+def change(config, changes, options):
+    """Puts the changes, {"limits.worker_hours": 3}, into the config, and leaves the rest as it is.
     Only what is changed is checked. Returns why it was refused, or None."""
-    config, known = json.loads(path.read_text()), {key(s): s for s in SETTINGS}
+    known = {key(s): s for s in SETTINGS}
     for k, value in changes.items():
         if k not in known:
             return f"There is no setting {k}"
@@ -78,12 +78,8 @@ def save(path, changes, options):
             return wrong
         part, name = known[k]["at"]
         config.setdefault(part, {})[name] = int(value) if known[k].get("whole") else value
-    limits = fill(json.loads(json.dumps(config)))["limits"]
+    limits = fill(copy.deepcopy(config))["limits"]
     for start, pause, name in PAIRS:
         if {f"limits.{start}", f"limits.{pause}"} & changes.keys() and limits[pause] < limits[start]:
             return f"The {name} limit: tasks would pause at {limits[pause]:g}% but start up to {limits[start]:g}%. Pause at the same mark or a higher one"
-    path = path.resolve()  # it may be a link
-    draft = path.with_suffix(".new")
-    draft.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
-    draft.replace(path)
     return None

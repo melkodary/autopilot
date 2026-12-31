@@ -12,7 +12,7 @@ built. The answers below were assumed and are the owner's to correct. From
   one for starting.
 - A pause that is no longer needed before the worker got to it is taken back.
 - A task whose file is changed by hand while paused starts afresh, as any edited task does.
-- With the nightly run only, a paused task goes on in the next run.
+- *No longer so: the nightly run is gone.* With the nightly run only, a paused task goes on in the next run.
 - Claude Code also waits for commands the worker left running, such as a dev server. It ends those after
   10 minutes by default, so a pause can take that long. The wait uses none of the plan.
 - In auto mode, Claude Code refuses the step a session paused at once, because its check of that step

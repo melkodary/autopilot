@@ -1,7 +1,7 @@
 """Pauses a running worker while the owner needs their Claude plan.
 
 `autopilot.py work` looks here while its worker runs, so this holds for every worker, also one of
-"Run now" or of the nightly run, and whether or not `watch` is there. When it is time, it writes a file
+"Run now", and whether or not `watch` is there. When it is time, it writes a file
 that agents/guard.py sees at the worker's next step. The same session goes on later, as the next
 task that `work` picks. One that the owner paused waits until they run it.
 """
@@ -10,9 +10,9 @@ import sys
 import time
 from datetime import datetime
 
-import always
-import autopilot as ap
+import store
 import brake
+import owner
 import usage
 
 CHECK = float(os.environ.get("AUTOPILOT_CHECK", 300))  # seconds between readings of the usage
@@ -22,7 +22,7 @@ MARKS = (("five_hour", "5-hour limit", "pause_at_5_hour_percent", "stop_at_5_hou
 
 class Pause:
     def __init__(self, config, session, by_hand):
-        self.limits, self.file, self.asked = config["limits"], ap.PAUSES / session, ap.asked(session)
+        self.limits, self.file, self.asked = config["limits"], store.PAUSES / session, store.asked(session)
         # One run by hand is meant to run while the owner works.
         self.gives_way = config["features"]["pause_when_back"] and not by_hand
         self.brake = brake.Worker(config, session)
@@ -56,7 +56,7 @@ class Pause:
         if time.monotonic() - self.checked >= CHECK:
             self.check()
             self.checked = time.monotonic()
-        return ap.BY_OWNER if self.asked.exists() else self.full or self.fast
+        return store.BY_OWNER if self.asked.exists() else self.full or self.fast
 
     def check(self):
         self.fast, found = None, usage.live(datetime.now().astimezone())
@@ -74,6 +74,6 @@ class Pause:
 
     def owner_active(self):
         try:
-            return always.owner_active(self.limits["owner_away_minutes"])
+            return owner.active(self.limits["owner_away_minutes"])
         except OSError:  # it can't be told, so they may be
             return True

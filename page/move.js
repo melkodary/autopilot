@@ -1,0 +1,69 @@
+// Changing the order of the tasks that are next.
+import {load, queue} from './data.js'
+import {$, post, say} from './dom.js'
+import {LIMIT, all, drawQueue} from './list.js'
+
+export let moves = 0, sending = Promise.resolve(), dragging = false
+
+export function move(t, to) {  // to: its place among the other tasks that are ready
+  const q = queue, at = q.tonight.indexOf(t)
+  if (at === to) return
+  // Shown at once: working out the queue again takes seconds.
+  q.tonight.splice(at, 1)
+  q.tonight.splice(to, 0, t)
+  if (to >= LIMIT.next) all.next = true  // never moved out of sight
+  drawQueue()
+  const place = q.tonight.indexOf(t) + 1, mine = ++moves
+  const tasks = q.tonight.map(x => x.id)
+  say(`${t.name} is now number ${place}.`)
+  sending = sending.then(async () => {
+    const problem = await post('/order', {tasks})
+    if (problem) say(problem)
+    if (mine === moves) load()
+  })
+}
+
+export function drag(t, event) {
+  if (event.button || dragging) return
+  const grip = event.currentTarget, row = grip.closest('li'), list = $('tonight'), others = [...list.children].filter(li => li !== row)
+  const at = queue.tonight.indexOf(t), from = event.clientY + scrollY
+  let y = event.clientY, to = at
+  dragging = true
+  grip.setPointerCapture(event.pointerId)
+  row.classList.add('dragged')
+  const clear = () => others.forEach(li => li.classList.remove('drop-before', 'drop-after'))
+  function follow() {
+    if (!dragging) return
+    if (y < 60) scrollBy(0, -10)
+    else if (y > innerHeight - 60 && row.getBoundingClientRect().bottom < document.documentElement.scrollHeight - scrollY) scrollBy(0, 10)
+    row.style.transform = `translateY(${y + scrollY - from}px)`
+    clear()
+    to = others.filter(li => { const box = li.getBoundingClientRect(); return y > box.top + box.height / 2 }).length
+    if (to !== at) others[to] ? others[to].classList.add('drop-before') : others.at(-1).classList.add('drop-after')
+    requestAnimationFrame(follow)
+  }
+  function end(drop) {
+    if (!dragging) return
+    dragging = false
+    removeEventListener('keydown', escape, true)
+    grip.onpointermove = grip.onpointerup = grip.onpointercancel = null
+    clear()
+    row.classList.remove('dragged')
+    row.style.transform = ''
+    if (drop && to !== at) move(t, to)
+    else drawQueue()  // whatever arrived meanwhile
+  }
+  const escape = e => { if (e.key === 'Escape') end(false) }
+  addEventListener('keydown', escape, true)
+  grip.onpointermove = e => { y = e.clientY }
+  grip.onpointerup = () => end(true)
+  grip.onpointercancel = () => end(false)
+  follow()
+}
+
+export function moveByKey(t, event) {
+  const by = {ArrowUp: -1, ArrowDown: 1}[event.key], at = queue.tonight.indexOf(t)
+  if (!by || dragging) return
+  event.preventDefault()
+  if (queue.tonight[at + by]) move(t, at + by)
+}
