@@ -115,9 +115,31 @@ else:
 '''
 
 GH = r'''#!/usr/bin/env python3
-import json, os, sys
-file = os.environ["AUTOPILOT_HOME"] + "/prs.json"
+import json, os, subprocess, sys
+home = os.environ["AUTOPILOT_HOME"]
+file = home + "/prs.json"
 prs = json.load(open(file))  # url: [branch, state, the branch it goes into, its merge commit, when it was merged]
+more = json.load(open(home + "/github.json")) if os.path.exists(home + "/github.json") else {}  # what else GitHub says
+
+def hub(*args, repo="one"):
+    return subprocess.check_output(["git", "-C", home + "/../" + repo + ".git", *args], text=True).strip()
+if sys.argv[1] == "repo":
+    print(json.dumps({"nameWithOwner": more.get("name", "o/" + os.path.basename(os.getcwd())), "viewerDefaultMergeMethod": more.get("method", "SQUASH")}))
+    sys.exit()
+if sys.argv[1] == "api":  # merges it, as one commit
+    open(home + "/merges", "a").write(json.dumps(sys.argv) + "\n")
+    _, _, name, _, number, _ = sys.argv[4].split("/")
+    pr = prs[f"https://github.com/o/{name}/pull/{number}"]
+    if "refuse" in more or f"sha={hub('rev-parse', pr[0], repo=name)}" not in sys.argv:
+        print(json.dumps({"message": more.get("refuse", "Head branch was modified."), "status": more.get("status", "409")}))
+        sys.exit(1)
+    tree = hub("merge-tree", "--write-tree", "main", pr[0], repo=name)
+    commit = hub("commit-tree", tree, "-p", "main", "-m", "squashed", repo=name)
+    hub("update-ref", "refs/heads/main", commit, repo=name)
+    pr[1:] = ["MERGED", "main", commit, "2026-01-01T00:00:00Z"]
+    json.dump(prs, open(file, "w"))
+    print("cut o" if "lost" in more else json.dumps({"sha": commit, "merged": True}))
+    sys.exit("lost" in more)
 if sys.argv[2] == "edit":
     if os.path.exists(os.environ["AUTOPILOT_HOME"] + "/no-edit"):
         sys.exit(1)
@@ -126,6 +148,12 @@ if sys.argv[2] == "edit":
 elif sys.argv[2] == "view":
     if sys.argv[3] not in prs:
         sys.exit(1)
+    if "mergeStateStatus" in sys.argv[-1]:
+        branch, state, into = (prs[sys.argv[3]] + ["main"])[:3]
+        name, number = sys.argv[3].split("/")[4::2]
+        print(json.dumps({"number": int(number), "url": sys.argv[3], "state": state, "isDraft": False, "baseRefName": into, "headRefOid": hub("rev-parse", branch, repo=name),
+                          "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "statusCheckRollup": []} | more.get("pr", {})))
+        sys.exit()
     if "-q" not in sys.argv:
         pr = prs[sys.argv[3]]
         branch, state, into, commit, at = pr + ["main", None, None][len(pr) - 2:]

@@ -8,7 +8,7 @@ import store
 
 def files():
     """Every file that `watch` and the page are made of. A new one counts by itself."""
-    page = (f for f in (store.ROOT / "page").iterdir() if f.suffix in (".py", ".html", ".css", ".js"))
+    page = (f for f in (store.ROOT / "page").iterdir() if f.suffix in (".py", ".html", ".css", ".js", ".svg"))
     return sorted(f for f in [*store.ROOT.glob("*.py"), *page] if not f.name.startswith("."))  # an editor's own files
 
 

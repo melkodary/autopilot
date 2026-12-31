@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autopilot</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="/page.css">
 <script>document.documentElement.dataset.theme = localStorage.theme || ''</script>
@@ -11,7 +12,7 @@
 <script type="module" src="/page.js" onerror="setInterval(() => fetch('/page.js').then(r => r.ok && location.reload()).catch(() => {}), 1000)"></script>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="brand" id="brand" href="#">AUTOPILOT</a>
+<header class="top"><div class="wrap"><a class="brand" id="brand" href="#"><img src="/icon.svg" alt="" width="24" height="24">AUTOPILOT</a>
   <span id="switch"></span><p class="now" id="now"></p>
   <a class="act" id="add-task" href="#add">Add a task</a>
   <span><a class="icon" id="gear" href="#settings" title="Settings" aria-label="Settings"></a><button class="icon" id="theme"></button></span></div></header>
