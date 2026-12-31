@@ -19,25 +19,18 @@ export function find(id) {
 const tile = (what, href, name, text, tone = '', aim) => link(`tile-${what}`, href, {className: `tile ${tone === 'amber' ? 'alert' : ''}`, 'data-aim': aim},
   el('span', {className: 'label'}, name), el('span', {className: `mono small ${tone}`}, text), icon('go'))
 
-// One line for each panel of the home screen, without the ones that are open.
+// One line for each panel of the home screen and for the latest run, without what the screen already shows.
 export function tiles(...without) {
   const q = queue && rows(queue), night = nights?.[0], shown = what => !without.includes(what)
   return [
     shown('running') && q?.running.length ? tile('running', taskAt(q.running[0].id), 'Running', length(Math.max(0, Date.now() - q.running[0].from)), 'green') : null,
     shown('needs') && q?.needs.length ? tile('needs', '#queue', 'Needs you', q.needs.length, 'amber', 'needs') : null,
     shown('next') && q ? tile('next', '#queue', 'Next', q.next.length || 'Nothing ready', '', 'next') : null,
-    shown('night') && nights ? tile('night', night ? nightAt(night) : '#nights', night ? nightName(night) : 'Last night', night ? tally(night) : 'No nights yet') : null,
+    shown('night') && nights ? tile('night', night ? nightAt(night) : '#nights', 'Latest run', night ? tally(night) : 'No nights yet') : null,
     shown('room') ? tile('room', '#room', 'Room', roomText()) : null]
 }
 export const doneTile = () => queue?.recent.length ? tile('done', '#queue', 'Recently done', queue.recent.length, '', 'done') : null
 export const roomText = () => !usage ? 'Reading usage\u2026' : usage.limits.length ? usage.limits.map(l => `${l.used}%`).join(' \u00b7 ') + (usage.live ? '' : ', last run') : 'Usage unknown'
-
-// A night is "Last night" when it is yesterday's or today's, and autopilot's own.
-export function nightName(night) {
-  const day = new Date(), days = [day.toLocaleDateString('sv')]
-  day.setDate(day.getDate() - 1)
-  return [...days, day.toLocaleDateString('sv')].includes(night.id) ? 'Last night' : night.label
-}
 
 const SAID = {Running: 'running', Question: 'question', Failed: 'failed', 'Too fast': 'too fast', 'Partly done': 'partly done', 'Hit a usage limit': 'over a limit', Stopped: 'stopped', Paused: 'paused', Done: 'done'}
 export const TONE = {Done: 'green', Running: 'green', Question: 'amber', Failed: 'red', 'Too fast': 'red', 'Hit a usage limit': 'red', Stopped: 'red', 'Partly done': 'soft', Paused: 'soft'}
@@ -46,7 +39,7 @@ function counts(night) {  // how each task ended. One that was paused and went o
   return Object.keys(SAID).map(s => [s, last.filter(x => x === s).length]).filter(c => c[1])
 }
 const said = ([status, n]) => status === 'Question' ? several(n, 'question') : `${n} ${SAID[status]}`
-export function tally(night) {
+function tally(night) {
   const all = counts(night)
   return [...all.filter(c => c[0] === 'Done'), ...all.filter(c => c[0] !== 'Done')].map(said).join(', ') || 'Nothing ran'
 }
@@ -69,7 +62,7 @@ export function nightsList(at = -1) {
     const worst = counts(n)[0]
     return line(`side-night-${n.id}`, nightAt(n), from + i === at, el('span', {className: 'grow'}, n.label),
       el('span', {className: 'mini', ariaHidden: 'true'}, n.tasks.length ? n.tasks.map(segment) : el('i')),
-      el('span', {className: `small last ${worst ? TONE[worst[0]] : 'soft'}`}, worst ? said(worst) : 'Nothing ran'))
+      el('span', {className: `small last ${worst ? TONE[worst[0]] : 'soft'}`}, tally(n)))
   }))
 }
 export const ranList = (night, at) => list(night.label, night.tasks.map((t, i) => line(`side-ran-${i + 1}`, nightAt(night, i + 1), i === at,

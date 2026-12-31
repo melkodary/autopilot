@@ -3,7 +3,8 @@
 **Status:** built on 31 December 2026, after it was approved the same day. Open the
 [mockups](mockups/2026-12-31-flight-deck.html) in a browser. The yellow bar switches between the
 nine screens, four states of the home screen, and dark and light. The mockup is the reference for
-the look, and this spec for the behaviour.
+the look, and this spec for the behaviour. Changed the same day: the home screen's Last night panel
+and the night's bar are gone, which the mockup still shows.
 
 ## Why
 
@@ -20,23 +21,24 @@ The page is one deck with three parts, and it has no tabs.
 - **Main**: the home screen's panels, or the one thing that is open.
 - **Side**: everything that is not open, in brief. Each of its lines is a link.
 
-Opening anything puts it in the main part. The five home panels (Running, Needs you, Next, Last
-night, Room to run) then shrink to one-line tiles in the side, and the side also lists what is
-next to the open thing, with it marked.
+Opening anything puts it in the main part. The four home panels (Running, Needs you, Next, Room to
+run) then shrink to one-line tiles in the side, and the side also lists what is next to the open
+thing, with it marked. The latest run has a tile too, where the side doesn't list the nights.
 
 | Address | Main | Side |
 |---|---|---|
-| none | Running, Needs you, Next, Last night | Room to run, the last nights, Recently done |
+| none | Running, Needs you, Next | Room to run, the last nights, Recently done |
 | `#queue` | Running, then every group of the queue, with the search | Tiles, the last nights |
 | `#queue/<task id>` | That task, with its actions | The queue as short lines, then tiles |
-| `#nights`, `#nights/<night>` | That night: one bar, a row per task | The nights, then tiles |
+| `#nights`, `#nights/<night>` | That night: a row per task | The nights, then tiles |
 | `#nights/<night>/<n>` | The task that ran, its report folded | That night's tasks, then tiles |
 | `#room` | Each limit in full | Tiles, the last nights |
 | `#settings` | The settings, by group | Tiles |
 | `#add`, `#edit/<task id>` | The form | Next, with the new task's place, then tiles |
 
 A tile is left out while its panel's content is open: Running, Needs you and Next on the two
-queue addresses, Last night on the night addresses, Room to run on `#room`. `#nights` alone is the
+queue addresses, Room to run on `#room`. "Latest run" is left out on the night addresses and wherever
+the side lists the nights. `#nights` alone is the
 latest night. The trail has no level for "Nights": a night's parent is home, and a task's is its
 night or the queue.
 
@@ -47,10 +49,9 @@ night or the queue.
   "Don't pause"). A heading or a tile of Needs you, Next or Recently done opens `#queue` with that
   group scrolled into view and its heading focused, and a row opens that task. A group with nothing
   in it is left out, except Next, which says that nothing is ready, also when the queue is empty.
-- **Last night** shows the newest night that `/nights` returns, also when it is still going. The
-  panel is headed "Last night" when that run is yesterday's or today's and autopilot's own, and by
-  the night's own label otherwise, such as "Wed 30 Dec, by hand". The side lists nights by that
-  label.
+- **The nights** are listed in the side, newest first, also one that is still going. Each has its
+  label, such as "Wed 30 Dec, by hand", and how all its tasks ended, such as "1 done, 1 paused".
+  The home screen has no panel for the latest one, because it only repeated its line there.
 - **Moving.** Every address works when opened directly, and the browser's back button goes one step
   back. Escape and "Close" go up one level of the trail, as a new step in the history. Left goes to
   the line above the open one in the side's list and right to the line below. Neither key acts while a field has the focus, a task is being dragged, a
@@ -73,9 +74,8 @@ night or the queue.
   needs you shows the question and the recommendation first, in an amber panel. A refused action
   says why beside its button, as today. If the task is gone, the main part says so and links to
   the latest night.
-- **A night.** The bar on a shared time axis per task goes. One bar shows the whole night in
-  proportion, numbered, and each task is a row with its name, one line of result, its start and
-  its length. Twelve tasks are twelve readable rows.
+- **A night.** Each task is a row with its name, one line of result, its start and its length.
+  There is no timeline: it mostly showed when nothing ran, and the rows say the rest. Twelve tasks are twelve readable rows.
 - **A task that ran.** Its status, what it built, "Open the PR", then the report as lines that
   unfold. "It needs your answer" and "Left for you" start open and the rest folded, and a line
   opened or closed by hand stays so when the page refreshes. Subagents move from the popover into
@@ -108,11 +108,10 @@ night or the queue.
 
 - [x] Given a running task, 2 that need you, 24 queued and a 1280 × 900 window, when the page opens,
       then every home panel and the whole side show without scrolling.
-- [x] Given the home screen, when you open Last night, then its first task, then press Escape
+- [x] Given the home screen, when you open the latest night in the side, then its first task, then press Escape
       twice, then you are at the night and then at home, and the browser's back button then goes
       to the night again.
-- [x] Given any open screen, then the side has a one-line tile for every home panel whose content
-      is not open, as listed under the table, and each tile opens what it names.
+- [x] Given any open screen, then the side has the one-line tiles listed under the table, and each tile opens what it names.
 - [x] Given `#queue/<id>` of a queued task, then Run now, Edit, Move to the top and Remove do what
       they do today, and Remove returns to `#queue`.
 - [x] Given two changed settings, when you open the queue and come back, then both are still

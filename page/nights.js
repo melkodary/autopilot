@@ -6,22 +6,10 @@ import {facts, point, reported, section} from './report.js'
 import {TONE, nightsList, ranList, tiles} from './side.js'
 
 const ends = t => t.status === 'Running' ? 'now' : clock(t.to)
-export const span = night => `${clock(Math.min(...night.tasks.map(t => t.from)))} to ${ends(night.tasks.reduce((last, t) => t.to > last.to ? t : last))}`
-export const sums = night => {
+const span = night => `${clock(Math.min(...night.tasks.map(t => t.from)))} to ${ends(night.tasks.reduce((last, t) => t.to > last.to ? t : last))}`
+const sums = night => {
   const prs = new Set(night.tasks.map(t => t.pr).filter(Boolean)).size
   return `${prs ? `${several(prs, 'PR')} \u00b7 w` : 'W'}orked ${length(night.tasks.reduce((sum, t) => sum + t.to - t.from, 0))}`
-}
-
-// The whole night in proportion, with the tasks numbered as in the rows below it.
-export function bar(night) {
-  let at = night.tasks[0].from
-  const least = Math.min(5, 60 / night.tasks.length)
-  return el('div', {className: 'bar', ariaHidden: 'true'}, night.tasks.map((t, i) => {
-    const gap = t.from - at, long = t.to - Math.max(at, t.from)
-    at = Math.max(at, t.to)
-    return [gap > 0 ? el('span', {style: `flex-grow:${gap}`}) : null,
-      el('span', {style: `flex-grow:${Math.max(long, 1)};min-width:${least}%;background:var(--${TONE[t.status]})`}, night.tasks.length > 20 ? null : i + 1)]
-  }))
 }
 
 // The night at this address, or the screen that says why there is none.
@@ -38,7 +26,7 @@ export function nightScreen(id) {
   if (other) return other
   return {trail: [[night.label, nightAt(night)]], side, lines: {all: nights.map(n => nightAt(n)), at}, main: [
     el('div', {className: 'wide stack'}, el('p', {className: 'mono small soft'}, night.label, night.tasks.length ? ` \u00b7 ${span(night)}` : ''), title(night.headline),
-      night.tasks.length ? bar(night) : null, el('p', {className: 'small soft'}, night.summary, night.tasks.length ? ` ${sums(night)}.` : '')),
+      el('p', {className: 'small soft'}, night.summary, night.tasks.length ? ` ${sums(night)}.` : '')),
     night.tasks.length ? panel('wide', el('ol', {className: 'lines'}, night.tasks.map((t, i) => el('li', {}, link(`ran-${i + 1}`, nightAt(night, i + 1), {className: 'line ran'},
       el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, el('b', {}, t.name), el('span', {className: 'one-line small soft'}, t.question.ask || t.built)),
       el('span', {className: 'mono small soft when'}, `${clock(t.from)} \u00b7 ${length(t.to - t.from)}`), el('span', {className: `kind ${TONE[t.status]}`}, t.status), icon('go')))))) : null]}

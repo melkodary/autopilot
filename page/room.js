@@ -17,7 +17,7 @@ export const roomPanel = () => panel('', head('room-open', '#room', 'Room to run
   missing() ? el('p', {className: 'soft'}, missing()) : usage.limits.map(l => el('div', {}, pair(l.name, `${l.used}%`), meter(l))),
   saved() ? el('p', {className: 'small soft'}, 'From the last run.') : null))
 
-export const roomScreen = () => ({trail: [['Room to run', '#room']], side: [tiles('room'), nightsList()], main: [
+export const roomScreen = () => ({trail: [['Room to run', '#room']], side: [tiles('room', 'night'), nightsList()], main: [
   el('div', {className: 'wide stack'}, title('Room to run'), el('p', {className: 'soft'}, 'No new task starts past the amber mark. A running task pauses at the red one.'), saved() ? el('p', {}, saved()) : null),
   missing() ? panel('wide body', el('p', {}, usage ? 'Usage unknown. Claude Code can\u2019t say it now, and there is no reading from a last run.' : missing())) : usage.limits.map(l => panel('body stack',
     el('h2', {className: 'label'}, l.name), el('p', {className: 'big mono'}, `${l.used}% used`),

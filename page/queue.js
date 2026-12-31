@@ -64,7 +64,7 @@ function group(kind, name, list, className = 'wide') {
 }
 
 export function queueScreen() {
-  const screen = main => ({trail: [['Queue', '#queue']], main, side: [tiles('running', 'needs', 'next'), nightsList()]})
+  const screen = main => ({trail: [['Queue', '#queue']], main, side: [tiles('running', 'needs', 'next', 'night'), nightsList()]})
   if (!queue) return screen(checking() ? [title('The queue'), blank()] : wrong(trouble ? 'The queue can\u2019t be read now.' : 'There is no queue.'))
   const groups = rows(queue), size = inLine(groups).length, everything = Object.values(groups).flat()
   if (!everything.length) return screen(reading('The queue is empty', 'Add a task, or say \u201cqueue it\u201d about an idea or a spec in any of your repos.'))

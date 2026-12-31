@@ -1,11 +1,10 @@
 // The home screen: everything briefly.
-import {nightAt, taskAt} from './address.js'
-import {nights, queue, trouble} from './data.js'
+import {taskAt} from './address.js'
+import {queue, trouble} from './data.js'
 import {COLOUR, el, head, link, panel, title} from './dom.js'
-import {bar, sums, span} from './nights.js'
 import {blank, runningPanel} from './queue.js'
 import {roomPanel} from './room.js'
-import {doneTile, nightName, nightsList, rows} from './side.js'
+import {doneTile, nightsList, rows} from './side.js'
 
 const MOST = 3
 const row = (t, ...first) => el('li', {}, link(`row-${t.id}`, taskAt(t.id), {className: 'line'}, ...first, el('span', {className: 'grow'}, t.name)))
@@ -27,16 +26,8 @@ function next({next: list, paused, waiting, ...rest}, wide) {
     others.length ? el('p', {className: 'more'}, others) : null)
 }
 
-function lastNight() {
-  const night = nights?.[0]
-  if (!nights) return null
-  return panel('wide', head('open-night', night ? nightAt(night) : '#nights', night ? nightName(night) : 'Last night', {}, night?.tasks.length ? el('span', {className: 'mono small soft'}, span(night)) : null),
-    el('div', {className: 'body stack'}, el('p', {className: 'big'}, night ? night.headline : 'No nights yet'),
-      night?.tasks.length ? [bar(night), el('p', {className: 'small soft'}, sums(night))] : null))
-}
-
 export function home() {
   const q = queue && rows(queue)
-  return {main: [title('Everything in brief', 'sr'), ...(q ? [runningPanel(), needs(q.needs), next(q, !q.needs.length)] : trouble ? [] : [blank()]), lastNight()],
+  return {main: [title('Everything in brief', 'sr'), ...(q ? [runningPanel(), needs(q.needs), next(q, !q.needs.length)] : trouble ? [] : [blank()])],
     side: [roomPanel(), nightsList(), doneTile()]}
 }

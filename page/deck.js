@@ -17,7 +17,7 @@ export let lines = {all: [], at: -1}  // the addresses in the side's list, and w
 
 const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : queueScreen(), nights: at => at.n ? ranScreen(at.id, at.n) : nightScreen(at.id),
   room: () => roomScreen(), settings: () => settingsScreen(), add: () => formScreen(), edit: at => formScreen(at.id),
-  unknown: () => ({trail: [['Not found', here]], main: wrong('There is nothing at this address.'), side: [tiles(), nightsList()]})}
+  unknown: () => ({trail: [['Not found', here]], main: wrong('There is nothing at this address.'), side: [tiles('night'), nightsList()]})}
 
 export function draw() {
   if (dragging) return  // the drop draws it
