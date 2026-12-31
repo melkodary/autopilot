@@ -217,7 +217,7 @@ const icon = w => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[w]}</svg>`
 const T = {
   dark: {name: 'Dark mode', repo: 'my-app', led: ['Opus', 'high']}, keys: {name: 'Shortcut keys', repo: 'my-app', led: ['Sonnet', 'medium']},
   csv: {name: 'Export to CSV', repo: 'my-app', led: ['Opus', 'medium']}, blog: {name: 'Blog feed', repo: 'my-site', led: ['Opus', 'medium']},
-  empty: {name: 'Empty states', repo: 'my-app', led: ['Sonnet', 'low']}, maps: {name: 'Offline maps spec', repo: 'my-app', led: ['Opus', 'high'], spec: true},
+  empty: {name: 'Empty states', repo: 'my-app', led: ['Sonnet', 'low']}, maps: {name: 'Offline maps spec', repo: 'my-app', led: ['Fable', 'high'], spec: true},
   pr: {name: 'Review pr 12', repo: 'my-app', led: ['Opus', 'medium'], pr: true},
   digest: {name: 'Weekly digest', repo: 'my-app', led: ['Opus', 'medium'], waits: 'Saved searches'}}
 const START = () => ({next: ['dark', 'keys', 'csv', 'blog', 'empty', 'maps', 'pr'], waiting: ['digest']})
@@ -231,6 +231,8 @@ function warnings(ids) {
   if (ids.length > 1 && held.length) w.push(`${quote(held[0])} waits for ${T[held[0]].waits} to be merged. The whole group waits with it.`)
   if (ids.length > 1 && prs.length) w.push(`${quote(prs[0])} works on a PR that is there already. Its fixes go there, so this group ends with two PRs to check.`)
   if (specs.length && rest.length) w.push(`The PR holds a draft to approve, ${quote(specs[0])}, and changes that ship. Merging takes both.`)
+  const fable = ids.filter(id => T[id].led[0] === 'Fable')
+  if (fable.length && fable.length < ids.length) w.push(`${quote(fable[0])} is set to Fable, so the whole group waits when the weekly Fable limit is over its mark.`)
   if (ids.length > 4) w.push(`${ids.length} tasks may take longer than the 4 hours that one run gets.`)
   return w
 }
@@ -286,7 +288,7 @@ function groupScreen() {
       `<li class="movable">${locked ? '<span style="width:16px"></span>' : `<button class="icon grip" aria-label="Move ${T[id].name}">${icon('move')}</button>`}<a class="line" href="#member"><span class="n">${i + 1}</span><span class="grow"><b>${T[id].name}</b><span class="under small soft">${T[id].waits ? `Waits for ${T[id].waits} to be merged` : `You set ${T[id].led[0]}, ${T[id].led[1]} effort`}</span></span></a>${locked ? '' : `<button class="key small" data-out="${id}" style="margin-right:12px">Take out</button>`}</li>`).join('')}</ol>
       ${locked ? '' : `<p class="more">${btn('more', 'Add another task', 'link')}</p>`}</section>` +
     facts([['State', {'': held ? 'Waits for Saved searches to be merged' : `Number ${place} in line`, running: 'Started at 23:10, 48 min ago', paused: 'Paused, because the 5-hour limit is 86% used', failed: 'Failed 2 times, waiting for you'}[state]],
-      ...(state === 'paused' ? [['Goes on', 'By itself, when a task may start again']] : []), ['Repo', 'my-app'], ['Led by', `${led(list)}<small>The strongest that you set for one of them</small>`], ...(note ? [['For all of them', note]] : [])])
+      ...(state === 'paused' ? [['Goes on', 'By itself, when a task may start again']] : []), ['Repo', 'my-app'], ['Led by', `${led(list)}<small>The strongest that you set for one of them. “Edit” changes it</small>`], ...(note ? [['For all of them', note]] : [])])
 }
 const editScreen = () => `<h1 class="wide">Edit “${title(g || ['dark', 'keys', 'csv'])}”</h1><form class="panel wide body stack fields">
   <div class="field"><label for="f-note">What holds for all of them</label><textarea id="f-note" rows="3" aria-describedby="h-note">${note}</textarea><span class="small soft" id="h-note">Optional, such as “They all change the same menu, so look at it as a whole.” Each task keeps its own text.</span></div>
