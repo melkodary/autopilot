@@ -1867,12 +1867,16 @@ class Pausing(Pauses):
         self.assertEqual(said.splitlines(), ["None", "your usage can't be read"])  # not at the first
 
     def test_the_last_hours_rate_pauses_it_only_when_the_owner_is_back(self):
-        def an_hour_of_use():
-            (self.home / "usage.json").write_text(json.dumps({"usage": {}, "at": "2026-01-01T00:00:00+00:00", "hour": [[time.time() - 1800, 40]]}))
+        def an_hour_of_use():  # whether it stayed: the program may just be writing back what it read before
+            draft, file = self.home / "usage.json.next", self.home / "usage.json"
+            draft.write_text(json.dumps({"usage": {}, "at": "2026-01-01T00:00:00+00:00", "hour": [[time.time() - 1800, 40]]}))
+            draft.replace(file)
+            time.sleep(1)
+            return 40 in [used for _, used in json.loads(file.read_text())["hour"]]
         self.watch()
         self.wait_for("working")
         self.use(5, five=60, hours=3)  # 20% in half an hour, and three hours to go
-        an_hour_of_use()
+        self.until(an_hour_of_use, "the hour of use stays")
         self.stays(1)
         self.assertTrue(self.alive())
         self.transcript("mine/a.jsonl")
