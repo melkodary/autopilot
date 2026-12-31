@@ -126,6 +126,8 @@ class Pausing(Pauses):
 
     def test_a_paused_task_that_cannot_go_on_is_not_the_next(self):
         self.pause()
+        self.watchers[-1].kill()  # or it would go on with the task, once the pause isn't the owner's
+        self.watchers[-1].wait()
         ledger = self.home / "ledger.jsonl"
         ledger.write_text(ledger.read_text().replace('"by_owner": true', '"by_owner": false'))
         self.assertFalse(self.ui("data.queue()")["paused"][0]["waits"])
