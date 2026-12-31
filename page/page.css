@@ -45,6 +45,10 @@ h1{font-size:26px;line-height:1.25;text-wrap:balance}
 .key[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--ground)}
 .key.danger{color:var(--red)}
 [aria-disabled=true]{opacity:.6;cursor:default}
+.act[aria-disabled=true]{opacity:1;background:var(--line);color:var(--soft);filter:none}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{rotate:1turn}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
 .icon{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:4px;background:none;color:var(--soft)}
 .icon:hover{border-color:var(--edge);color:var(--text)}
 .link{padding:0;border:0;background:none;color:var(--blue);text-align:left;text-decoration:underline;text-underline-offset:3px}

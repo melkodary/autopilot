@@ -106,5 +106,5 @@ export function edited(id, said) {
 export function changed(removed) {
   if (removed && queue) for (const [k, list] of Object.entries(queue)) if (Array.isArray(list)) queue[k] = list.filter(t => (t.id ?? t.task) !== removed)
   stale = true
-  load()
+  return load()
 }

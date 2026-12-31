@@ -12,6 +12,7 @@ const ICONS = {
   move: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
   top: '<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>',
   run: '<path d="M7 4.5v15l12-7.5z"/>',
+  spin: '<path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5"/>',
   edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9zM14.5 6l3.5 3.5"/>',
   remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>',

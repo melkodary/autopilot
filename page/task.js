@@ -11,6 +11,7 @@ import {find, taskLines, tasksList, tiles} from './side.js'
 const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.', '/run': 'It is running now.',
   '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
 const busy = new Set(), refused = {}  // the tasks something is being done with, and why something was refused
+let starting = ''  // the task that "Run now" was pressed on, until the queue shows it as running
 
 export function forgetRefusals() {
   for (const id of Object.keys(refused)) delete refused[id]
@@ -30,20 +31,29 @@ async function act(path, id, on) {
     say(here === taskAt(id) ? '' : problem)  // else nothing here says it
   } else if (path !== '/open') {
     say(path === '/pause' ? DONE[path](on) : DONE[path])
-    changed(path === '/remove' ? id : null)
+    const read = changed(path === '/remove' ? id : null)
+    if (path === '/run') await read  // until then its button would look as if it can be pressed again
     if (path === '/remove' && here === taskAt(id)) return go('#queue')
   }
   draw()
 }
 
-function runNow(t) {
+async function runNow(t) {
+  if (starting || busy.has(t.id)) return
   if (!ask(`Run \u201c${t.name}\u201d now?\n\nIt starts a worker, which uses your Claude usage. You can pause it from this page.`)) return
   say('Starting it\u2026')
-  act('/run', t.id)
+  starting = t.id
+  await act('/run', t.id)
+  starting = ''
+  draw()
 }
 
 const button = (what, t, label, onclick, className = 'key') => el('button', {className, id: `${what}-${t.id}`, ariaDisabled: busy.has(t.id) ? 'true' : null, onclick}, icon(what), label)
 export const pauseButton = t => t.asked ? button('pause', t, 'Don\u2019t pause', () => act('/pause', t.id, false)) : button('pause', t, t.pausing ? 'Keep it paused' : 'Pause', () => act('/pause', t.id, true))
+// Only one task runs at a time, so while one starts, no other can.
+const runButton = t => starting === t.id ? spinning(t, 'Starting\u2026')
+  : el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: starting || busy.has(t.id) ? 'true' : null, onclick: () => runNow(t)}, icon('run'), 'Run now')
+const spinning = (t, label) => el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('spin', 'spin'), label)
 const editLink = (t, label, className) => queue.edit[t.id] ? link(`edit-${t.id}`, editAt(t.id), {className}, icon('edit'), label) : null
 const prLink = (t, className = 'act') => t.pr ? el('a', {className, id: `pr-${t.id}`, href: t.pr, target: '_blank', rel: 'noreferrer'}, 'Open the PR') : null
 
@@ -53,7 +63,7 @@ const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?
   : program?.on ? 'When you press \u201cRun now\u201d, or switch autopilot on' : 'When you press \u201cRun now\u201d'
 
 const tools = t => el('div', {className: 'row'},
-  t.able ? button('run', t, 'Run now', () => runNow(t), 'act') : null, editLink(t, 'Edit', 'key'),
+  t.able || starting === t.id ? runButton(t) : null, editLink(t, 'Edit', 'key'),
   t.ready && queue.tonight.findIndex(x => x.id === t.id) > 0 ? button('top', t, 'Move to the top', () => move(t.id, 0)) : null,
   button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), refusal(t.id))
 const oneAtATime = t => queue.running && (t.ready || queue.paused.some(p => p.id === t.id)) ? `You can run it once \u201c${queue.running.name}\u201d has ended or is paused. Only one task runs at a time.` : ''
@@ -76,7 +86,7 @@ const SCREENS = {
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
     n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id))] : null, refusal(n.id)),
     note(n.hint)), report(n)],
-  running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', '--green', said(t), el('div', {className: 'row'}, pauseButton(t), refusal(t.id)),
+  running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', '--green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.')),
   about(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`)],
   paused: t => [lead(t, 'Paused', '--soft', said(t), tools(t), note(oneAtATime(t)), note('It can\u2019t be changed while it is paused. Removing it gives up the session, and leaves its branch.')), about(t, t.note, goesOn(t))],
