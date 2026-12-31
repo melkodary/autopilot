@@ -106,19 +106,19 @@ night or the queue.
 
 ## Acceptance checks
 
-- [ ] Given a running task, 2 that need you, 24 queued and a 1280 × 900 window, when the page opens,
+- [x] Given a running task, 2 that need you, 24 queued and a 1280 × 900 window, when the page opens,
       then every home panel and the whole side show without scrolling.
-- [ ] Given the home screen, when you open Last night, then its first task, then press Escape
+- [x] Given the home screen, when you open Last night, then its first task, then press Escape
       twice, then you are at the night and then at home, and the browser's back button then goes
       to the night again.
-- [ ] Given any open screen, then the side has a one-line tile for every home panel whose content
+- [x] Given any open screen, then the side has a one-line tile for every home panel whose content
       is not open, as listed under the table, and each tile opens what it names.
-- [ ] Given `#queue/<id>` of a queued task, then Run now, Edit, Move to the top and Remove do what
+- [x] Given `#queue/<id>` of a queued task, then Run now, Edit, Move to the top and Remove do what
       they do today, and Remove returns to `#queue`.
-- [ ] Given two changed settings, when you open the queue and come back, then both are still
+- [x] Given two changed settings, when you open the queue and come back, then both are still
       changed and unsaved, and "Save settings" sends only those two.
-- [ ] Given a 375 px window, then no screen scrolls sideways, in dark and in light.
-- [ ] Given `#queue/<id>` opened in a new tab, then it shows "Checking GitHub…" and not "gone"
+- [x] Given a 375 px window, then no screen scrolls sideways, in dark and in light.
+- [x] Given `#queue/<id>` opened in a new tab, then it shows "Checking GitHub…" and not "gone"
       before the queue is read.
 - [ ] Each of these still works, by mouse and by keyboard only: the switch, also when autopilot
       isn't set up; pausing and taking a pause back; adding and editing a task; reordering by

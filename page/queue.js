@@ -59,7 +59,7 @@ function group(kind, name, list, className = 'wide') {
     some.length < list.length ? el('p', {className: 'more'}, el('button', {className: 'link', id: `all-${kind}`, onclick: () => {
       all[kind] = true
       draw()
-      $(`row-${list[some.length].id}`)?.focus()
+      $(`group-${kind}`).closest('section').querySelectorAll('.lines .line')[LIMIT[kind]]?.focus()
     }}, `Show ${list.length - some.length} more`)) : null)
 }
 

@@ -1,6 +1,6 @@
 // Adding and editing a task. Each form is made once and keeps what is typed in it until that is sent or discarded.
 import {came, editAt, go, here, taskAt} from './address.js'
-import {changed, checking, queue, trouble} from './data.js'
+import {changed, checking, load, queue, trouble} from './data.js'
 import {draw} from './deck.js'
 import {$, el, link, post, reading, say, title, upper, wrong} from './dom.js'
 import {find, nextList, tiles} from './side.js'
@@ -72,8 +72,8 @@ function start(f, text) {
   (text.endsWith(' ') ? f.field.task : f.field.sources).focus()
 }
 
-function follow(f) {  // something was typed or chosen
-  suggestName(f)
+function follow(f, name) {  // something was typed or chosen
+  if (!name) suggestName(f)
   offerStack(f)
   draw()
 }
@@ -90,8 +90,9 @@ function make(id) {
   f.news = el('div', {className: 'notice', role: 'status', hidden: true})
   f.send = el('button', {className: 'act', id: 'f-send'}, id ? 'Save' : 'Add to the queue')
   f.form = el('form', {className: 'panel wide body stack fields', onsubmit: e => { e.preventDefault(); submit(f) }, oninput: e => {
-    if (e.target.name === 'name') f.named = e.target.value !== ''
-    follow(f)
+    const name = e.target.name === 'name'
+    if (name) f.named = e.target.value !== ''
+    follow(f, name)
   }},
     f.news,
     id ? null : field('repo', 'Repo', select('repo', {required: true})),
@@ -161,6 +162,8 @@ async function submit(f) {
   if (refused) {
     f.problem.textContent = refused
     f.problem.hidden = false
+    if (f.id) load()  // the file may have changed
+    if (here !== from) return say(`Not ${f.id ? 'saved' : 'added'}. ${refused}`)
     return f.problem.scrollIntoView({block: 'center'})
   }
   if (sent === all()) {  // else more was typed since, which isn't sent
@@ -183,7 +186,7 @@ export function formScreen(id) {
       el('button', {className: 'key danger', id: 'drop-other', onclick: () => { editing = null; draw(); $('title')?.focus() }}, 'Discard it and edit this one')))
   }
   if (id && !queue.edit[id] && !(editing?.id === id && touched(editing).length)) {
-    return screen(checking() ? reading('Edit a task', 'Checking GitHub\u2026') : wrong(task ? 'This task can\u2019t be edited: it runs, is paused, or is done.' : 'That task isn\u2019t in the queue any more, so it can\u2019t be edited.', task ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
+    return screen(checking() ? reading('Edit a task', 'Checking GitHub\u2026') : wrong(trouble && !task ? 'The queue can\u2019t be read now, so this task can\u2019t be found.' : task ? 'This task can\u2019t be edited: it runs, is paused, or is done.' : 'That task isn\u2019t in the queue any more, so it can\u2019t be edited.', task ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
   }
   if (id && editing?.id !== id) editing = make(id)
   if (!id) adding ??= make()

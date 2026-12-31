@@ -60,6 +60,7 @@ async function save(event) {
   sending = false
   problem.hidden = !refused
   problem.textContent = refused
+  if (refused && here !== '#settings') return say(`Not saved. ${refused}`)
   if (refused) return problem.scrollIntoView({block: 'center'})
   for (const [s, value] of sent) s.value = value  // what was changed since then is still a change
   say('Settings saved.')

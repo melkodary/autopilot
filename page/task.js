@@ -23,7 +23,7 @@ async function act(path, id, on) {
   busy.delete(id)
   if (problem) {
     refused[id] = problem
-    say('')
+    say(here === taskAt(id) ? '' : problem)  // else nothing here says it
   } else if (path !== '/open') {
     say(path === '/pause' ? DONE[path](on) : DONE[path])
     changed(path === '/remove' ? id : null)
@@ -57,7 +57,7 @@ const note = text => text ? el('p', {className: 'small soft'}, text) : null
 
 const about = (t, state, next) => panel('wide body', facts([['State', state], ['Goes on', next], ['Repo', t.repo], ['Led by', t.led],
   ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
-  ['Sources', t.sources?.length ? t.sources.map(s => el('div', {className: 'mono'}, /^https?:/.test(s) ? el('a', {className: 'link', href: s, target: '_blank', rel: 'noreferrer'}, s) : s)) : null]]))
+  ['Sources', t.sources?.length ? t.sources.map((s, i) => el('div', {className: 'mono'}, /^https?:/.test(s) ? el('a', {className: 'link', id: `source-${i}`, href: s, target: '_blank', rel: 'noreferrer'}, s) : s)) : null]]))
 const lead = (t, word, colour, ...more) => el('div', {className: 'wide stack'},
   el('div', {className: 'row'}, chip(word, colour), el('span', {className: 'mono small soft'}, [t.repo, t.led].filter(Boolean).join(' \u00b7 ')), checking() ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : null),
   title(t.name), ...more)
