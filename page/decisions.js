@@ -1,13 +1,15 @@
 // The decisions of a finished task: a card for each, and what the owner wants changed.
-import {changesAt, decisionsAt, go, here, taskAt} from './address.js'
-import {checking, load, marked, marks, nights, queue, trouble} from './data.js'
+import {ask, changesAt, decisionsAt, go, here, taskAt} from './address.js'
+import {changed, checking, countdown, load, marked, marks, nights, program, queue, trouble} from './data.js'
 import {draw} from './deck.js'
-import {chip, el, icon, link, panel, post, put, reading, say, several, title, wrong} from './dom.js'
+import {chip, clock, el, icon, link, panel, post, put, reading, say, several, since, title, wrong} from './dom.js'
 import {mergedNote, mergeParts} from './merge.js'
 import {prLink} from './report.js'
 import {rows, tiles} from './side.js'
+import {pauseButton, refusal, sentButtons} from './task.js'
 
-const MARKS = {kept: ['Kept', 'green', 'passed'], change: ['To change', 'amber', 'edit'], task: ['In a new task', 'blue', 'go'], open: ['Open', 'soft', 'undecided']}
+const MARKS = {kept: ['Kept', 'green', 'passed'], change: ['To change', 'amber', 'edit'], changed: ['Changed', 'blue', 'passed'], task: ['In a new task', 'blue', 'go'], open: ['Open', 'soft', 'undecided'], not: ['Not changed', 'red', 'failed']}
+const OPEN = ['open', 'not']  // what wasn't changed is still to be looked at
 const markOf = (session, n) => marks?.[session]?.[n] || {mark: 'open'}
 // The decisions with one of these marks, each with its number.
 const those = (t, ...which) => t.decisions.map((d, i) => ({d, n: i + 1, ...markOf(t.cards, i + 1)})).filter(x => which.includes(x.mark))
@@ -15,13 +17,18 @@ const those = (t, ...which) => t.decisions.map((d, i) => ({d, n: i + 1, ...markO
 // The finished task: from the queue, or from a night when it is long gone there.
 function finished(id) {
   const {needs, done} = queue ? rows(queue) : {needs: [], done: []}, ran = () => (nights || []).flatMap(n => n.tasks).find(t => t.task === id && t.cards)
-  return [...needs, ...done].find(t => t.id === id) || ran() && {...ran(), id}
+  return queue?.sent?.[id] || [...needs, ...done].find(t => t.id === id) || ran() && {...ran(), id}
 }
+
+// While changes are sent, their cards can only be read. After a run that failed they can be marked again.
+const held = t => !!t.sent && !t.sent.failed
+export const failed = t => t.sent?.failed ? `Your ${several(t.sent.n, 'change')} ${t.sent.n === 1 ? 'was' : 'were'} not made. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}${t.pr ? ' The PR may have a part of them.' : ''}` : ''
 
 // How far the owner is with them, and where to go on.
 export function progress(t) {
   if (!marks) return null
-  const counts = Object.keys(MARKS).map(k => [those(t, k).length, k]).filter(c => c[0]), [next] = those(t, 'open')
+  if (t.sent) return {text: `${several(t.sent.n, 'change')} ${t.sent.failed ? 'not made' : 'sent'}`, to: decisionsAt(t.id ?? t.task), label: t.sent.failed ? 'See what went wrong' : 'Look at them'}
+  const counts = Object.keys(MARKS).filter(k => k !== 'not').map(k => [those(t, ...k === 'open' ? OPEN : [k]).length, k]).filter(c => c[0]), [next] = those(t, ...OPEN)
   return {text: counts.map(([n, k]) => `${n} ${MARKS[k][0].toLowerCase()}`).join(', '), to: decisionsAt(t.id ?? t.task, next?.n),
     label: !next ? 'Look at them' : counts.length > 1 ? 'Go on' : 'Go through them'}
 }
@@ -35,10 +42,15 @@ export function notMade(t) {
     waits.length ? `${several(waits.length, 'change')} ${waits.length === 1 ? 'is' : 'are'} in ${names.join(' and ')}, which ${names.length === 1 ? 'isn\u2019t' : 'aren\u2019t'} done. Merge without ${waits.length === 1 ? 'it' : 'them'}?` : ''].filter(Boolean).join('\n')
 }
 
+// Whether only a new task can make the changes: the session can't go on. Else what stands in the way is for the owner to solve.
+const anew = t => !!t.hindered && t.hindered.kind !== 'switch'
+const canSend = t => queue?.became?.[t.id] === 'open' && !anew(t)
+
 // Where the changes can still go: what the overview says of it, and how the new task begins.
 function place(t) {
-  const became = queue?.became?.[t.id]
+  const became = {merged: 'merged', closed: 'closed'}[t.hindered?.kind] || queue?.became?.[t.id]
   if (!became) return ['Checking GitHub\u2026', '']
+  if (anew(t) && became === 'open') return [`${t.hindered.text}. A new task can still make these changes${t.pr ? ' in the same PR' : ''}.`, t.pr ? 'Make these changes in this PR, on its own branch.' : `Make these changes on the branch ${t.branch}, which has no PR.`]
   if (t.pr) return {merged: ['The PR is merged, so these need a PR of their own.', 'This PR is merged. Make these changes in a new PR.'],
     closed: ['The PR was closed without a merge. A new task can start from its branch, and open a new PR.', 'This PR was closed. Start from its branch, make these changes, and open a new PR.'],
     open: ['A new task makes these changes in the same PR.', 'Make these changes in this PR, on its own branch.']}[became]
@@ -77,7 +89,7 @@ async function decide(c, mark, want = '') {
     return false
   }
   c.editing = false
-  if (mark !== 'change' && before.want && before.want !== c.d.other_way && !c.field.value) c.field.value = c.back = before.want  // their own words aren't lost
+  if (mark !== 'change' && before.mark === 'change' && before.want !== c.d.other_way && !c.field.value) c.field.value = c.back = before.want  // their own words aren't lost
   marked(c.session, now)
   return true
 }
@@ -85,7 +97,7 @@ async function decide(c, mark, want = '') {
 async function keep(c, t) {
   const kept = markOf(c.session, c.n).mark === 'kept', at = here
   if (!await decide(c, kept ? 'open' : 'kept') || kept || here !== at) return
-  const open = those(t, 'open'), next = open.find(x => x.n > c.n) || open[0]
+  const open = those(t, ...OPEN), next = open.find(x => x.n > c.n) || open[0]
   go(decisionsAt(c.id, next?.n), next ? 'keep' : 'title')
 }
 
@@ -108,7 +120,8 @@ function make(t, n) {
   c.editor = el('textarea', {id: 'editor', rows: 3, dir: 'auto', ariaLabel: 'What will be sent'})
   c.edit = el('div', {className: 'way on'}, el('span', {className: 'label amber'}, 'What will be sent'), c.editor, el('div', {className: 'row'},
     el('button', {className: 'key', id: 'save-want', onclick: () => decide(c, 'change', c.editor.value)}, 'Save'), el('button', {className: 'key', id: 'cancel-want', onclick: () => edit(c, false)}, 'Cancel')))
-  c.talk = el('div', {className: 'talk body stack'}, el('h2', {className: 'label'}, 'Say how you want it'), c.field,
+  c.said = el('div')
+  c.talk = el('div', {className: 'talk body stack'}, el('h2', {className: 'label'}, 'Say how you want it'), c.said, c.field,
     el('div', {className: 'row'}, el('button', {className: 'key', id: 'own', onclick: () => own(c)}, 'Do it like this')))
   c.top = el('div', {className: 'card stack'})
   c.article = el('article', {className: 'panel wide'})
@@ -118,20 +131,23 @@ function make(t, n) {
 const way = (tone, name, ...inside) => el('div', {className: `way ${tone}`}, el('span', {className: `label ${{on: 'amber', is: 'blue'}[tone] || ''}`}, name), inside)
 const soft = (...text) => el('p', {className: 'small soft'}, text)
 
-function answer(c, m) {  // what else it could be, or what will be
+function answer(c, m, t) {  // what else it could be, or what will be
   const d = c.d
   if (m.mark === 'task') return way('is', 'In a new task', el('p', {className: 'text', dir: 'auto'}, m.want), el('p', {className: 'small'}, link('new-task', taskAt(m.task.id), {className: 'link'}, m.task.name)))
+  if (m.mark === 'change' && held(t)) return way('on', 'What was sent', el('p', {className: 'text', dir: 'auto'}, m.want))
   if (m.mark === 'change') return c.editing ? c.edit : way('on', 'What will be sent', el('p', {className: 'text', dir: 'auto'}, m.want), el('p', {className: 'row'},
     el('button', {className: 'link', id: 'edit-want', onclick: () => edit(c, true)}, 'Edit'), el('button', {className: 'link', id: 'undo', onclick: () => decide(c, 'open')}, 'Undo')))
+  if (d.was) return way('is', 'It was', el('p', {}, d.was))
   if (d.other_way) return way('', 'The other way', el('p', {}, d.other_way), soft(d.if_you_disagree))
   return way('', 'If you disagree', el('p', {}, d.if_you_disagree), soft('This report doesn\u2019t say what else it could be. Write how you want it.'))
 }
 
 function buttons(c, m, t) {
   if (m.mark === 'task') return soft(m.task.done ? 'That task is done.' : 'The new task makes this change. To change your mind, edit or remove that task.')
+  if (held(t)) return soft(queue.running?.id === t.id ? 'Your changes are being made now, so this can only be read. It can be marked again after that.' : 'Your changes are sent, so this can only be read. Take them back to change your mind.')
   const kept = m.mark === 'kept', change = m.mark === 'change'
   return el('div', {className: 'row'}, el('button', {className: `key ${kept ? 'on' : ''}`, id: 'keep', ariaPressed: String(kept), onclick: () => keep(c, t)}, icon('passed'), kept ? 'Kept' : 'Keep it'),
-    c.d.other_way ? el('button', {className: `key ${change ? 'on change' : ''}`, id: 'other', ariaPressed: String(change), onclick: () => change ? decide(c, 'open') : decide(c, 'change', c.d.other_way)}, icon('edit'), change ? 'To change' : 'Do it the other way') : null)
+    c.d.other_way ? el('button', {className: `key ${change ? 'on change' : ''}`, id: 'other', ariaPressed: String(change), onclick: () => change ? decide(c, 'open') : decide(c, 'change', c.d.other_way)}, icon('edit'), change ? 'To change' : c.d.was ? 'Put it back' : 'Do it the other way') : null)
 }
 
 // What both screens need: the finished task, or the screen that says why there is none.
@@ -142,12 +158,14 @@ function chosen(id) {
   return other(wrong(t ? 'Only a finished task that reported decisions has cards for them.' : 'That task isn\u2019t here any more, or isn\u2019t finished.', t ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
 }
 
+const fresh = (t, n) => t.decisions[n - 1].new && markOf(t.cards, n).mark === 'open'
+
 function list(t, at) {
   const change = those(t, 'change').length, current = on => on ? 'true' : null
-  return [panel('', el('div', {className: 'head'}, el('h2', {}, 'Decisions'), el('span', {className: 'small soft'}, `${those(t, 'open').length} open`)), el('ul', {className: 'lines'},
+  return [panel('', el('div', {className: 'head'}, el('h2', {}, 'Decisions'), el('span', {className: 'small soft'}, `${those(t, ...OPEN).length} open`)), el('ul', {className: 'lines'},
     t.decisions.map((d, i) => {
       const [word, tone, what] = MARKS[markOf(t.cards, i + 1).mark]
-      return el('li', {}, link(`side-d-${i + 1}`, decisionsAt(t.id, i + 1), {className: 'line', 'aria-current': current(i + 1 === at)}, el('span', {className: `mark ${tone}`}, icon(what), el('span', {className: 'sr'}, word)), el('span', {className: 'grow one-line'}, d.what)))
+      return el('li', {}, link(`side-d-${i + 1}`, decisionsAt(t.id, i + 1), {className: 'line', 'aria-current': current(i + 1 === at)}, el('span', {className: `mark ${tone}`}, icon(what), el('span', {className: 'sr'}, word)), el('span', {className: 'grow one-line'}, d.what), fresh(t, i + 1) ? el('span', {className: 'small blue'}, 'New') : null))
     }),
     el('li', {}, link('side-changes', decisionsAt(t.id), {className: 'line', 'aria-current': current(!at)}, el('span', {className: 'grow'}, el('b', {}, 'What you want changed')), el('span', {className: `count ${change ? 'amber' : 'soft'}`}, change), icon('go')))))]
 }
@@ -157,10 +175,12 @@ export function cardScreen(id, number) {
   if (other) return other
   const n = /^[1-9]\d*$/.test(number) ? +number : 0, d = t.decisions[n - 1], side = list(t, n)
   if (!d) return {trail: [...crumbs, ['Not found', here]], side, main: wrong(`There is no decision ${number}.`)}
-  const c = cards[`${t.cards}/${n}`] ??= make(t, n), m = markOf(t.cards, n), [word, tone] = MARKS[m.mark]
-  put(c.top, el('div', {className: 'row'}, el('span', {className: 'mono small'}, `Decision ${n} of ${t.decisions.length}`), chip(word, tone), d.size ? el('span', {className: 'small soft'}, `a ${d.size} change`) : null),
-    title(d.what), d.why ? el('p', {className: 'why'}, d.why) : null, answer(c, m), buttons(c, m, t), c.refused ? el('p', {className: 'small red', role: 'alert'}, c.refused) : null)
-  put(c.article, c.top, m.mark === 'task' ? null : c.talk,
+  const c = cards[`${t.cards}/${n}`] ??= make(t, n), m = markOf(t.cards, n), [word, tone] = MARKS[m.mark], locked = m.mark === 'task' || held(t)
+  c.d = d  // a follow-up may have changed it
+  put(c.said, d.tried ? el('ol', {}, el('li', {}, el('b', {}, 'You'), el('span', {className: 'text', dir: 'auto'}, d.tried.want)), el('li', {}, el('b', {}, 'The session'), `Not changed. ${d.tried.why}`)) : null)
+  put(c.top, el('div', {className: 'row'}, el('span', {className: 'mono small'}, `Decision ${n} of ${t.decisions.length}`), chip(word, tone), fresh(t, n) ? chip('New', 'blue') : null, d.size ? el('span', {className: 'small soft'}, `a ${d.size} change`) : null),
+    title(d.what), d.why ? el('p', {className: 'why'}, d.why) : null, answer(c, m, t), buttons(c, m, t), c.refused ? el('p', {className: 'small red', role: 'alert'}, c.refused) : null)
+  put(c.article, c.top, locked ? null : c.talk,
     el('div', {className: 'ends'}, link('previous', lines[n - 1], {className: 'key'}, icon('back'), 'Previous'), link('next', lines[n + 1], {className: 'key'}, 'Next', icon('go'))))
   return {trail: [...crumbs, [`Decision ${n}`, here]], side, lines: {all: lines, at: n}, main: [
     el('nav', {className: 'wide strip', ariaLabel: 'All decisions'}, t.decisions.map((x, i) => {
@@ -174,19 +194,76 @@ const change = (t, c) => el('li', {}, el('span', {className: 'mono small soft'},
 const changes = (t, name, tone, list, ...foot) => panel('wide', el('div', {className: 'head'}, el('h2', {}, name), el('span', {className: `count ${tone}`}, list.length)),
   el('ul', {className: 'lines send'}, list.map(c => change(t, c))), el('div', {className: 'body stack'}, foot))
 
+let sending = ''  // the task whose changes are being sent, until the queue shows it
+
+async function send(t, now) {
+  if (sending) return
+  const list = those(t, 'change'), asked = Object.fromEntries(list.map(c => [c.n, c.want]))
+  if (now && !ask(`Make ${several(list.length, 'change')} to \u201c${t.name}\u201d now?\n\nIt goes on in the session that made this, which uses your Claude usage. You can pause it from this page.`)) return
+  sending = t.id
+  delete unsent[t.id]
+  draw()
+  const problem = await post('/send', {task: t.id, session: t.cards, asked, now})
+  if (problem) unsent[t.id] = problem
+  else say(now ? 'Your changes are being made now.' : 'Queued. They go before new tasks.')
+  await changed()  // until then its buttons would look as if they can be pressed again
+  sending = ''
+  draw()
+}
+const unsent = {}  // why the changes of a task weren't sent
+
+// What the owner can do with changes that aren't sent.
+function sendParts(t) {
+  const busy = sending === t.id, runs = queue.running, away = 'once autopilot may start a task', cost = t.reading ? ` It reads the session again, about $${t.reading.toFixed(2)} at API prices, and then does the work.` : ' It reads the session again, and then does the work.'
+  const off = runs || sending || t.hindered
+  return [unsent[t.id] ? el('p', {className: 'small red', role: 'alert'}, unsent[t.id]) : null, el('div', {className: 'row'},
+    el('button', {className: 'act', id: 'send-now', ariaDisabled: off ? 'true' : null, onclick: () => off ? null : send(t, true)}, icon(busy ? 'spin' : 'run', busy ? 'spin' : ''), busy ? 'Sending\u2026' : t.sent?.failed ? 'Try again' : 'Make them now'),
+    el('button', {className: 'key', id: 'send-queue', ariaDisabled: sending ? 'true' : null, onclick: () => send(t, false)}, 'Queue them'), t.sent?.failed ? sentButtons.back(t) : null, refusal(t.id)),
+  t.hindered ? el('p', {className: 'small amber'}, `${t.hindered.text}.`) : null,
+  soft(runs ? `${runs.name} is running, and only one task runs at a time. Queued, these go right after it, ${away}.` : `Queued, they go before new tasks, ${away}.`, cost)]
+}
+
+// When changes that wait are made.
+export function starts() {
+  if (!program?.on) return 'They wait until you press \u201cMake them now\u201d: autopilot isn\u2019t set up to start tasks by itself.'
+  if (!program.auto) return 'Autopilot is switched off, so they wait until you switch it on or press \u201cMake them now\u201d.'
+  if (queue.running) return `They go once \u201c${queue.running.name}\u201d has ended, before new tasks.`
+  return countdown() ? `They start ${countdown()}, before new tasks.` : `They go before new tasks.${program.kind === 'waiting' ? ` ${program.text}.` : ''}`
+}
+
+// Changes that wait, are being made or are paused: what is said of them, and their buttons.
+export function sentParts(t) {
+  const q = queue, runs = q.running?.id === t.id && q.running, paused = q.paused.find(p => p.id === t.id)
+  if (runs) return {state: runs.pausing ? 'Pausing' : 'Running', name: 'Your changes are being made', text: `Started at ${clock(runs.from)}, ${since(runs.from)} ago. The same session${t.pr ? ', in the same PR' : ''}.`, tools: [pauseButton(runs), refusal(t.id)]}
+  if (t.hindered) return {state: 'Waiting', name: 'Your changes wait', text: anew(t) ? place(t)[0] : `${t.hindered.text}. Then they go on by themselves.`,
+    tools: [anew(t) ? link('queue-changes', changesAt(t.id), {className: 'act'}, 'Queue as a new task') : null, sentButtons.back(t), refusal(t.id)]}
+  const back = sentButtons.back(t), now = sentButtons.now(t, paused ? 'Run now' : 'Make them now')
+  if (paused) return {state: 'Paused', name: 'Your changes are paused', text: `${paused.note}. ${paused.by_owner ? 'They go on when you press \u201cRun now\u201d' : 'They go on by themselves'}, in the same session.`, tools: [now, back, refusal(t.id)],
+    foot: t.pr ? 'Taking them back keeps your words. What it has pushed already stays in the PR.' : 'Taking them back keeps your words. What it has committed already stays.'}
+  const waiting = q.waiting.find(p => p.id === t.id)
+  return {state: 'Next', name: 'Your changes go next', text: waiting ? `${waiting.note}.` : starts(), tools: [now, back, refusal(t.id)], foot: t.pr ? 'Until then the PR can\u2019t be merged here.' : ''}
+}
+
 // What you see after the last card.
 export function changesScreen(id) {
   const {t, crumbs, lines, other} = chosen(id)
   if (other) return other
-  const left = those(t, 'change'), open = those(t, 'open').length, sent = those(t, 'task'), became = queue?.became?.[id]
+  const left = those(t, 'change'), open = those(t, ...OPEN).length, sent = those(t, 'task'), became = queue?.became?.[id]
   const still = open ? `${several(open, 'decision')} ${open === 1 ? 'is still open. It stays as it is.' : 'are still open. They stay as they are.'}` : ''
   const screen = (...main) => ({trail: crumbs, side: list(t), lines: {all: lines, at: lines.length - 1}, main})
-  if (!left.length && !sent.length) return screen(el('div', {className: 'wide stack'}, title('Nothing to change'), el('p', {className: 'soft'}, still || (t.decisions.length === 1 ? 'You kept its one decision.' : `You kept all ${t.decisions.length} decisions.`)), mergedNote(id)),
+  if (held(t)) {
+    const s = sentParts(t)
+    return screen(el('div', {className: 'wide stack'}, s.state === 'Next' ? null : el('div', {className: 'row'}, chip(s.state, s.state === 'Running' ? 'green' : 'soft')), title(s.name), el('p', {className: 'soft'}, s.text)),
+      changes(t, 'Changes', 'amber', left, el('div', {className: 'row'}, s.tools), s.foot ? soft(s.foot) : null))
+  }
+  if (!left.length && !sent.length) return screen(el('div', {className: 'wide stack'}, title('Nothing to change'), el('p', {className: 'soft'}, still || (t.decisions.length === 1 ? 'You kept its one decision.' : those(t, 'changed').length ? 'You have been through all decisions.' : `You kept all ${t.decisions.length} decisions.`)), mergedNote(id)),
     t.kind === 'Review' && t.pr ? panel('alert wide body stack', mergeParts(t, prLink(t, 'key')), t.hint ? soft(t.hint) : null) : t.pr ? el('div', {className: 'wide row'}, prLink(t, 'key')) : null)
   const news = [...new Set(sent.map(c => c.task.id))].map(id => sent.filter(c => c.task.id === id))
   return screen(
-    el('div', {className: 'wide stack'}, title(left.length ? 'What you want changed' : `Your changes are in ${news.length === 1 ? 'a new task' : 'new tasks'}`), left.length ? el('p', {className: 'soft'}, place(t)[0]) : null),
-    left.length ? changes(t, 'Changes', 'amber', left, still ? soft(still) : null, el('div', {className: 'row'}, link('queue-changes', changesAt(id), {className: 'act'}, 'Queue as a new task')), soft('You can read and change the task before you add it.')) : null,
+    el('div', {className: 'wide stack'}, title(left.length ? t.sent?.failed ? 'Your changes were not made' : 'What you want changed' : `Your changes are in ${news.length === 1 ? 'a new task' : 'new tasks'}`), t.sent?.failed && left.length ? el('p', {}, failed(t), ' The report you read is from before.') : null,
+      left.length ? el('p', {className: 'soft'}, canSend(t) ? `All of it goes to the session that made this, which adds it to the same ${t.pr ? 'PR' : 'branch'}.` : place(t)[0]) : null),
+    left.length ? changes(t, 'Changes', 'amber', left, still ? soft(still) : null,
+      canSend(t) ? sendParts(t) : [el('div', {className: 'row'}, link('queue-changes', changesAt(id), {className: 'act'}, 'Queue as a new task')), soft('You can read and change the task before you add it.')]) : null,
     news.map(list => changes(t, `In ${list[0].task.name}`, 'blue', list, left.length || !still ? null : soft(still), el('div', {className: 'row'}, link(`open-${list[0].task.id}`, taskAt(list[0].task.id), {className: 'key'}, 'Open the task')),
       soft(list[0].task.done ? 'That task is done.' : became === 'open' && t.pr ? 'If you merge the PR before that task is done, the page asks first.' : 'That task isn\u2019t done yet.'))))
 }

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+import follow_up
 import github
 import shell
 import store
@@ -63,7 +64,7 @@ class Look:
         self.retries = Counter(r["task"] for r in store.events("retry"))
         ended = {c["session"]: r for c, r in store.runs()}  # how each session's latest run ended, or None
         self.excused = {s for s, r in ended.items() if r and r["status"] in store.FREE}
-        self.paused = store.paused()
+        self.paused, self.sent = store.paused(), store.sent()
         self.branches = {r["session"]: r["branch"] for r in self.results}
         self.reviews = {}  # {session: merged, open or closed}
         self.refs, self.open_results = {}, {}  # by repo: its main or why that can't be read, and {task: its open PR}
@@ -95,16 +96,17 @@ class Look:
     def state(self, t):
         if t["problem"]:
             return State(Kind.PROBLEM, t["problem"])
+        self.add_history(t)
         if self.now and self.now["task"] == t["id"]:
             return State(Kind.RUNNING, "running")
-        self.add_history(t)
         ref = self.refs[t["repo"]]
         if isinstance(ref, Exception):
             return waits(str(ref))
+        if t.get("round"):
+            return self.follow_up(t)
         tries = self.add_attempts(t, ref)
-        if held := t.get("paused"):
-            t["able"] = True
-            return State(Kind.HELD, "paused by you") if held.get("by_owner") else State(Kind.PAUSED, f"paused, because {held['error']}")
+        if t.get("paused"):
+            return self.goes_on(t)
         absent = self.absent(self.root / t["repo"], ref, [s for s in t["sources"] if not taskfile.LINK.fullmatch(s)])
         missing = waits(f"waits for {', '.join(absent)} to reach main")
         if absent and not (t["stack"] and t["after"]):  # else the PR it starts from may have them
@@ -124,9 +126,31 @@ class Look:
         # An edited task, or a retry, is a new version, which gets a fresh start. A change in its sources
         # is not: a list of ideas changes with every new idea.
         t["version"] = taskfile.version(t["text"], self.retries[t["id"]])
-        held = self.paused.get(t["id"])
-        if held and held["version"] == t["version"]:  # else its file was changed by hand, which gives the session up
+        held, sent, last = self.paused.get(t["id"]), self.sent.get(t["id"]), self.last.get(t["id"])
+        if sent and last:  # it goes on where its last report left it
+            t |= {"round": sent | {"branch": last["branch"], "pr": last.get("pr")}, "attempt": 1, "earlier": [], "base": last.get("base"),
+                  "model": last.get("model") or t["model"], "effort": last.get("effort") or t["effort"]} | ({"paused": held} if held else {})
+        elif held and held["version"] == t["version"]:  # else its file was changed by hand, which gives the session up
             t |= {"paused": held, "model": held["model"], "effort": held["effort"], "base": held.get("base")}
+
+    @staticmethod
+    def goes_on(t):
+        t["able"] = True
+        held = t["paused"]
+        return State(Kind.HELD, "paused by you") if held.get("by_owner") else State(Kind.PAUSED, f"paused, because {held['error']}")
+
+    def follow_up(self, t):
+        """Changes were sent to its session. They add no PR to review, so they don't wait for the owner's reviews."""
+        last, now_is = self.last[t["id"]], self.reviewed(self.last[t["id"]])
+        found = (now_is, f"its PR is {now_is}" if last.get("pr") else "its work is merged" if now_is == "merged" else "its branch is gone") if now_is != "open" else \
+            follow_up.hindrance(self.root / t["repo"], last)
+        if found:
+            t["hindered"] = found[0]
+            return waits(found[1])
+        if t.get("paused"):
+            return self.goes_on(t)
+        t["able"] = True
+        return State(Kind.READY, "ready")
 
     def add_attempts(self, t, ref):
         """The branches that hold earlier work, and which attempt is next. Returns how many this version had."""

@@ -33,14 +33,14 @@ export const doneTile = () => queue?.recent.length ? tile('done', '#queue', 'Rec
 export const roomText = () => !usage ? 'Reading usage\u2026' : usage.limits.length ? usage.limits.map(l => `${l.used}%`).join(' \u00b7 ') + (usage.live ? '' : ', last run') : 'Usage unknown'
 
 const SAID = {Running: 'running', Question: 'question', Failed: 'failed', 'Too fast': 'too fast', 'Partly done': 'partly done', 'Hit a usage limit': 'over a limit', Stopped: 'stopped', Paused: 'paused', Done: 'done'}
-function counts(night) {  // how each task ended. One that was paused and went on counts once
-  const last = Object.values(Object.fromEntries(night.tasks.map(t => [`${t.repo} ${t.name}`, t.status])))
+function counts(night, follow = false) {  // how each task ended. One that was paused and went on counts once
+  const last = Object.values(Object.fromEntries(night.tasks.filter(t => !t.round === !follow).map(t => [`${t.repo} ${t.name} ${t.round}`, t.status])))
   return Object.keys(SAID).map(s => [s, last.filter(x => x === s).length]).filter(c => c[1])
 }
 const said = ([status, n]) => status === 'Question' ? several(n, 'question') : `${n} ${SAID[status]}`
 function tally(night) {
   const all = counts(night)
-  return [...all.filter(c => c[0] === 'Done'), ...all.filter(c => c[0] !== 'Done')].map(said).join(', ') || 'Nothing ran'
+  return [...[...all.filter(c => c[0] === 'Done'), ...all.filter(c => c[0] !== 'Done')].map(said), ...counts(night, true).map(([status, n]) => `${several(n, 'follow-up')} ${SAID[status]}`)].join(', ') || 'Nothing ran'
 }
 
 // The lines around the open one, when there are too many.
@@ -58,7 +58,7 @@ export function nightsList(at = -1) {
   if (!nights?.length) return null
   const [from, to] = around(nights, at, at < 0 ? 5 : 7)
   return list('Nights', nights.slice(from, to).map((n, i) => {
-    const worst = counts(n)[0]
+    const worst = counts(n)[0] || counts(n, true)[0]
     return line(`side-night-${n.id}`, nightAt(n), from + i === at, el('span', {className: 'grow'}, n.label),
       el('span', {className: 'mini', ariaHidden: 'true'}, n.tasks.length ? n.tasks.map(segment) : el('i')),
       el('span', {className: `small last ${worst ? TONE[worst[0]] : 'soft'}`}, tally(n)))

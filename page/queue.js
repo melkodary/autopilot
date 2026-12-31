@@ -34,10 +34,10 @@ export function runningPanel() {
 }
 
 const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
-const review = n => n.left.length ? 'Left for you' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
+const review = n => n.left.length ? 'Left for you' : n.sent?.failed ? 'Changes not made' : n.came ? 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
 const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), n.ask, SHORT[n.kind] || review(n)],
-  next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), '', t.led], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
+  next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), t.note, t.led], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
   done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
 
 function grip(t) {
@@ -47,11 +47,11 @@ function grip(t) {
 
 function group(kind, name, list, className = 'wide') {
   if (!list.length) return null
-  const some = cut(kind, list) ? list.slice(0, LIMIT[kind]) : list, movable = kind === 'next' && queue.tonight.length > 1
+  const some = cut(kind, list) ? list.slice(0, LIMIT[kind]) : list, movable = kind === 'next' && queue.tonight.filter(t => !t.changes).length > 1
   return panel(className, el('div', {className: 'head'}, el('h2', {id: `group-${kind}`, tabIndex: -1}, name),
       movable ? el('span', {className: 'small soft'}, filtered() ? 'clear the filter to reorder' : 'drag to reorder') : null, el('span', {className: `count ${kind === 'needs' ? 'amber' : ''}`}, list.length)),
     el(kind === 'next' ? 'ol' : 'ul', {className: 'lines', id: kind === 'next' ? 'tonight' : null}, some.map(t => {
-      const [first, under, last] = CELLS[kind](t), handle = movable && !filtered() && t.ready
+      const [first, under, last] = CELLS[kind](t), handle = movable && !filtered() && t.ready && !t.changes
       return el('li', {className: handle ? 'movable' : ''}, handle ? grip(t) : null, link(`row-${t.id}`, taskAt(t.id), {className: 'line', draggable: false},
         first, el('span', {className: 'grow'}, el('b', {}, t.name), under ? el('span', {className: 'under small soft'}, under) : null),
         el('span', {className: 'small soft repo'}, t.repo || 'Unknown repo'), last ? el('span', {className: 'small soft last'}, last) : null, icon('go')))

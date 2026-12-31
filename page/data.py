@@ -9,6 +9,7 @@ from pathlib import Path
 
 import always
 import decisions
+import follow_up
 import github
 import look
 import say
@@ -29,6 +30,11 @@ settled = {}
 def name(task, repo):
     words = task.removeprefix(f"{repo}-").replace("-", " ")
     return say.upper(words)
+
+
+def follow_up_name(task, repo, sent):
+    n = len(sent["changes"])
+    return f"{name(task, repo)}: {n} change{'s' * (n != 1)}"
 
 
 def led(by):
@@ -76,6 +82,7 @@ def nights():
     config, latest = store.load_config(), store.last_results()
     claims, ends = store.events("claim"), {e["run"]: e for e in store.events("end")}  # the old nightly runs left a closing note
     runs, now = store.runs(), store.running(config)
+    sent = {(e["session"], e["round"]): e for e in store.events("changes")}
     out = []
     for day_id in sorted({day(c["run"]) for c in claims} | set(ends), reverse=True)[:14]:
         tasks, last = [], {}  # a task that was paused and went on has a row for each part, and counts once
@@ -87,31 +94,48 @@ def nights():
                 status, to = "running", datetime.now(timezone.utc)
             else:
                 status, to = "failed", when(c) + timedelta(minutes=10)
-            last[c["session"]] = status
-            r = r or {}
-            report = sections(r)
+            follows = sent.get((c["session"], c.get("round")))
+            if follows and r and r.get("report"):  # its report is about the PR, and its task was done before
+                status = "done"
+            last[c["session"], c.get("round")] = status
+            r, newest = r or {}, latest.get(c["task"])
+            # Of the run that reported last, the decisions have those from before it too.
+            shown = newest if r and newest and (r["session"], r.get("round")) == (newest["session"], newest.get("round")) and r.get("report") else None
+            report = sections(shown or r)
             went_on = next((when(o) for o in claims if o["session"] == c["session"] and when(o) > when(c)), None)
             error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
             problem = say.upper(error) or ("Still working." if status == "running" else "It stopped without leaving a result.")
             tasks.append({
-                "task": c["task"], "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
+                "task": c["task"], "name": follow_up_name(c["task"], c["repo"], follows) if follows else name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
+                "round": c.get("round"), "changed": told_of(follows, r) if follows else "",
                 "status": say.label(status), "built": report["built"] or problem, "split": report["split"],
                 "resumed": any(o["session"] == c["session"] and when(o) < when(c) for o in claims),
                 "reported": bool(r.get("report")), "pr": r.get("pr"), "by_hand": c["run"].endswith(store.BY_HAND),
                 "lead": led(r) if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
-                "cards": decisions.cards_of(r) if r and r == latest.get(c["task"]) else None,
+                "cards": decisions.cards_of(shown) if shown else None,
                 **{k: report[k] for k in (*PARTS, "question")},
                 **spent(c["session"], when(c), went_on)})
-        end, counts = ends.get(day_id), Counter(last.values())
-        parts = [f"{number(n)} {say.headline(s)}" for s, n in sorted(counts.items(), key=lambda i: list(say.STATUSES).index(i[0]))]
+        end, counts = ends.get(day_id), Counter((bool(follow), s) for (_, follow), s in last.items())
+        parts = [f"{number(n)} {('follow-up ' if n == 1 else 'follow-ups ') * follow}{say.headline(s)}"
+                 for (follow, s), n in sorted(counts.items(), key=lambda i: (i[0][0], list(say.STATUSES).index(i[0][1])))]
         said = ", ".join(parts) or "nothing ran"
-        ran = f"{number(len(last)).capitalize()} {'task' if len(last) == 1 else 'tasks'} ran. " if tasks else ""
+        own = sum(not follow for _, follow in last)
+        kinds = [f"{number(n)} {what if n == 1 else what + 's'}" for n, what in ((own, "task"), (len(last) - own, "follow-up")) if n]
+        ran = f"{say.upper(' and '.join(kinds))} ran. " if tasks else ""
         closing = end["why"] if end else ""
         out.append({"id": day_id, "label": day_label(day_id), "headline": say.upper(said),
                     "summary": ran + closing, "tasks": tasks})
     return out
+
+
+def told_of(follows, r):
+    """How many of the changes this run was sent it made."""
+    if not r.get("report"):
+        return ""
+    made = sum(bool(a["done"]) for a in r["report"].get("asked") or [] if a["decision"] in {c["decision"] for c in follows["changes"]})
+    return f"{made} made, {len(follows['changes']) - made} not made"
 
 
 def outcome(root, refs, result):
@@ -166,9 +190,11 @@ def where(repo, result):
 
 
 def cards(config, queued):
-    """What needs the owner, what was merged or closed lately, and what became of each finished task: {task: merged, open or closed}."""
+    """What needs the owner, what was merged or closed lately, what became of each finished task: {task: merged, open or closed},
+    and the finished ones whose changes were sent: {task: its card}."""
     root, states, refs, needs, recent = Path(config["root"]), {t["id"]: t["state"] for t in queued}, {}, [], []
-    became = {}
+    became, sent, follow_ups = {}, {}, store.follow_ups()
+    states_of = {t["id"]: t for t in queued}
     stuck = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
              for t in queued if t["state"].kind in look.STUCK}
     for r in (stuck | store.last_results()).values():
@@ -179,6 +205,16 @@ def cards(config, queued):
         if ended:
             became[r["task"]] = ended
             told["cards"] = decisions.cards_of(r)
+            follows = follow_ups.get(r["task"])
+            if follows and follows["over"] in (None, "failed"):
+                told["sent"] = about_sent(follows)
+            if r.get("came"):
+                told["came"] = {"text": say.came(r["came"]), "at": ms(when(r))}
+            if follows and not follows["over"]:
+                t = states_of.get(r["task"], {})
+                sent[r["task"]] = {"id": r["task"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "built": report["built"], **told,
+                                   "hindered": hindered(t.get("hindered"), t["state"].text) if t.get("hindered") else None}
+                continue
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
             recent.append({"id": r["task"], "built": report["built"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
@@ -186,11 +222,35 @@ def cards(config, queued):
         elif ended or r["task"] in stuck:
             card = {"task": r["task"], "repo": r["repo"], "name": title, "title": title, "pr": r.get("pr"), **told}
             needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
+            if told.get("cards"):
+                needs[-1] |= can_go_on(root / r["repo"], r)
     merged = {e["task"]: ms(when(e)) for e in store.events("merge")}  # on this page: it may have finished long before
     recent = sorted(reversed(recent), key=lambda r: -max(r["at"], merged.get(r["id"], 0)))  # of two in the same second, the later one first
     kinds = ("Too fast", "Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
-    return needs, recent[:RECENT], became
+    return needs, recent[:RECENT], became, sent
+
+
+def about_sent(follows):
+    """What the page says of changes that were sent: what they are, and how the last run ended."""
+    last = follows["last"] or {}
+    return {"n": len(follows["changes"]), "changes": {str(c["decision"]): c["want"] for c in follows["changes"]}, "failed": follows["over"] == "failed",
+            "error": say.upper(last.get("error") or ""), "at": ms(when(last)) if last else None}
+
+
+def hindered(kind, text):
+    return {"kind": kind, "text": say.upper(text)}
+
+
+def can_go_on(repo, result):
+    """Whether the changes can go to the session of this open result: why not, or what reading it again costs."""
+    try:
+        why = follow_up.hindrance(repo, result)
+    except OSError:  # its repo is gone
+        why = None
+    if not why and not (store.FINISHED / f"{result['task']}.toml").exists():
+        why = "file", "its task file isn't with the finished ones any more"
+    return {"hindered": hindered(*why) if why else None, "reading": follow_up.reading(result["session"])}
 
 
 def need(kind, r, report, repo):
@@ -215,7 +275,7 @@ def need(kind, r, report, repo):
 def queue():
     config = store.load_config()
     queued, now = look.look(config), store.running(config)
-    needs, recent, became = cards(config, queued)
+    needs, recent, became, sent = cards(config, queued)
     ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
     paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
     tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
@@ -229,33 +289,40 @@ def queue():
         return say.upper(text)
 
     def item(t, note=""):
-        return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "note": note, **about(config, t),
+        follows = t.get("round")
+        return {"id": t["id"], "repo": t["repo"], "name": follow_up_name(t["id"], t["repo"], follows) if follows else name(t["id"], t["repo"] or ""),
+                "changes": len(follows["changes"]) if follows else 0, "note": note, **about(config, t),
                 "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not now}
 
     def doing(claim):
         t = next((t for t in queued if t["id"] == claim["task"]), None)
         asked = store.asked(claim["session"]).exists()
-        return {"id": claim["task"], "repo": claim["repo"], **(about(config, t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)),
+        follows = t and t.get("round")
+        return {"id": claim["task"], "repo": claim["repo"], **(about(config, t) if t else {}), "from": ms(when(claim)),
+                "name": follow_up_name(claim["task"], claim["repo"], follows) if follows else name(claim["task"], claim["repo"]),
+                "of": name(claim["task"], claim["repo"]), "changes": len(follows["changes"]) if follows else 0,
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
-    return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not (now and now["task"] == t["id"])]),
+    return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not t.get("round") and not (now and now["task"] == t["id"])]),
             "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
-            "recent": recent, "became": became, "fable_next": any("fable" in t["model"] for t in tonight),
-            "tonight": [item(t) for t in tonight],
+            "recent": recent, "became": became, "sent": sent, "fable_next": any("fable" in t["model"] for t in tonight),
+            "tonight": [item(t, "You sent these. They go before new tasks" if t.get("round") else "") for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
 
 
 def marks():
     """{session: {number: what the owner thinks of that decision}}. A change that is in a new task is marked "task",
-    and says which one that is and whether it is done."""
-    config, results = store.load_config(), store.last_results()
+    and says which one that is and whether it is done. One that a follow-up was sent is "changed" or "not" after it."""
+    config, results, ended = store.load_config(), store.last_results(), decisions.outcomes()
 
-    def shown(d):
-        if not (id := d.get("task")):
+    def shown(session, n, kept):
+        d = {k: v for k, v in kept[n].items() if k != "round"} | {"mark": decisions.mark_of(session, n, kept, ended)}
+        if d["mark"] != "task":
             return d
-        done = id in results and results[id]["status"] == "done"
-        return d | {"mark": "task", "task": {"id": id, "name": called(config, id), "done": done}}
-    return {f.stem: {n: shown(d) for n, d in decisions.read(f.stem).items()} for f in decisions.FOLDER.glob("*.json")}
+        done = d["task"] in results and results[d["task"]]["status"] == "done"
+        return d | {"task": {"id": d["task"], "name": called(config, d["task"]), "done": done}}
+    kept = {f.stem: decisions.read(f.stem) for f in decisions.FOLDER.glob("*.json")}
+    return {session: {n: shown(session, n, all) for n in all} for session, all in kept.items()}
 
 
 def called(config, id):

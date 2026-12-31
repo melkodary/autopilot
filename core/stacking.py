@@ -16,10 +16,11 @@ over = set()  # sessions whose PR is merged, so nobody has to ask GitHub again
 
 
 def at_work(config):
-    """(the running claim, the links of the PRs its task names), or (None, [])."""
+    """(the running claim, the links of the PRs its task names and of its own from before), or (None, [])."""
     now = store.running(config)
+    own = now and store.last_results().get(now["task"], {}).get("pr")
     sources = [s for t in taskfile.load_tasks(config) if now and t["id"] == now["task"] for s in t.get("sources", [])]
-    return now, [m[0] for s in sources if (m := github.PR_URL.match(s))]
+    return now, [m[0] for s in sources if (m := github.PR_URL.match(s))] + ([own] if own else [])
 
 
 def catch_up(config):

@@ -141,7 +141,7 @@ class Decisions(Base):
         mark = {"task": "t", "session": self.session, "number": 1, "mark": "change", "want": "Mine"}
         form = {"repo": "one", "name": "n", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low",
                 "changes": {"task": "t", "session": self.session, "asked": {"1": "Mine"}}}
-        for path, body in (("/decide", mark), ("/add", form)):
+        for path, body in (("/decide", mark), ("/add", form), ("/send", {"task": "t", "session": self.session, "asked": {}, "now": False}), ("/take-back", {"task": "t"})):
             self.assertEqual([post(path, body)[0], post(path, body, Origin="http://evil.example")[0]], [403, 403])
         self.assertEqual((self.marks(), self.states()), ({}, {}))
         self.assertEqual(post("/decide", mark, Origin=page), (200, json.dumps({"1": {"mark": "change", "want": "Mine"}})))

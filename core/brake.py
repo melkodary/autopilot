@@ -132,8 +132,9 @@ def spending(dollars, agents):
 class Worker:
     """Looks at one worker, for the script that runs it."""
 
-    def __init__(self, config, session):
-        self.limit, self.session, self.meter, self.looked = limit(config), session, Meter(), 0
+    def __init__(self, config, session, since=0):
+        """What it used before `since` doesn't count."""
+        self.limit, self.session, self.since, self.meter, self.looked = limit(config), session, since, Meter(), 0
 
     def look(self):
         """Why to stop it, or None. A mistake here must not cost the worker its work."""
@@ -142,7 +143,7 @@ class Worker:
         self.looked = time.monotonic()
         try:
             self.meter.look([*owner.TRANSCRIPTS.glob(f"*/{self.session}.jsonl"), *owner.TRANSCRIPTS.glob(f"*/{self.session}/**/*.jsonl")])
-            dollars, agents = self.meter.used(self.session)
+            dollars, agents = self.meter.used(self.session, self.since)
             return spending(dollars, agents) if dollars >= self.limit else None
         except Exception as err:
             print(f"can't tell how fast it uses the plan: {err!r}", file=sys.stderr)

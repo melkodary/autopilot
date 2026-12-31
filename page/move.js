@@ -6,10 +6,12 @@ import {LIMIT, all} from './queue.js'
 
 export let moves = 0, sending = Promise.resolve(), dragging = false
 
+export const sentFirst = () => queue.tonight.filter(t => t.changes).length  // changes that were sent go before the tasks that can be moved
 const place = id => queue.tonight.findIndex(t => t.id === id)
 
 export function move(id, to) {  // to: its place among the other tasks that are ready
   const q = queue, at = place(id), t = q.tonight[at]
+  to = Math.max(to, sentFirst())
   if (!t || at === to) return
   // Shown at once: working out the queue again takes seconds.
   q.tonight.splice(at, 1)
@@ -17,7 +19,7 @@ export function move(id, to) {  // to: its place among the other tasks that are 
   if (to >= LIMIT.next) all.next = true  // never moved out of sight
   draw()
   const mine = ++moves
-  const tasks = q.tonight.map(x => x.id)
+  const tasks = q.tonight.filter(x => !x.changes).map(x => x.id)
   say(`${t.name} is now number ${place(id) + 1}.`)
   sending = sending.then(async () => {
     const problem = await post('/order', {tasks})
@@ -41,7 +43,7 @@ export function drag(id, event) {
     else if (y > innerHeight - 60 && row.getBoundingClientRect().bottom < document.documentElement.scrollHeight - scrollY) scrollBy(0, 10)
     row.style.transform = `translateY(${y + scrollY - from}px)`
     clear()
-    to = others.filter(li => { const box = li.getBoundingClientRect(); return y > box.top + box.height / 2 }).length
+    to = Math.max(sentFirst(), others.filter(li => { const box = li.getBoundingClientRect(); return y > box.top + box.height / 2 }).length)
     if (to !== at) others[to] ? others[to].classList.add('drop-before') : others.at(-1).classList.add('drop-after')
     requestAnimationFrame(follow)
   }

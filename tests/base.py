@@ -21,6 +21,7 @@ if "/usage" in a:
     print(json.dumps({"result": open(home + "/usage").read()}))
     sys.exit()
 said = sys.stdin.read()
+more = json.load(open(home + "/report.json")) if os.path.exists(home + "/report.json") else {}  # what else the worker reports
 open(home + "/calls", "a").write(json.dumps({"args": a, "said": said}) + "\n")
 
 def step(tool, **who):
@@ -64,9 +65,9 @@ if "--resume" in a:
     if mode == "done":
         print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
             "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "split": "Alone: small", "changes": [], "checks": [], "decisions": [], "noticed": [],
-            "left": [], "question": {"ask": "", "why": "", "recommend": ""}}}))
+            "left": [], "question": {"ask": "", "why": "", "recommend": ""}} | more}))
     else:
-        print(json.dumps({"is_error": True, "result": mode}))
+        print(json.dumps({"is_error": True, "result": mode.removeprefix("error:")}))
     sys.exit()
 open(home + "/brief", "w").write(said)
 open(home + "/args", "w").write(" ".join(a))
@@ -85,6 +86,8 @@ if mode not in ("blocked", "empty"):
     for n in "12":
         open(f"{tree}/{name}-{n}.txt", "w").write("x\n")
         subprocess.run("git add . && git commit -qm w", shell=True, cwd=tree, check=True)
+if mode == "done":  # it can be resumed later
+    open(home + "/session-" + a[a.index("--session-id") + 1], "w").write(name + " " + branch)
 if mode in ("steps", "report"):
     session = a[a.index("--session-id") + 1]
     open(home + "/session-" + session, "w").write(name + " " + branch)
@@ -112,7 +115,7 @@ elif mode == "empty":
 else:
     print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
         "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "split": "Alone: small", "changes": [], "checks": [], "decisions": [], "noticed": [],
-        "left": list(filter(None, [os.environ.get("LEFT")])), "question": {"ask": "", "why": "", "recommend": ""}}}))
+        "left": list(filter(None, [os.environ.get("LEFT")])), "question": {"ask": "", "why": "", "recommend": ""}} | more}))
 '''
 
 GH = r'''#!/usr/bin/env python3

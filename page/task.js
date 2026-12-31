@@ -2,14 +2,15 @@
 import {ask, editAt, go, here, nightAt, taskAt} from './address.js'
 import {changed, checking, countdown, nights, program, queue, trouble, upNext} from './data.js'
 import {draw} from './deck.js'
-import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, since, title, upper, wrong} from './dom.js'
+import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
+import {failed, sentParts} from './decisions.js'
 import {forgetPrs, mergedNote, mergeParts} from './merge.js'
-import {move} from './move.js'
+import {move, sentFirst} from './move.js'
 import {details, facts, prLink, report, reported} from './report.js'
 import {find, taskLines, tasksList, tiles} from './side.js'
 
 const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.', '/run': 'It is running now.',
-  '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
+  '/take-back': 'Taken back. Your words are still there.', '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
 const busy = new Set(), refused = {}  // the tasks something is being done with, and why something was refused
 let starting = ''  // the task that "Run now" was pressed on, until the queue shows it as running
 
@@ -40,7 +41,7 @@ async function act(path, id, on) {
 
 async function runNow(t) {
   if (starting || busy.has(t.id)) return
-  if (!ask(`Run \u201c${t.name}\u201d now?\n\nIt starts a worker, which uses your Claude usage. You can pause it from this page.`)) return
+  if (!ask(`${t.sent ? `Make ${several(t.sent.n, 'change')} to` : 'Run'} \u201c${t.name}\u201d now?\n\nIt starts a worker, which uses your Claude usage. You can pause it from this page.`)) return
   say('Starting it\u2026')
   starting = t.id
   await act('/run', t.id)
@@ -51,9 +52,12 @@ async function runNow(t) {
 const button = (what, t, label, onclick, className = 'key') => el('button', {className, id: `${what}-${t.id}`, ariaDisabled: busy.has(t.id) ? 'true' : null, onclick}, icon(what), label)
 export const pauseButton = t => t.asked ? button('pause', t, 'Don\u2019t pause', () => act('/pause', t.id, false)) : button('pause', t, t.pausing ? 'Keep it paused' : 'Pause', () => act('/pause', t.id, true))
 // Only one task runs at a time, so while one starts, no other can.
-const runButton = t => starting === t.id ? spinning(t, 'Starting\u2026')
-  : el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: starting || busy.has(t.id) ? 'true' : null, onclick: () => runNow(t)}, icon('run'), 'Run now')
+const runButton = (t, label = 'Run now') => starting === t.id ? spinning(t, 'Starting\u2026')
+  : el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: starting || busy.has(t.id) ? 'true' : null, onclick: () => runNow(t)}, icon('run'), label)
 const spinning = (t, label) => el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('spin', 'spin'), label)
+// Of changes that were sent, also on the decisions' own screen.
+export const sentButtons = {back: t => button('back', t, 'Take them back', () => act('/take-back', t.id)),
+  now: (t, label) => queue.running ? el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('run'), label) : runButton(t, label)}
 const editLink = (t, label, className) => queue.edit[t.id] ? link(`edit-${t.id}`, editAt(t.id), {className}, icon('edit'), label) : null
 
 // When a paused task goes on: what the program waits for now.
@@ -62,7 +66,7 @@ const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?
 
 const tools = t => el('div', {className: 'row'},
   t.able || starting === t.id ? runButton(t) : null, editLink(t, 'Edit', 'key'),
-  t.ready && queue.tonight.findIndex(x => x.id === t.id) > 0 ? button('top', t, 'Move to the top', () => move(t.id, 0)) : null,
+  t.ready && queue.tonight.findIndex(x => x.id === t.id) > sentFirst() ? button('top', t, 'Move to the top', () => move(t.id, 0)) : null,
   button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), refusal(t.id))
 const oneAtATime = t => queue.running && (t.ready || queue.paused.some(p => p.id === t.id)) ? `You can run it once \u201c${queue.running.name}\u201d has ended or is paused. Only one task runs at a time.` : ''
 const note = text => text ? el('p', {className: 'small soft'}, text) : null
@@ -77,11 +81,17 @@ const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : n
 // The runs of this task that the nights still hold, the latest first.
 function ran(id) {
   const all = (nights || []).flatMap(n => n.tasks).filter(t => t.task === id).sort((a, b) => b.from - a.from)
-  return all.map(t => all.length > 1 ? details({...t, id: t.from}, `Run of ${date(t.from)}, ${clock(t.from)}`, ['Ended', t.status === 'Running' ? '' : t.status]) : details(t))
+  return all.map(t => all.length > 1 ? details({...t, id: t.from}, `Run of ${date(t.from)}, ${clock(t.from)}`, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed]) : details(t))
 }
 
 const SCREENS = {
+  // Changes to it were sent: it is done, and its report is the one from before.
+  sent: t => {
+    const s = sentParts(t)
+    return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key')), note(s.foot)), report(reported(t), ran(t.id))]
+  },
   needs: n => [lead(n, n.kind), panel('alert wide body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'big'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
+    n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, n.sent ? el('p', {className: 'small red'}, failed(n)) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
     n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id))] : null, refusal(n.id)),
     note(n.hint)), report(reported(n), ran(n.id))],
@@ -101,7 +111,7 @@ export function taskScreen(id) {
   const found = find(id), queueLevel = ['Queue', '#queue'], side = [queue ? tasksList(id) : null, tiles('running', 'needs', 'next')]
   if (found) {
     const all = taskLines().map(l => taskAt(l.t.id))
-    return {trail: [queueLevel, [found.t.name, taskAt(id)]], main: SCREENS[found.kind](found.t), side, lines: {all, at: all.indexOf(taskAt(id))}}
+    return {trail: [queueLevel, [found.t.name, taskAt(id)]], main: found.t.changes && queue.sent[id] ? SCREENS.sent(queue.sent[id]) : SCREENS[found.kind](found.t), side, lines: {all, at: all.indexOf(taskAt(id))}}
   }
   if (checking()) return {trail: [queueLevel, ['A task', taskAt(id)]], main: reading('Looking for this task', 'Checking GitHub\u2026'), side}
   const latest = nights?.[0]

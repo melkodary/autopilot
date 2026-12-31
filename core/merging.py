@@ -59,6 +59,10 @@ def about(config, task):
     now, links = stacking.at_work(config)
     if now and (now["task"] == task or result["pr"] in links):
         return no(f"The task {now['task']} is working on this PR now. Wait until it has ended.")
+    last = store.last_results()
+    for other in store.sent():
+        if (last.get(other, {}).get("pr") or "").lower() == result["pr"].lower():
+            return no(f"What you want changed was sent to the session of {other}, and goes into this PR. Wait until that is done, or take it back first.")
     repo = Path(config["root"]) / result["repo"]
     home = ask(repo, "repo", "view", "--json", "nameWithOwner,viewerDefaultMergeMethod")
     for wait in (1, 1, 2, 0):

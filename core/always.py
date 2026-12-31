@@ -96,11 +96,12 @@ class Watch:
         if not results or results[-1]["status"] != "limited":
             return 0
         last = results[-1]
-        if last["session"] not in self.limited:
+        this = last["session"], last["at"]  # a session that goes on may hit another one
+        if this not in self.limited:
             over = self.over(config, self.read_usage(0) or {})
             resets = [reset.timestamp() for _, reset in over if reset]
-            self.limited[last["session"]] = max(resets, default=0) or datetime.fromisoformat(last["at"]).timestamp() + HOUR
-        return self.limited[last["session"]]
+            self.limited[this] = max(resets, default=0) or datetime.fromisoformat(last["at"]).timestamp() + HOUR
+        return self.limited[this]
 
     @staticmethod
     def over(config, found):
@@ -234,6 +235,9 @@ def program():
 
 def ended(result):
     task, report = result["task"], result.get("report") or {}
+    if result.get("round"):
+        came = store.last_results().get(task, {}).get("came")
+        return f"The follow-up of {task} {say.told('done' if report else result['status'])}", (say.came(came) if report and came else result.get("error") or "")
     return f"{task} {say.told(result['status'])}", (report.get("question") or {}).get("ask") or report.get("built") or result.get("error") or ""
 
 
