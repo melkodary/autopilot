@@ -208,30 +208,31 @@ const icon = w => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[w]}</svg>`
 
 // The four ways it could work. `off` and `on` are what the control says.
 const OPTIONS = {
-  stays: {name: 'A. Until you switch it off', off: 'Also while I work', on: 'Also while I work', best: true,
-    how: 'It is the setting “Wait until I’m away”, moved from Settings to the top. So there is one switch for this, and nothing to remember about when it ends.',
-    but: 'You can forget it. It is lit on every screen, and your usage limits still hold.', said: 'Tasks also start while you work.'},
-  once: {name: 'B. Just the next task', off: 'Skip the wait once', on: 'Skipping the wait once',
+  stays: {name: 'A. Until you switch it off', off: 'While I work: off', on: 'While I work: on', best: true,
+    how: 'It is the setting “Wait until I’m away”, moved from Settings to the top. One press does what you asked for, and nothing has to end by itself.',
+    but: 'You can forget it, and tasks then share your plan while you work. It says “on” on every screen, and your usage limits still hold.', said: 'Tasks also start while you work.'},
+  once: {name: 'B. Just the next task', off: 'Skip the wait: off', on: 'Skip the wait: once',
     how: 'The next task starts, and the one after it waits for you to be away again.',
     but: '“Run now” on the next task already does nearly this. For three tasks in an afternoon you press three times, each at the right moment.', said: 'The next task starts without waiting.'},
-  reset: {name: 'C. Until your 5-hour limit resets', off: 'Also while I work', on: 'While I work, until 18:30',
+  reset: {name: 'C. Until your 5-hour limit resets', off: 'While I work: off', on: 'While I work: until 18:30',
     how: 'Tasks start while you work until that time. This was the “Keep going” button until the morning of 31 December.',
-    but: 'It ends in the middle of your work, at a time that has nothing to do with you. And the setting “Wait until I’m away” stays beside it.', said: 'Tasks also start while you work, until 18:30.'},
-  away: {name: 'D. Until you have been away', off: 'Also while I work', on: 'While I work, until I’m away',
+    but: 'It ends in the middle of your work, at a time that has nothing to do with you. To let tasks always start, you still need the setting “Wait until I’m away” beside it.', said: 'Tasks also start while you work, until 18:30.'},
+  away: {name: 'D. Until you have been away', off: 'While I work: off', on: 'While I work: until I’m away',
     how: 'It switches itself off once you have been away for 15 minutes, so you can’t forget it.',
-    but: 'A lunch break ends it too, and you press again after each one. And the setting “Wait until I’m away” stays beside it.', said: 'Tasks also start while you work, until you have been away.'}}
+    but: 'A lunch break ends it too, and you press again after each one. To let tasks always start, you still need the setting “Wait until I’m away” beside it.', said: 'Tasks also start while you work, until you have been away.'}}
 const RATE = 'Waiting: you’re working, and at the last hour’s rate the 5-hour limit would run out before it resets'
-const STATES = {working: 'You are working', quiet: 'You have been quiet for 9 min', pressed: 'Just switched on', running: 'A task runs', limit: 'Over a usage limit', rate: 'Usage would run out', auto: 'Autopilot is off', empty: 'Nothing in the queue', setup: 'Not set up'}
+const STATES = {working: 'You are working', quiet: 'You have been quiet for 9 min', pressed: 'Just switched on', running: 'A task runs', limit: 'Over a usage limit', rate: 'Usage would run out', auto: 'Autopilot is off', stopped: 'It stopped itself', unknown: 'Settings can’t be read', looking: 'Autopilot just switched on', empty: 'Nothing in the queue', setup: 'Not set up'}
 let option = 'stays', state = 'working', on = false, line = 'count', timer
 
 const chip = (word, tone) => `<span class="chip ${tone}">${word}</span>`
 const next = '<a href="#paused">Offline mode</a>'
 const wait = (s = state) => line === 'today' ? `when you’ve been away for 15 minutes` : `in ${s === 'quiet' ? 6 : 15} min`
-const nowLine = () => ({setup: 'Not set up to start tasks by itself. For that, run “python3 autopilot.py on”', auto: 'Nothing starts by itself', empty: 'Nothing to do',
+const nowLine = () => ({setup: 'Not set up to start tasks by itself. For that, run “python3 autopilot.py on”', auto: 'Nothing starts by itself', empty: 'Nothing to do', looking: `Next: ${next}. Looking for the next task`,
+  stopped: 'It switched itself off, because two tasks in a row failed. Nothing starts by itself', unknown: `Working on ${next}, for 1 min`,
   running: `Working on ${next}, for 1 min`, limit: `Next: ${next}. Waiting for the weekly limit, which resets on Wed 6 Jan at 20:00`, rate: `Next: ${next}. ${RATE}`,
   pressed: `Next: ${next}, in a moment`})[state] || `Next: ${next}, ${wait()}`
-const main = () => { const is = !['auto', 'setup'].includes(state); return `<button class="switch" id="auto" role="switch" aria-label="Autopilot" aria-checked="${is}" ${state === 'setup' ? 'disabled' : ''}>${is ? 'On' : 'Off'}</button>` }
-const also = (o = option, is = on, id = 'also-button') => `<button class="switch" ${id ? `id="${id}"` : 'tabindex="-1"'} role="switch" aria-checked="${is}" ${id && ['auto', 'setup'].includes(state) ? 'disabled' : ''} title="Whether tasks also start while you work, without waiting until you have been away">${OPTIONS[o][is ? 'on' : 'off']}</button>`
+const main = () => { const is = !['auto', 'setup', 'stopped'].includes(state); return `<button class="switch" id="auto" role="switch" aria-label="Autopilot" aria-checked="${is}" ${state === 'setup' ? 'disabled' : ''}>${is ? 'On' : 'Off'}</button>` }
+const also = (o = option, is = on, id = 'also-button') => `<button class="switch" ${id ? `id="${id}"` : 'tabindex="-1"'} role="switch" aria-label="Also while I work" aria-checked="${is && !(id && state === 'unknown')}" ${id && state === 'unknown' ? 'disabled' : ''} title="Whether tasks also start while you work, without waiting until you have been away">${id && state === 'unknown' ? OPTIONS[o].off.split(':')[0] : OPTIONS[o][is ? 'on' : 'off']}</button>`
 
 const head = (name, count = '') => `<div class="head"><h2>${name}</h2>${count ? `<span class="count">${count}</span>` : ''}${icon('go')}</div>`
 const row = (first, name, to = '') => `<li><a class="line" href="#${to || 'home'}">${first}<span class="grow">${name}</span></a></li>`
@@ -246,21 +247,21 @@ const SCREENS = {
       <div class="strip"><span class="small soft">After</span><span class="switch">On</span>${also(k, true, '')}<p class="now">Next: Offline mode, in a moment</p></div>
       <p>${o.how}</p><p class="soft">${o.but}</p>
       <p><button class="link" data-try="${k}">Try it on the home screen</button></p></div></section>`).join(''), '', '']],
-  home: ['Home', () => [(state === 'running' ? `<section class="panel wide row running">${chip('Running', 'green')}<a class="big grow" href="#paused">Offline mode</a><span class="mono small soft">1 min · my-app</span><button class="key">${icon('pause')}Pause</button></section>` : '') +
+  home: ['Home', () => [(['running', 'unknown'].includes(state) ? `<section class="panel wide row running">${chip('Running', 'green')}<a class="big grow" href="#paused">Offline mode</a><span class="mono small soft">1 min · my-app</span><button class="key">${icon('pause')}Pause</button></section>` : '') +
     `<section class="panel alert">${head('Needs you', 1)}<ul class="lines">${row('<span class="kind blue">Review</span>', 'Dark mode')}</ul></section>` +
     (state === 'empty' ? `<section class="panel">${head('Next')}<p class="body">Nothing is ready to run.</p></section>`
-      : `<section class="panel">${head('Next', state === 'running' ? 2 : 3)}<ol class="lines">${(state === 'running' ? [] : ['Offline mode']).concat('Faster images', 'Blog search').map((t, i) => row(`<span class="n">${i + 1}</span>`, t)).join('')}</ol></section>`), room() + nights, '']],
+      : `<section class="panel">${head('Next', ['running', 'unknown'].includes(state) ? 2 : 3)}<ol class="lines">${(['running', 'unknown'].includes(state) ? [] : ['Offline mode']).concat('Faster images', 'Blog search').map((t, i) => row(`<span class="n">${i + 1}</span>`, t)).join('')}</ol></section>`), room() + nights, '']],
   paused: ['A paused task', () => [`<div class="wide stack"><div class="row">${chip('Paused', 'soft')}<span class="mono small soft">my-app · Opus, high effort</span></div><h1>Offline mode</h1><p class="text">Build this spec.</p>
     <div class="row"><button class="act">${icon('run')}Run now</button><button class="key danger">${icon('remove')}Remove</button></div></div>
     <section class="panel wide body"><dl><dt>State</dt><dd>paused, because the 5-hour limit is 86% used</dd><dt>Goes on</dt><dd>${goesOn()}</dd><dt>Repo</dt><dd>my-app</dd></dl></section>`, room() + nights, 'Offline mode']],
   settings: ['Settings', () => [`<div class="wide stack"><h1>Settings</h1><p class="soft">A task that runs now keeps the settings it started with.</p></div><section class="panel wide"><div class="head"><h2>When a task may start</h2></div>` +
     (option === 'stays' ? '' : setting('Wait until I’m away', 'Without this, tasks also start while you work.', '<input class="tick" type="checkbox" checked aria-label="Wait until I’m away">')) +
-    setting('I’m away after', `Without using Claude Code on this Mac.${option === 'stays' ? ' “Also while I work”, at the top of the page, skips this wait.' : ''}`, number(15, 'minutes')) + setting('Start below, 5-hour limit', '', number(70, '%')) + setting('Start below, weekly limit', '', number(80, '%')) +
+    setting('I’m away after', `Without using Claude Code on this Mac.${option === 'stays' ? ' With “While I work” on, at the top of the page, tasks don’t wait for this.' : ''}`, number(15, 'minutes')) + setting('Start below, 5-hour limit', '', number(70, '%')) + setting('Start below, weekly limit', '', number(80, '%')) +
     `</section><section class="panel wide"><div class="head"><h2>When a running task stops</h2></div>` + setting('Pause when I’m back and usage is running out', 'Only a task that autopilot started, and only if the 5-hour limit would run out before it resets.', '<input class="tick" type="checkbox" checked aria-label="Pause when I’m back">') + '</section>', nights, 'Settings']]}
 const number = (n, unit) => `<input type="number" value="${n}" aria-label="${unit}"><span class="small soft">${unit}</span>`
 const setting = (name, note, input) => `<div class="setting"><div><b>${name}</b>${note ? `<p class="small soft">${note}</p>` : ''}</div><div class="value">${input}</div></div>`
 const upper = t => t[0].toUpperCase() + t.slice(1)
-const goesOn = () => ({auto: 'When you press “Run now”, or switch autopilot on', setup: 'When you press “Run now”', running: 'After the task that runs now', limit: 'Waiting for the weekly limit, which resets on Wed 6 Jan at 20:00', rate: RATE, pressed: 'In a moment', empty: 'In a moment'})[state] || upper(wait())
+const goesOn = () => ({auto: 'When you press “Run now”, or switch autopilot on', stopped: 'When you press “Run now”, or switch autopilot on', unknown: 'After the task that runs now', looking: 'Looking for the next task', setup: 'When you press “Run now”', running: 'After the task that runs now', limit: 'Waiting for the weekly limit, which resets on Wed 6 Jan at 20:00', rate: RATE, pressed: 'In a moment', empty: 'In a moment'})[state] || upper(wait())
 
 const pick = (id, name, all, value) => `<select id="${id}" aria-label="${name}">${Object.entries(all).map(([k, v]) => `<option value="${k}" ${k === value ? 'selected' : ''}>${v}</option>`).join('')}</select>`
 function draw() {
@@ -278,12 +279,13 @@ const say = text => { $('said').textContent = text; clearTimeout(quiet); quiet =
 // Pressing it. A task that only waited for you to be away then starts.
 function press() {
   on = !on
-  say(on ? OPTIONS[option].said : `The next task waits until you’re away.${state === 'running' ? ' The running task goes on.' : ''}`)
+  const idle = ['auto', 'stopped', 'setup'].includes(state)
+  say(idle ? on ? 'Once autopilot is on, tasks also start while you work.' : 'Once autopilot is on, tasks wait until you’re away.' : on ? OPTIONS[option].said : `The next task waits until you’re away.${state === 'running' ? ' The running task goes on.' : ''}`)
   clearTimeout(timer)
   if (on && ['working', 'quiet'].includes(state)) {
     state = 'pressed'
     timer = setTimeout(() => { state = 'running'; if (option === 'once') on = false; draw() }, 3000)
-  } else if (!on && state === 'pressed') state = 'working'
+  } else if (!on && ['pressed', 'rate', 'limit', 'looking'].includes(state)) state = 'working'
   draw()
 }
 addEventListener('hashchange', () => { draw(); scrollTo(0, 0) })
@@ -292,7 +294,7 @@ addEventListener('change', e => {
   if (id === 'screen') location.hash = value
   else if (id === 'option') { option = value; on = state === 'pressed' }
   else if (id === 'line') line = value
-  else if (id === 'state') { state = value; on = ['pressed', 'rate'].includes(value) || value === 'running' && option !== 'once' }
+  else if (id === 'state') { state = value; on = ['pressed', 'rate', 'limit', 'looking'].includes(value) || value === 'running' && option !== 'once' }
   else return
   clearTimeout(timer)
   draw()
@@ -301,7 +303,7 @@ addEventListener('click', e => {
   const b = e.target.closest('button')
   if (!b) return
   if (b.id === 'also-button') press()
-  if (b.id === 'auto') { clearTimeout(timer); state = state === 'auto' ? on ? 'pressed' : 'working' : 'auto'; draw() }
+  if (b.id === 'auto') { clearTimeout(timer); state = ['auto', 'stopped'].includes(state) ? 'looking' : 'auto'; if (state === 'looking') timer = setTimeout(() => { state = on ? 'running' : 'working'; draw() }, 3000); draw() }
   if (b.dataset.try) { option = b.dataset.try; state = 'working'; on = false; location.hash = 'home' }
   if ('themeButton' in b.dataset) { const r = document.documentElement; r.dataset.theme = (r.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark' }
 })
