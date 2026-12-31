@@ -181,6 +181,9 @@ The group's own status is worked out by autopilot, not said by the worker:
 | `blocked` | All are blocked |
 | `failed`, `limited`, `stopped`, `paused`, `runaway` | As today: there is no report |
 
+**The [statistics](2027-01-01-statistics-design.md) save the cost in a line of its own (`spent`). If that is built first, use it instead of what
+follows.** After a pause, Claude Code gives the total so far.
+
 From phase 1 on, results also keep `cost`, for any task. Claude Code gives it at the end of a run. Today it is only in the
 transcript, which is deleted after 30 days, so nobody could tell later whether groups save anything. A run that is
 killed has none. For a session that was paused, check when building whether it is the total so far or only that part.

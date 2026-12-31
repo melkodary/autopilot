@@ -311,6 +311,8 @@ const FULL = NAMES.map((name, i) => {
     asked: rnd() < (hard ? .16 : .03) ? 1 : 0, unchecked: rnd() < (hard ? .5 : .15) ? 1 : 0, open: Math.round(2 + rnd() * (hard ? 7 : 4)), changed: rnd() < .22 ? 1 + Math.floor(rnd() * 2) : 0}
 })
 for (const t of FULL.slice(-3)) t.end = 'open'
+// One that Sonnet failed and Opus finished: each has its own money.
+const passed = FULL.find(t => t.led === 'Opus, medium' && t.failed && t.end === 'merged' && t.kind !== 'Review'); passed.before = {led: 'Sonnet, medium', cost: +(passed.cost * .4).toFixed(2)}
 const EARLY = [['Opus, medium', 2.55], ['Opus, medium', 8.54], ['Opus, medium', 8.8], ['Opus, medium', 5.69], ['Opus, medium', 3.17], ['Opus, medium', 3.96], ['Sonnet, medium', 5.48], ['Opus, high', 5.19], ['Opus, high', 3.8], ['Opus, high', 7.36]]
   .map(([led, cost], i) => ({...FULL[i], led, cost, failed: 0, asked: 0, end: i === 9 ? 'open' : 'merged', week: WEEKS - 1, kind: 'Build', wait: [576, 67, 48, 23, 10, 3, 23, 62, 49, 0][i]}))
 const PAUSES = [['5-hour or weekly limit', [2, 1, 3, 0, 2, 4, 1, 0, 1, 1]], ['You were working, and it would run out', [0, 1, 0, 0, 1, 2, 0, 0, 1, 0]], ['Your usage couldn’t be read', [3, 0, 0, 1, 0, 0, 2, 0, 0, 0]], ['By you', [1, 0, 0, 2, 0, 1, 0, 0, 0, 1]]]
@@ -328,7 +330,7 @@ const time = m => m >= 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` 
 const several = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`
 const decided = list => list.filter(t => t.end !== 'open'), merged = list => list.filter(t => t.end === 'merged')
 const made = list => merged(list).filter(t => t.kind !== 'Review')
-const each = list => { const l = decided(list).filter(known), n = made(l).length; return n ? sum(l, t => t.cost) / n : null }
+const each = list => { const l = decided(list).filter(t => known(t.of || t)), n = made(l).length; return n ? sum(l, t => t.cost) / n : null }
 const group = (list, by) => Object.entries(Object.groupBy(list, t => t[by]))
 
 const figure = (name, value, note) => `<section class="panel figure"><h2 class="small soft">${name}</h2><p class="value">${value}</p><p class="small soft">${note}</p></section>`
@@ -343,22 +345,22 @@ function figures(list) {
 const STEP = most => [1, 2, 5, 10].find(s => most / s <= 5) || 20
 const number = (value, name, cls = '') => `<span class="num ${cls}">${value}<small>${name}</small></span>`
 function models(all) {
-  const list = decided(all).filter(t => t.kind !== 'Review' && known(t)), most = Math.max(1, ...list.map(t => t.cost)), step = STEP(most), end = Math.ceil(most / step) * step, at = n => n / end * 100
+  const list = decided(all).filter(t => t.kind !== 'Review').flatMap(t => t.before ? [{...t, cost: +(t.cost - t.before.cost).toFixed(2), failed: 0, of: t}, {...t, ...t.before, end: 'finished by another', changed: 0, of: t}] : [{...t, of: t}]), most = Math.max(1, ...list.filter(t => known(t.of)).map(t => t.cost)), step = STEP(most), end = Math.ceil(most / step) * step, at = n => n / end * 100
   const ticks = Array.from({length: end / step + 1}, (_, i) => i * step), rows = group(list, 'led').sort((a, b) => b[1].length - a[1].length)
   const plot = own => {
     const apart = innerWidth <= 700 ? 4.6 : innerWidth <= 1060 ? 3 : 2, ends = []  // in percent: how far two dots must be from each other
-    const spots = [...own].sort((a, b) => a.cost - b.cost).map(t => { const x = at(t.cost); let up = ends.findIndex(e => x - e >= apart); if (up < 0) up = ends.length; ends[up] = x; return [t, x, up] })
-    return `<span class="plot" aria-hidden="true" style="height:${Math.max(34, 12 + ends.length * 13)}px">${spots.map(([t, x, up]) => `<i class="${t.end === 'merged' ? '' : 'no'}" style="left:${x}%;bottom:${5 + up * 13}px" data-tip="${t.name}, in ${t.repo}: ${money(t.cost)}, ${t.end}"></i>`).join('')}${made(own).length ? `<b style="left:${at(middle(made(own).map(t => t.cost)))}%"></b>` : ''}</span>`
+    const spots = own.filter(t => known(t.of)).sort((a, b) => a.cost - b.cost).map(t => { const x = at(t.cost); let up = ends.findIndex(e => x - e >= apart); if (up < 0) up = ends.length; ends[up] = x; return [t, x, up] })
+    return `<span class="plot" aria-hidden="true" style="height:${Math.max(34, 12 + ends.length * 13)}px">${spots.map(([t, x, up]) => `<i class="${t.end === 'merged' ? '' : 'no'}" style="left:${x}%;bottom:${5 + up * 13}px" data-tip="${t.name}, in ${t.repo}: ${money(t.cost)}, ${t.end}"></i>`).join('')}${made(own).some(t => known(t.of)) ? `<b style="left:${at(middle(made(own).filter(t => known(t.of)).map(t => t.cost)))}%"></b>` : ''}</span>`
   }
   return `<section class="panel wide"><div class="head"><h2>Models and efforts</h2></div>
     <p class="sub">What each task cost. You give stronger models the harder tasks, so compare within one repo${state === 'early' ? '' : ' and one kind'}.</p>
     <p class="sub key-line" id="legend">${LEGEND}</p>
     <div class="cols m"><span></span><span>Led by</span><span class="ticks">${ticks.map(n => `<span style="left:${at(n)}%">$${n}</span>`).join('')}</span><span>Merged</span><span>Cost per merged PR</span><span>Failed tries</span></div>
     ${rows.map(([led, own]) => `<details class="model"><summary>${icon('go', 'turn')}<span class="who">${led}</span>${plot(own)}${number(`${merged(own).length} of ${own.length}`, 'merged', 'first')}${own.length < FEW ? number('too few', 'to compare', 'soft') : number(each(own) === null ? '–' : money(each(own)), 'per merged PR')}${number(sum(own, t => t.failed), 'failed tries')}</summary>
-      <div class="inside"><p class="small soft">${own.length < FEW ? `Under ${FEW} decided tasks, one of them can turn the figure around. ` : ''}${led.startsWith('Sonnet') ? 'Of this money, 58% went to subagents, most of it on Opus.' : 'Of this money, 33% went to subagents.'}${sum(own, t => t.changed) ? ` You changed ${several(sum(own, t => t.changed), 'decision')} in ${several(own.filter(t => t.changed).length, 'task')}.` : ''}</p>${taskList(own)}</div></details>`).join('') || '<p class="body soft">No task here has been merged or closed yet.</p>'}</section>`
+      <div class="inside"><p class="small soft">${own.length < FEW ? `Under ${FEW} tasks, one of them can turn the figure around. ` : ''}${led.startsWith('Sonnet') ? 'Of this money, 58% went to subagents, most of it on Opus.' : 'Of this money, 33% went to subagents.'}${sum(own, t => t.changed) ? ` You changed ${several(sum(own, t => t.changed), 'decision')} in ${several(own.filter(t => t.changed).length, 'task')}.` : ''}</p>${taskList(own)}</div></details>`).join('') || '<p class="body soft">No task here has been merged or closed yet.</p>'}</section>`
 }
-const LEGEND = '<span><i class="dot"></i>Merged</span><span><i class="dot no"></i>Closed or given up</span><span><i class="mid"></i>The middle one that was merged</span>'
-const taskList = own => `<ul>${[...own].sort((a, b) => b.week - a.week).slice(0, 5).map(t => `<li><a class="line" href="#stats"><span class="grow">${t.name}</span><span class="small soft last">${t.repo}</span><span class="small ${t.end === 'merged' ? 'soft' : 'red'}">${t.end}</span><span class="mono small">${money(t.cost)}</span></a></li>`).join('')}${own.length > 5 ? `<li><button class="link line">Show all ${own.length}</button></li>` : ''}</ul>`
+const LEGEND = '<span><i class="dot"></i>Merged</span><span><i class="dot no"></i>Not merged: closed, given up or finished by another</span><span><i class="mid"></i>The middle one that was merged</span>'
+const taskList = own => `<ul>${[...own].sort((a, b) => b.week - a.week).slice(0, 5).map(t => `<li><a class="line" href="#stats"><span class="grow">${t.name}</span><span class="small soft last">${t.repo}</span><span class="small ${t.end === 'merged' ? 'soft' : 'red'}">${t.end}</span><span class="mono small">${known(t.of) ? money(t.cost) : 'not known'}</span></a></li>`).join('')}${own.length > 5 ? `<li><button class="link line">Show all ${own.length}</button></li>` : ''}</ul>`
 
 function repos(list) {
   const rows = group(list, 'repo').sort((a, b) => b[1].length - a[1].length)
@@ -369,7 +371,7 @@ function repos(list) {
     <p class="sub">Where workers get stuck. ${rows.length > 1 ? 'A figure with <span class="stands">a mark</span> is at least twice as common as in your other repos. ' : ''}Open a repo to see what to fix.</p>
     <div class="cols r"><span></span><span>Repo</span>${cells.map(c => `<span>${c[0]}</span>`).join('')}</div>
     ${rows.map(([repo, own]) => `<details class="repo-row"><summary>${icon('go', 'turn')}<span class="who">${repo}</span>${cells.map(([name, f, marks]) => `<span class="num"><span class="${marks && stands(own, f) ? 'stands' : ''}">${f(own)}</span><small>${name}</small></span>`).join('')}</summary>
-      <div class="inside"><p class="small soft">The latest, from the workers’ own reports</p><ul>${TROUBLE[repo].slice(0, state === 'early' ? 1 : 4).map(s => `<li><a class="line" href="#stats"><span class="grow">${s}</span>${icon('go')}</a></li>`).join('')}</ul></div></details>`).join('')}</section>`
+      <div class="inside"><p class="small soft">The latest, from the workers’ own reports</p><ul>${TROUBLE[repo].filter(s => s.startsWith('Checks') ? own.some(t => t.unchecked) : s.startsWith('A try') ? own.some(t => t.failed) : own.some(t => t.asked)).map(s => `<li><a class="line" href="#stats"><span class="grow">${s}</span>${icon('go')}</a></li>`).join('') || '<li class="line">Nothing went wrong here.</li>'}</ul></div></details>`).join('')}</section>`
 }
 
 function weeks(list) {

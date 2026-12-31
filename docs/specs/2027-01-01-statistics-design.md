@@ -15,9 +15,9 @@ These were open. Riskiest first. The last column says what changes if you disagr
 
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
-| 1 | "Cost per merged PR" counts all money spent on decided tasks, also on closed ones, failed tries and reviews, and divides it by the PRs that were merged | It is what a merged PR really cost you. With only the merged ones, a model that fails half the time would look cheap | Only the merged tasks' own cost. One rule, no change in what is saved |
+| 1 | "Cost per merged PR" counts all money spent on decided tasks, also on closed ones, failed tries and reviews of autopilot's own PRs, and divides it by the PRs that were merged | It is what a merged PR really cost you. With only the merged ones, a model that fails half the time would look cheap | Only the merged tasks' own cost. One rule, no change in what is saved |
 | 2 | The money of a run goes to the model and effort that led it, also what its subagents spent on other models | You choose the leader. It chooses the rest, so that is part of what your choice costs | Money by the model that spent it. That is saved too, so it can be added |
-| 3 | The page never says which model is better. It shows every task as a dot, and gives no cost per merged PR under 5 decided tasks | You give harder tasks to stronger models, so a higher cost alone proves nothing. See [today's numbers](#what-the-first-19-tasks-say) | A verdict in words. It would be wrong now |
+| 3 | The page never says which model is better. It shows every task as a dot, and a row under 5 tasks gives no cost per merged PR | You give harder tasks to stronger models, so a higher cost alone proves nothing. See [today's numbers](#what-the-first-19-tasks-say) | A verdict in words. It would be wrong now |
 | 4 | Phase 1 saves only what disappears: cost, tokens, subagents, and whether the orchestrator skill was loaded | Merges are on GitHub. Failures, pauses, retries, checks and reports are in the ledger already | More can be saved, but the ledger is read as a whole many times a minute |
 | 5 | A subagent's role is saved in the worker's own words, such as "Review the change" | Your page shows it today, and it would go after 30 days. Nothing else that was said is kept | Only its kind, model and effort. Run details then lose the roles after 30 days |
 | 6 | A repo is marked when something is at least twice as common there as in your other repos, and happened 3 times or more | You see where to look without reading a table. There is no score, because nobody could say what it means | No marks, only the figures |
@@ -87,9 +87,10 @@ It is a line of its own and not part of the result, so that the same code serves
 one whose script was killed, and the runs from before this.
 
 **One function, `save()`**, in a new `core/spent.py`-like file (not that name, because `page/spent.py` has it). It
-goes through all runs that have a result and no `spent` line, and saves what is still there. It is called:
+goes through all runs that have ended and have no `spent` line, and saves what is still there. A claim without a result has ended too
+once a later claim of the same task took its place: its script died, and nobody wrote a result. It is called:
 
-- by `work()`, after the result is written;
+- by `work()`, after the result is written, also when the run was stopped from outside (in a `finally`, because `run_task` raises again then);
 - by `tidy_up`, after it wrote the result of a run whose script was gone;
 - by `watch` when it starts. An update starts it again, so the earlier runs are saved without you doing anything.
 
@@ -104,12 +105,16 @@ goes through all runs that have a result and no `spent` line, and saves what is 
   is out of date in autopilot's list doesn't show, as long as there was a told number.
 - **A subagent is in each part in which it spent something.** One that started just before a pause does its work after it. By its
   start alone, $1.80 of one run had no owner.
-- **Two prices are corrected with it**, in `PRICES` of `brake.py`: see [what was tried](#what-was-tried).
-- **Nothing to read, nothing saved.** No line is written then. The run is looked for again next time, which costs one look
+- **Three prices are corrected with it**, in `brake.py`: see [what was tried](#what-was-tried). For Haiku 5.5, `cost()` has to look at how long the prompt is.
+- **Never started is $0.** If Claude wasn't started, as when no worktree could be made, the result says so with `session_cost: 0`,
+  and the line is $0. The same goes for a session that can be read and has no request in this part. Else one such try would
+  leave the whole task without a known cost.
+- **Nothing to read, nothing saved.** No line is written when the session is gone and its result has no `session_cost`. The run is looked for again next time, which costs one look
   at the list of sessions. A run that never gets a line shows as "cost not known".
 - **The run also keeps `session_cost` in its result**: `total_cost_usd` from what `claude -p` prints. That is documented, and the
   session's file [is not](https://code.claude.com/docs/en/sessions): it "changes between versions". If the file
-  can't be read any more, the cost is still known, as the difference with the session's result before it. The line then says `told`, without `lead` and `agents`.
+  can't be read any more, the cost is still known: that total, less what is known to have been told before it, from an earlier
+  `session_cost` or the session's `told` lines. The line then says `told`, without `lead` and `agents`. If an earlier part has neither, no line is saved.
 - **A mistake here never costs a run.** It is caught, and `watch.log` says what went wrong. The result is written before it.
 - **If a run gets two lines**, because two programs saved at once, the last one counts.
 
@@ -130,28 +135,34 @@ tasks have a type, and older tasks are then only in "All kinds".
 
 | Figure | How it is worked out |
 |---|---|
-| Merged, "40 of 49" | PRs that were merged, of all tasks that are decided. Under it: how many wait for you |
-| Cost per merged PR | The cost of all runs of decided tasks, divided by the PRs merged. Tasks with a cost that isn't known are left out on both sides, and it says how many |
-| Failed tries, "5 of 63" | Sessions that ended as failed or stopped by the brake, of all sessions that say something about the task. A pause, a usage limit or a stop is none, as for `attempts` |
+| Merged, "40 of 49" | Merged tasks, of all decided tasks that aren't reviews of a PR. Under it: how many wait for you |
+| Cost per merged PR | The cost of all runs of decided tasks, divided by the PRs merged. Tasks with a cost that isn't known are left out on both sides here, and it says how many. They still count in "Merged" |
+| Failed tries, "5 of 63" | Sessions that ended as failed or stopped by the brake, of all sessions that say something about the task. A pause, a usage limit or a stop is none, as for `attempts`. Changes to a decision (`round`) aren't tries |
 | From finished to merged | The middle one of all times between the last report before the merge and the merge |
 
 **Words**
 
-- **Decided**: its PR was merged or closed, or its branch is on `main` or gone, or you removed the task after it ran. Merged
-  means on `main`, also for a stacked PR. A task that failed and waits for you isn't decided, but its failed tries count.
-- **A review of a PR that was there before** adds its cost to the first figure for cost, but no merged PR, and it isn't in
-  "Models and efforts". Without a type it is known by its PR: an earlier task made it, or the task's sources link it.
-- **A task belongs to the week of its last result**, a failed try or a pause to the week it ended in. Weeks begin on Monday, in local time.
+- **Decided**, asked in this order:
+  1. You removed the task and it was never done: given up.
+  2. It isn't done: not decided, but its failed tries count.
+  3. It has a PR: merged once that is on `main`, also for a stacked one, or closed.
+  4. It has no PR: merged if its branch had commits of its own and they are on `main`, else closed if the branch is gone.
+     `review_state` calls an empty branch merged, so that has to be asked first. An empty one counts nowhere. There is no
+     time of merging then, so it isn't in "From finished to merged".
+- **A review of a PR that was there before** is no merged task, and it isn't in "Models and efforts". Its cost is in "Cost per merged PR" if a task of autopilot
+  made that PR. A review of your own PR isn't in it. Without a type, a review is known by its PR: an earlier task made it, or the task's sources link it.
+- **The choice of time picks tasks** by their last result, and then all their tries and costs count, also older ones. Only the
+  table of phase 3 puts a failed try or a pause in the week it ended in. Weeks begin on Monday, in local time.
 - **Changes you sent to a decision** are runs of the same task, so their cost counts for it.
 
-**"Models and efforts"** has a row for each pair that led a decided task, the most used first: a dot for the cost of
-each task, the middle one that was merged, "20 of 26", the cost per merged PR, and the failed tries.
+**"Models and efforts"** has a row for each pair that led a run of a decided task, the most used first: a dot for each task it worked
+on, the middle one of those it got merged, "20 of 26", the cost per merged PR, and the failed tries.
 
-- A task that was closed or given up is a red diamond, so it doesn't depend on colour.
-- A dot stands for one task, with the cost of all its runs, in the row of who led its last report. The column with the cost per merged PR
-  goes by run: a failed try of Sonnet stays with Sonnet, also when Opus finished the task.
-- Under 5 decided tasks it says "too few" instead of the cost per merged PR.
-- With money spent and nothing merged it says "–", and the opened row says how much was spent.
+- **A dot is what this pair spent on one task.** If Sonnet failed and Opus finished it, the task has a dot in both rows, each with
+  its own money. The merge counts for the one that led the last report. So the dots and the column always agree.
+- A red diamond is a task that this pair didn't get merged: closed, given up, or finished by another. The shape says it without the colour.
+- Under 5 tasks it says "too few" instead of the cost per merged PR. From 5 on, with nothing merged, it says "–". The opened row
+  says how much was spent.
 - Pointing at a dot shows its task in the line of the legend, so nothing moves.
 - Opening a row shows how much went to subagents and to which models, how many decisions you changed, and its tasks.
   Each leads to its PR.
@@ -159,7 +170,8 @@ each task, the middle one that was merged, "20 of 26", the cost per merged PR, a
 **"Repos"** has a row for each repo: tasks, right the first time, failed tries, questions to you, reports with a check that
 failed or didn't run, and decisions the worker made per task.
 
-- "Right the first time" is done in its first session, without a question or a partly done result before.
+- "Right the first time" is done without a failed try, a question or a partly done result before. A pause, a usage limit or a stop
+  doesn't count against it, nor do changes you sent later.
 - Opening a row shows the latest five reasons, in the worker's words: why a try failed, which check didn't run and why, and what it
   asked. That is what you can fix. Each leads to its PR, or to the task if it is still in the queue.
 - The mark needs 5 tasks in this repo and 5 in the others together.
@@ -187,7 +199,8 @@ A table under the repos, with the latest 8 weeks, or 4 on a phone:
 - tries that failed, and that ran into a usage limit;
 - pauses by reason: a limit, you were working and it would run out, your usage couldn't be read, or you.
 
-The reasons come from the words in the ledger. They are fixed sentences in `pausing.py`, so a test keeps the two together.
+The reasons come from the words in the ledger. They are fixed sentences in `pausing.py`, `store.py` and `worker.py`, so a test keeps them
+together. A reason that none of them has goes in a row "Another reason", which shows only when there is one.
 Retries (`retry` lines) aren't a row: none was ever pressed, and the failed tries before them are there.
 
 This is last because today it would have one column. Build it when there are four weeks.
@@ -209,6 +222,9 @@ This is last because today it would have one column. Build it when there are fou
 Phase 1, with the tests' stand-ins:
 
 - [ ] Given a run that ends as done, failed, paused or at a limit, then one `spent` line follows its result, with its cost, models and subagents.
+- [ ] Given a run that was stopped from outside, then its line is there too.
+- [ ] Given a first try for which no worktree could be made and a second that costs $5, then the task costs $5.
+- [ ] Given a claim without a result and a later claim of the same task, then both runs get a line.
 - [ ] Given a session with a told cost of $2 at its pause and $5 at its end, then its two lines say $2 and $3.
 - [ ] Given a session that was killed before it told a cost, then its line is `counted`. When it goes on and tells $5 after $2 before the
       kill, then that part costs $3.
@@ -224,12 +240,14 @@ Phase 1, with the tests' stand-ins:
 Phases 2 and 3:
 
 - [ ] Given two merged tasks of $4 and $6, a closed one of $2 and an open one of $9, then it says "2 of 3" and $6.00.
-- [ ] Given a failed try of Sonnet for $3 and then Opus that gets it merged for $5, then Sonnet has $3 with nothing merged and Opus $5.
-- [ ] Given a review for $2 of a PR that another task made for $4, merged, then it says 1 merged, and $6.00.
-- [ ] Given 4 decided tasks for a model, then it says "too few". With 5 it says the cost.
+- [ ] Given a failed try of Sonnet for $3 and then Opus that gets it merged for $5, then the Sonnet row has a diamond at $3 and "0 of 1", and the Opus row a dot at $5 and "1 of 1".
+- [ ] Given a removed task that failed without a commit, then it is given up, not merged. While it still waits, it isn't decided.
+- [ ] Given a task done at once whose sent changes failed later, then it is right the first time, with no failed try.
+- [ ] Given a review for $2 of a PR that another task made for $4, merged, then it says "1 of 1" and $6.00.
+- [ ] Given a row with 4 tasks, then it says "too few". With 5 it says the cost.
 - [ ] Given a stacked PR that was merged into the one below, then it counts as merged only when that one is on `main`.
 - [ ] Given GitHub that can't be read, then the last known figures show, with the time of that reading.
-- [ ] Given a pause for each reason that `pausing.py` can give, then each is counted in its own row.
+- [ ] Given a pause for each reason that `pausing.py` can give, then each is counted in its own row, and an unknown one under "Another reason".
 - [ ] In a browser: each state of the mockup at 375, 1000 and 1280 px, dark and light, by mouse and by keyboard only.
       Nothing scrolls sideways.
 
@@ -238,7 +256,7 @@ Phases 2 and 3:
 
 ## With the other specs
 
-- **[Groups](2026-12-31-group-tasks-design.md)** wants a `cost` in each result. It becomes this `spent` line. Its open question is answered: after a
+- **[Groups](2026-12-31-group-tasks-design.md)** wanted a `cost` in each result. It becomes this `spent` line, and that spec now says so. Its open question is answered: after a
   pause, Claude Code gives the total so far. A group's run is one line, and counts as one PR and one task here.
 - **[The session view](2026-12-31-session-view-design.md)** has the rule "numbers are kept, words are not". This keeps to it, but for the role of a subagent (5).
 - **[Task types](2026-12-31-task-types-design.md)** give the choice of a kind. Build them before phase 2, or it can't compare like with like.
@@ -278,9 +296,9 @@ On 1 January 2027, with Claude Code 2.1.358. A trial of `save()` ran outside the
 | Counting the tokens, against what Claude Code told | Within 1% in 17 of the 19 sessions. One was 4% too low, because a request is missing in its file. One was 17% too high, because of a price |
 | A tiny session: twice resumed, then stopped, resumed, killed hard, and resumed | The cost is always the total so far. A stop still wrote it. After the hard kill that part was missing, and in every later total too |
 
-**Two prices in `brake.py` are out of date**, against the [price list](https://platform.claude.com/docs/en/about-claude/pricing) of 1 January 2027:
-Sonnet 5.5 and 5.6 read the cache for $0.10, not $0.20, and Haiku 5.5 costs a fifth of what is there for prompts up to
-100,000 tokens. The brake counts them too high, so it could stop such a session too early.
+**Three prices in `brake.py` are out of date**, against the [price list](https://platform.claude.com/docs/en/about-claude/pricing) of 1 January 2027:
+Sonnet 5.5 and 5.6 read the cache for $0.10, not $0.20. Fable 5.1 reads it for $0.25, not $1. Haiku 5.5 costs a fifth of what is there
+for prompts up to 100,000 tokens. The brake counts them too high, so it could stop such a session too early.
 
 ## Not certain
 
