@@ -46,13 +46,15 @@ export function icon(what, className = '') {
   return t.content.firstChild
 }
 
-export const COLOUR = {Done: '--green', Question: '--amber', 'Partly done': '--soft', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', 'Too fast': '--red', Paused: '--soft', Running: '--green', Review: '--blue'}
+// The colour of each status.
+export const TONE = {Done: 'green', Running: 'green', Question: 'amber', Review: 'blue', Failed: 'red', 'Too fast': 'red', 'Hit a usage limit': 'red', Stopped: 'red', 'Partly done': 'soft', Paused: 'soft'}
 
 export const clock = m => new Date(m).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})
 
 export const date = m => new Date(m).toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'})
 
 export const length = ms => { const m = Math.round(ms / 6e4); return (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min' }
+export const since = from => length(Math.max(0, Date.now() - from))
 
 let quiet
 
@@ -61,6 +63,8 @@ export function say(text) {
   clearTimeout(quiet)
   quiet = setTimeout(() => $('said').textContent = '', 6000)
 }
+
+export const HOW_TO_ADD = 'Add a task, or say \u201cqueue it\u201d about an idea or a spec in any of your repos.'
 
 export const upper = text => text && text[0].toUpperCase() + text.slice(1)
 
@@ -88,8 +92,10 @@ export function put(parent, ...kids) {
 
 // The pieces that every screen is made of.
 export const title = (text, className = '') => el('h1', {id: 'title', tabIndex: -1, className}, text)
-export const chip = (word, colour = COLOUR[word]) => el('span', {className: 'chip', style: `color:var(${colour || '--soft'})`}, word)
+export const chip = (word, tone = TONE[word]) => el('span', {className: `chip ${tone}`}, word)
+export const label = word => el('span', {className: `kind ${TONE[word]}`}, word)
 export const link = (id, href, props, ...kids) => el('a', {id, href, ...props}, ...kids)
+export const outside = (id, href, className, text) => link(id, href, {className, target: '_blank', rel: 'noreferrer'}, text)
 export const panel = (className, ...kids) => el('section', {className: `panel ${className}`}, ...kids)
 export const head = (id, href, name, props, ...kids) => link(id, href, {className: 'head', ...props}, el('h2', {}, name), ...kids, icon('go'))
 export const several = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

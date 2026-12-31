@@ -162,5 +162,5 @@ class Rules(unittest.TestCase):
         self.assertLessEqual({"limited", "paused", "runaway", "stopped"}, given)
         given |= set(worker.REPORT["properties"]["status"]["enum"])
         self.assertLessEqual(given, set(say.STATUSES))
-        colours = re.search(r"const COLOUR = \{(.*?)\}", (ROOT / "page" / "dom.js").read_text())[1]
-        self.assertLessEqual({say.label(s) for s in say.STATUSES}, {a or b for a, b in re.findall(r"(?:'([^']+)'|(\w+)): '--", colours)})
+        colours = re.search(r"const TONE = \{(.*?)\}", (ROOT / "page" / "dom.js").read_text())[1]
+        self.assertLessEqual({say.label(s) for s in say.STATUSES}, {a or b for a, b in re.findall(r"(?:'([^']+)'|(\w+)): '", colours)})

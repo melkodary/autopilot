@@ -2,7 +2,7 @@
 import {checking, queue, trouble} from './data.js'
 import {taskAt} from './address.js'
 import {draw} from './deck.js'
-import {$, COLOUR, chip, date, el, icon, length, link, panel, put, reading, title, wrong} from './dom.js'
+import {$, HOW_TO_ADD, chip, date, el, icon, label, link, panel, put, reading, since, title, upper, wrong} from './dom.js'
 import {drag, moveByKey} from './move.js'
 import {nightsList, rows, tiles} from './side.js'
 import {pauseButton, refusal} from './task.js'
@@ -29,16 +29,16 @@ export const blank = () => panel('wide', el('p', {className: 'soft body'}, 'Read
 
 export function runningPanel() {
   const t = queue.running
-  return t && panel('wide row running', chip(t.pausing ? 'Pausing' : 'Running', '--green'), link(`row-${t.id}`, taskAt(t.id), {className: 'big grow'}, t.name),
-    el('span', {className: 'mono small soft'}, `${length(Math.max(0, Date.now() - t.from))} \u00b7 ${t.repo}`), pauseButton(t), refusal(t.id))
+  return t && panel('wide row running', chip(t.pausing ? 'Pausing' : 'Running', 'green'), link(`row-${t.id}`, taskAt(t.id), {className: 'big grow'}, t.name),
+    el('span', {className: 'mono small soft'}, `${since(t.from)} \u00b7 ${t.repo}`), pauseButton(t), refusal(t.id))
 }
 
 const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
 const review = n => n.left.length ? 'Left for you' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
 const CELLS = {  // what stands before a task's name, under it and after it
-  needs: n => [el('span', {className: 'kind', style: `color:var(${COLOUR[n.kind]})`}, n.kind), n.ask, SHORT[n.kind] || review(n)],
+  needs: n => [label(n.kind), n.ask, SHORT[n.kind] || review(n)],
   next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), '', t.led], paused: t => [null, t.note], waiting: t => [null, t.note],
-  done: t => [null, '', `${t.how[0].toUpperCase()}${t.how.slice(1)}, ${date(t.at)}`]}
+  done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
 
 function grip(t) {
   const label = `Move ${t.name}: drag it, or use the up and down arrow keys`
@@ -67,7 +67,7 @@ export function queueScreen() {
   const screen = main => ({trail: [['Queue', '#queue']], main, side: [tiles('running', 'needs', 'next', 'night'), nightsList()]})
   if (!queue) return screen(checking() ? [title('The queue'), blank()] : wrong(trouble ? 'The queue can\u2019t be read now.' : 'There is no queue.'))
   const groups = rows(queue), size = inLine(groups).length, everything = Object.values(groups).flat()
-  if (!everything.length) return screen(reading('The queue is empty', 'Add a task, or say \u201cqueue it\u201d about an idea or a spec in any of your repos.'))
+  if (!everything.length) return screen(reading('The queue is empty', HOW_TO_ADD))
   search.hidden = size < 10 && !filtered()
   put(repos, ['', ...queue.form.repos.filter(r => r === repo || everything.some(t => t.repo === r))].map(r => el('button', {className: 'key', id: `repo-${r}`, ariaPressed: String(r === repo), onclick: () => { repo = r; draw() }},
     r ? `${r} ${inLine(groups).filter(t => t.repo === r).length}` : 'All repos')))

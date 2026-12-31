@@ -88,6 +88,7 @@ class Page(Base):
             (folder / f"s/subagents/{file}.jsonl").write_text(json.dumps(said(at)) + "\n")
         second, first = (n["tasks"][0] for n in self.ui("data.nights()"))
         self.assertEqual((first["cost"], first["agents"]), ("$1.50 at API prices", [{"role": "Review it", "on": "Opus, high effort"}]))
+        self.assertEqual({first["task"], second["task"]}, {"t"})  # how the task's own page finds its runs
         self.assertEqual((second["cost"], second["agents"]), ("At least $2.50 at API prices", [
             {"role": "Find it", "on": "Explore, Haiku 5.5"}, {"role": "Fix it", "on": ""}]))
         self.assertEqual((first["skill"], second["skill"]), (False, False))
