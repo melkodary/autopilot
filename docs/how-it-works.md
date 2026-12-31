@@ -37,7 +37,7 @@ Only one task runs at a time. With the switch on, the next one starts once all o
 The page says what it waits for, and counts down the minutes until you count as away. Switching autopilot off lets a
 running task finish.
 
-**Order.** Paused tasks go on first. Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
+**Order.** Paused tasks go on first, then [changes you sent](#changing-a-decision). Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
 it finishes the repos it began that day, then goes to the one left longest.
 
 **"Run now"** ignores the switch, whether you are away, the marks for starting and the results that wait for your review. It doesn't ignore
@@ -89,8 +89,8 @@ counts as one result waiting for your review, and is at most three PRs high.
 
 Merge from the bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it and
 points them at `main`: every five minutes while its switch is on, else when you run a task yourself. The
-page says when to wait before merging the next one. Conflicts are left to you. To change something in a PR, queue a new task that
-links it.
+page says when to wait before merging the next one. Conflicts are left to you. To change what a worker decided, [send the change to its session](#changing-a-decision). For
+anything else in a PR, queue a new task that links it.
 
 ## Changing a decision
 
@@ -98,9 +98,16 @@ A worker decides what its task left open. On a finished task, "Go through them" 
 
 - **"Keep it"** goes on to the next open one. **"Do it the other way"** takes the other choice the worker named, and "Do it like this"
   takes your own words. Reports from before this have no other choice to take.
-- **"What you want changed"** lists the changes. "Queue as a new task" fills in the form for a task that makes them, in the same PR while
-  that is open. Nothing is queued until you add it. If you remove that task, the changes are yours to send again.
-- **"Merge" asks first** while changes to that PR aren't in a task, or are in one that isn't done.
+- **"What you want changed"** lists the changes. They all go to the session that made the PR, which adds them to it. "Make them now" is
+  like "Run now". "Queue them" waits like any task, but goes before new ones and doesn't wait for your reviews.
+- **While they wait, are made or are paused**, the PR can't be merged here and the decisions can only be read. "Take them back" keeps
+  your marks and words.
+- **What comes back** is a new report on the whole PR. Each change says how it is now, or why it wasn't made. New decisions come
+  at the end.
+- **If it fails**, the task stays done, with its first report. A usage limit or a stop isn't a failure: it goes on by itself.
+- **"Queue as a new task"** is there instead when the session can't go on: Claude Code deleted it, its branch is gone, or the PR is
+  merged or closed. It fills in the form, and nothing is queued until you add it. A worktree that is gone is made again.
+- **"Merge" asks first** while changes to that PR aren't sent, or are in a new task that isn't done.
 
 A decision you leave open stays as it is.
 
@@ -133,7 +140,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - Besides `/queue`, three [skills](../skills) work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result and per merge on the page.
+- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, and each time you send changes or take them back.
 - What you said of each decision is in `local/decisions/`, one file per session. Nothing removes them.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
 
@@ -145,7 +152,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - **What it reads**: `taskfile.py`, `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next)
 - **PRs**: `stacking.py`, `merging.py`
-- **What you said of a worker's decisions**: `decisions.py`
+- **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session)
 - **A run**: `worker.py`, `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 

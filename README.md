@@ -16,7 +16,7 @@ flowchart LR
   worker --> pr[PR and report]
   pr --> you{You}
   you -- merge --> main[main]
-  you -- queue a change --> queue
+  you -- change a decision --> worker
 ```
 
 ## Features

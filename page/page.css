@@ -136,7 +136,7 @@ div.fold{padding-left:44px}
 .strip a{flex:1;padding:19px 0;margin:-10px 0}
 .strip i{display:block;height:6px;border-radius:2px;background:var(--line)}
 .strip [aria-current] i{outline:2px solid var(--text);outline-offset:2px}
-.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .task,.strip .changed{background:var(--blue)}.strip .not{background:var(--red)}
+.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .task,.strip .changed{background:var(--blue)}.strip .changed{box-shadow:none}.strip .not{background:var(--red)}
 .card{padding:18px 20px 20px;gap:16px}
 .card h1{font-size:23px;max-width:34ch}
 .card .why{max-width:70ch}

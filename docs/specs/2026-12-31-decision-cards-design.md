@@ -1,7 +1,7 @@
 # Decision cards, and a way to discuss them with the session
 
-**Status:** approved by the owner on 31 December 2026, with the assumed answers as written. [Phase 1](#phases) was built the same
-day. Phases 2 and 3 are not built. Open the
+**Status:** approved by the owner on 31 December 2026, with the assumed answers as written. [Phases 1 and 2](#phases) were built the same
+day. Phase 3 is not built. Open the
 [mockups](mockups/2026-12-31-decision-cards.html) in a browser: the yellow bar switches between the screens, their
 states, and dark and light. The mockups are the reference for the look, and this spec for the behaviour.
 
@@ -312,32 +312,32 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`. The number is the ph
 - [x] (1) Given changes that aren't sent, then "Merge" asks first. Given changes added as a new task, then their
       cards say so and link it, they can't be added again, and "Merge" names that task until it is done.
 - [x] (1) Given a partly done task, then it has the plain list and no cards.
-- [ ] (2) Given 2 sent changes, a paused task and 3 ready ones, then the paused one goes first, the changes second.
-- [ ] (2) Given "Make them now" with autopilot switched off and usage between "Start below" and "Pause at", then it
+- [x] (2) Given 2 sent changes, a paused task and 3 ready ones, then the paused one goes first, the changes second.
+- [x] (2) Given "Make them now" with autopilot switched off and usage between "Start below" and "Pause at", then it
       runs. Given usage over "Pause at", then it is refused.
-- [ ] (2) Given a repo with 2 results waiting for review, then sent changes for one of them still run.
-- [ ] (2) Given a follow-up that ends well, then the worker was started with the task's session, there is one card
+- [x] (2) Given a repo with 2 results waiting for review, then sent changes for one of them still run.
+- [x] (2) Given a follow-up that ends well, then the worker was started with the task's session, there is one card
       for the task, its report is the new one, the changed decisions say how they are now, and the new ones come
       after the last number.
-- [ ] (2) Given a follow-up that fails, runs away, is stopped, hits a limit, is paused, or whose script is killed,
+- [x] (2) Given a follow-up that fails, runs away, is stopped, hits a limit, is paused, or whose script is killed,
       then the task still counts as done with its open PR, a task after it still waits for the merge, and the table
       above holds.
-- [ ] (2) Given a removed worktree, then it is made again from the branch and the same session goes on. The same if
+- [x] (2) Given a removed worktree, then it is made again from the branch and the same session goes on. The same if
       the folder was deleted by hand, or the branch is only on GitHub. Given a branch that is gone in both places, a
       deleted session, or a PR merged after sending, then no worker does the changes, nothing starts again by
       itself, and the overview offers a new task.
-- [ ] (2) Given a task stacked on another PR, when its changes are made and the lower PR is merged, then its PR is
+- [x] (2) Given a task stacked on another PR, when its changes are made and the lower PR is merged, then its PR is
       pointed at `main` and brought up to date, as before.
-- [ ] (2) Given changes that were sent, paused and taken back, when others are sent, then the worker gets only the
+- [x] (2) Given changes that were sent, paused and taken back, when others are sent, then the worker gets only the
       new ones.
-- [ ] (2) Given a build and a review task on one PR, when changes for the build wait or run, then "Merge" is refused
+- [x] (2) Given a build and a review task on one PR, when changes for the build wait or run, then "Merge" is refused
       on both.
-- [ ] (2) Given a second usage limit in the same session, then it waits for the new reset. Given a worker that used
+- [x] (2) Given a second usage limit in the same session, then it waits for the new reset. Given a worker that used
       $19 and ended a minute ago, when its changes are made now, then the brake doesn't stop it.
-- [ ] (2) Given a night with a finished task and its failed follow-up, then its headline still counts the task as
+- [x] (2) Given a night with a finished task and its failed follow-up, then its headline still counts the task as
       done.
-- [ ] (2) Given sent changes that wait, then "Merge" is refused, and works again once they are taken back.
-- [ ] (2) Given two follow-ups in a row, then the numbers stay, and each night's row has its own cost.
+- [x] (2) Given sent changes that wait, then "Merge" is refused, and works again once they are taken back.
+- [x] (2) Given two follow-ups in a row, then the numbers stay, and each night's row has its own cost.
 - [ ] (3) Given a session, when three questions are asked on two cards, then one copy is made, the answers come in
       order and on the right cards, and the session's file hasn't changed.
 - [ ] (3) Given a copy, then it was started with only the three tools for reading, for the first question and the
