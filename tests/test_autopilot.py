@@ -859,10 +859,10 @@ class StackStarting(Stacking):
         self.build("a")
         self.open["a"][1] = "MERGED"
         self.sync()
-        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import shell, store, tasks
+        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import look, shell, store
 calls, gh = [], shell.gh
 shell.gh = lambda *args: calls.append(1) or (gh(*args) if len(calls) == 1 else (1, ""))
-tasks.look(store.load_config())"""
+look.look(store.load_config())"""
         p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
         self.assertEqual(p.stderr, "")
 

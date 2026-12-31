@@ -22,8 +22,10 @@ from pathlib import Path
 import always
 import github
 import store
+import taskfile
 import tasks
 import brake
+import look
 import restart
 import say
 import stacking
@@ -162,46 +164,56 @@ def where(repo, result):
     return stacked(repo, result) if result.get("pr") else f"On the branch {result['branch']}." if result.get("branch") else ""
 
 
-def queue():
-    config = store.load_config()
-    root, queued = Path(config["root"]), tasks.look(config)
-    states, refs, needs = {t["id"]: t["state"] for t in queued}, {}, []
-    recent = []
-    last = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
-            for t in queued if t["state"].startswith(tasks.STUCK)}
-    for r in (last | store.last_results()).values():
-        state, report = states.get(r["task"], ""), sections(r)
+def cards(config, queued):
+    """What needs the owner, and what was merged or closed lately."""
+    root, states, refs, needs, recent = Path(config["root"]), {t["id"]: t["state"] for t in queued}, {}, [], []
+    stuck = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
+             for t in queued if t["state"].kind in look.STUCK}
+    for r in (stuck | store.last_results()).values():
+        report = sections(r)
         told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}}
-        card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr"), **told}
+        title = name(r["task"], r["repo"])
         ended = r["status"] == "done" and outcome(root, refs, r)
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
-            recent.append({"id": r["task"], "built": report["built"], "name": card["title"], "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
+            recent.append({"id": r["task"], "built": report["built"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
                            "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
-        elif ended:
-            needs.append({**card, "kind": "Review", "text": report["built"], "hint": where(root / r["repo"], r)})
-        elif state.startswith("blocked"):
-            q = report["question"]
-            needs.append({**card, "kind": "Question", "title": q["ask"] or card["title"], "text": q["why"],
-                          "recommend": q["recommend"], "pr": None, "stuck": True,
-                          "hint": "Add your answer to the task and it runs again."})
-        elif state.startswith("partial"):
-            needs.append({**card, "kind": "Partly done", "text": report["built"], "stuck": True,
-                          "hint": where(root / r["repo"], r)})
-        elif state.startswith("failed"):
-            needs.append({**card, "kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again."
-                          if state.startswith("failed to end") else f"It failed and has no attempts left. The last error: {r['error']}",
-                          "stuck": True})
-        elif state.startswith("runaway"):
-            needs.append({**card, "kind": "Too fast", "text": f"Autopilot stopped it, because {r['error']}. Nothing starts it again until you try again.",
-                          "hint": where(root / r["repo"], r), "stuck": True})
+        elif ended or r["task"] in stuck:
+            card = {"task": r["task"], "repo": r["repo"], "title": title, "pr": r.get("pr"), **told}
+            needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
     recent = sorted(reversed(recent), key=lambda r: -r["at"])  # of two in the same second, the later one first
     kinds = ("Too fast", "Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
-    ready, paused = [t for t in queued if t["state"] == "ready"], [t for t in queued if t.get("paused") and t["state"] != "running"]
+    return needs, recent[:RECENT]
+
+
+def need(kind, r, report, repo):
+    """What the card of a finished or stuck task says."""
+    if kind == look.Kind.DONE:
+        return {"kind": "Review", "text": report["built"], "hint": where(repo, r)}
+    if kind == look.Kind.BLOCKED:
+        q = report["question"]
+        return {"kind": "Question", "text": q["why"], "recommend": q["recommend"], "pr": None, "stuck": True,
+                "hint": "Add your answer to the task and it runs again."} | ({"title": q["ask"]} if q["ask"] else {})
+    if kind == look.Kind.PARTIAL:
+        return {"kind": "Partly done", "text": report["built"], "stuck": True, "hint": where(repo, r)}
+    if kind == look.Kind.RUNAWAY:
+        return {"kind": "Too fast", "text": f"Autopilot stopped it, because {r['error']}. Nothing starts it again until you try again.",
+                "hint": where(repo, r), "stuck": True}
+    if kind == look.Kind.ORPHANED:
+        return {"kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again.",
+                "stuck": True}
+    return {"kind": "Failed", "text": f"It failed and has no attempts left. The last error: {r['error']}", "stuck": True}
+
+
+def queue():
+    config = store.load_config()
+    queued, now = look.look(config), store.running(config)
+    needs, recent = cards(config, queued)
+    ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
     paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
-    now, tonight = store.running(config), tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
-    waiting = [t for t in queued if t not in tonight and t not in paused and not t["state"].startswith(tasks.STUCK)
+    tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
+    waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in look.STUCK
                and not (now and now["task"] == t["id"])]
 
     def called(id):
@@ -209,20 +221,10 @@ def queue():
         return name(id, next((r["name"] for r in config["repos"] if id.startswith(f"{r['name']}-")), ""))
 
     def why(t):
-        text = t["state"]
+        text = t["state"].text
         for id in t.get("after", []):
             text = text.replace(f"waits for {id}", f"waits for {called(id)}")
         return say.upper(text)
-
-    # What a new task can wait for: one still in the queue, or one waiting for its merge.
-    earlier = {t["id"]: t["repo"] for t in queued if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
-    form = {"repos": [r["name"] for r in config["repos"]], "efforts": tasks.EFFORTS, "chosen": config["orchestrator"],
-            "models": list(dict.fromkeys([*tasks.MODELS, config["orchestrator"]["model"]])),
-            "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}", "repo": repo} for i, repo in earlier.items()]}
-    edit = {t["id"]: {"name": name(t["id"], t["repo"]), "task": t["instruction"], "sources": "\n".join(t["sources"]),
-                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
-                      "repo": t["repo"], "stack": t["stack"]}
-            for t in queued if t["repo"] in form["repos"] and t not in paused and not (now and now["task"] == t["id"])}
 
     def about(t):
         return {"led": f"{t['model'].capitalize()}, {t['effort']} effort", "task": t["instruction"], "sources": t["sources"],
@@ -230,17 +232,37 @@ def queue():
 
     def item(t, note=""):
         return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "note": note, **about(t),
-                "ready": t["state"] == "ready", "able": bool(t.get("able")) and not now}
+                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not now}
 
     def doing(claim):
         t = next((t for t in queued if t["id"] == claim["task"]), None)
+        asked = store.asked(claim["session"]).exists()
         return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)),
-                "pausing": (store.PAUSES / claim["session"]).exists() or store.asked(claim["session"]).exists(), "asked": store.asked(claim["session"]).exists()}
+                "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
-    return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner"))} for t in paused], "recent": recent[:RECENT],
-            "fable_next": any("fable" in t["model"] for t in tonight),
+    return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not (now and now["task"] == t["id"])]),
+            "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner"))} for t in paused],
+            "recent": recent, "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
+
+
+def form(config, queued, needs):
+    """What can be chosen for a new task."""
+    # What it can wait for: one still in the queue, or one waiting for its merge.
+    earlier = {t["id"]: t["repo"] for t in queued if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
+    return {"repos": [r["name"] for r in config["repos"]], "efforts": taskfile.EFFORTS, "chosen": config["orchestrator"],
+            "models": list(dict.fromkeys([*taskfile.MODELS, config["orchestrator"]["model"]])),
+            "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}", "repo": repo} for i, repo in earlier.items()]}
+
+
+def editable(config, queued):
+    """{task: what the form shows of it}"""
+    repos = {r["name"] for r in config["repos"]}
+    return {t["id"]: {"name": name(t["id"], t["repo"]), "task": t["instruction"], "sources": "\n".join(t["sources"]),
+                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
+                      "repo": t["repo"], "stack": t["stack"]}
+            for t in queued if t["repo"] in repos}
 
 
 def stamp(text):
@@ -250,11 +272,11 @@ def stamp(text):
 def open_task(task_id):
     """Opens the task and the notes it names, all as text."""
     config = store.load_config()
-    task = next((t for t in tasks.load_tasks(config) if t["id"] == task_id and not t["problem"]), None)
+    task = next((t for t in taskfile.load_tasks(config) if t["id"] == task_id and not t["problem"]), None)
     if not task:
         return "That task isn't in the queue any more. Reload the page."
     files = [Path(config["root"]) / task["repo"] / f for f in task["sources"]
-             if f.endswith(".md") and not tasks.LINK.fullmatch(f)]
+             if f.endswith(".md") and not taskfile.LINK.fullmatch(f)]
     missing = [f.name for f in files if not f.is_file()]
     subprocess.run(["open", "-t", store.QUEUE / f"{task_id}.toml", *(f for f in files if f.is_file())], check=True)
     return f"{', '.join(missing)} isn't in your checkout. Pull main in that repo first." if missing else None
@@ -262,7 +284,7 @@ def open_task(task_id):
 
 def try_again(task_id):
     # Editing the task already gave it a fresh start: nothing left to do.
-    if any(t["id"] == task_id and t["state"] == "ready" for t in tasks.look(store.load_config())):
+    if any(t["id"] == task_id and t["state"].kind == look.Kind.READY for t in look.look(store.load_config())):
         answers["/queue"].forget()
         return None
     return change(tasks.retry, name=task_id)

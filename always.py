@@ -21,6 +21,7 @@ import store
 import tasks
 import worker
 import brake
+import look
 import owner
 import restart
 import say
@@ -74,7 +75,7 @@ class Watch:
         """What is ready, in order. Asks GitHub only when a file changed, or after five minutes."""
         files = sorted((str(p), p.stat().st_mtime_ns) for p in [*store.QUEUE.glob("*.toml"), store.ORDER, store.LEDGER, store.LOCAL / "config.json"] if p.exists())
         if files != self.seen or time.time() - self.looked > GITHUB:
-            ready = [t for t in tasks.look(config) if tasks.can_start(t)]
+            ready = [t for t in look.look(config) if tasks.can_start(t)]
             self.found = tasks.plan(ready, store.events("claim"), None)
             self.seen, self.looked = files, time.time()
         return self.found

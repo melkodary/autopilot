@@ -10,7 +10,7 @@ from pathlib import Path
 import github
 import shell
 import store
-import tasks
+import taskfile
 
 over = set()  # sessions whose PR is merged, so nobody has to ask GitHub again
 
@@ -22,7 +22,7 @@ def catch_up(config):
     if not todo:
         return
     now = store.running(config)
-    at_work = [s for t in tasks.load_tasks(config) if now and t["id"] == now["task"] for s in t.get("sources", [])]
+    at_work = [s for t in taskfile.load_tasks(config) if now and t["id"] == now["task"] for s in t.get("sources", [])]
     with (store.LOCAL / "stack.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

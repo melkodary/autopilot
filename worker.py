@@ -15,6 +15,7 @@ import pausing
 import shell
 import stacking
 import store
+import taskfile
 import tasks
 
 CUT_OFF = "You were stopped in the middle of a step, and can go on now. Look at what is there, then finish your task and report."
@@ -245,46 +246,90 @@ def launch(task, cwd, session, worktree, hours, pause):
     return report, models, None if report else "the worker gave no report"
 
 
-def work(run, skip=(), only=None):
-    config = store.load_config()
-    by_hand = run.endswith(store.BY_HAND)
-    # Held until this script ends, so two runs can't pick the same task.
+def take_over():
+    """The lock, so two runs can't pick the same task. None if another run has it."""
     lock = store.take_lock()
     if not lock and (left := store.left_behind()) and not any(store.at_work(c) for c in left):
         lock = store.take_lock(3 * GRACE)  # `watch` holds it to stop a worker whose script is gone
-    if not lock:
-        return {"next": None, "reason": "another run is at work"}
-    if not by_hand and store.controls()["held"]:
-        return {"next": None, "reason": "the owner switched autopilot off on the page"}
-    if not by_hand and (why := store.stopped_itself()):
-        return {"next": None, "reason": f"it stopped itself, because {why}"}
+    return lock
+
+
+def end_on_signals():
+    """A stop from outside ends the worker too, and is written down."""
+    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
     def interrupted(number, frame):
-        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        for sig in signals:
             signal.signal(sig, signal.SIG_IGN)
         sys.exit(f"stopped from outside ({signal.Signals(number).name})")
 
-    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+    for sig in signals:
         signal.signal(sig, interrupted)
 
-    if by_hand:  # `watch` does this itself, all the time, but it may be off
-        stacking.catch_up(config)
+
+def pick(run, skip, only):
+    """What to run, as tasks.pick() gives it. Looking takes seconds, and the owner may have removed or edited the
+    task meanwhile: then it looks again."""
     while True:
         found = tasks.pick(run, skip, only)
         task = found["next"]
         if not task:
             return found
-        # Looking takes seconds, and the owner may have removed or edited the task meanwhile.
         try:
             text = (store.QUEUE / f"{task['id']}.toml").read_text()
         except FileNotFoundError:
             continue
-        if tasks.version(text, store.retries(task["id"])) == task["version"]:
-            break
+        if taskfile.version(text, store.retries(task["id"])) == task["version"]:
+            return found
+
+
+def how_it_ended(report, error, broke, by_owner):
+    """(its status, what went wrong or None, whether the owner's pause cut it off before its next step)"""
+    # Only a stop is free. A mistake would come back, so it has to count as a failure.
+    if report:
+        return report["status"], error, False
+    if isinstance(error, Paused):
+        return "paused", error, False
+    if isinstance(error, Runaway):
+        return "runaway", error, False
+    if isinstance(error, Lost):  # so it starts again, on the branch it left
+        return "stopped", f"the paused session can't go on: {error}", False
+    if isinstance(broke, (SystemExit, KeyboardInterrupt)):
+        status = "stopped"
+    else:
+        status = "limited" if USAGE_LIMIT.search(error) else "failed"
+    if by_owner and status != "failed":
+        return "paused", error, True  # it must not start again by itself
+    return status, error, False
+
+
+def work(run, skip=(), only=None):
+    """Runs the next task to its end. Returns its result, or why nothing runs."""
+    config, by_hand = store.load_config(), run.endswith(store.BY_HAND)
+    lock = take_over()  # held until this returns
+    if not lock:
+        return {"next": None, "reason": "another run is at work"}
+    with lock:
+        if not by_hand and store.controls()["held"]:
+            return {"next": None, "reason": "the owner switched autopilot off on the page"}
+        if not by_hand and (why := store.stopped_itself()):
+            return {"next": None, "reason": f"it stopped itself, because {why}"}
+        end_on_signals()
+        if by_hand:  # `watch` does this itself, all the time, but it may be off
+            stacking.catch_up(config)
+        found = pick(run, skip, only)
+        if not found["next"]:
+            return found
+        result = run_task(config, run, found["next"])
+        return {**result, "attempt": found["next"]["attempt"], "held": found["held"]}
+
+
+def run_task(config, run, task):
+    """Starts or goes on with this task's session, and writes down its claim and its result."""
     cwd, going_on = Path(config["root"]) / task["repo"], task["paused"]
     session = going_on["session"] if going_on else str(uuid.uuid4())
     worktree = f"autopilot-{task['id'][:50]}-{session[:4]}"
-    branch = f"worktree-{worktree}"
+    branch, by_hand = f"worktree-{worktree}", run.endswith(store.BY_HAND)
     pause = pausing.Pause(config, session, by_hand)
     if by_hand:
         pause.check()
@@ -303,23 +348,7 @@ def work(run, skip=(), only=None):
     by_owner = pause.asked.exists()
     pause.clear()
 
-    # Only a stop is free. A mistake would come back, so it has to count as a failure.
-    lost, cut = isinstance(error, Lost), False
-    stopped = isinstance(broke, (SystemExit, KeyboardInterrupt)) or lost
-    if report:
-        status = report["status"]
-    elif isinstance(error, Paused):
-        status = "paused"
-    elif isinstance(error, Runaway):
-        status = "runaway"
-    elif stopped:
-        status = "stopped"
-        if lost:  # so it starts again, on the branch it left
-            error = f"the paused session can't go on: {error}"
-    else:
-        status = "limited" if USAGE_LIMIT.search(error) else "failed"
-    if by_owner and status in ("stopped", "limited") and not lost:
-        status, cut = "paused", True  # it ended before its next step, and must not start again by itself
+    status, error, cut = how_it_ended(report, error, broke, by_owner)
     branch = own_branch(cwd, going_on["branch"] if going_on else branch, report and report["branch"])
     link = github.PR_URL.search(report["pr"]) if report else None
     pr = link[0] if link else None if status in ("stopped", "paused") else github.find_pr(cwd, branch)
@@ -337,7 +366,7 @@ def work(run, skip=(), only=None):
     if status == "done" and file.exists():
         store.FINISHED.mkdir(exist_ok=True)
         file.rename(store.FINISHED / file.name)
-    return {**result, "attempt": task["attempt"], "held": found["held"]}
+    return result
 
 
 def run_now(name):
