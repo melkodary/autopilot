@@ -35,36 +35,37 @@ import ui
 import worker
 
 
-def cmd_go_on(args):
+def go_on():
     store.go_on()
     return {"ok": True}
 
 
-def cmd_let_go(args):
-    return {"let_go": brake.let_go(args.session)}
+def let_go(session):
+    return {"let_go": brake.let_go(session)}
 
 
-def cmd_hook(args):
-    if args.how == "on" and (store.ROOT / ".git").is_file():
-        sys.exit("this is a worktree, which may be removed. Do this from the main checkout")
-    brake.connect(args.how == "on")
-    return {"hook": args.how, "in": str(brake.SETTINGS)}
+def hook(how):
+    if how == "on":
+        store.refuse_in_worktree()
+    brake.connect(how == "on")
+    return {"hook": how, "in": str(brake.SETTINGS)}
 
 
-def cmd_always(args):
-    return getattr(always, args.cmd)(args)
-
-
-def cmd_page(args):
+def page(port):
     try:
-        ui.serve(args.port)
+        ui.serve(port)
     except KeyboardInterrupt:
         sys.exit()
     except OSError as err:
         if err.errno != errno.EADDRINUSE:
             raise
-        sys.exit(f"The page is probably already running: open http://localhost:{args.port}\n"
-                 f"If something else is using that port, add --port {args.port + 1}")
+        raise store.Refused(f"The page is probably already running: open http://localhost:{port}\n"
+                            f"If something else is using that port, add --port {port + 1}") from None
+
+
+COMMANDS = {"list": tasks.listing, "next": tasks.pick, "work": worker.work, "add": tasks.add, "edit": tasks.edit, "order": tasks.order,
+            "run": worker.run_now, "retry": tasks.retry, "remove": tasks.remove, "page": page, "go-on": go_on, "let-go": let_go,
+            "hook": hook, "on": always.on, "off": always.off, "watch": always.watch}
 
 
 def main():
@@ -83,7 +84,7 @@ def main():
     s.add_argument("--repo", required=True)
     s.add_argument("--id", required=True, help="a short name, such as my-app-dark-mode")
     s.add_argument("--task", required=True, help="what to do, and what the PR should hold")
-    s.add_argument("--source", action="append", default=[], help="where the work is described: a path from the repo's root, or a link")
+    s.add_argument("--source", dest="sources", action="append", default=[], help="where the work is described: a path from the repo's root, or a link")
     s.add_argument("--after", action="append", default=[], help="a task that must be merged first")
     s.add_argument("--stack", action="store_true", help="don't wait for the merge: start from that task's open PR")
     for name in ("model", "effort"):
@@ -91,7 +92,7 @@ def main():
     s = sub.add_parser("edit")
     s.add_argument("name")
     s.add_argument("--task")
-    s.add_argument("--source", action="append", help="replaces all its sources. Give \"\" for none")
+    s.add_argument("--source", dest="sources", action="append", help="replaces all its sources. Give \"\" for none")
     s.add_argument("--after", action="append", help="replaces all it waits for. Give \"\" for nothing")
     s.add_argument("--stack", choices=("yes", "no"), help="whether it starts from the open PR of the task before it")
     for name in ("model", "effort"):
@@ -102,11 +103,14 @@ def main():
         s = sub.add_parser(name)
         s.add_argument("name")
     s = sub.add_parser("page")
-    s.add_argument("--port", type=int, default=8787)
-    args = p.parse_args()
-    done = {"list": tasks.cmd_list, "next": tasks.cmd_next, "work": worker.cmd_work, "add": tasks.cmd_add, "edit": tasks.cmd_edit, "order": tasks.cmd_order,
-            "run": worker.cmd_run, "retry": tasks.cmd_retry, "remove": tasks.cmd_remove, "page": cmd_page,
-            "go-on": cmd_go_on, "let-go": cmd_let_go, "hook": cmd_hook, "on": cmd_always, "off": cmd_always, "watch": cmd_always}[args.cmd](args)
+    s.add_argument("--port", type=int, default=store.PORT)
+    args = vars(p.parse_args())
+    if args["cmd"] == "edit" and args["stack"]:
+        args["stack"] = args["stack"] == "yes"
+    try:
+        done = COMMANDS[args.pop("cmd")](**args)
+    except store.Refused as err:
+        sys.exit(str(err))
     json.dump(done, sys.stdout, indent=2)
     print()
 

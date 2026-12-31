@@ -2,7 +2,7 @@
 import fcntl
 import json
 import os
-import sys
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -16,15 +16,41 @@ FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"
 ORDER = QUEUE / "order.json"  # the owner's own order. Not in the task files: a changed file is a fresh start.
 CONTROLS = LOCAL / "controls.json"  # whether the owner switched it off on the page
 PAUSES = Path(os.path.abspath(LOCAL / "pause"))  # a file here, named after a session, asks that worker to pause. It says why.
+PORT = 8787
+PAGE = f"http://localhost:{PORT}"
 BY_HAND = "-by-hand"  # how the name of a run that the owner started for one task ends
 BY_OWNER = "you paused it"  # why a task is paused that waits until the owner runs it
 FREE = ("limited", "stopped", "paused")  # results that say nothing about the task, so they are no attempt
 
 
+class Refused(Exception):
+    """A command that can't be done, and why, in words for the owner."""
+
+
+def read_json(path):
+    """What the file holds, or None if it isn't there or is cut short."""
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def write_whole(path, text):
+    """In one step, so nothing reads half of it. Others may be writing the same file."""
+    draft = path.with_name(f".{path.name}.{os.getpid()}-{threading.get_ident()}.new")
+    draft.write_text(text)
+    draft.replace(path)
+
+
+def refuse_in_worktree():
+    if (ROOT / ".git").is_file():
+        raise Refused("this is a worktree, which may be removed. Do this from the main checkout")
+
+
 def load_config():
     path = LOCAL / "config.json"
     if not path.exists():
-        sys.exit("No local/config.json yet: copy config.example.json to it and name your repos.")
+        raise Refused("No local/config.json yet: copy config.example.json to it and name your repos.")
     config = json.loads(path.read_text())
     config["root"] = os.path.expanduser(config["root"])
     return config
@@ -62,6 +88,16 @@ def runs():
     return found
 
 
+def last_results():
+    """{task: its latest result}."""
+    return {e["task"]: e for e in events("result")}
+
+
+def retries(task):
+    """How often the owner gave it a fresh start."""
+    return sum(e["task"] == task for e in events("retry"))
+
+
 def paused():
     """{task: its result} for each task whose latest run was paused, whatever became of its file."""
     latest = {c["task"]: r for c, r in runs()}
@@ -97,9 +133,7 @@ def asked(session):
 
 
 def set_controls(**changes):
-    draft = CONTROLS.with_suffix(".new")
-    draft.write_text(json.dumps(controls() | changes))
-    draft.replace(CONTROLS)
+    write_whole(CONTROLS, json.dumps(controls() | changes))
 
 
 def lately():
@@ -126,10 +160,11 @@ def stopped_itself():
 
 
 def load_order():
-    try:
-        return json.loads(ORDER.read_text())
-    except (OSError, ValueError):
-        return []
+    return read_json(ORDER) or []
+
+
+def save_order(names):
+    write_whole(ORDER, json.dumps(names))
 
 
 def running(config):

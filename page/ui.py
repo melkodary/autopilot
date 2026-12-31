@@ -5,7 +5,6 @@ It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
 remove a task, pause the running one, and switch the program that starts them, nothing else.
 """
-import argparse
 import hashlib
 import json
 import os
@@ -26,14 +25,11 @@ import store
 import tasks
 import brake
 import restart
+import say
 import stacking
 from spent import spent
 from usage import usage
 
-STATUS = {"done": "Done", "partial": "Partly done", "blocked": "Question", "failed": "Failed",
-          "limited": "Hit a usage limit", "stopped": "Stopped", "runaway": "Too fast", "paused": "Paused", "running": "Running"}
-SAY = {"done": "finished", "partial": "partly done", "blocked": "has a question", "failed": "failed",
-       "limited": "hit a usage limit", "stopped": "stopped early", "runaway": "used too much too fast", "paused": "paused", "running": "running"}
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 RECENT = 5
 PARTS = ("changes", "checks", "decisions", "left", "noticed")
@@ -42,7 +38,7 @@ settled = {}
 
 def name(task, repo):
     words = task.removeprefix(f"{repo}-").replace("-", " ")
-    return words[:1].upper() + words[1:]
+    return say.upper(words)
 
 
 def number(n):
@@ -96,21 +92,21 @@ def nights():
             report = sections(r)
             went_on = next((when(o) for o in claims if o["session"] == c["session"] and when(o) > when(c)), None)
             error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
-            problem = error[:1].upper() + error[1:] or ("Still working." if status == "running" else "It stopped without leaving a result.")
+            problem = say.upper(error) or ("Still working." if status == "running" else "It stopped without leaving a result.")
             tasks.append({
                 "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
-                "status": STATUS[status], "built": report["built"] or problem, "reported": bool(r.get("report")), "pr": r.get("pr"),
+                "status": say.label(status), "built": report["built"] or problem, "reported": bool(r.get("report")), "pr": r.get("pr"),
                 "lead": f"{r['model'].capitalize()}, {r['effort']} effort" if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
                 **{k: report[k] for k in (*PARTS, "question")},
                 **spent(c["session"], when(c), went_on)})
         end, counts = ends.get(run_id), Counter(last.values())
-        parts = [f"{number(n)} {SAY[s]}" for s, n in sorted(counts.items(), key=lambda i: list(SAY).index(i[0]))]
+        parts = [f"{number(n)} {say.headline(s)}" for s, n in sorted(counts.items(), key=lambda i: list(say.STATUSES).index(i[0]))]
         said = ", ".join(parts) or "nothing ran"
         ran = f"{number(len(last)).capitalize()} {'task' if len(last) == 1 else 'tasks'} ran. " if tasks else ""
         closing = end["why"] if end else ""
-        out.append({"label": day(run_id), "headline": said[:1].upper() + said[1:],
+        out.append({"label": day(run_id), "headline": say.upper(said),
                     "summary": ran + closing, "tasks": tasks})
     return out
 
@@ -173,7 +169,7 @@ def queue():
     recent = []
     last = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
             for t in queued if t["state"].startswith(tasks.STUCK)}
-    for r in (last | {r["task"]: r for r in store.events("result")}).values():
+    for r in (last | store.last_results()).values():
         state, report = states.get(r["task"], ""), sections(r)
         told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}}
         card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr"), **told}
@@ -216,7 +212,7 @@ def queue():
         text = t["state"]
         for id in t.get("after", []):
             text = text.replace(f"waits for {id}", f"waits for {called(id)}")
-        return text[:1].upper() + text[1:]
+        return say.upper(text)
 
     # What a new task can wait for: one still in the queue, or one waiting for its merge.
     earlier = {t["id"]: t["repo"] for t in queued if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
@@ -269,16 +265,15 @@ def try_again(task_id):
     if any(t["id"] == task_id and t["state"] == "ready" for t in tasks.look(store.load_config())):
         answers["/queue"].forget()
         return None
-    return change(tasks.cmd_retry, name=task_id)
+    return change(tasks.retry, name=task_id)
 
 
 def change(command, **args):
     """Runs one of autopilot's own commands. Returns why it was refused, or None."""
     try:
-        command(argparse.Namespace(**args))
-    except (SystemExit, RuntimeError) as err:
-        said = str(err)
-        return f"{said[:1].upper()}{said[1:]}."
+        command(**args)
+    except (store.Refused, RuntimeError) as err:
+        return f"{say.upper(str(err))}."
     finally:
         answers["/queue"].forget()
     return None
@@ -288,8 +283,8 @@ def add_task(form):
     repo, id = form["repo"], tasks.slug(form["name"])
     if id and not id.startswith(f"{tasks.slug(repo)}-"):
         id = f"{repo}-{id}"
-    return change(tasks.cmd_add, repo=repo, task=form["task"].strip(), id=id,
-                  source=[s.strip() for s in form["sources"].splitlines() if s.strip()],
+    return change(tasks.add, repo=repo, task=form["task"].strip(), id=id,
+                  sources=[s.strip() for s in form["sources"].splitlines() if s.strip()],
                   after=[form["after"]] if form["after"] else [], stack=bool(form.get("stack")), model=form["model"], effort=form["effort"])
 
 
@@ -297,14 +292,14 @@ def edit_task(form):
     file = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
     if file and stamp(file.read_text()) != form["stamp"]:
         return "The task file has changed since this page read it. Copy what you typed, then reload the page."
-    return change(tasks.cmd_edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
-                  source=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
-                  stack="yes" if form.get("stack") else "no")
+    return change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
+                  sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
+                  stack=bool(form.get("stack")))
 
 
 def set_order(names):
     here = {p.stem for p in store.QUEUE.glob("*.toml")}  # one may have finished since the page was read
-    return change(tasks.cmd_order, names=[n for n in names if n in here])
+    return change(tasks.order, names=[n for n in names if n in here])
 
 
 def run_now(task_id):
@@ -323,7 +318,7 @@ def run_now(task_id):
         if started.returncode:
             said.seek(0)
             why = (said.read().strip().splitlines() or ["It stopped without saying why"])[-1]
-            return f"{why[:1].upper()}{why[1:]}."
+            return f"{say.upper(why)}."
     return None
 
 
@@ -366,7 +361,7 @@ class Cached:
 
 
 actions = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
-           "/remove": lambda sent: change(tasks.cmd_remove, name=sent["task"]), "/add": add_task,
+           "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
            "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

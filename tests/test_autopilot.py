@@ -395,12 +395,12 @@ class ByTheOwner(Base):
     def test_a_task_edited_while_it_is_being_picked_runs_as_edited(self):
         self.add("t")
         code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, store, tasks
-pick, file = tasks.cmd_next, store.QUEUE / "t.toml"
-def slow(args):
-    found = pick(args)
+pick, file = tasks.pick, store.QUEUE / "t.toml"
+def slow(*args):
+    found = pick(*args)
     file.write_text(file.read_text().replace("Build it.", "Build less."))
     return found
-tasks.cmd_next = slow
+tasks.pick = slow
 autopilot.main()"""
         subprocess.check_output([sys.executable, "-c", code, "work", "--run", "n"], env=self.env, cwd=self.root / "one", text=True)
         self.assertIn("Build less.", (self.home / "brief").read_text())
@@ -598,13 +598,13 @@ class Stopping(Base):
     def test_a_task_removed_while_it_is_being_picked_does_not_run(self):
         self.add("u", source="docs/b.md")
         code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, store, tasks
-pick = tasks.cmd_next
-def slow(args):
-    found = pick(args)
+pick = tasks.pick
+def slow(*args):
+    found = pick(*args)
     if found["next"]["id"] == "t":
         (store.QUEUE / "t.toml").unlink()
     return found
-tasks.cmd_next = slow
+tasks.pick = slow
 autopilot.main()"""
         out = subprocess.check_output([sys.executable, "-c", code, "work", "--run", "n"], env=self.env, cwd=self.root / "one", text=True)
         self.assertEqual(json.loads(out)["task"], "u")
@@ -2510,16 +2510,15 @@ class Rules(unittest.TestCase):
 
     def test_the_page_knows_every_status(self):
         sys.path[:0] = [str(ROOT), str(ROOT / "page")]
-        import ui
+        import say
         import worker
         lines = re.findall(r"^\s+status = (.*)$", (ROOT / "worker.py").read_text(), re.M)
         given = {s for line in lines for s in re.findall(r'(?<!\[)"(\w+)"', line)}
         self.assertIn("limited", given)
         given |= set(worker.REPORT["properties"]["status"]["enum"])
-        self.assertLessEqual(given, set(ui.STATUS))
-        self.assertEqual(set(ui.STATUS), set(ui.SAY))
+        self.assertLessEqual(given, set(say.STATUSES))
         colours = re.search(r"const COLOUR = \{(.*?)\}", (ROOT / "page" / "page.html").read_text())[1]
-        self.assertLessEqual(set(ui.STATUS.values()), {a or b for a, b in re.findall(r"(?:'([^']+)'|(\w+)): '--", colours)})
+        self.assertLessEqual({say.label(s) for s in say.STATUSES}, {a or b for a, b in re.findall(r"(?:'([^']+)'|(\w+)): '--", colours)})
 
 
 if __name__ == "__main__":

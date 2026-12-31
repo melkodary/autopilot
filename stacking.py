@@ -17,10 +17,8 @@ over = set()  # sessions whose PR is merged, so nobody has to ask GitHub again
 
 def catch_up(config):
     """Brings what changed below into each open PR that is stacked. Lowest first, so it goes all the way up."""
-    root, last = Path(config["root"]), {}
-    for r in store.events("result"):
-        last[r["task"]] = r
-    todo = [r for r in last.values() if r.get("base") and r.get("pr") and r["status"] in ("done", "partial") and r["session"] not in over]
+    root = Path(config["root"])
+    todo = [r for r in store.last_results().values() if r.get("base") and r.get("pr") and r["status"] in ("done", "partial") and r["session"] not in over]
     if not todo:
         return
     now = store.running(config)

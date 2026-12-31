@@ -3,7 +3,6 @@ import hashlib
 import json
 import os
 import re
-import sys
 import tomllib
 import unicodedata
 from collections import Counter
@@ -196,7 +195,7 @@ def look(config):
     return tasks
 
 
-def cmd_list(args):
+def listing():
     config = store.load_config()
     now = store.running(config)
     return {"running": now and now["task"],
@@ -226,8 +225,9 @@ def plan(ready, claims, run_id):
     return order
 
 
-def cmd_next(args):
-    config, only = store.load_config(), getattr(args, "only", None)
+def pick(run, skip=(), only=None):
+    """What this run takes next, without the models to skip. Or this one task, if the owner asks for it."""
+    config = store.load_config()
     now = store.running(config)
 
     def chosen(task, held):
@@ -240,14 +240,14 @@ def cmd_next(args):
     if only:
         task = next((t for t in look(config) if t["id"] == only), None)
         if not task:
-            sys.exit(f"no task called {only} is in the queue")
+            raise store.Refused(f"no task called {only} is in the queue")
         if not task.get("able"):
-            sys.exit(f"{only} can't run now: {task['state']}")
+            raise store.Refused(f"{only} can't run now: {task['state']}")
         return chosen(task, [])
     held, ready = [], []
     for t in look(config):
         go = can_start(t)
-        if go and any(name in t["model"] for name in args.skip):
+        if go and any(name in t["model"] for name in skip):
             go, t["state"] = False, f"{t['model']} is over its usage limit"
         if go:
             ready.append(t)
@@ -256,7 +256,7 @@ def cmd_next(args):
     if not ready:
         return {"next": None, "reason": "nothing ready", "held": held}
 
-    return chosen(plan(ready, store.events("claim"), args.run)[0], held)
+    return chosen(plan(ready, store.events("claim"), run)[0], held)
 
 
 def slug(name):
@@ -271,14 +271,14 @@ def known_tasks():
 
 def check_after(names):
     if unknown := set(names) - known_tasks():
-        sys.exit(f"no known task to run after: {', '.join(sorted(unknown))}")
+        raise store.Refused(f"no known task to run after: {', '.join(sorted(unknown))}")
 
 
 def check_sources(config, repo, sources):
     """Refuses a source that could never be read. Returns the files that aren't on main yet."""
     paths = [s for s in sources if not LINK.fullmatch(s)]
     if outside := [p for p in paths if p.startswith(("/", ".."))]:
-        sys.exit(f"give the file's path from the repo's root, not {outside[0]}")
+        raise store.Refused(f"give the file's path from the repo's root, not {outside[0]}")
     if not paths:
         return []
     path = Path(config["root"]) / repo
@@ -292,11 +292,11 @@ def check_sources(config, repo, sources):
         local = next((p for p in (here / file, path / file) if p.is_file()), None)
         if code:
             if not local and not shell.git(path, "log", "--all", "-1", "--format=%h", "--", file)[1]:
-                sys.exit(f"no such file in {repo}: {file} (give its path from the repo's root, or a full link)")
+                raise store.Refused(f"no such file in {repo}: {file} (give its path from the repo's root, or a full link)")
             waits.append(file)
         elif local and shell.git(path, "hash-object", str(local))[1] != on_main:
             # Queued now, the worker would read the older text.
-            sys.exit(f"{local} differs from the one on {ref}. Get it there first, then queue it.")
+            raise store.Refused(f"{local} differs from the one on {ref}. Get it there first, then queue it.")
     return waits
 
 
@@ -305,7 +305,6 @@ def tidy(source):
 
 
 def write_task(name, data):
-    """Writes the task file in one step, so nothing reads half of it."""
     def toml(value):
         if hasattr(value, "isoformat"):  # a date, which TOML writes without quotes
             return value.isoformat()
@@ -315,125 +314,123 @@ def write_task(name, data):
     if data.get("orchestrator"):
         lines += ["", "[orchestrator]", *(f"{key} = {toml(value)}" for key, value in data["orchestrator"].items())]
     store.QUEUE.mkdir(exist_ok=True)
-    draft = store.QUEUE / f"{name}.toml.new"
-    draft.write_text("\n".join([*lines, ""]))
-    draft.replace(store.QUEUE / f"{name}.toml")
+    store.write_whole(store.QUEUE / f"{name}.toml", "\n".join([*lines, ""]))
 
 
-def cmd_add(args):
+def add(repo, id, task, sources=(), after=(), stack=False, model=None, effort=None):
     config = store.load_config()
-    repo = next((r for r in config["repos"] if r["name"] == args.repo), None)
-    if not repo:
-        sys.exit(f"{args.repo} is not in config.json. Known: {', '.join(r['name'] for r in config['repos'])}")
-    model, effort = args.model or config["orchestrator"]["model"], args.effort or config["orchestrator"]["effort"]
-    if problem := model_problem(repo, model, effort):
-        sys.exit(problem)
-    check_after(args.after)
-    if not args.task.strip():
-        sys.exit("the task is empty: say what to do")
-    sources = [tidy(s) for s in args.source]
-    waits = check_sources(config, args.repo, sources)
-    base = slug(args.id)
+    about = next((r for r in config["repos"] if r["name"] == repo), None)
+    if not about:
+        raise store.Refused(f"{repo} is not in config.json. Known: {', '.join(r['name'] for r in config['repos'])}")
+    model, effort = model or config["orchestrator"]["model"], effort or config["orchestrator"]["effort"]
+    if problem := model_problem(about, model, effort):
+        raise store.Refused(problem)
+    check_after(after)
+    if not task.strip():
+        raise store.Refused("the task is empty: say what to do")
+    sources = [tidy(s) for s in sources]
+    waits = check_sources(config, repo, sources)
+    base = slug(id)
     if not base:
-        sys.exit("the name needs letters a to z or digits")
+        raise store.Refused("the name needs letters a to z or digits")
     known, name, n = known_tasks(), base, 2
     while name in known:
         name, n = f"{base}-{n}", n + 1
-    data = {"repo": args.repo, "task": args.task, "sources": sources, "queued": datetime.now().replace(microsecond=0)}
-    if args.after:
-        data["after"] = args.after
-        if args.stack:
+    data = {"repo": repo, "task": task, "sources": sources, "queued": datetime.now().replace(microsecond=0)}
+    if after:
+        data["after"] = after
+        if stack:
             data["stack"] = True
     write_task(name, data | {"orchestrator": {"model": model, "effort": effort}})
     return {"queued": name, "file": str(store.QUEUE / f"{name}.toml"), "model": model, "effort": effort,
             "waits_for_main": waits}
 
 
-def cmd_edit(args):
+def edit(name, task=None, sources=None, after=None, stack=None, model=None, effort=None):
     """Changes what is given and leaves the rest. Its repo and name stay: its history hangs on them."""
     config = store.load_config()
     now = store.running(config)
-    tasks = {t["id"]: t for t in load_tasks(config)}
-    task = tasks.get(args.name)
-    if not task:
-        sys.exit(f"no task called {args.name} is in the queue")
-    if now and now["task"] == args.name:
-        sys.exit("that task is running")
-    if (held := store.paused().get(args.name)) and held["version"] == version(task.get("text"), sum(r["task"] == args.name for r in store.events("retry"))):
-        sys.exit("that task is paused. Run it now to go on, or remove it to give up what it was doing")
-    repo = next((r for r in config["repos"] if r["name"] == task["repo"]), None)
+    queued = {t["id"]: t for t in load_tasks(config)}
+    old = queued.get(name)
+    if not old:
+        raise store.Refused(f"no task called {name} is in the queue")
+    if now and now["task"] == name:
+        raise store.Refused("that task is running")
+    if (held := store.paused().get(name)) and held["version"] == version(old.get("text"), store.retries(name)):
+        raise store.Refused("that task is paused. Run it now to go on, or remove it to give up what it was doing")
+    repo = next((r for r in config["repos"] if r["name"] == old["repo"]), None)
     if not repo:  # also when the file can't be read
-        sys.exit(task["problem"])
-    data = tomllib.loads(task["text"])
+        raise store.Refused(old["problem"])
+    data = tomllib.loads(old["text"])
     before = json.dumps(data, default=str)
-    if args.task is not None and args.task.strip() != data["task"].strip():
-        if not args.task.strip():
-            sys.exit("the task is empty: say what to do")
-        data["task"] = args.task
+    if task is not None and task.strip() != data["task"].strip():
+        if not task.strip():
+            raise store.Refused("the task is empty: say what to do")
+        data["task"] = task
     # Only what is new is checked: a source that changed meanwhile must not stop an answer.
-    if args.source is not None:
-        old = data.get("sources", [])
-        sources = [s if s in old else tidy(s) for s in args.source if s]
-        check_sources(config, repo["name"], [s for s in sources if s not in old])
-        if sources != old:
+    if sources is not None:
+        had = data.get("sources", [])
+        sources = [s if s in had else tidy(s) for s in sources if s]
+        check_sources(config, repo["name"], [s for s in sources if s not in had])
+        if sources != had:
             data["sources"] = sources
-    if args.after is not None:
-        old, after = data.get("after", []), [a for a in args.after if a]
-        check_after(set(after) - set(old))
+    if after is not None:
+        had, after = data.get("after", []), [a for a in after if a]
+        check_after(set(after) - set(had))
         ahead = list(after)
-        for name in ahead:  # grows as it goes: everything the task would wait for
-            if name == args.name:
-                sys.exit(f"{args.name} would wait for itself")
-            ahead += [a for a in tasks.get(name, {}).get("after", []) if a not in ahead]
-        if after != old:
+        for before_it in ahead:  # grows as it goes: everything the task would wait for
+            if before_it == name:
+                raise store.Refused(f"{name} would wait for itself")
+            ahead += [a for a in queued.get(before_it, {}).get("after", []) if a not in ahead]
+        if after != had:
             data["after"] = after
-    if args.stack is not None:
-        data["stack"] = args.stack == "yes"
+    if stack is not None:
+        data["stack"] = stack
     if not data.get("stack") or not data.get("after"):  # waiting is the default
         data.pop("stack", None)
-    model, effort = args.model or task["model"], args.effort or task["effort"]
+    model, effort = model or old["model"], effort or old["effort"]
     if problem := model_problem(repo, model, effort):
-        sys.exit(problem)
-    changed = {k: v for k, v in (("model", model), ("effort", effort)) if v != task[k]}
+        raise store.Refused(problem)
+    changed = {k: v for k, v in (("model", model), ("effort", effort)) if v != old[k]}
     if changed:
         data["orchestrator"] = data.get("orchestrator", {}) | changed
     if json.dumps(data, default=str) == before:
         return {"edited": None, "reason": "nothing changed"}
-    write_task(args.name, data)
-    return {"edited": args.name}
+    write_task(name, data)
+    return {"edited": name}
 
 
-def cmd_order(args):
+def order(names):
     here = {p.stem for p in store.QUEUE.glob("*.toml")}
-    if unknown := [n for n in args.names if n not in here]:
-        sys.exit(f"no task called {unknown[0]} is in the queue")
-    order = list(dict.fromkeys([*args.names, *(n for n in store.load_order() if n in here)]))
-    store.ORDER.write_text(json.dumps(order))
-    return {"order": order}
+    if unknown := [n for n in names if n not in here]:
+        raise store.Refused(f"no task called {unknown[0]} is in the queue")
+    whole = list(dict.fromkeys([*names, *(n for n in store.load_order() if n in here)]))
+    store.save_order(whole)
+    return {"order": whole}
 
 
-def cmd_retry(args):
-    task = next((t for t in look(store.load_config()) if t["id"] == args.name), None)
+def retry(name):
+    task = next((t for t in look(store.load_config()) if t["id"] == name), None)
     if not task:
-        sys.exit(f"no task called {args.name} is in the queue")
+        raise store.Refused(f"no task called {name} is in the queue")
     if not task["state"].startswith(STUCK):
-        sys.exit(f"{args.name} isn't stuck: {task['state']}")
-    store.append({"type": "retry", "task": args.name})
-    return {"retried": args.name}
+        raise store.Refused(f"{name} isn't stuck: {task['state']}")
+    store.append({"type": "retry", "task": name})
+    return {"retried": name}
 
 
-def cmd_remove(args):
+def remove(name):
     config = store.load_config()
-    file, now = store.QUEUE / f"{args.name}.toml", store.running(config)
-    if args.name not in {p.stem for p in store.QUEUE.glob("*.toml")}:
-        sys.exit(f"no task called {args.name} is in the queue")
-    if now and now["task"] == args.name:
-        sys.exit("that task is running")
-    if needing := [t["id"] for t in load_tasks(config) if args.name in t.get("after", [])]:
-        sys.exit(f"first remove {', '.join(needing)}, which would wait for {args.name} forever")
+    file, now = store.QUEUE / f"{name}.toml", store.running(config)
+    if name not in {p.stem for p in store.QUEUE.glob("*.toml")}:
+        raise store.Refused(f"no task called {name} is in the queue")
+    if now and now["task"] == name:
+        raise store.Refused("that task is running")
+    if needing := [t["id"] for t in load_tasks(config) if name in t.get("after", [])]:
+        raise store.Refused(f"first remove {', '.join(needing)}, which would wait for {name} forever")
     store.REMOVED.mkdir(exist_ok=True)
-    kept = store.REMOVED / f"{args.name}-{datetime.now():%Y%m%d-%H%M%S}.toml"
+    kept = store.REMOVED / f"{name}-{datetime.now():%Y%m%d-%H%M%S}.toml"
     file.rename(kept)
-    if args.name in (order := store.load_order()):  # a later task may get this name
-        store.ORDER.write_text(json.dumps([n for n in order if n != args.name]))
-    return {"removed": args.name, "kept_as": str(kept)}
+    if name in (names := store.load_order()):  # a later task may get this name
+        store.save_order([n for n in names if n != name])
+    return {"removed": name, "kept_as": str(kept)}

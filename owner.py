@@ -34,7 +34,7 @@ def active(minutes):
 
     def fail(err):
         raise err
-    for folder, folders, files in os.walk(TRANSCRIPTS, onerror=fail):
+    for folder, _, files in os.walk(TRANSCRIPTS, onerror=fail):
         for file in files:
             if not file.endswith(".jsonl"):
                 continue

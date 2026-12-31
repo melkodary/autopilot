@@ -1,5 +1,4 @@
 """Runs one task: starts its Claude session, watches over it, and writes down how it ended."""
-import argparse
 import json
 import os
 import re
@@ -246,9 +245,9 @@ def launch(task, cwd, session, worktree, hours, pause):
     return report, models, None if report else "the worker gave no report"
 
 
-def cmd_work(args):
+def work(run, skip=(), only=None):
     config = store.load_config()
-    by_hand = args.run.endswith(store.BY_HAND)
+    by_hand = run.endswith(store.BY_HAND)
     # Held until this script ends, so two runs can't pick the same task.
     lock = store.take_lock()
     if not lock and (left := store.left_behind()) and not any(store.at_work(c) for c in left):
@@ -271,7 +270,7 @@ def cmd_work(args):
     if by_hand:  # `watch` does this itself, all the time, but it may be off
         stacking.catch_up(config)
     while True:
-        found = tasks.cmd_next(args)
+        found = tasks.pick(run, skip, only)
         task = found["next"]
         if not task:
             return found
@@ -280,7 +279,7 @@ def cmd_work(args):
             text = (store.QUEUE / f"{task['id']}.toml").read_text()
         except FileNotFoundError:
             continue
-        if tasks.version(text, sum(r["task"] == task["id"] for r in store.events("retry"))) == task["version"]:
+        if tasks.version(text, store.retries(task["id"])) == task["version"]:
             break
     cwd, going_on = Path(config["root"]) / task["repo"], task["paused"]
     session = going_on["session"] if going_on else str(uuid.uuid4())
@@ -290,12 +289,12 @@ def cmd_work(args):
     if by_hand:
         pause.check()
         if pause.full:
-            sys.exit(f"{task['id']} can't run now: it would pause at once, because {pause.full}")
+            raise store.Refused(f"{task['id']} can't run now: it would pause at once, because {pause.full}")
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
     if task["base"]:
         same["base"] = task["base"]
     broke, before, begun = None, going_on["seconds"] if going_on else 0, time.monotonic()
-    store.append({"type": "claim", "run": args.run, "branch": branch, "pid": os.getpid(), **same, "model": task["model"], "effort": task["effort"], "seconds": before})
+    store.append({"type": "claim", "run": run, "branch": branch, "pid": os.getpid(), **same, "model": task["model"], "effort": task["effort"], "seconds": before})
     keep_awake()
     try:
         report, models, error = launch(task, cwd, session, worktree, config["limits"]["worker_hours"], pause)
@@ -341,6 +340,9 @@ def cmd_work(args):
     return {**result, "attempt": task["attempt"], "held": found["held"]}
 
 
-def cmd_run(args):
-    found = cmd_work(argparse.Namespace(run=f"{datetime.now():%Y-%m-%d}{store.BY_HAND}", skip=[], only=args.name))
-    return found if "status" in found else sys.exit(found["reason"])
+def run_now(name):
+    """One task, because the owner asks for it."""
+    found = work(f"{datetime.now():%Y-%m-%d}{store.BY_HAND}", only=name)
+    if "status" not in found:
+        raise store.Refused(found["reason"])
+    return found

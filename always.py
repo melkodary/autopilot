@@ -8,7 +8,6 @@ import fcntl
 import json
 import os
 import plistlib
-import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +23,7 @@ import worker
 import brake
 import owner
 import restart
+import say
 import stacking
 import usage
 
@@ -42,7 +42,7 @@ class Watch:
         self.child, self.started, self.found, self.seen = None, None, None, None
         self.usage, self.usage_at, self.active_at, self.active, self.tried = None, 0, 0, None, 0
         self.limited, self.looked, self.broken, self.caught_up = {}, 0, 0, 0
-        self.said = read(STATUS) or {}
+        self.said = store.read_json(STATUS) or {}
 
     def say(self, kind, text):
         """For the page. Written only when it changes, and the notifications follow from it."""
@@ -56,7 +56,7 @@ class Watch:
         now = {"kind": kind, "text": text, "results": len(results)}
         if now != self.said:
             self.said = now
-            write(STATUS, now)
+            store.write_whole(STATUS, json.dumps(now))
 
     def busy(self):
         if self.child:
@@ -144,7 +144,7 @@ class Watch:
             return "waiting", "Waiting: can't read your usage. Check that Claude Code is signed in"
         if over := self.over(config, found):
             name, reset = max(over, key=lambda o: o[1].timestamp() if o[1] else 0)
-            return "waiting", f"Waiting for the {name[0].lower() + name[1:]}, which " + (f"resets on {usage.on(reset)}" if reset else "is over its mark")
+            return "waiting", f"Waiting for the {say.lower(name)}, which " + (f"resets on {usage.on(reset)}" if reset else "is over its mark")
         fable = found.get("fable")
         skip = fable and fable[0] >= config["limits"]["stop_at_fable_weekly_percent"]
         if skip and all("fable" in t["model"] for t in ready):
@@ -175,7 +175,7 @@ class Watch:
             print(err, flush=True)
 
 
-def watch(args):
+def watch():
     lock = LOCK.open("a")
     fcntl.flock(lock, fcntl.LOCK_EX)  # a second one waits here for the first to end
     program, changes = Watch(), restart.Changes()
@@ -201,7 +201,7 @@ def watching():
 
 def program():
     """What the page says about it."""
-    on, controls, said = (AGENTS / f"{NAMES['watch']}.plist").exists(), store.controls(), read(STATUS) or {}
+    on, controls, said = (AGENTS / f"{NAMES['watch']}.plist").exists(), store.controls(), store.read_json(STATUS) or {}
     alive, why = watching(), store.stopped_itself()
     if not alive:
         kind, text = ("off", "Not running, though it is switched on. macOS should start it again within a minute") if on else ("off", "Not switched on")
@@ -220,26 +220,11 @@ def program():
             "auto": (on or alive) and not controls["held"] and not why}
 
 
-def read(path):
-    try:
-        return json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
-
-
-def write(path, what):
-    draft = path.with_suffix(".new")
-    draft.write_text(json.dumps(what))
-    draft.replace(path)
-
-
 # Notifications
 
 def ended(result):
     task, report = result["task"], result.get("report") or {}
-    said = {"done": "is done", "partial": "is partly done", "blocked": "has a question", "failed": "failed",
-            "limited": "hit a usage limit", "stopped": "was stopped", "runaway": "was stopped"}[result["status"]]
-    return f"{task} {said}", (report.get("question") or {}).get("ask") or report.get("built") or result.get("error") or ""
+    return f"{task} {say.told(result['status'])}", (report.get("question") or {}).get("ask") or report.get("built") or result.get("error") or ""
 
 
 def notify(title, text):
@@ -270,12 +255,11 @@ def unload(name):
         time.sleep(0.2)
 
 
-def on(args):
+def on():
     store.load_config()  # says what to do if there is none
-    if (store.ROOT / ".git").is_file():
-        sys.exit("this is a worktree, which may be removed. Switch it on from the main checkout")
+    store.refuse_in_worktree()
     if missing := [c for c in ("claude", "gh", "git") if not shutil.which(c)]:
-        sys.exit(f"{missing[0]} isn't on your PATH, and tasks need it")
+        raise store.Refused(f"{missing[0]} isn't on your PATH, and tasks need it")
     kept = {k: os.environ[k] for k in ("PATH", "AUTOPILOT_HOME", "AUTOPILOT_CLAUDE") if k in os.environ}
     AGENTS.mkdir(parents=True, exist_ok=True)
     if store.lately() is None:
@@ -289,13 +273,13 @@ def on(args):
             "StandardOutPath": str(store.LOCAL / f"{name}.log"), "StandardErrorPath": str(store.LOCAL / f"{name}.log")}))
         code, _ = launchctl("bootstrap", f"gui/{os.getuid()}", str(plist))
         if code:
-            off(args)
-            sys.exit(f"macOS refused to start it (launchctl bootstrap: {code}), so it is switched off again")
-    return {"on": True, "page": "http://localhost:8787",
+            off()
+            raise store.Refused(f"macOS refused to start it (launchctl bootstrap: {code}), so it is switched off again")
+    return {"on": True, "page": store.PAGE,
             "now": "If the page was already running in a terminal, stop that one."}
 
 
-def off(args):
+def off():
     for name, label in NAMES.items():
         unload(name)
         (AGENTS / f"{label}.plist").unlink(missing_ok=True)

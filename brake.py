@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 import owner
+import say
 import store
 
 SETTINGS = Path(os.environ.get("AUTOPILOT_SETTINGS", Path.home() / ".claude" / "settings.json"))
@@ -39,7 +40,7 @@ def cost(message):
     hour = (used.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0
     tokens = (used.get("input_tokens") or 0, (used.get("cache_creation_input_tokens") or 0) - hour, hour,
               used.get("cache_read_input_tokens") or 0, used.get("output_tokens") or 0)
-    return sum(t * p for t, p in zip(tokens, price)) / 1e6 * (2 if used.get("speed") == "fast" else 1)
+    return sum(t * p for t, p in zip(tokens, price, strict=True)) / 1e6 * (2 if used.get("speed") == "fast" else 1)
 
 
 def session_of(path):
@@ -123,7 +124,7 @@ def limit(config):
     return said if type(said) in (int, float) and said > 0 else LIMIT
 
 
-def say(dollars, agents):
+def spending(dollars, agents):
     helped = f", with {agents} subagent{'s' * (agents != 1)}" if agents else ""
     return f"it used ${dollars:.0f} of tokens at API prices within 10 minutes{helped}"
 
@@ -142,7 +143,7 @@ class Worker:
         try:
             self.meter.look([*owner.TRANSCRIPTS.glob(f"*/{self.session}.jsonl"), *owner.TRANSCRIPTS.glob(f"*/{self.session}/**/*.jsonl")])
             dollars, agents = self.meter.used(self.session)
-            return say(dollars, agents) if dollars >= self.limit else None
+            return spending(dollars, agents) if dollars >= self.limit else None
         except Exception as err:
             print(f"can't tell how fast it uses the plan: {err!r}", file=sys.stderr)
             return None
@@ -167,14 +168,14 @@ class Others:
             dollars, agents = self.meter.used(session, start)
             if dollars < most:
                 continue
-            why = say(dollars, agents)
+            why = spending(dollars, agents)
             if session in already:
                 self.warn(session, f"Still going: {self.title(session)}", f"Autopilot stopped it, but {why} since. End it yourself")
             elif connected():
                 stop(session, self.title(session), why)
-                self.notify(f"Stopped: {self.title(session)}", f"{why[:1].upper()}{why[1:]}. To let it go on, open http://localhost:8787")
+                self.notify(f"Stopped: {self.title(session)}", f"{say.upper(why)}. To let it go on, open {store.PAGE}")
             else:
-                self.warn(session, f"Using a lot: {self.title(session)}", f"{why[:1].upper()}{why[1:]}. Autopilot can't stop it, because its hook isn't switched on")
+                self.warn(session, f"Using a lot: {self.title(session)}", f"{say.upper(why)}. Autopilot can't stop it, because its hook isn't switched on")
 
     def warn(self, session, title, text):
         if time.time() - self.warned.get(session, 0) > WINDOW:
@@ -224,11 +225,9 @@ def keep_looking(notify):
 
 def stop(session, title, why):
     STOPPED.mkdir(exist_ok=True)
-    draft = STOPPED / f".{session}"
-    draft.write_text(json.dumps({"session": session, "title": title, "used": why, "at": time.time(), "why":
+    store.write_whole(STOPPED / session, json.dumps({"session": session, "title": title, "used": why, "at": time.time(), "why":
                                  f"Autopilot stopped this session, because {why}. Only the owner can let it go on: with \"Let it go on\" at "
-                                 f"http://localhost:8787, or `python3 {shlex.quote(str(store.ROOT / 'autopilot.py'))} let-go`."}))
-    draft.replace(STOPPED / session)
+                                 f"{store.PAGE}, or `python3 {shlex.quote(str(store.ROOT / 'autopilot.py'))} let-go`."}))
 
 
 def stopped():
