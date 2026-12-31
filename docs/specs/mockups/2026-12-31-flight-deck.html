@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockups: the flight deck</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
+<style>
+/* The deck's colours. Dark is the first look, light is the same deck by day. */
+:root{--ground:#070b16;--panel:#0f1629;--raised:#17203a;--line:#222c47;--edge:#33406a;--text:#e6ecf8;--soft:#9aa8c4;
+  --amber:#ffb627;--green:#5fe0a0;--blue:#7cc4ff;--red:#ff8a75;--on-fill:#070b16;--mono:'B612 Mono',ui-monospace,monospace}
+:root[data-theme=light]{--ground:#e6ebf3;--panel:#fff;--raised:#eef2f8;--line:#ccd5e3;--edge:#9aa8c4;--text:#101b34;--soft:#48566f;
+  --amber:#8a5700;--green:#0a6e43;--blue:#1c56b8;--red:#b02e18;--on-fill:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:15px/1.5 B612,system-ui,sans-serif}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+a{color:inherit;text-decoration:none}a:hover{color:var(--amber)}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:var(--mono)}.soft{color:var(--soft)}.small{font-size:13px}
+.amber{color:var(--amber)}.green{color:var(--green)}.blue{color:var(--blue)}.red{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.stack{display:flex;flex-direction:column;gap:12px}.grow{flex:1 1 0;min-width:0}
+
+/* The yellow bar belongs to the mockup, not to the page. */
+.mock{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;padding:8px 20px;background:#fff3d3;color:#14203a;font-size:13px}
+.mock div{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.mock button{min-height:32px;padding:0 10px;border:1px solid #8a7440;border-radius:4px;background:none}
+.mock button[aria-pressed=true]{background:#14203a;border-color:#14203a;color:#fff}
+
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+/* Top: always the same. */
+.top{border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:10px;padding-bottom:10px}
+.brand{font-size:14px;font-weight:700;letter-spacing:.2em}
+.switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--green);border-radius:4px;background:none;color:var(--green);font-size:13px;font-weight:700;letter-spacing:.08em}
+.switch::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.switch[aria-checked=false]{border-color:var(--edge);color:var(--soft)}
+.act{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:#ffb627;color:#101b34;font-weight:700}
+.act:hover{color:#101b34;filter:brightness(1.08)}
+.key{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:4px;background:var(--raised)}
+.key.danger{color:var(--red)}
+.icon{display:inline-grid;place-items:center;width:44px;height:44px;border:1px solid transparent;border-radius:4px;background:none;color:var(--soft)}
+.icon:hover{border-color:var(--edge);color:var(--text)}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding-top:10px;padding-bottom:0;font-size:14px}
+.trail a{color:var(--soft);min-height:44px;display:inline-flex;align-items:center}.trail a:hover{color:var(--amber)}
+.trail svg{width:14px;height:14px;color:var(--edge)}
+.trail .close{margin-left:auto;gap:8px}
+kbd{font:12px var(--mono);padding:1px 6px;border:1px solid var(--edge);border-radius:3px;color:var(--soft)}
+/* Notices: under the top, across the deck. */
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px;padding:10px 14px;border:1px solid var(--amber);border-left-width:4px;border-radius:4px;background:var(--panel)}
+.notice.bad{border-color:var(--red)}
+.said{position:fixed;left:50%;bottom:20px;translate:-50%;padding:10px 16px;border:1px solid var(--green);border-radius:4px;background:var(--raised);box-shadow:0 8px 30px #0008}
+
+/* Main and side. */
+.deck{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;padding-top:16px;padding-bottom:40px}
+main{flex:999 1 620px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+aside{flex:1 1 280px;max-width:340px;display:flex;flex-direction:column;gap:10px}
+.wide{grid-column:1/-1}
+.panel{border:1px solid var(--line);border-radius:6px;background:var(--panel);min-width:0}
+.panel.alert{border-color:var(--amber)}
+.head{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line)}
+.head:last-child{border-bottom:0}
+.head h2,.label{flex:1;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.head .count{font:700 18px var(--mono)}
+.body{padding:14px 16px 16px}
+.lines li+li{border-top:1px solid var(--line)}
+.line{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}
+.line[aria-current]{background:var(--raised);box-shadow:inset 3px 0 var(--amber)}
+.kind{width:82px;flex:none;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.n{width:22px;flex:none;font:14px var(--mono);color:var(--soft)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border:1px solid currentColor;border-radius:3px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+h1{font-size:26px;line-height:1.25}
+.big{font-size:20px;font-weight:700;line-height:1.3}
+.bar{display:flex;height:26px;font:700 13px var(--mono);color:var(--on-fill)}.bar span{display:grid;place-items:center}
+.bar .g{background:var(--green)}.bar .a{background:var(--amber)}.bar .r{background:var(--red)}
+.mini{flex:1;display:flex;gap:3px}.mini i{flex:1;height:6px;background:var(--green)}.mini .a{background:var(--amber)}.mini .r{background:var(--red)}.mini .none{background:var(--line)}
+.meter{position:relative;height:8px;background:var(--line)}.meter i{position:absolute;inset:0 auto 0 0;background:var(--blue)}.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--amber)}
+.meter b.pause{background:var(--red)}
+.pair{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-bottom:6px}
+/* The side: one-line tiles for what is not open. */
+.tile{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.tile .label{font-size:12px;white-space:nowrap}.tile .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile.alert{border-color:var(--amber)}.tile.alert .label{color:var(--amber)}
+.tile[aria-current]{border-color:var(--edge);background:var(--raised)}
+dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;font-size:14px}dl.facts dt{color:var(--soft)}
+details.fold{border-top:1px solid var(--line)}
+details.fold summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;cursor:pointer;list-style:none}
+details.fold summary::-webkit-details-marker{display:none}
+details.fold summary b{flex:1}
+details.fold[open] summary .turn{rotate:90deg}
+details.fold ul{padding:0 16px 14px 44px;list-style:disc;color:var(--soft)}details.fold li{padding:3px 0}
+/* Fields, for a new task and for the settings. */
+label{font-weight:700}
+input,select,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--edge);border-radius:4px;background:var(--ground)}
+textarea{width:100%;resize:vertical}
+.field{display:flex;flex-direction:column;gap:6px}
+.setting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
+.setting+.setting{border-top:1px solid var(--line)}
+.setting>div:first-child{flex:1 1 240px;min-width:0}.setting input[type=number]{width:88px;font-family:var(--mono);text-align:right}
+.setting.changed{box-shadow:inset 3px 0 var(--amber)}
+.tick{width:22px;height:22px;min-height:0;accent-color:#ffb627}
+.link{display:block;border:0;background:none;padding:0;color:var(--blue);text-decoration:underline;min-height:0}
+.foot{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--edge);border-radius:6px;background:var(--raised)}
+.grip{cursor:grab;color:var(--soft)}
+@media (max-width:700px){aside{max-width:none}.top .clock{display:none}h1{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="mock" id="mock"></div>
+<div id="page"></div>
+<script>
+// A mockup with made-up tasks. Every screen is drawn from the few pieces below, as the real page would.
+const I = {go: '<svg viewBox="0 0 24 24" aria-hidden="true" class="turn"><path d="M9 5l7 7-7 7"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>',
+  run: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9z"/></svg>',
+  top: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg>',
+  remove: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  grip: '<svg viewBox="0 0 24 24" aria-hidden="true" class="grip"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.7"/><circle cx="8" cy="17" r="2.7"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/></svg>'}
+
+const NEXT = [['usage-chart', 'Usage chart on Nights', 'web-app', 'Opus, high'], ['ledger-csv', 'Export the ledger as CSV', 'ledger', 'Sonnet, medium'], ['offline-spec', 'Spec for offline mode', 'web-app', 'Fable, high']]
+const RAN = [['Keyboard help overlay', 'Done', 'g', '01:12', '1 h 31 min', 'PR opened, 14 checks passed'], ['Faster first load', 'Done', 'g', '02:50', '58 min', 'PR opened, 2 decisions to check'],
+  ['Retry failed uploads', 'Question', 'a', '03:55', '37 min', 'Stopped to ask: retry how many times?'], ['Tidy the ledger totals', 'Done', 'g', '04:54', '46 min', 'PR opened, nothing left for you']]
+
+// The pieces.
+const head = (title, href, right = '', tone = '') => `<a class="head" href="${href}"><h2 class="${tone}">${title}</h2>${right}${I.go}</a>`
+const tile = (name, href, text, tone = '', here = false) => `<a class="tile ${tone && 'alert'}" href="${href}"${here ? ' aria-current="page"' : ''}><span class="label">${name}</span><span class="mono small ${tone}">${text}</span>${I.go}</a>`
+const meter = (name, used, stop, pause) => `<div><div class="pair"><span>${name}</span><span class="mono">${used}%</span></div><div class="meter"><i style="width:${used}%"></i><b style="left:${stop}%"></b>${pause ? `<b class="pause" style="left:${pause}%"></b>` : ''}</div></div>`
+// The side while something is open: one line for each panel of the home screen.
+const tiles = here => [['running', '#queue/settings-keys', 'Running', '14 min', 'green'], ['needs', '#queue', 'Needs you', '2', 'amber'], ['next', '#queue', 'Next', '3', ''],
+  ['nights', '#nights', 'Last night', '3 done, 1 question', ''], ['room', '#room', 'Room', '31% · 58%', '']]
+  .filter(t => t[0] !== here && !(here === 'queue' && /running|needs|next/.test(t[0]))).map(([, href, name, text, tone]) => tile(name, href, text, tone === 'amber' ? 'amber' : '')).join('')
+const side = (title, lines) => `<section class="panel"><div class="head"><h2>${title}</h2></div><ul class="lines">${lines}</ul></section>`
+const nightsList = here => side('Nights', [['Wed 30', '<i></i><i></i><i class="a"></i><i></i>', '1 question', 'amber'], ['Tue 29', '<i></i><i></i>', '2 done', 'soft'], ['Mon 28', '<i></i><i class="r"></i>', '1 failed', 'red'], ['Sun 27', '<i class="none"></i>', 'Nothing ran', 'soft']]
+  .map(([day, bars, said, tone], i) => `<li><a class="line" href="#nights"${here && !i ? ' aria-current="true"' : ''}><span style="width:58px">${day}</span><span class="mini" aria-hidden="true">${bars}</span><span class="small ${tone}" style="width:84px;text-align:right">${said}</span></a></li>`).join(''))
+const fold = (title, note, lines, open) => `<details class="fold"${open ? ' open' : ''}><summary>${I.go}<b>${title}</b><span class="mono small soft">${note}</span></summary><ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul></details>`
+const report = () => fold('What changed', '3', ['A “?” key opens a list of every shortcut', 'The list closes with Escape and gives the focus back', 'Shortcuts are read from one table, so the list can’t go stale'], true)
+  + fold('Checks', '14 passed', ['The test suite passes', 'Opened by keyboard only, in light and dark'])
+  + fold('Decisions it made without you', '1', ['The overlay is a dialog, not a page. If you disagree, a small change: move it to its own address.'])
+  + fold('Run details', '$3.10 · Opus · 3 subagents', ['Ran 01:12 to 02:43', 'Branch autopilot/keyboard-help', 'Subagents: a builder, a reviewer, a tester'])
+
+const SCREENS = {
+  home: {name: 'Home', draw: s => ({main: `
+    <section class="panel wide row" style="padding:16px 18px"><span class="chip green">Running</span><a class="big grow" style="flex-basis:300px" href="#queue/settings-keys">Keyboard traps in the settings dialog</a>
+      <span class="mono soft">14 min · web-app</span><button class="key">${I.pause}Pause</button></section>
+    ${s === 'empty' ? `<section class="panel wide body stack"><p class="big">The queue is empty</p><p class="soft">Add a task, or say “queue it” about an idea or a spec in any of your repos.</p></section>` : `
+    <section class="panel alert">${head('Needs you', '#queue', '<span class="count amber">2</span>', 'amber')}<ul class="lines">
+      <li><a class="line" href="#queue/retry-uploads"><span class="kind amber">Question</span><span class="grow">Retry failed uploads</span></a></li>
+      <li><a class="line" href="#queue/retry-uploads"><span class="kind blue">Review</span><span class="grow">Dark mode for the report page</span></a></li></ul></section>
+    <section class="panel">${head('Next', '#queue', '<span class="count">3</span>')}<ol class="lines">
+      ${NEXT.map(([id, name], i) => `<li><a class="line" href="#queue/${id}"><span class="n">${i + 1}</span><span class="grow">${name}</span></a></li>`).join('')}</ol>
+      <p class="small soft" style="padding:8px 16px 12px;border-top:1px solid var(--line)">1 paused · 2 more wait on a merge or an answer</p></section>`}
+    <section class="panel wide">${head('Last night', '#nights', '<span class="mono small soft">01:12 to 05:40</span>')}<div class="body stack">
+      <p class="big">3 done, 1 question for you</p>
+      <div class="bar" aria-hidden="true"><span class="g" style="flex:91">1</span><span style="flex:7"></span><span class="g" style="flex:58">2</span><span style="flex:7"></span><span class="a" style="flex:37">3</span><span style="flex:22"></span><span class="g" style="flex:46">4</span></div>
+      <p class="small soft">3 PRs opened · worked 3 h 52 min</p></div></section>`,
+    side: `<section class="panel">${head('Room to run', '#room')}<div class="body stack">${meter('5-hour limit', 31, 70)}${meter('Week', 58, 80)}</div></section>
+      ${nightsList(false)}${tile('Recently done', '#queue', '2 merged')}`})},
+
+  queue: {name: 'The queue', draw: () => ({trail: [['Queue']], main: `
+    <div class="wide row"><h1 class="grow" tabindex="-1">6 tasks in the queue</h1></div>
+    <div class="wide row"><input type="search" placeholder="Find a task" aria-label="Find a task" style="flex:1 1 220px"><button class="key" aria-pressed="true">All repos</button><button class="key">web-app 4</button><button class="key">ledger 2</button></div>
+    <section class="panel wide row" style="padding:12px 16px"><span class="chip green">Running</span><a class="grow" href="#queue/settings-keys"><b>Keyboard traps in the settings dialog</b></a><span class="mono small soft">14 min · web-app</span><button class="key">${I.pause}Pause</button></section>
+    <section class="panel alert wide"><div class="head"><h2 class="amber">Needs you</h2><span class="count amber">2</span></div><ul class="lines">
+      <li><a class="line" href="#queue/retry-uploads"><span class="kind amber">Question</span><b class="grow">Retry failed uploads</b><span class="small soft">web-app</span><span class="small amber" style="width:150px;text-align:right">Needs your answer</span>${I.go}</a></li>
+      <li><a class="line" href="#queue/retry-uploads"><span class="kind blue">Review</span><b class="grow">Dark mode for the report page</b><span class="small soft">web-app</span><span class="small soft" style="width:150px;text-align:right">Ready to review</span>${I.go}</a></li></ul></section>
+    <section class="panel wide"><div class="head"><h2>Next</h2><span class="small soft">drag to reorder</span><span class="count">3</span></div><ol class="lines">
+      ${NEXT.map(([id, name, repo, led], i) => `<li class="row" style="gap:0"><button class="icon" aria-label="Move ${name}">${I.grip}</button><a class="line grow" style="padding-left:0" href="#queue/${id}"><span class="n">${i + 1}</span><b class="grow">${name}</b><span class="small soft">${repo}</span><span class="small soft" style="width:150px;text-align:right">${led}</span>${I.go}</a></li>`).join('')}</ol></section>
+    <section class="panel"><div class="head"><h2>Paused</h2><span class="count">1</span></div><ul class="lines"><li><a class="line" href="#queue/usage-chart"><b class="grow">Search in the ledger</b><span class="small soft">Goes on at 13:20</span></a></li></ul></section>
+    <section class="panel"><div class="head"><h2>Waiting</h2><span class="count">2</span></div><ul class="lines"><li><a class="line" href="#queue/usage-chart"><b class="grow">Offline mode, phase 1</b><span class="small soft">After “Spec for offline mode”</span></a></li>
+      <li><a class="line" href="#queue/usage-chart"><b class="grow">Uploads in the background</b><span class="small soft">After your answer</span></a></li></ul></section>
+    <section class="panel wide"><a class="head" href="#queue"><h2>Recently done</h2><span class="mono small soft">2 merged</span>${I.go}</a></section>`,
+    side: tiles('queue') + nightsList(false)})},
+
+  task: {name: 'A queued task', draw: () => ({trail: [['Queue', '#queue'], ['Usage chart on Nights']], main: `
+    <div class="wide stack"><div class="row"><span class="chip soft">Next · number 1</span><span class="mono small soft">web-app · Opus, high</span></div>
+      <h1 tabindex="-1">Usage chart on Nights</h1>
+      <p dir="auto">Build this spec. Show what each night used of the 5-hour and weekly limits, as one small chart per night.</p>
+      <div class="row"><button class="act">${I.run}Run now</button><button class="key">${I.edit}Edit</button><button class="key" disabled>${I.top}Move to the top</button><button class="key danger">${I.remove}Remove</button></div>
+      <p class="small soft">You can run it once “Keyboard traps in the settings dialog” has ended or is paused. Only one task runs at a time.</p></div>
+    <section class="panel wide body"><dl class="facts"><dt>State</dt><dd>Number 1 in line</dd><dt>Starts</dt><dd>After the task that runs now</dd><dt>Sources</dt><dd class="mono small">docs/specs/usage-chart-design.md</dd><dt>Runs after</dt><dd>Nothing</dd></dl></section>`,
+    side: side('The queue', [['Retry failed uploads', 'amber', 'Question'], ['Dark mode for the report page', 'blue', 'Review'], ['Usage chart on Nights', 'soft', '1', 1], ['Export the ledger as CSV', 'soft', '2'], ['Spec for offline mode', 'soft', '3']]
+      .map(([name, tone, mark, here]) => `<li><a class="line" href="#queue/usage-chart"${here ? ' aria-current="true"' : ''}><span class="small ${tone}" style="width:66px">${mark}</span><span class="grow">${name}</span></a></li>`).join('')) + tiles('queue')})},
+
+  answer: {name: 'Something that needs you', draw: () => ({trail: [['Queue', '#queue'], ['Retry failed uploads']], main: `
+    <div class="wide stack"><div class="row"><span class="chip amber">Question</span><span class="mono small soft">web-app</span></div>
+      <h1 tabindex="-1">Retry failed uploads</h1></div>
+    <section class="panel alert wide body stack"><p class="label amber">It asks</p><p class="big">How many times should an upload be tried again before it gives up?</p>
+      <p class="soft">The spec says “a few”. Three tries cover a short loss of network, and more than five keeps a broken file in the queue for minutes.</p>
+      <p><b class="amber">It recommends:</b> three tries, 2, 8 and 30 seconds apart.</p>
+      <div class="row"><button class="act">${I.edit}Edit the task</button><button class="key">Try again</button><button class="key">Open its files</button></div>
+      <p class="small soft">Write your answer into the task, and it runs again when it’s next.</p></section>
+    <section class="panel wide">${fold('What changed', '2', ['The upload queue keeps a count of tries', 'A failed upload shows a “Try again” button'], false)}${fold('Checks', '9 passed, 1 not run', ['The test suite passes', 'Not run: a real loss of network'])}</section>`,
+    side: side('The queue', `<li><a class="line" href="#queue/retry-uploads" aria-current="true"><span class="kind amber" style="width:70px">Question</span><span class="grow">Retry failed uploads</span></a></li><li><a class="line" href="#queue/retry-uploads"><span class="kind blue" style="width:70px">Review</span><span class="grow">Dark mode for the report page</span></a></li>`) + tiles('queue')})},
+
+  night: {name: 'A night', draw: () => ({trail: [['Wed 30 Dec']], main: `
+    <div class="wide stack"><p class="mono small soft">Wed 30 Dec · 01:12 to 05:40</p><h1 tabindex="-1">3 done, 1 question for you</h1>
+      <div class="bar" aria-hidden="true"><span class="g" style="flex:91">1</span><span style="flex:7"></span><span class="g" style="flex:58">2</span><span style="flex:7"></span><span class="a" style="flex:37">3</span><span style="flex:22"></span><span class="g" style="flex:46">4</span></div>
+      <p class="small soft">3 PRs opened · worked 3 h 52 min</p></div>
+    <section class="panel wide"><ol class="lines">${RAN.map(([name, status, tone, at, took, said], i) => `<li><a class="line" href="#nights/2026-12-30/${i + 1}"><span class="n">${i + 1}</span><span class="grow"><b>${name}</b><br><span class="small soft">${said}</span></span><span class="mono small soft">${at} · ${took}</span><span class="kind ${tone === 'a' ? 'amber' : 'green'}" style="text-align:right">${status}</span>${I.go}</a></li>`).join('')}</ol></section>`,
+    side: nightsList(true) + tiles('nights')})},
+
+  ran: {name: 'A task that ran', draw: () => ({trail: [['Wed 30 Dec', '#nights/2026-12-30'], ['Task 1 of 4']], main: `
+    <div class="wide stack"><div class="row"><span class="chip green">Done</span><span class="mono small soft">web-app · 01:12 to 02:43 · 1 h 31 min</span></div>
+      <h1 tabindex="-1">Keyboard help overlay</h1>
+      <p>A “?” key now opens a list of every keyboard shortcut, and Escape closes it.</p>
+      <div class="row"><a class="act" href="#nights/2026-12-30/1">Open the PR</a></div></div>
+    <section class="panel wide" style="border-top:0">${report()}</section>`,
+    side: side('Wed 30 Dec', RAN.map(([name, status, tone], i) => `<li><a class="line" href="#nights/2026-12-30/${i + 1}"${i ? '' : ' aria-current="true"'}><span class="n">${i + 1}</span><span class="grow">${name}</span><span class="mini" style="flex:0 0 14px" aria-hidden="true"><i class="${tone === 'a' ? 'a' : ''}"></i></span></a></li>`).join('')) + tiles('nights')})},
+
+  room: {name: 'Room to run', draw: () => ({trail: [['Room to run']], main: `
+    <div class="wide stack"><h1 tabindex="-1">Room to run</h1><p class="soft">No new task starts past the amber mark. A running task pauses at the red one.</p></div>
+    <section class="panel body stack"><p class="label">5-hour limit</p><p class="big mono">31% used</p>${meter('Starts below 70%, pauses at 85%', 31, 70, 85)}<p class="small soft">Resets at 13:20</p></section>
+    <section class="panel body stack"><p class="label">Week</p><p class="big mono">58% used</p>${meter('Starts below 80%, pauses at 90%', 58, 80, 90)}<p class="small soft">Resets on Sunday at 09:00</p></section>
+    <section class="panel body stack"><p class="label">Fable, this week</p><p class="big mono">12% used</p>${meter('Starts below 80%', 12, 80)}<p class="small soft">Resets on Sunday at 09:00</p></section>
+    <p class="wide small soft">The marks are settings. <a class="blue" href="#settings" style="text-decoration:underline">Change them</a></p>`,
+    side: tiles('room') + nightsList(false)})},
+
+  settings: {name: 'Settings', draw: () => ({trail: [['Settings']], main: `
+    <div class="wide stack"><h1 tabindex="-1">Settings</h1><p class="soft">A task that runs now keeps the settings it started with.</p></div>
+    <section class="panel wide"><div class="head"><h2>When a task starts</h2></div>
+      <div class="setting"><div><label for="s1">Wait until I’m away</label><p class="small soft">Without this, tasks also start while you work.</p></div><input class="tick" id="s1" type="checkbox" checked></div>
+      <div class="setting changed"><div><label for="s2">I’m away after</label><p class="small soft">Without using Claude Code on this Mac.</p><button class="link small">Back to the default, 30 minutes</button></div><input id="s2" type="number" value="45"><span class="small soft">minutes</span></div>
+      <div class="setting"><div><label for="s3">Start below, 5-hour limit</label></div><input id="s3" type="number" value="70"><span class="small soft">%</span></div>
+      <div class="setting"><div><label for="s4">Start below, weekly limit</label></div><input id="s4" type="number" value="80"><span class="small soft">%</span></div></section>
+    <section class="panel wide"><div class="head"><h2>When a task stops</h2></div>
+      <div class="setting"><div><label for="s5">Pause at, 5-hour limit</label></div><input id="s5" type="number" value="85"><span class="small soft">%</span></div>
+      <div class="setting changed"><div><label for="s6">Longest a task may work</label><button class="link small">Back to the default, 4 hours</button></div><input id="s6" type="number" value="6"><span class="small soft">hours</span></div></section>
+    <section class="panel wide"><div class="head"><h2>A new task</h2></div>
+      <div class="setting"><div><label for="s7">Model</label></div><select id="s7"><option>Opus</option><option>Fable</option></select></div>
+      <div class="setting"><div><label for="s8">Effort</label></div><select id="s8"><option>High</option><option>Medium</option></select></div></section>
+    <div class="foot wide"><span class="grow amber">2 changes, not saved yet</span><button class="act">Save settings</button><button class="key">Discard</button></div>`,
+    side: tiles('')})},
+
+  add: {name: 'Add a task', draw: () => ({trail: [['Add a task']], main: `
+    <div class="wide"><h1 tabindex="-1">Add a task</h1></div>
+    <form class="panel wide body stack" style="gap:18px" onsubmit="return false">
+      <div class="field"><label for="a1">Repo</label><select id="a1"><option>web-app</option><option>ledger</option></select></div>
+      <div class="field"><label for="a2">What to do</label><div class="row" style="gap:8px"><button class="key" type="button">Build a spec</button><button class="key" type="button">Turn an idea into a spec</button><button class="key" type="button">Review a PR</button></div>
+        <textarea id="a2" rows="4">Build this spec.</textarea></div>
+      <div class="field"><label for="a3">Sources</label><textarea id="a3" rows="2" class="mono">docs/specs/saved-searches-design.md</textarea><span class="small soft">Optional, one per line: a path from the repo’s root, or a link.</span></div>
+      <div class="field"><label for="a4">Name</label><input id="a4" value="saved searches"></div>
+      <div class="field"><label for="a5">Run after</label><select id="a5"><option>Nothing</option><option>Usage chart on Nights</option></select><span class="small soft">It waits until that task is done and merged.</span></div>
+      <div class="row"><div class="field"><label for="a6">Model</label><select id="a6"><option>Opus</option></select></div><div class="field"><label for="a7">Effort</label><select id="a7"><option>High</option></select></div></div>
+      <div class="row"><button class="act">Add to the queue</button><button class="key" type="button">Discard</button><span class="small soft">It would be number 4 in line.</span></div></form>`,
+    side: side('Next', NEXT.map(([, name], i) => `<li><span class="line"><span class="n">${i + 1}</span><span class="grow">${name}</span></span></li>`).join('') + `<li><span class="line amber"><span class="n amber">4</span><span class="grow">saved searches</span><span class="small">new</span></span></li>`) + tiles('next')})}}
+
+const STATES = {usual: 'A usual day', trouble: 'With notices', off: 'Switched off', empty: 'Empty queue'}
+let state = 'usual'
+
+function draw() {
+  const key = SCREENS[location.hash.slice(1)] ? location.hash.slice(1) : 'home', {trail, main, side} = SCREENS[key].draw(state), off = state === 'off'
+  const tab = (list, now, set) => Object.entries(list).map(([k, v]) => `<button aria-pressed="${k === now}" data-${set}="${k}">${v.name || v}</button>`).join('')
+  document.getElementById('mock').innerHTML = `<b>Mockup</b><div>Screen ${tab(SCREENS, key, 'screen')}</div><div>Home shows ${tab(STATES, state, 'state')}</div>
+    <div>${tab({dark: 'Dark', light: 'Light'}, document.documentElement.dataset.theme || 'dark', 'theme')}</div>`
+  const notices = state === 'trouble' && key === 'home' ? `<div class="wrap">
+    <p class="notice bad" role="alert">Can’t load the queue, so this is how it was before. Check that “autopilot.py page” is still running, then reload.</p>
+    <p class="notice">The week’s limit is at 78%. The next task may not start before Sunday.</p>
+    <div class="notice bad"><span class="grow"><b>Refactor the importer</b> was stopped: $24 in 10 minutes.</span><button class="key">Let it go on</button></div></div>
+    <p class="said" role="status">It pauses at its next step, and waits for you.</p>` : ''
+  document.getElementById('page').innerHTML = `
+    <header class="top"><div class="wrap"><a class="brand" href="#home">AUTOPILOT</a>
+      <button class="switch" role="switch" aria-checked="${!off}">${off ? 'Off' : 'On'}</button>
+      <p class="grow soft" style="flex-basis:240px">${off ? 'Nothing starts by itself. The running task goes on.' : 'Working on 1 task, then 3 more.'}</p>
+      <span class="mono small soft clock">Thu 31 Dec 09:58</span><a class="act" href="#add">Add a task</a>
+      <a class="icon" href="#settings" aria-label="Settings" title="Settings">${I.gear}</a><button class="icon" aria-label="Switch to light mode" data-flip>${I.sun}</button></div></header>
+    ${trail ? `<nav class="wrap trail" aria-label="Where you are"><a href="#home">Deck</a>${trail.map(([name, href]) => `${I.go}${href ? `<a href="${href}">${name}</a>` : `<span aria-current="page">${name}</span>`}`).join('')}
+      <a class="close" href="${trail.at(-2)?.[1] || '#home'}">Close <kbd>Esc</kbd></a></nav>` : ''}
+    ${notices}<div class="wrap deck"><main>${main}</main><aside aria-label="Everything else, in brief">${side}</aside></div>`
+}
+const GO = {'#queue': 'queue', '#queue/retry-uploads': 'answer', '#nights': 'night', '#room': 'room', '#settings': 'settings', '#add': 'add', '#home': 'home'}
+addEventListener('click', e => {
+  const b = e.target.closest('button, a'), d = b?.dataset || {}
+  if (!b) return
+  if (d.screen) location.hash = d.screen
+  else if (d.state) { state = d.state; location.hash = 'home'; draw() }
+  else if (d.theme || 'flip' in d) { document.documentElement.dataset.theme = d.theme || (document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'); draw() }
+  else if (b.matches('a[href^="#"]')) {  // the mockup's addresses stand for the real ones
+    e.preventDefault()
+    const href = b.getAttribute('href')
+    location.hash = GO[href] || (href.startsWith('#queue/') ? 'task' : href.startsWith('#nights/') && href.split('/').length > 2 ? 'ran' : 'night')
+  }
+})
+addEventListener('hashchange', () => { draw(); scrollTo(0, 0) })
+addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.trail .close')?.click() })
+draw()
+</script>
+</body>
+</html>
