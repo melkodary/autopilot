@@ -246,7 +246,7 @@ const STARTS = {
   one_pausing: ['You paused one of two', {offline: ['running', 24], search: ['pausing', 3, true]}],
   limit: ['Two at the usage limit', {offline: ['pausing', 84], search: ['pausing', 24]}],
   after: ['Paused at the limit', {offline: ['paused', 84], search: ['paused', 24]}]}
-const PRESS = {ok: 'It starts', pr: 'Refused: on the same PR', mark: 'Refused: it would pause at once', update: 'Refused: autopilot was just updated'}
+const PRESS = {ok: 'It starts', pr: 'Refused: on the same PR', mark: 'Refused: it would pause at once', update: 'Refused: autopilot was just updated', slow: 'Refused: another one is still starting'}
 let state = 'two', press = 'ok', auto = true, tasks, asked = null, refused = {}, used = 38
 function set(name) {
   state = name; refused = {}; used = {limit: 86, after: 86}[name] || 38
@@ -285,7 +285,7 @@ const meter = (name, n, stop, pause) => `<div><div class="pair"><span>${name}</s
 const room = () => `<section class="panel">${head('Room to run')}<div class="body stack">${meter('5-hour limit', used, 70, 85)}${meter('Weekly limit', 52, 80, 90)}</div></section>`
 const nights = '<section class="panel"><div class="head"><h2>Nights</h2></div><ul class="lines"><li class="line"><span class="grow">Thu 31 Dec</span><span class="small green">2 done</span></li><li class="line"><span class="grow">Wed 30 Dec</span><span class="small green">3 done</span></li></ul></section>'
 const tile = () => { const l = busy(); return l.length ? `<a class="tile" href="${l.length > 1 ? '#queue' : `#task/${l[0].id}`}"><span class="label">Running</span><span class="mono small green">${l.length > 1 ? `${l.length} tasks` : time(l[0].min)}</span>${icon('go')}</a>` : '' }
-const side = id => `<section class="panel">${head('The queue')}<ul class="lines">${[...busy(), ...all('starting', 'paused', 'next')].map(t => `<li><a class="line" ${t.id === id ? 'aria-current="true"' : ''} href="#task/${t.id}"><span class="kind ${busy().includes(t) ? 'green' : 'soft'}">${busy().includes(t) ? 'Running' : t.is === 'paused' ? 'Paused' : t.is === 'starting' ? 'Starting' : all('next').indexOf(t) + 1}</span><span class="grow">${t.name}</span></a></li>`).join('')}</ul></section>`
+const side = id => `<section class="panel">${head('The queue')}<ul class="lines">${[...busy(), ...all('starting'), ...all('paused'), ...all('next')].map(t => `<li><a class="line" ${t.id === id ? 'aria-current="true"' : ''} href="#task/${t.id}"><span class="kind ${busy().includes(t) ? 'green' : 'soft'}">${busy().includes(t) ? 'Running' : t.is === 'paused' ? 'Paused' : t.is === 'starting' ? 'Starting' : all('next').indexOf(t) + 1}</span><span class="grow">${t.name}</span></a></li>`).join('')}</ul></section>`
 
 function task(t) {
   const others = busy().filter(o => o !== t), top = (word, tone, more) => `<div class="wide stack"><div class="row">${chip(word, tone)}<span class="mono small soft">${t.repo} · Opus, high effort</span></div><h1 id="title" tabindex="-1">${t.name}</h1><p class="text">${t.text}</p>${more}</div>`
@@ -298,7 +298,7 @@ function task(t) {
   const go = t.is === 'starting' ? `<button class="act" aria-disabled="true" id="run">${icon('spin', 'spin')}Starting…</button>` : `<button class="act" data-do="run" data-id="${t.id}" id="run">${icon('run')}Run now</button>`
   const keys = `<div class="row">${go}${t.is === 'paused' ? '' : `<button class="key">${icon('edit')}Edit</button>`}<button class="key danger">${icon('remove')}Remove</button>${refused[t.id] ? `<p class="small red refusal" role="alert">${refused[t.id]}</p>` : ''}</div>`
   const n = all('next').indexOf(t) + 1
-  if (t.is === 'paused') return top('Paused', 'soft', keys + beside + '<p class="small soft">It can’t be changed while it is paused. Removing it gives up the session, and leaves its branch.</p>') + facts([['State', why(t)], ['Goes on', t.mine ? 'When you press “Run now”' : others.length > 1 ? 'After the tasks that run now' : others.length ? 'After the task that runs now' : auto ? 'Waiting for the 5-hour limit, which resets at 18:30' : 'When you press “Run now”, or switch autopilot on'], ['Repo', t.repo]])
+  if (t.is === 'paused') return top('Paused', 'soft', keys + beside + '<p class="small soft">It can’t be changed while it is paused. Removing it gives up the session, and leaves its branch.</p>') + facts([['State', why(t)], ['Goes on', t.mine ? 'When you press “Run now”' : !auto ? 'When you press “Run now”, or switch autopilot on' : others.length > 1 ? 'After the tasks that run now' : others.length ? 'After the task that runs now' : 'Waiting for the 5-hour limit, which resets at 18:30'], ['Repo', t.repo]])
   return top(t.is === 'starting' ? 'Starting' : `Next · number ${n}`, 'soft', keys + (t.is === 'starting' ? '' : beside)) + facts([['State', t.is === 'starting' ? 'Starting' : `Number ${n} in line`], ['Repo', t.repo], ['Led by', 'Opus, high effort']])
 }
 
@@ -310,9 +310,9 @@ function question(t) {
     same.length ? `${and(same.map(quoted))} ${same.length > 1 ? 'are' : 'is'} in ${t.repo} too. They share ports and the simulator, and their PRs may conflict.` : 'They share this Mac’s ports and simulator.',
     `Nothing else starts by itself while any of them runs. You can pause each one from this page.`]]
 }
-const refuses = n => used > 85 ? 'mark' : n || press === 'mark' ? press : 'ok'  // the last two need another task that runs
+const refuses = n => used > 85 ? 'mark' : n || press === 'mark' ? press : 'ok'  // the others need another task that runs
 const no = (t, why) => ({pr: `${quoted(busy()[0] || t)} is working on the same PR, #41. Run this one when that no longer runs.`, mark: `${quoted(t)} can’t run now: it would pause at once, because ${LIMIT}.`,
-  update: 'Autopilot was just updated, and what runs now started before that. Run this one when that has ended.'})[why]
+  update: `Autopilot was just updated, and its old version is still at work. Run this one when ${quoted(busy()[0] || t)} has ended.`, slow: 'Another task is still starting. Try again in a moment.'})[why]
 
 const SCREENS = {
   home: () => [running() + `<section class="panel alert">${head('Needs you', 1, 'amber')}<ul class="lines"><li class="line"><span class="kind blue">Review</span><span class="grow">Dark mode</span></li></ul></section>` + next(''), room() + nights, ''],

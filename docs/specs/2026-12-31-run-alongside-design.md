@@ -32,7 +32,7 @@ for up to four hours.
 |---|---|
 | "Run now" starts it next to whatever runs | The same, except on the same PR (1) and right after this one update (6) |
 | The queue stays one at a time, and waits until every running task has ended | The same. A pause ends a run too, so pausing the last one lets the queue go on |
-| At a usage limit, running tasks pause and go on one by one | The same. You can also press "Run now" on a paused one, and it goes on next to the others |
+| At a usage limit, running tasks pause and go on one by one | The same, with autopilot on. Once your usage is under that mark again, you can also press "Run now" on a paused one, and it goes on next to the others |
 | The brake watches each task separately | The same, and [what follows from it](#limits-the-brake-and-failures) is said below |
 | No cap | The same |
 | Not mentioned | Failures at the same time count as one (4), and the brief gets a paragraph (5) |
@@ -77,10 +77,11 @@ another task meanwhile. Tasks get under way one after the other, so the second m
 | When | It says |
 |---|---|
 | A running task works on the same PR | "“Offline mode” is working on the same PR, #41. Run this one when that no longer runs." |
-| This update isn't complete yet | "Autopilot was just updated, and what runs now started before that. Run this one when that has ended." |
-| Another start takes over a minute | "Another task is still starting. Try again in a moment." |
+| This update isn't complete yet | "Autopilot was just updated, and its old version is still at work. Run this one when “Offline mode” has ended." |
+| Another start takes over two minutes | "Another task is still starting. Try again in a moment." |
 
-A task works on the PRs that its sources link, and on its own from an earlier run.
+A task works on the PRs that its sources link, on its own from an earlier run, and on the one that it opened in this run.
+That last one isn't in the ledger yet, so GitHub is asked for the PR of the running task's branch.
 
 **What can be run** stays the same: a task that is next, one that waits only for your reviews, or a paused one. One
 that waits for another task or for a merge can't, also when that other task is running.
@@ -109,7 +110,7 @@ that waits for another task or for a merge can't, also when that other task is r
 
 **The usage limits.** Every running task reads your usage itself every 5 minutes, and pauses at 85% of the 5-hour limit or
 90% of the weekly one. So they all pause within about 5 minutes of each other, each at its next step. After the reset
-the queue takes them one by one, the one that paused first at the front.
+the queue takes them one by one, the one that paused first at the front. With autopilot off, they wait for you.
 
 **While you work**, the pause for the last hour's rate holds only for a task that autopilot started. A task that you
 start next to it raises that rate. So autopilot's own task may pause, and yours goes on. It resumes by itself once
@@ -118,16 +119,16 @@ nothing runs and the rate allows it.
 **The brake** stops a task that uses $20 within 10 minutes. Three tasks that each stay under it can use $60 together, and
 nothing stops that but the usage limits. The brake is for a runaway, and three tasks you asked for are none.
 
-**In a row.** Autopilot switches itself off after two failures, or three usage limits, in a row. A result counts as the
-next in a row only if its run began after the last one that counted had ended. So:
+**In a row.** Autopilot switches itself off after two failures, or three usage limits, in a row. After one that counted, only
+a run that began later says anything new, whether it ends well or not. So:
 
 | What happens | Counts as |
 |---|---|
 | Three tasks hit the 5-hour limit together | One usage limit. The queue waits for the reset and goes on |
 | Two tasks fail while your internet is gone | One failure |
 | One fails, and the next one that starts fails too | Two, and autopilot stops, as today |
-| It stopped after two, and one that ran beside them fails later | Still two. It stays off |
-| A task that ran beside them ends well | It clears the count, as any success does today |
+| It stopped after two, and one that ran beside them ends later, well or not | Still two. It stays off until you switch it on, or until a task that you start after that ends well, as today |
+| One fails, one that ran beside it ends well, and the next one fails | Two. Today the success between them would clear the count |
 
 **The time a task may work** and its attempts count for each task alone, as today.
 
@@ -148,8 +149,9 @@ lock is free has crashed. With several, that lock can't tell which one crashed. 
   and never end a worker on that alone.
 - **Tidying up** also has to happen while others run, before `watch` says "running". A worker whose script is gone has
   nobody to pause it or watch what it uses. `tidy_up` ends only that one. Each start does it too, since `watch` may be off.
-- **A start** is, in this order: update stacked PRs if by hand, `start.lock` (waits up to a minute), the ledger's lock
-  shared, tidy up, choose, its own lock, the claim. Then it lets go of `start.lock`. A run by the queue ends there if
+- **A start** is, in this order: update stacked PRs and read your usage if by hand, `start.lock` (waits up to two minutes),
+  the ledger's lock shared, tidy up, choose, its own lock, the claim. Then it lets go of `start.lock`. Reading your usage
+  can take 40 seconds, so it must not hold up another start. A run by the queue ends there if
   anything is alive.
 - **Not the process number**, which is in the claim already: a later program can get the same one. **Not a file with the
   time**, which looks old after the Mac slept.
@@ -160,13 +162,14 @@ lock is free has crashed. With several, that lock can't tell which one crashed. 
 |---|---|
 | `tasks.py` | `pick` refuses only the queue's runs. `edit` and `remove` check for this task. `listing` gives all |
 | `look.py` | Every running task is "running" |
-| `stacking.py` | `at_work` gives the PRs of all running tasks. `catch_up` asks again before each PR, since a task may have started meanwhile |
+| `stacking.py` | `at_work` gives the PRs of all running tasks, also one opened in this run. `catch_up` asks again right before each push, and holds `start.lock` for that check and the push. Else a task could start in between, and its own push would be rejected |
 | `merging.py` | Through `at_work`, and names the task that works on the PR |
 | `always.py` | Tidies up first. `off` names all. `program()` gives the running tasks' ids, so the page notices a second one that starts or ends: today it compares only "running" or not |
-| `store.py` | `stopped_itself` counts as above. It needs when each run began, which `runs()` has |
+| `store.py` | `stopped_itself` counts as above. Whether a run began after a result goes by their order in the ledger, not by their times, which are whole seconds |
+| `usage.py` | `save` passes over a reading that began before the last saved one. Today a lower one means that the limit was reset, and the last hour is forgotten. With several tasks that read, an older answer can arrive later: 59% after 60% was enough to lose the rate |
 | `github.py` | `main_ref` fetches a second time if the first fails: [two at once in one repo clash](#what-was-tried) |
 | `actions.py` | `run_now` doesn't refuse, and `pause` finds its task in the list |
-| `data.py`, and the page's scripts | The list in `/queue` and `/nights`. "Starting…" for each task instead of one |
+| `data.py`, and the page's scripts | The list in `/queue` and `/nights`. `able` no longer turns false while something runs, which hides "Run now" today. "Starting…" for each task instead of one. Nothing in the new page reads `running`: that is for old tabs only |
 | `agents/worker.md` | The paragraph of assumption 5 |
 
 **Docs.** `docs/how-it-works.md`: "When a task starts", "Run now", "Pausing", "Stopping what uses too much too fast" and "Two
@@ -182,8 +185,8 @@ now" can meet an old `watch` or an old run.
 - **Next to an old run** nothing can start: that has the ledger's lock for itself alone. This gives the second refusal
   above.
 - **Next to a new run, under an old `watch`**, a second one is refused too. That `watch` knows only one running task, and could
-  push an update to the PR the other works on. A new `watch` marks this in `watch.json`, so its absence tells, if `watch`
-  runs at all.
+  push an update to the PR the other works on. A new `watch` writes a mark in `watch.json` as soon as it has its lock, so a
+  missing one tells, if `watch` runs at all.
 - **A claim without `lock`** is from before, and is judged as today.
 - **An open tab from before the update** reloads by itself, unless something typed isn't sent. So the list gets a new name
   in `/queue`, and `running` stays beside it with the first task. A new tab that still gets an old answer makes a list
@@ -196,7 +199,9 @@ now" can meet an old `watch` or an old run.
   refused while another task runs, with "Only one task runs at a time". It becomes what "Run now" is here: the same
   question, the same refusals, and a row of its own in the panel. A follow-up works on its task's PR, so (1) covers a
   review of that PR beside it. PR #11 already counts a running task's own PR in `at_work`. Whichever is built second
-  changes that row in the spec, the refusal and the line on "What you want changed". A start takes `start.lock` before
+  changes that row in the spec, the refusal and the line on "What you want changed". It also has to change what looks at
+  one running task there without failing: `being_made` in `decisions.py`, and the uses of `queue.running` in
+  `decisions.js` and `task.js`. Else a follow-up that runs second says "Your changes go next" and offers "Take them back". A start takes `start.lock` before
   the lock of the decisions. Phase 3, asking a question beside a running task, has a lock of its own and needs nothing.
 - **[Starting while you work](2026-12-31-start-while-you-work-design.md).** That switch is about what starts by itself, this
   about what you press. With both, one task by itself plus those you press is the most. Switched off, it says "The
@@ -227,7 +232,10 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`:
       two failures one after the other, then it does. Each row of the table under "In a row" has a test.
 - [ ] Given a running task whose source links a PR, then a second task on that PR is refused, "Merge" is refused, and
       `catch_up` leaves it alone. The same for each of three running tasks.
+- [ ] Given a running task that opened its PR in this run, then a review of that PR is refused beside it.
 - [ ] Given a task that starts while `catch_up` is at work, then its PR isn't pushed to.
+- [ ] Given two failures in a row, when a task that ran beside them ends well, then autopilot stays off.
+- [ ] Given a usage reading that arrives after a newer one, then the last hour's rate stays.
 - [ ] Given a run or a `watch` with the code from before, then a new run beside it is refused, and none that runs is ended.
 - [ ] Given a tab from before the update with unsent text, then it still shows the first running task.
 - [ ] Given two starts in one repo whose `main` has moved, then both start.
@@ -281,5 +289,6 @@ On 31 December 2026, on a copy with the three locks built in, with the tests' st
   mind. A pause can take ten minutes or more, so several may still hit the limit. Then they end as "Hit a usage limit",
   which costs no attempt, but each starts again on its branch without what its session knew. If that happens, read the usage
   more often while several run.
+- **How long a start takes** with a real GitHub and several repos. The stand-ins answer at once.
 - **Two real workers side by side** weren't tried, nor how well they keep to the paragraph on ports and simulators.
 - **How many this Mac can take.** That shows only in use.
