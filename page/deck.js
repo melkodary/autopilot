@@ -1,7 +1,7 @@
 // Draws the page: the top, the main part with what is open, and the side with everything else.
 import {aimed, here, taskAt, up, where} from './address.js'
 import {checking, look, old, program, queue, trouble, usage} from './data.js'
-import {$, el, icon, length, link, post, put, say, wrong} from './dom.js'
+import {$, el, icon, link, post, put, say, since, wrong} from './dom.js'
 import {formScreen} from './form.js'
 import {home} from './home.js'
 import {dragging} from './move.js'
@@ -55,7 +55,7 @@ const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switc
 function state() {
   const {running: r, paused, tonight} = queue || {paused: [], tonight: []}, {on, auto, kind, text = ''} = program || {}, next = paused.find(t => !t.by_owner) || tonight[0]
   const task = t => link(`now-${t.id}`, taskAt(t.id), {}, t.name)
-  if (r) return [r.pausing ? 'Pausing ' : 'Working on ', task(r), r.pausing ? ' at its next step' : `, for ${length(Math.max(0, Date.now() - r.from))}`, !on || auto ? '' : '. Nothing starts after it']
+  if (r) return [r.pausing ? 'Pausing ' : 'Working on ', task(r), r.pausing ? ' at its next step' : `, for ${since(r.from)}`, !on || auto ? '' : '. Nothing starts after it']
   if (!program) return ''
   if (kind === 'running') return old || !queue ? 'Working on a task' : 'Starting a task'
   if (!on) return 'Not set up to start tasks by itself. For that, run \u201cpython3 autopilot.py on\u201d'

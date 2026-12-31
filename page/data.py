@@ -30,6 +30,10 @@ def name(task, repo):
     return say.upper(words)
 
 
+def led(by):
+    return f"{by['model'].capitalize()}, {by['effort']} effort"
+
+
 def number(n):
     return NUMBERS[n] if n < len(NUMBERS) else str(n)
 
@@ -84,11 +88,11 @@ def nights():
             error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
             problem = say.upper(error) or ("Still working." if status == "running" else "It stopped without leaving a result.")
             tasks.append({
-                "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
+                "task": c["task"], "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
                 "status": say.label(status), "built": report["built"] or problem, "split": report["split"],
                 "resumed": any(o["session"] == c["session"] and when(o) < when(c) for o in claims),
                 "reported": bool(r.get("report")), "pr": r.get("pr"),
-                "lead": f"{r['model'].capitalize()}, {r['effort']} effort" if r.get("model") else "",
+                "lead": led(r) if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
                 **{k: report[k] for k in (*PARTS, "question")},
@@ -237,7 +241,7 @@ def called(config, id):
 
 def about(config, t):
     """What the page shows of a task as it was written."""
-    return {"led": f"{t['model'].capitalize()}, {t['effort']} effort", "task": t["instruction"], "sources": t["sources"],
+    return {"led": led(t), "task": t["instruction"], "sources": t["sources"],
             "after": [called(config, id) for id in t["after"]], "stack": t["stack"]} if not t["problem"] else {}
 
 

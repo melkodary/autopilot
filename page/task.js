@@ -2,10 +2,10 @@
 import {ask, editAt, go, here, nightAt, taskAt} from './address.js'
 import {changed, checking, nights, program, queue, trouble} from './data.js'
 import {draw} from './deck.js'
-import {chip, clock, date, el, icon, length, link, panel, post, reading, say, title, upper, wrong} from './dom.js'
+import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, since, title, upper, wrong} from './dom.js'
 import {forgetPrs, mergedNote, mergeParts} from './merge.js'
 import {move} from './move.js'
-import {facts, reported} from './report.js'
+import {details, facts, prLink, report, reported} from './report.js'
 import {find, taskLines, tasksList, tiles} from './side.js'
 
 const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.', '/run': 'It is running now.',
@@ -55,7 +55,6 @@ const runButton = t => starting === t.id ? spinning(t, 'Starting\u2026')
   : el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: starting || busy.has(t.id) ? 'true' : null, onclick: () => runNow(t)}, icon('run'), 'Run now')
 const spinning = (t, label) => el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('spin', 'spin'), label)
 const editLink = (t, label, className) => queue.edit[t.id] ? link(`edit-${t.id}`, editAt(t.id), {className}, icon('edit'), label) : null
-const prLink = (t, className = 'act') => t.pr ? el('a', {className, id: `pr-${t.id}`, href: t.pr, target: '_blank', rel: 'noreferrer'}, 'Open the PR') : null
 
 export const AWAY = /^Waiting: you're working\. Starts /
 // When a paused task goes on: what the program waits for now.
@@ -71,32 +70,33 @@ const note = text => text ? el('p', {className: 'small soft'}, text) : null
 
 const about = (t, state, next) => panel('wide body', facts([['State', state], ['Goes on', next], ['Repo', t.repo], ['Led by', t.led],
   ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
-  ['Sources', t.sources?.length ? t.sources.map((s, i) => el('div', {className: 'mono'}, /^https?:/.test(s) ? el('a', {className: 'link', id: `source-${i}`, href: s, target: '_blank', rel: 'noreferrer'}, s) : s)) : null]]))
-const lead = (t, word, colour, ...more) => el('div', {className: 'wide stack'},
-  el('div', {className: 'row'}, chip(word, colour), el('span', {className: 'mono small soft'}, [t.repo, t.led].filter(Boolean).join(' \u00b7 ')), checking() ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : null),
+  ['Sources', t.sources?.length ? t.sources.map((s, i) => el('div', {className: 'mono'}, /^https?:/.test(s) ? outside(`source-${i}`, s, 'link', s) : s)) : null]]))
+const lead = (t, word, tone, ...more) => el('div', {className: 'wide stack'},
+  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led].filter(Boolean).join(' \u00b7 ')), checking() ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : null),
   title(t.name), ...more)
 const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : null
-const report = t => {
-  const parts = reported(t).filter(Boolean)
-  return parts.length ? panel('wide report', parts) : null
+// The runs of this task that the nights still hold, the latest first.
+function ran(id) {
+  const all = (nights || []).flatMap(n => n.tasks).filter(t => t.task === id).sort((a, b) => b.from - a.from)
+  return all.map(t => all.length > 1 ? details({...t, id: t.from}, `Run of ${date(t.from)}, ${clock(t.from)}`, ['Ended', t.status === 'Running' ? '' : t.status]) : details(t))
 }
 
 const SCREENS = {
   needs: n => [lead(n, n.kind), panel('alert wide body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'big'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
     n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id))] : null, refusal(n.id)),
-    note(n.hint)), report(n)],
-  running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', '--green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
+    note(n.hint)), report(reported(n), ran(n.id))],
+  running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.')),
-  about(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`)],
-  paused: t => [lead(t, 'Paused', '--soft', said(t), tools(t), note(oneAtATime(t)), note('It can\u2019t be changed while it is paused. Removing it gives up the session, and leaves its branch.')), about(t, t.note, goesOn(t))],
+  about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`), report(ran(t.id))],
+  paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(oneAtATime(t)), note('It can\u2019t be changed while it is paused. Removing it gives up the session, and leaves its branch.')), about(t, t.note, goesOn(t)), report(ran(t.id))],
   next: t => {
     const n = queue.tonight.findIndex(x => x.id === t.id) + 1
-    return [lead(t, `Next \u00b7 number ${n}`, '--soft', said(t), tools(t), note(oneAtATime(t))), about(t, `Number ${n} in line`)]
+    return [lead(t, `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(oneAtATime(t))), about(t, `Number ${n} in line`), report(ran(t.id))]
   },
-  waiting: t => [lead(t, 'Waiting', '--soft', said(t), tools(t)), about(t, t.note)],
-  done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? '--soft' : '--green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t)) : null, mergedNote(t.id)),
-    panel('wide body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(t)]}
+  waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t)), about(t, t.note), report(ran(t.id))],
+  done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? 'soft' : 'green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t)) : null, mergedNote(t.id)),
+    panel('wide body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(reported(t), ran(t.id))]}
 
 export function taskScreen(id) {
   const found = find(id), queueLevel = ['Queue', '#queue'], side = [queue ? tasksList(id) : null, tiles('running', 'needs', 'next')]

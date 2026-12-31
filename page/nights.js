@@ -1,11 +1,10 @@
 // A night, and a task that ran in it.
 import {nightAt} from './address.js'
 import {nights, trouble} from './data.js'
-import {chip, clock, el, icon, length, link, panel, reading, several, title, wrong} from './dom.js'
-import {facts, point, reported, section} from './report.js'
-import {TONE, nightsList, ranList, tiles} from './side.js'
+import {HOW_TO_ADD, chip, clock, el, icon, kind, length, link, panel, reading, several, title, wrong} from './dom.js'
+import {details, ends, point, prLink, report, reported, section} from './report.js'
+import {nightsList, ranList, tiles} from './side.js'
 
-const ends = t => t.status === 'Running' ? 'now' : clock(t.to)
 const span = night => `${clock(Math.min(...night.tasks.map(t => t.from)))} to ${ends(night.tasks.reduce((last, t) => t.to > last.to ? t : last))}`
 const sums = night => {
   const prs = new Set(night.tasks.map(t => t.pr).filter(Boolean)).size
@@ -18,7 +17,7 @@ function chosen(id) {
   if (night) return {night, at, side}
   if (!nights) return {other: {trail: [['Nights', '#nights']], side, main: trouble ? wrong('The nights can\u2019t be read now.') : reading('Reading the nights\u2026')}}
   if (id) return {other: {trail: [['Not found', '#nights']], side, main: wrong('That night isn\u2019t here. Only the latest ones are kept on this page.')}}
-  return {other: {trail: [['Nights', '#nights']], side, main: reading('No nights yet', 'Add a task, or say \u201cqueue it\u201d about an idea or a spec in any of your repos. What it does shows up here.')}}
+  return {other: {trail: [['Nights', '#nights']], side, main: reading('No nights yet', `${HOW_TO_ADD} What it does shows up here.`)}}
 }
 
 export function nightScreen(id) {
@@ -29,7 +28,7 @@ export function nightScreen(id) {
       el('p', {className: 'small soft'}, night.summary, night.tasks.length ? ` ${sums(night)}.` : '')),
     night.tasks.length ? panel('wide', el('ol', {className: 'lines'}, night.tasks.map((t, i) => el('li', {}, link(`ran-${i + 1}`, nightAt(night, i + 1), {className: 'line ran'},
       el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, el('b', {}, t.name), el('span', {className: 'one-line small soft'}, t.question.ask || t.built)),
-      el('span', {className: 'mono small soft when'}, `${clock(t.from)} \u00b7 ${length(t.to - t.from)}`), el('span', {className: `kind ${TONE[t.status]}`}, t.status), icon('go')))))) : null]}
+      el('span', {className: 'mono small soft when'}, `${clock(t.from)} \u00b7 ${length(t.to - t.from)}`), kind(t.status), icon('go')))))) : null]}
 }
 
 export function ranScreen(id, n) {
@@ -39,16 +38,8 @@ export function ranScreen(id, n) {
   if (!t) return {trail: [up, ['Not found']], side, main: wrong(`That night has no task ${n}.`)}
   return {trail: [up, [`Task ${n} of ${night.tasks.length}`]], side, lines: {all: night.tasks.map((_, i) => nightAt(night, i + 1)), at}, main: [
     el('div', {className: 'wide stack'}, el('div', {className: 'row'}, chip(t.status), el('span', {className: 'mono small soft'}, `${t.repo} \u00b7 ${clock(t.from)} to ${ends(t)} \u00b7 ${length(t.to - t.from)}`)),
-      title(t.name), el('p', {}, t.built), t.pr ? el('div', {className: 'row'}, el('a', {className: 'act', id: 'pr', href: t.pr, target: '_blank', rel: 'noreferrer'}, 'Open the PR')) : null),
-    panel('wide report', question(t), reported(t), details(t))]}
+      title(t.name), el('p', {}, t.built), t.pr ? el('div', {className: 'row'}, prLink(t)) : null),
+    report(question(t), reported(t), details(t))]}
 }
 
 const question = ({question: q, ...t}) => section(t, 'question', 'It needs your answer', '', q.ask ? [point('question', 'amber', q.ask, q.why), q.recommend ? point('dot', 'soft', `It recommends: ${q.recommend}`) : null].filter(Boolean) : [], true)
-
-// Whether it knew how to lead agents, how it split the work, and which agents it really started.
-const skill = t => t.skill ? 'Loaded' : t.skill === false ? t.status === 'Running' ? 'Not loaded yet' : 'Not loaded' : ''
-
-const details = t => section(t, 'clock', 'Run details', [t.cost, t.lead.split(',')[0], t.agents?.length ? several(t.agents.length, 'subagent') : ''].filter(Boolean).join(' \u00b7 '),
-  [facts([['Repo', t.repo], ['Ran', `${clock(t.from)} to ${ends(t)}`], ['Cost', t.cost], ['Led by', t.lead], ['Models', t.models], ['Branch', t.branch],
-    ['Orchestrator skill', skill(t)], ['Why this split', t.split === '' ? 'It gave no reason' : t.split && [t.split, t.resumed ? el('small', {}, 'About the whole run, also before the pause') : null]],
-    ['Subagents', t.agents && (t.agents.length ? t.agents.map(a => el('div', {}, a.role, a.on ? el('small', {}, a.on) : null)) : 'None')]])])

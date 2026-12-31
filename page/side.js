@@ -1,7 +1,7 @@
 // The side: everything that is not open, in brief.
 import {nightAt, taskAt} from './address.js'
 import {nights, queue, usage} from './data.js'
-import {el, icon, length, link, panel, several} from './dom.js'
+import {TONE, el, icon, link, panel, several, since} from './dom.js'
 import {fields} from './form.js'
 
 const KINDS = ['needs', 'running', 'paused', 'next', 'waiting', 'done']
@@ -23,7 +23,7 @@ const tile = (what, href, name, text, tone = '', aim) => link(`tile-${what}`, hr
 export function tiles(...without) {
   const q = queue && rows(queue), night = nights?.[0], shown = what => !without.includes(what)
   return [
-    shown('running') && q?.running.length ? tile('running', taskAt(q.running[0].id), 'Running', length(Math.max(0, Date.now() - q.running[0].from)), 'green') : null,
+    shown('running') && q?.running.length ? tile('running', taskAt(q.running[0].id), 'Running', since(q.running[0].from), 'green') : null,
     shown('needs') && q?.needs.length ? tile('needs', '#queue', 'Needs you', q.needs.length, 'amber', 'needs') : null,
     shown('next') && q ? tile('next', '#queue', 'Next', q.next.length || 'Nothing ready', '', 'next') : null,
     shown('night') && nights ? tile('night', night ? nightAt(night) : '#nights', 'Latest run', night ? tally(night) : 'No nights yet') : null,
@@ -33,7 +33,6 @@ export const doneTile = () => queue?.recent.length ? tile('done', '#queue', 'Rec
 export const roomText = () => !usage ? 'Reading usage\u2026' : usage.limits.length ? usage.limits.map(l => `${l.used}%`).join(' \u00b7 ') + (usage.live ? '' : ', last run') : 'Usage unknown'
 
 const SAID = {Running: 'running', Question: 'question', Failed: 'failed', 'Too fast': 'too fast', 'Partly done': 'partly done', 'Hit a usage limit': 'over a limit', Stopped: 'stopped', Paused: 'paused', Done: 'done'}
-export const TONE = {Done: 'green', Running: 'green', Question: 'amber', Failed: 'red', 'Too fast': 'red', 'Hit a usage limit': 'red', Stopped: 'red', 'Partly done': 'soft', Paused: 'soft'}
 function counts(night) {  // how each task ended. One that was paused and went on counts once
   const last = Object.values(Object.fromEntries(night.tasks.map(t => [`${t.repo} ${t.name}`, t.status])))
   return Object.keys(SAID).map(s => [s, last.filter(x => x === s).length]).filter(c => c[1])
@@ -68,7 +67,7 @@ export function nightsList(at = -1) {
 export const ranList = (night, at) => list(night.label, night.tasks.map((t, i) => line(`side-ran-${i + 1}`, nightAt(night, i + 1), i === at,
   el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, t.name), el('span', {className: 'mini one', title: t.status}, segment(t), el('span', {className: 'sr'}, t.status)))))
 
-const mark = (kind, t) => ({needs: [t.kind, {Question: 'amber', Review: 'blue', 'Partly done': 'soft'}[t.kind] || 'red'], running: ['Running', 'green'],
+const mark = (kind, t) => ({needs: [t.kind, TONE[t.kind]], running: ['Running', 'green'],
   paused: ['Paused', 'soft'], next: [queue.tonight.indexOf(t) + 1, 'soft'], waiting: ['Waiting', 'soft']})[kind]
 export function taskLines() {
   const groups = rows(queue)
