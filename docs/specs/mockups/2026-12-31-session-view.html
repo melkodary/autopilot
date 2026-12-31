@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockups: session view</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
+<style>
+/* The page's own styles, as they were on 31 December 2026. What is new is at the end. */
+/* The deck's colours, by day and by night. */
+:root{color-scheme:light dark;--ground:light-dark(#e6ebf3,#070b16);--panel:light-dark(#fff,#0f1629);--raised:light-dark(#eef2f8,#17203a);
+  --line:light-dark(#ccd5e3,#222c47);--edge:light-dark(#7c8aa5,#4c5b88);--text:light-dark(#101b34,#e6ecf8);--soft:light-dark(#48566f,#9aa8c4);
+  --amber:light-dark(#8a5700,#ffb627);--green:light-dark(#0a6e43,#5fe0a0);--blue:light-dark(#1c56b8,#7cc4ff);--red:light-dark(#b02e18,#ff8a75);
+  --shadow:light-dark(rgb(16 27 52 / .25),rgb(0 0 0 / .6));--mono:'B612 Mono',ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:15px/1.5 B612,system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,p,ul,ol,dl,dd{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:inherit;text-decoration:none}a:hover{color:var(--amber)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+h1:focus,h2:focus{outline:0}
+svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:26px;line-height:1.25;text-wrap:balance}
+.big{font-size:20px;font-weight:700;line-height:1.3}
+.mono{font-family:var(--mono)}.small{font-size:13px}
+.soft{color:var(--soft)}.amber{color:var(--amber)}.green{color:var(--green)}.blue{color:var(--blue)}.red{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.grow{flex:1 1 0;min-width:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.text{white-space:pre-line;max-width:78ch}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+/* The top, and the trail under it. */
+.top{border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:10px;padding-bottom:10px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:700;letter-spacing:.2em}
+.now{flex:1 1 240px;display:flex;flex-wrap:wrap;gap:0 20px;min-width:0;color:var(--soft)}
+.now a{color:var(--text);text-decoration:underline;text-underline-offset:3px}.now a:hover{color:var(--amber)}
+.checking{font-size:13px}
+.switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--green);border-radius:4px;background:none;color:var(--green);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.switch::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.switch[aria-checked=false]{border-color:var(--edge);color:var(--soft)}
+.switch:disabled{border-style:dashed;cursor:default}
+.act{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:#ffb627;color:#101b34;font-weight:700}
+.act:hover{color:#101b34;filter:brightness(1.08)}
+.key{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:4px;background:var(--raised)}
+.key:hover{border-color:var(--amber)}
+.key[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--ground)}
+.key.danger{color:var(--red)}
+[aria-disabled=true]{opacity:.6;cursor:default}
+.act[aria-disabled=true]{opacity:1;background:var(--line);color:var(--soft);filter:none}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{rotate:1turn}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.icon{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:4px;background:none;color:var(--soft)}
+.icon:hover{border-color:var(--edge);color:var(--text)}
+.link{padding:0;border:0;background:none;color:var(--blue);text-align:left;text-decoration:underline;text-underline-offset:3px}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;padding-top:6px;font-size:14px}
+.trail a{display:inline-flex;align-items:center;min-height:44px;color:var(--soft)}.trail a:hover{color:var(--amber)}
+.trail svg{width:14px;height:14px;color:var(--edge)}
+.trail .close{margin-left:auto;gap:8px}
+kbd{font:12px var(--mono);padding:1px 6px;border:1px solid var(--edge);border-radius:3px;color:var(--soft)}
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px;padding:10px 14px;border:1px solid var(--amber);border-left-width:4px;border-radius:4px;background:var(--panel)}
+.notice.bad{border-color:var(--red)}
+.notice .grow{flex-basis:260px}
+form .notice{margin:0}
+#said{position:fixed;z-index:3;left:50%;bottom:20px;translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid var(--green);border-radius:4px;background:var(--raised);box-shadow:0 8px 30px var(--shadow)}
+#said:empty{display:none}
+
+/* The main part and the side. */
+.deck{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,28vw,340px);gap:16px;align-items:start;padding-top:16px;padding-bottom:40px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;min-width:0}
+aside{display:flex;flex-direction:column;gap:10px;min-width:0}
+.wide{grid-column:1/-1}
+.panel{min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.panel.alert{border-color:var(--amber)}
+.running{padding:14px 16px}.running .big{flex-basis:260px}
+.head{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line)}
+.head:last-child{border-bottom:0}
+.head h2,.label{flex:1;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.alert .head h2,.label.amber{color:var(--amber)}
+a.head:hover h2{color:inherit}
+.head h2{scroll-margin-top:20px}
+.count{font:700 18px var(--mono)}
+.body{padding:14px 16px 16px}
+.more{display:flex;flex-wrap:wrap;gap:0 18px;padding:0 16px;border-top:1px solid var(--line);font-size:13px;color:var(--soft)}
+.more a,.more button{display:inline-flex;align-items:center;min-height:44px}
+.lines li+li{border-top:1px solid var(--line)}
+.line{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}
+.line svg{color:var(--edge)}
+.line[aria-current]{background:var(--raised);box-shadow:inset 3px 0 var(--amber)}
+aside .line{min-height:44px;font-size:14px}
+.under{display:block}
+.one-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind{flex:none;width:88px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;overflow-wrap:normal}
+aside .kind{width:76px;font-size:11px}
+.n{flex:none;min-width:22px;font:14px var(--mono);color:var(--soft)}
+main .last{width:160px;text-align:right}
+.ran .kind{width:106px;text-align:right}
+.movable{display:flex;align-items:center;background:var(--panel)}
+.movable .line{flex:1;min-width:0;padding-left:0}
+.chip{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid currentColor;border-radius:3px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.mini{flex:0 0 48px;display:flex;gap:3px}.mini i{flex:1;min-width:1px;height:6px;background:var(--line)}.mini.one{flex-basis:14px}
+aside .last{flex:0 0 112px;text-align:right}
+.meter{position:relative;height:8px;background:var(--line)}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--blue)}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--amber)}.meter .pause{background:var(--red)}
+.pair{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:14px}
+.tile{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.tile .label{font-size:12px;white-space:nowrap}.tile .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile svg{color:var(--edge)}
+.tile.alert{border-color:var(--amber)}.tile.alert .label{color:var(--amber)}
+.refusal{flex-basis:100%}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14px}
+dt{color:var(--soft)}dd small{display:block;font-size:13px;color:var(--soft)}
+.blank i{height:12px;border-radius:3px;background:var(--line)}
+
+/* A worker's report: lines that unfold. */
+.part+.part{border-top:1px solid var(--line)}
+.fold{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}
+.fold>svg{color:var(--soft)}
+summary.fold{cursor:pointer;list-style:none}summary.fold:hover{background:var(--raised)}
+summary::-webkit-details-marker{display:none}
+.fold h2{flex:1 1 auto;font-size:15px}
+.fold small{font:13px var(--mono);color:var(--soft);text-align:right}
+div.fold{padding-left:44px}
+[open]>.fold .turn{rotate:90deg}
+.part ul,.part dl{max-width:82ch;padding:0 16px 16px 44px}
+.report li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:4px 0}
+.report li>svg{margin-top:2px}
+.report li small{display:block;font-size:13px;color:var(--soft)}
+.report em{font-style:normal;font-weight:700}
+
+/* Fields, for a task and for the settings. */
+label{font-weight:700}
+input,select,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--edge);border-radius:4px;background:var(--ground)}
+input::placeholder{color:var(--soft);opacity:1}
+textarea{width:100%;resize:vertical}
+.find input{flex:1 1 220px;min-width:0}
+.fields{gap:18px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}.field input,.field select{width:100%}
+.row>.field{flex:0 1 200px}
+.tick,.field .tick{flex:none;width:22px;height:22px;min-height:0;margin:0;accent-color:#ffb627}
+.choice{display:flex;gap:10px;padding:8px 0;font-weight:400;cursor:pointer}.choice .small{display:block}
+.setting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
+.setting+.setting{border-top:1px solid var(--line)}
+.setting>div:first-child{flex:1 1 240px;min-width:0}
+.setting .value{display:flex;align-items:center;gap:8px;min-width:150px}
+.setting input[type=number]{width:88px;font-family:var(--mono);text-align:right}
+.setting select{width:150px}
+.setting .link{display:block;min-height:32px}
+.changed{box-shadow:inset 3px 0 var(--amber)}
+.foot{position:sticky;z-index:1;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--edge);border-radius:6px;background:var(--raised)}
+.foot .grow{flex-basis:180px}
+
+/* Putting the tasks that are next in another order. */
+.grip{flex:none;cursor:grab;touch-action:none}
+.dragged{position:relative;z-index:1;box-shadow:0 6px 24px 8px var(--shadow);user-select:none}
+.dragged .grip{cursor:grabbing}
+.drop-before,.drop-after{position:relative}
+.drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:var(--blue)}
+.drop-after::before{top:auto;bottom:-2px}
+
+@media(max-width:900px){main .last{display:none}}
+@media(min-width:701px) and (max-width:1060px){aside .mini:not(.one){display:none}}
+@media(max-width:700px){
+  .wrap{padding-left:14px;padding-right:14px}
+  .deck{grid-template-columns:minmax(0,1fr)}
+  .now{order:1;flex-basis:180px}.now~span{order:2}
+  .top .act{margin-left:auto}
+  .top .wrap{gap:4px 12px}
+  h1{font-size:22px}
+  main .repo{display:none}
+  .ran{flex-wrap:wrap}.ran .grow{flex-basis:calc(100% - 70px)}.ran .when{margin-left:32px;flex:1}
+  .setting .value{min-width:0}
+}
+
+/* New for the session view. */
+.step{display:grid;grid-template-columns:48px 18px minmax(0,1fr) auto;gap:4px 10px;align-items:baseline;padding:7px 16px}
+.step>svg{align-self:center;width:15px;height:15px}
+.step time,.step .took{font:13px var(--mono);color:var(--soft);white-space:nowrap}
+.log>*+*{border-top:1px solid var(--line)}
+.log summary{cursor:pointer;list-style:none}.log summary:hover{background:var(--raised)}
+.log [open]>summary{background:var(--raised)}
+.log .wrote{padding-top:12px;padding-bottom:12px}.log .wrote>p{grid-column:3/-1;white-space:pre-line;max-width:78ch}
+.inside{padding:4px 16px 14px 92px;display:flex;flex-direction:column;gap:8px}
+pre{margin:0;padding:10px 12px;border-radius:4px;background:var(--ground);font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto}
+.hid{padding:0 5px;border:1px dashed var(--edge);border-radius:3px;color:var(--soft)}
+.gap{padding:10px 16px;font-size:13px;color:var(--soft);text-align:center;background:var(--raised)}
+.nowline{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+.nowline .big{flex:1 1 260px}
+.id{font-family:var(--mono);font-size:13px}
+.follow{position:sticky;bottom:12px;justify-self:center;z-index:1;box-shadow:0 6px 24px var(--shadow)}
+#bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 14px;background:#ffd84d;color:#101b34;font:13px/1.4 system-ui,sans-serif}
+#bar button{padding:3px 9px;border:1px solid #101b34;border-radius:3px;background:none;color:#101b34}#bar button[aria-pressed=true]{background:#101b34;color:#ffd84d}
+#bar span{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+@media(max-width:700px){.step{grid-template-columns:44px 16px minmax(0,1fr) auto;padding-left:12px;padding-right:12px}.inside{padding-left:16px}}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<header class="top"><div class="wrap"><a class="brand" href="#">AUTOPILOT</a><span class="switch" role="img" aria-label="Autopilot is on">On</span><p class="now" id="now"></p><span class="act">Add a task</span></div></header>
+<nav class="wrap trail" id="trail" aria-label="Where you are"></nav>
+<div class="wrap deck"><main id="main"></main><aside id="side"></aside></div>
+<p id="said" role="status"></p>
+<script>
+// Everything here is made up: the task, the repo, the commands and what they print.
+const I = {go: '<path d="M9 5l7 7-7 7"/>', passed: '<path d="M4.5 12.5l5 5 10-11"/>', failed: '<path d="M6 6l12 12M18 6L6 18"/>', spin: '<path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5"/>',
+  agents: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.9a3.5 3.5 0 0 1 0 6.2M18.3 14.7c2 .9 3.2 2.8 3.2 5.3"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>',
+  dot: '<path d="M12 12h.01" stroke-width="7"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>', open: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5"/>', none: ''}
+const icon = (n, c = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${c}">${I[n]}</svg>`
+const ID = '5e0c1f7a-3b52-4d0e-9a41-7c2d86b1f0aa', HID = '<span class="hid">hidden</span>'
+const SCREENS = {running: 'Running task', details: 'A task that ran', session: 'Session', agent: 'A subagent'}
+const STATES = {running: {command: 'A command', thinking: 'Between steps', agents: 'Subagents', quiet: 'Quiet for long', list: 'Its own list (phase 3)', phase1: 'Without the full view (phase 1)', unread: 'Can\u2019t be read'},
+  details: {ended: 'Ended', paused: 'Paused', gone: 'Deleted'}, session: {ended: 'Ended', live: 'Running', behind: 'Running, scrolled up', cut: 'Stopped', starting: 'Starting', gone: 'Deleted', strange: 'New format'}, agent: {ended: 'Ended', live: 'Running'}}
+let [screen, state] = location.hash.slice(1).split('/')
+if (!STATES[screen]?.[state]) [screen, state] = ['running', 'command']
+let only = false
+const $ = id => document.getElementById(id)
+const status = (ok, live) => live ? icon('spin', 'spin green') : ok === false ? icon('failed', 'red') : icon('passed', 'green')
+const short = ([at, line, took, ok, code]) => `<li class="step"><time>${at}</time>${status(ok)}<span>${line}${ok === false ? ' <b class="red">failed</b>' : ''}${code ? `<span class="under small soft mono">${code}</span>` : ''}</span><span class="took">${took}</span></li>`
+const chip = (w, t) => `<span class="chip ${t}">${w}</span>`
+const lead = (word, tone, name, ...more) => `<div class="wide stack"><div class="row">${chip(word, tone)}<span class="mono small soft">my-app \u00b7 Opus, high effort</span></div><h1>${name}</h1>${more.join('')}</div>`
+const tile = (n, v, tone = '') => `<a class="tile" href="#">${`<span class="label">${n}</span>`}<span class="mono ${tone}">${v}</span>${icon('go')}</a>`
+
+const STEPS = [['02:36', 'Read src/search/store.ts', '1 s'], ['02:37', 'Edited src/search/store.ts', '1 s'], ['02:38', 'Ran the tests', '1 min', false, 'npm test -- --run saved-searches'], ['02:40', 'Edited src/search/store.ts', '1 s'], ['02:41', 'Committed its work', '2 s', true, 'git commit -am "Find a saved search by its ID"']]
+const NOW = {
+  command: {line: 'Running the tests', long: 'for 2 min', code: 'npm test -- --run saved-searches', quiet: 'Nothing new for 2 min.'},
+  thinking: {line: 'Thinking, or writing its next step', long: 'for 20 s', quiet: 'The last step ended 20 s ago.'},
+  agents: {line: 'Waiting for 2 subagents', long: 'for 6 min', quiet: 'The last step, by a subagent, was 10 s ago.', who: [['Review the saved searches API', 'Opus 5.6, high effort', 'Reading src/search/api.ts, for 10 s'], ['Test it on a phone\u2019s screen', 'Sonnet 5.6, medium effort', 'Running <span class="mono">npx playwright test phone</span>, for 1 min']]},
+  quiet: {line: 'Running <span class="mono">npm run build:all</span>', long: 'for 8 min', quiet: 'Nothing new for 8 min. A long command or a long answer is quiet too, so this can be fine. What a command prints shows when it ends.'},
+  list: {line: 'Running the tests', long: 'for 2 min', code: 'npm test -- --run saved-searches', quiet: 'Nothing new for 2 min.', list: 'Step 3 of 6 on its own list: Save a search from the results page'}}
+NOW.phase1 = NOW.command
+
+function nowPanel() {
+  if (state === 'unread') return `<section class="panel wide body stack"><h2 class="label">Now</h2><p>What it does now can\u2019t be read. Claude Code may have changed how it keeps its sessions. The task goes on as usual.</p></section>`
+  const n = NOW[state], full = state !== 'phase1'
+  return `<section class="panel wide"><div class="body stack"><h2 class="label">Now</h2><div class="nowline"><p class="big">${n.line}</p><span class="mono soft">${n.long}</span></div>${n.code ? `<p class="mono small soft">${n.code}</p>` : ''}
+    ${n.list ? `<p>${n.list}</p>` : ''}<p class="small soft">${n.quiet}</p></div>
+    ${n.who ? `<div class="head"><h2>Subagents at work</h2><span class="count">${n.who.length}</span></div><ul class="lines">${n.who.map(w => `<li><a class="line" href="#agent/live">${icon('agents')}<span class="grow">${w[0]}<span class="under small soft">${w[1]}</span><span class="under small">${w[2]}</span></span>${icon('go')}</a></li>`).join('')}</ul>` : ''}
+    <div class="head"><h2>Last steps</h2></div><ol class="log">${STEPS.map(short).join('')}</ol>
+    <p class="more" style="padding-top:8px;padding-bottom:8px">${full ? '<a class="link" href="#session/live">Everything it wrote and ran</a>' : ''}<span style="align-self:center">Known kinds of keys are hidden. Others can still show.</span></p></section>`
+}
+const copy = (label, what) => `<button class="key" data-copy="${what}">${label}</button>`
+const OPEN = `cd ~/code/my-app/.claude/worktrees/autopilot-my-app-saved-searches-5e0c && claude --resume ${ID} --fork-session --permission-mode plan`
+const opening = paused => `<div class="row">${copy('Copy the command to open a copy', OPEN)}</div><p class="small soft">It opens a copy in Claude Code, so you can ask it things. The copy starts out changing nothing, and ${paused ? 'the task can still go on where it paused' : 'the session itself stays as it is'}.</p>`
+
+const running = () => [lead('Running', 'green', 'Saved searches', '<p class="text">Build phase 1 only.</p>', `<div class="row"><button class="key">${icon('pause')}Pause</button></div>`), nowPanel(),
+  `<section class="panel wide body stack"><dl><dt>State</dt><dd>Started at 02:14, 29 min ago</dd><dt>Repo</dt><dd>my-app</dd><dt>Led by</dt><dd>Opus, high effort</dd><dt>Session</dt><dd class="id">${ID}</dd></dl>${opening()}</section>`]
+function details() {
+  const gone = state === 'gone', paused = state === 'paused'
+  return [lead(paused ? 'Paused' : 'Review', paused ? 'soft' : 'blue', 'Saved searches', gone ? '' : ''),
+    `<section class="panel wide report"><details class="part" open><summary class="fold">${icon('go', 'turn')}${icon('open')}<h2>Session</h2><small>${ID.slice(0, 8)}</small></summary>
+    <div class="body stack" style="padding-left:44px;padding-top:0"><p><span class="id">${ID}</span><span class="under small soft">${gone ? 'Claude Code has deleted what it held. It keeps a session for 30 days, unless you set another time.' : 'Claude Code keeps it until about 30 January.'}</span></p>
+    ${gone ? '' : `<p><a class="link" href="#session/ended">Everything it wrote and ran</a></p>${opening(paused)}`}</div></details>
+    <details class="part"><summary class="fold">${icon('go', 'turn')}${icon('clock')}<h2>Run details</h2><small>${gone ? 'Opus' : '$6.40 at API prices \u00b7 Opus \u00b7 2 subagents'}</small></summary>
+    <dl><dt>Ran</dt><dd>${gone ? 'Mon 23 Nov, 02:14 to 03:21' : `Thu 31 Dec, ${paused ? '02:14 to 02:41' : '04:05 to 04:14'}`}</dd><dt>Led by</dt><dd>Opus, high effort</dd></dl></details></section>`]
+}
+
+const wrote = (at, text) => `<div class="step wrote"><time>${at}</time>${icon('none')}<p>${text}</p></div>`
+const ran = (at, line, took, ins, ok, open) => only ? '' : `<details ${open ? 'open' : ''}><summary class="step"><time>${at}</time>${status(ok)}<span>${line}${ok === false ? ' <b class="red">failed</b>' : ''}</span><span class="took">${took}</span></summary><div class="inside">${ins}</div></details>`
+const block = (name, text) => `<p class="small soft">${name}</p><pre tabindex="0">${text}</pre>`
+const given = (name, text, at = '02:14', size = '7 KB') => only ? '' : `<details><summary class="step"><time>${at}</time>${icon('open')}<span>${name}</span><span class="took">${size}</span></summary><div class="inside"><pre tabindex="0">${text}</pre></div></details>`
+const agentRow = (at, role, on, took) => only ? '' : `<a class="step" href="#agent/ended"><time>${at}</time>${icon('agents', 'blue')}<span>Subagent: ${role}<span class="under small soft">${on}</span></span><span class="took">${took}</span></a>`
+const LOG = () => [given('The task it was given', '# Worker brief\n\nYou are the orchestrator for one task in one repo\u2026\n\n# This task\n\nBuild phase 1 only.\n\nIts sources:\n- `docs/specs/saved-searches.md`'),
+  wrote('02:14', 'I\u2019ll build this myself, since it is one small screen and one file for the store. A separate agent reviews it at the end.'),
+  ran('02:15', 'Read docs/specs/saved-searches.md', '1 s', block('What it got', '# Saved searches\n\n1. Save a search from the results page.\n2. Open it again from the menu.')),
+  only ? '' : `<div class="step soft"><time>02:16</time>${icon('dot')}<span>Thought about it<span class="under small">What it thought isn\u2019t kept.</span></span><span class="took">1 min</span></div>`,
+  ran('02:37', 'Edited src/search/store.ts', '1 s', block('Changed from', 'export const saved = []') + block('To', 'export const saved = new Map()')),
+  ran('02:38', 'Ran the tests', '1 min', block('Command', `SEARCH_API_TOKEN=${HID} npm test -- --run saved-searches`) + block('What it printed', ' FAIL  tests/saved-searches.test.ts\n  \u00d7 opens a saved search\n    expected "red shoes" but got undefined\n\n Tests  1 failed | 11 passed (12)\n &lt;script&gt;alert("shown as text, never run")&lt;/script&gt;') + '<p><button class="link">Show the other 212 lines</button></p>', false, true),
+  wrote('02:40', 'The key was the search\u2019s name, which two searches can share. I\u2019ll use its ID instead.'),
+  ran('02:40', 'Edited src/search/store.ts', '1 s', block('Changed from', 'saved.set(search.name, search)') + block('To', 'saved.set(search.id, search)')),
+  '<p class="gap">Paused at 02:41, because the 5-hour limit is 86% used. It went on at 04:05.</p>',
+  agentRow('04:05', 'Review the saved searches API', 'Opus 5.6, high effort \u00b7 14 steps', '4 min'), agentRow('04:06', 'Test it on a phone\u2019s screen', 'Sonnet 5.6, medium effort \u00b7 9 steps', '2 min')]
+const END = () => [ran('04:12', 'Opened a PR', '3 s', block('Command', 'gh pr create --title "Save a search and open it again" --body-file notes.md') + block('What it printed', 'https://github.com/example/my-app/pull/12')),
+  ran('04:13', 'Wrote its report', '1 s', '<p><a class="link" href="#details/ended">Read it on the task\u2019s screen</a></p>')]
+const open = (line, code, took, word) => only ? '' : `<details><summary class="step"><time>04:09</time>${word ? icon('dot', 'soft') : status(true, true)}<span>${line}${word ? ` <b class="soft">${word}</b>` : ''}<span class="under small soft mono">${code}</span></span><span class="took">${took}</span></summary><div class="inside">${block('Command', code)}<p class="small soft">${word ? 'It has no result: the worker was stopped.' : 'What it prints shows when it ends.'}</p></div></details>`
+const LIVE = () => [open('Running the tests', 'npm test -- --run saved-searches', '2 min')]
+const CUT = () => [open('Running the tests', 'npm test -- --run saved-searches', '', 'didn\u2019t finish')]
+
+function session() {
+  const live = state === 'live' || state === 'behind'
+  if (state === 'gone') return ['<div class="wide stack"><h1>This session is gone</h1><p>Claude Code deleted it. It keeps a session for 30 days, unless you set another time. The task\u2019s report and its PR are still there.</p><div class="row"><a class="key" href="#details/gone">Back to the task</a></div></div>']
+  if (state === 'starting') return [lead('Running', 'green', 'What it wrote and ran', '<p class="soft">It is starting. Its first steps show here soon.</p>')]
+  if (state === 'strange') return [lead('Ended', 'green', 'Its session'), `<section class="panel wide body stack"><p>This page can\u2019t read it. Claude Code may have changed how it keeps its sessions. You can still open it in Claude Code.</p>${opening()}</section>`]
+  return [lead(live ? 'Running' : state === 'cut' ? 'Stopped' : 'Ended', state === 'cut' ? 'red' : 'green', 'What it wrote and ran', `<p class="soft">Known kinds of keys and passwords are hidden. Others can still show, so look before you share this.</p>`,
+    `<div class="row"><button class="key" id="only" aria-pressed="${only}">Only what it wrote</button>${copy('Copy the command to open a copy', OPEN)}</div>`),
+    `<section class="panel wide log" aria-label="Its steps, the oldest first">${live ? '<button class="gap link" style="width:100%">Show the 41 steps before these</button>' : ''}${LOG().slice(live ? 2 : 0).join('')}${(live ? LIVE() : state === 'cut' ? CUT() : END()).join('')}</section>`,
+    state === 'behind' ? '<button class="act follow wide">3 new steps</button>' : '']
+}
+const agent = () => [lead(state === 'live' ? 'Running' : 'Ended', 'green', 'Review the saved searches API', '<p class="soft">A subagent of Saved searches. Known kinds of keys and passwords are hidden. Others can still show, so look before you share this.</p>'),
+  `<section class="panel wide log">${given('What it was asked', 'Review the change on this branch against its spec\u2026', '04:05', '1 KB')}${ran('04:06', 'Ran <span class="mono">git diff origin/main...HEAD</span>', '1 s', block('What it printed', ' src/search/store.ts | 14 ++++++---'))}${ran('04:07', 'Read src/search/api.ts', '1 s', block('What it got', 'export async function save(search) {\n  \u2026\n}'))}${state === 'live' ? open('Reading src/search/menu.ts', 'src/search/menu.ts', '10 s').replace('What it prints shows', 'What it gets shows').replace('Command', 'File') : wrote('04:09', 'One problem: a saved search with an empty name can\u2019t be opened from the menu. The rest fits the spec.')}</section>`]
+
+const TRAIL = {running: ['Deck', 'Queue', 'Saved searches'], details: ['Deck', 'Queue', 'Saved searches'], session: ['Deck', 'Queue', 'Saved searches', 'Session'], agent: ['Deck', 'Queue', 'Saved searches', 'Session', 'Review the saved searches API']}
+function side() {
+  if (screen === 'running' || screen === 'details') return [tile('Needs you', 2, 'amber'), tile('Next', 3), tile('Room', '31% \u00b7 48%')].join('')
+  const line = (href, name, note, here) => `<li><a class="line" href="${href}" ${here ? 'aria-current="page"' : ''}><span class="grow">${name}<span class="under small soft">${note}</span></span></a></li>`
+  return `<section class="panel"><div class="head"><h2>In this session</h2></div><ul class="lines">${line(`#session/${screen === 'session' && state !== 'gone' ? state : 'ended'}`, 'The worker', 'Opus 5.6, high effort', screen === 'session')}${line('#agent/ended', 'Review the saved searches API', 'Opus 5.6, high effort', screen === 'agent')}${line('#agent/ended', 'Test it on a phone\u2019s screen', 'Sonnet 5.6, medium effort')}</ul></section>
+    <section class="panel"><div class="head"><h2>Other sessions of this task</h2></div><ul class="lines">${line('#session/gone', 'Mon 23 Nov, 01:10', 'Failed')}</ul></section>`
+}
+function draw() {
+  const b = (on, attrs, t) => `<button aria-pressed="${on}" ${attrs}>${t}</button>`
+  $('bar').innerHTML = `<b>Mockup</b><span>${Object.entries(SCREENS).map(([k, v]) => b(k === screen, `data-go="${k}/${Object.keys(STATES[k])[0]}"`, v)).join('')}</span><span>${Object.entries(STATES[screen]).map(([k, v]) => b(k === state, `data-go="${screen}/${k}"`, v)).join('')}</span><span>${b(document.documentElement.dataset.theme === 'dark', 'data-theme-switch', 'Dark')}</span>`
+  $('now').textContent = screen === 'running' ? 'Working on Saved searches, for 29 min' : ['live', 'behind', 'starting'].includes(state) ? 'Working on Saved searches, for 6 min' : 'Next: Export as a file'
+  const t = TRAIL[screen]
+  $('trail').innerHTML = t.map((n, i) => (i ? icon('go') : '') + (i < t.length - 1 ? `<a href="#${i === 3 ? (state === 'live' ? 'session/live' : 'session/ended') : i === 2 ? 'details/ended' : ''}">${n}</a>` : `<span>${n}</span>`)).join('') + '<a class="close">Close <kbd>Esc</kbd></a>'
+  $('main').innerHTML = {running, details, session, agent}[screen]().join('')
+  $('side').innerHTML = side()
+}
+addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return
+  if (t.dataset.go) location.hash = t.dataset.go
+  if ('themeSwitch' in t.dataset) { document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; draw() }
+  if (t.id === 'only') { only = !only; draw(); $('only').focus() }
+  if (t.dataset.copy) { navigator.clipboard?.writeText(t.dataset.copy).catch(() => {}); $('said').textContent = 'Copied. Paste it in a terminal.'; setTimeout(() => { $('said').textContent = '' }, 3000) }
+})
+addEventListener('hashchange', () => { const [s, x] = location.hash.slice(1).split('/'); if (STATES[s]?.[x]) { [screen, state] = [s, x]; draw(); scrollTo(0, 0) } })
+draw()
+</script>
+</body>
+</html>
