@@ -92,6 +92,16 @@ export async function load() {
 }
 export const refresh = () => { if (!loading && !dragging) load() }
 
+// Shows a saved edit at once: working out the queue again takes seconds. Where the task belongs now shows after that.
+export function edited(id, said) {
+  let now
+  try { now = JSON.parse(said) } catch { return }  // the server from before an update says only that it is done
+  if (!queue || !now.edit) return
+  queue.edit[id] = now.edit
+  for (const t of [...queue.tonight, ...queue.waiting]) if (t.id === id) Object.assign(t, now.about)
+  keep()
+}
+
 // Something was just changed, so what is shown is out of date until it is read again.
 export function changed(removed) {
   if (removed && queue) for (const [k, list] of Object.entries(queue)) if (Array.isArray(list)) queue[k] = list.filter(t => (t.id ?? t.task) !== removed)

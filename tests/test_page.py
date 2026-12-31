@@ -196,10 +196,15 @@ class Page(Base):
         self.assertEqual([t["id"] for t in self.ui("ui.queue()['tonight']")], ["one-c", "one-a", "one-b"])
         old = queue["edit"]["one-b"]
         form = {k: old[k] for k in ("sources", "after", "model", "effort", "stamp")} | {"id": "one-b", "task": "Answer: yes", "after": "one-a\none-c"}
-        self.assertIsNone(self.ui(f"ui.edit_task({form!r})"))
+        problem, sent = self.ui(f"(lambda f: [ui.edit_task(f), f])({form!r})")
+        self.assertIsNone(problem)
         self.assertIn("has changed since", self.ui(f"ui.edit_task({form!r})"))
         new = self.ui("ui.queue()")
         self.assertEqual((new["edit"]["one-b"]["task"], new["edit"]["one-b"]["after"]), ("Answer: yes", "one-a\none-c"))
+        said = json.loads(sent["answer"])  # what the page shows until it has read the queue again
+        self.assertEqual(said["edit"], new["edit"]["one-b"])
+        self.assertEqual(said["about"], {k: new["waiting"][0][k] for k in said["about"]})
+        self.assertEqual((said["about"]["task"], said["about"]["after"]), ("Answer: yes", ["A", "C"]))
         self.assertFalse(new["waiting"][0]["able"])
         self.assertEqual((new["waiting"][0]["note"], new["waiting"][0]["after"]), ("Waits for A to be done", ["A", "C"]))
         self.assertIn("can't run now: waits for one-a", self.ui("ui.run_now('one-b')"))

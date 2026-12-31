@@ -1,6 +1,6 @@
 // Adding and editing a task. Each form is made once and keeps what is typed in it until that is sent or discarded.
 import {came, editAt, go, here, taskAt} from './address.js'
-import {changed, checking, load, queue, trouble} from './data.js'
+import {changed, checking, edited, load, queue, trouble} from './data.js'
 import {draw} from './deck.js'
 import {$, el, link, post, reading, say, title, upper, wrong} from './dom.js'
 import {find, nextList, tiles} from './side.js'
@@ -156,7 +156,7 @@ async function submit(f) {
   let id = f.id
   f.problem.hidden = f.sending = true
   f.send.textContent = f.id ? 'Saving\u2026' : 'Adding\u2026'
-  const refused = await post(f.id ? '/edit' : '/add', {...Object.fromEntries(new FormData(f.form)), ...(f.id ? {id, stamp: f.stamp} : {})}, said => { id ??= said })
+  const refused = await post(f.id ? '/edit' : '/add', {...Object.fromEntries(new FormData(f.form)), ...(f.id ? {id, stamp: f.stamp} : {})}, said => { f.id ? edited(id, said) : id = said })
   f.sending = false
   f.send.textContent = label
   if (refused) {

@@ -223,28 +223,20 @@ def queue():
     waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in look.STUCK
                and not (now and now["task"] == t["id"])]
 
-    def called(id):
-        """The name of a task that another one waits for, which may be long gone."""
-        return name(id, next((r["name"] for r in config["repos"] if id.startswith(f"{r['name']}-")), ""))
-
     def why(t):
         text = t["state"].text
         for id in t.get("after", []):
-            text = text.replace(f"waits for {id}", f"waits for {called(id)}")
+            text = text.replace(f"waits for {id}", f"waits for {called(config, id)}")
         return say.upper(text)
 
-    def about(t):
-        return {"led": f"{t['model'].capitalize()}, {t['effort']} effort", "task": t["instruction"], "sources": t["sources"],
-                "after": [called(id) for id in t["after"]], "stack": t["stack"]} if not t["problem"] else {}
-
     def item(t, note=""):
-        return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "note": note, **about(t),
+        return {"id": t["id"], "repo": t["repo"], "name": name(t["id"], t["repo"] or ""), "note": note, **about(config, t),
                 "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not now}
 
     def doing(claim):
         t = next((t for t in queued if t["id"] == claim["task"]), None)
         asked = store.asked(claim["session"]).exists()
-        return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)),
+        return {"id": claim["task"], "repo": claim["repo"], **(about(config, t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)),
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
     return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not (now and now["task"] == t["id"])]),
@@ -252,6 +244,17 @@ def queue():
             "recent": recent, "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
+
+
+def called(config, id):
+    """The name of a task that another one waits for, which may be long gone."""
+    return name(id, next((r["name"] for r in config["repos"] if id.startswith(f"{r['name']}-")), ""))
+
+
+def about(config, t):
+    """What the page shows of a task as it was written."""
+    return {"led": f"{t['model'].capitalize()}, {t['effort']} effort", "task": t["instruction"], "sources": t["sources"],
+            "after": [called(config, id) for id in t["after"]], "stack": t["stack"]} if not t["problem"] else {}
 
 
 def form(config, queued, needs):
@@ -321,12 +324,18 @@ def add_task(form):
 
 
 def edit_task(form):
+    """Puts the task as it is now into the form as its `answer`: working out the whole queue again takes seconds."""
     file = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
     if file and stamp(file.read_text()) != form["stamp"]:
         return "The task file has changed since this page read it. What you typed is still in the form."
-    return change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
-                  sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
-                  stack=bool(form.get("stack")))
+    problem = change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
+                     sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
+                     stack=bool(form.get("stack")))
+    if not problem:
+        config = store.load_config()
+        now = [t for t in taskfile.load_tasks(config) if t["id"] == form["id"] and "text" in t]
+        form["answer"] = json.dumps({"edit": editable(config, now).get(form["id"]), "about": about(config, now[0]) if now else {}})
+    return problem
 
 
 def set_order(names):
