@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockups: task types</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
+<style>
+/* The page's own styles, as they were on 31 December 2026. What is new is at the end. */
+/* The deck's colours, by day and by night. */
+:root{color-scheme:light dark;--ground:light-dark(#e6ebf3,#070b16);--panel:light-dark(#fff,#0f1629);--raised:light-dark(#eef2f8,#17203a);
+  --line:light-dark(#ccd5e3,#222c47);--edge:light-dark(#7c8aa5,#4c5b88);--text:light-dark(#101b34,#e6ecf8);--soft:light-dark(#48566f,#9aa8c4);
+  --amber:light-dark(#8a5700,#ffb627);--green:light-dark(#0a6e43,#5fe0a0);--blue:light-dark(#1c56b8,#7cc4ff);--red:light-dark(#b02e18,#ff8a75);
+  --shadow:light-dark(rgb(16 27 52 / .25),rgb(0 0 0 / .6));--mono:'B612 Mono',ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:15px/1.5 B612,system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,p,ul,ol,dl,dd{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:inherit;text-decoration:none}a:hover{color:var(--amber)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+h1:focus,h2:focus{outline:0}
+svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:26px;line-height:1.25;text-wrap:balance}
+.big{font-size:20px;font-weight:700;line-height:1.3}
+.mono{font-family:var(--mono)}.small{font-size:13px}
+.soft{color:var(--soft)}.amber{color:var(--amber)}.green{color:var(--green)}.blue{color:var(--blue)}.red{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.grow{flex:1 1 0;min-width:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.text{white-space:pre-line;max-width:78ch}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+/* The top, and the trail under it. */
+.top{border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:10px;padding-bottom:10px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:700;letter-spacing:.2em}
+.now{flex:1 1 240px;display:flex;flex-wrap:wrap;gap:0 20px;min-width:0;color:var(--soft)}
+.now a{color:var(--text);text-decoration:underline;text-underline-offset:3px}.now a:hover{color:var(--amber)}
+.checking{font-size:13px}
+.switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--green);border-radius:4px;background:none;color:var(--green);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.switch::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.switch[aria-checked=false]{border-color:var(--edge);color:var(--soft)}
+.switch:disabled{border-style:dashed;cursor:default}
+.act{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:#ffb627;color:#101b34;font-weight:700}
+.act:hover{color:#101b34;filter:brightness(1.08)}
+.key{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:4px;background:var(--raised)}
+.key:hover{border-color:var(--amber)}
+.key[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--ground)}
+.key.danger{color:var(--red)}
+[aria-disabled=true]{opacity:.6;cursor:default}
+.icon{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:4px;background:none;color:var(--soft)}
+.icon:hover{border-color:var(--edge);color:var(--text)}
+.link{padding:0;border:0;background:none;color:var(--blue);text-align:left;text-decoration:underline;text-underline-offset:3px}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;padding-top:6px;font-size:14px}
+.trail a{display:inline-flex;align-items:center;min-height:44px;color:var(--soft)}.trail a:hover{color:var(--amber)}
+.trail svg{width:14px;height:14px;color:var(--edge)}
+.trail .close{margin-left:auto;gap:8px}
+kbd{font:12px var(--mono);padding:1px 6px;border:1px solid var(--edge);border-radius:3px;color:var(--soft)}
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px;padding:10px 14px;border:1px solid var(--amber);border-left-width:4px;border-radius:4px;background:var(--panel)}
+.notice.bad{border-color:var(--red)}
+.notice .grow{flex-basis:260px}
+form .notice{margin:0}
+#said{position:fixed;z-index:3;left:50%;bottom:20px;translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid var(--green);border-radius:4px;background:var(--raised);box-shadow:0 8px 30px var(--shadow)}
+#said:empty{display:none}
+
+/* The main part and the side. */
+.deck{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,28vw,340px);gap:16px;align-items:start;padding-top:16px;padding-bottom:40px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;min-width:0}
+aside{display:flex;flex-direction:column;gap:10px;min-width:0}
+.wide{grid-column:1/-1}
+.panel{min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.panel.alert{border-color:var(--amber)}
+.running{padding:14px 16px}.running .big{flex-basis:260px}
+.head{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line)}
+.head:last-child{border-bottom:0}
+.head h2,.label{flex:1;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.alert .head h2,.label.amber{color:var(--amber)}
+a.head:hover h2{color:inherit}
+.head h2{scroll-margin-top:20px}
+.count{font:700 18px var(--mono)}
+.body{padding:14px 16px 16px}
+.more{display:flex;flex-wrap:wrap;gap:0 18px;padding:0 16px;border-top:1px solid var(--line);font-size:13px;color:var(--soft)}
+.more a,.more button{display:inline-flex;align-items:center;min-height:44px}
+.lines li+li{border-top:1px solid var(--line)}
+.line{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}
+.line svg{color:var(--edge)}
+.line[aria-current]{background:var(--raised);box-shadow:inset 3px 0 var(--amber)}
+aside .line{min-height:44px;font-size:14px}
+.under{display:block}
+.one-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind{flex:none;width:88px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;overflow-wrap:normal}
+aside .kind{width:76px;font-size:11px}
+.n{flex:none;min-width:22px;font:14px var(--mono);color:var(--soft)}
+main .last{width:160px;text-align:right}
+.ran .kind{width:106px;text-align:right}
+.movable{display:flex;align-items:center;background:var(--panel)}
+.movable .line{flex:1;min-width:0;padding-left:0}
+.chip{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid currentColor;border-radius:3px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.mini{flex:0 0 48px;display:flex;gap:3px}.mini i{flex:1;min-width:1px;height:6px;background:var(--line)}.mini.one{flex-basis:14px}
+aside .last{flex:0 0 112px;text-align:right}
+.meter{position:relative;height:8px;background:var(--line)}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--blue)}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--amber)}.meter .pause{background:var(--red)}
+.pair{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:14px}
+.tile{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.tile .label{font-size:12px;white-space:nowrap}.tile .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile svg{color:var(--edge)}
+.tile.alert{border-color:var(--amber)}.tile.alert .label{color:var(--amber)}
+.refusal{flex-basis:100%}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14px}
+dt{color:var(--soft)}dd small{display:block;font-size:13px;color:var(--soft)}
+.blank i{height:12px;border-radius:3px;background:var(--line)}
+
+/* A worker's report: lines that unfold. */
+.part+.part{border-top:1px solid var(--line)}
+.fold{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}
+.fold>svg{color:var(--soft)}
+summary.fold{cursor:pointer;list-style:none}summary.fold:hover{background:var(--raised)}
+summary::-webkit-details-marker{display:none}
+.fold h2{flex:1 1 auto;font-size:15px}
+.fold small{font:13px var(--mono);color:var(--soft);text-align:right}
+div.fold{padding-left:44px}
+[open]>.fold .turn{rotate:90deg}
+.part ul,.part dl{max-width:82ch;padding:0 16px 16px 44px}
+.report li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:4px 0}
+.report li>svg{margin-top:2px}
+.report li small{display:block;font-size:13px;color:var(--soft)}
+.report em{font-style:normal;font-weight:700}
+
+/* Fields, for a task and for the settings. */
+label{font-weight:700}
+input,select,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--edge);border-radius:4px;background:var(--ground)}
+input::placeholder{color:var(--soft);opacity:1}
+textarea{width:100%;resize:vertical}
+.find input{flex:1 1 220px;min-width:0}
+.fields{gap:18px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}.field input,.field select{width:100%}
+.row>.field{flex:0 1 200px}
+.tick,.field .tick{flex:none;width:22px;height:22px;min-height:0;margin:0;accent-color:#ffb627}
+.choice{display:flex;gap:10px;padding:8px 0;font-weight:400;cursor:pointer}.choice .small{display:block}
+.setting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
+.setting+.setting{border-top:1px solid var(--line)}
+.setting>div:first-child{flex:1 1 240px;min-width:0}
+.setting .value{display:flex;align-items:center;gap:8px;min-width:150px}
+.setting input[type=number]{width:88px;font-family:var(--mono);text-align:right}
+.setting select{width:150px}
+.setting .link{display:block;min-height:32px}
+.changed{box-shadow:inset 3px 0 var(--amber)}
+.foot{position:sticky;z-index:1;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--edge);border-radius:6px;background:var(--raised)}
+.foot .grow{flex-basis:180px}
+
+@media(max-width:900px){main .last{display:none}}
+@media(min-width:701px) and (max-width:1060px){aside .mini:not(.one){display:none}}
+@media(max-width:700px){
+  .wrap{padding-left:14px;padding-right:14px}
+  .deck{grid-template-columns:minmax(0,1fr)}
+  .now{order:1;flex-basis:180px}.now~span{order:2}
+  .top .act{margin-left:auto}
+  .top .wrap{gap:4px 12px}
+  h1{font-size:22px}
+  main .repo{display:none}
+  .ran{flex-wrap:wrap}.ran .grow{flex-basis:calc(100% - 70px)}.ran .when{margin-left:32px;flex:1}
+  .setting .value{min-width:0}
+}
+
+/* New for the task types. */
+fieldset{min-width:0;margin:0;padding:0;border:0}legend{padding:0;margin-bottom:6px;font-weight:700}
+fieldset .small{margin-top:6px}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}
+.type{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--edge);border-radius:4px;background:var(--raised);font-weight:400;cursor:pointer}
+.type:hover{border-color:var(--amber)}.type:has(:checked){border-color:var(--amber);box-shadow:inset 3px 0 var(--amber)}
+.type input{flex:none;width:20px;height:20px;min-height:0;margin:2px 0 0;accent-color:#ffb627}.type b,.type span span{display:block}
+.panel.next{border-color:var(--green)}.next .label{color:var(--green)}.next>.lines{border-block:1px solid var(--line)}
+.assumed{display:flex;flex-wrap:wrap;align-items:start;gap:8px 16px;padding:12px 16px}.assumed .grow{flex-basis:240px}.assumed .field{margin-top:10px}
+.act.quiet{background:var(--raised);color:inherit;border:1px solid var(--edge);font-weight:400}
+
+/* Only for this mockup. */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 20px;background:#ffe27a;color:#101b34}.bar select,.bar button{min-height:36px;padding:4px 10px;border:1px solid #101b34;border-radius:4px;background:#fff;color:#101b34}
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<header class="top"><div class="wrap"><a class="brand" href="#">AUTOPILOT</a><button class="switch" aria-checked="true">On</button>
+  <p class="now">Nothing is running</p><a class="act" href="#add">Add a task</a></div></header>
+<nav class="wrap trail" id="trail"></nav>
+<div class="wrap deck"><main id="main"></main><aside id="side"></aside></div>
+<p id="said" role="status"></p>
+<script>
+// A mockup: nothing here talks to a server. The spec next to it decides the behaviour.
+const $ = id => document.getElementById(id), esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+const P = {go: '<path d="M9 5l7 7-7 7"/>', dot: '<path d="M12 12h.01" stroke-width="7"/>', edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9zM14.5 6l3.5 3.5"/>', run: '<path d="M7 4.5v15l12-7.5z"/>', remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'}
+const icon = w => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[w]}</svg>`
+const TYPES = {
+  research: {name: 'Research', gives: 'Find out about an idea. You get one file with what was found and where.', label: 'What to find out', hint: 'In your own words. Say what you want to decide with it, if you know.', src: 'Optional, one per line: where to start looking. A path from the repo’s root, or a link.'},
+  spec: {name: 'Spec', gives: 'Turn a clear idea into a spec. You get a spec file, with mockups if it has a screen.', label: 'The idea', hint: 'In your own words. Can stay empty if the sources say it all.', src: 'Optional, one per line: the research, or your list of ideas. A path from the repo’s root, or a link.'},
+  build: {name: 'Build', gives: 'Build a spec you approved. You get a PR with the working change.', label: 'Which part, and any limits', hint: 'Can stay empty: then it builds the spec, or its first phase that isn’t built yet.', src: 'The spec: its path from the repo’s root, or a link. Needed.', need: true},
+  review: {name: 'PR review', gives: 'Check an open PR, or change something in it. The fixes go to its own branch.', label: 'What to look for or change', hint: 'Can stay empty: then it reviews the PR and fixes the real problems.', src: 'The link of the PR. Needed.', need: true},
+  custom: {name: 'Custom', gives: 'Anything else, such as a small change with no spec. You say what you want back.', label: 'What to do, and what you want back', hint: 'Say what the result should be. Without that, the worker decides and tells you.', src: 'Optional, one per line: a path from the repo’s root, or a link.'}}
+const LISTS = {
+  research: [['Compared only searches kept on the server, not in the browser.', 'The app already syncs its settings to the server.', 'medium', 'The part on storage has to be looked at again.'],
+    ['Looked at five apps of a similar size.', 'Larger ones solve sharing in teams, which my-app doesn’t have.', 'small', 'Name an app, and it is added to the table.']],
+  spec: [['At most 20 searches are saved for each person.', 'The menu gets hard to scan past that.', 'small', 'The limit and the text shown when it is reached.'],
+    ['A saved search keeps the filters, but not the sort order.', 'Four of the five apps in the research do it that way.', 'medium', 'The saved record, and what opening one does.'],
+    ['Deleting one can’t be undone.', 'It takes seconds to save it again.', 'small', 'A notice with “Undo” in the menu.']]}
+const PHASES = ['Phase 1: save a search and open it', 'Phase 2: rename and delete', 'Phase 3: the shortcut keys']
+let type = null, state = '', open = {}, off = {}, extra = ''
+const chip = (w, c) => `<span class="chip" style="color:var(--${c})">${w}</span>`
+const lead = (word, colour, meta, title, ...more) => `<div class="wide stack"><div class="row">${chip(word, colour)}<span class="mono small soft">${meta}</span></div><h1>${title}</h1>${more.join('')}</div>`
+const tile = (name, text, tone = '', to = '') => `<a class="tile ${tone === 'amber' ? 'alert' : ''}" href="#${to}"><span class="label">${name}</span><span class="mono small ${tone}">${text}</span>${icon('go')}</a>`
+const lines = (name, ...rows) => `<section class="panel"><div class="head"><h2>${name}</h2></div><ul class="lines">${rows.map(([k, t, tone, on]) => `<li><a class="line" ${on ? 'aria-current="true"' : ''} href="#"><span class="kind ${tone}">${k}</span><span class="grow">${t}</span></a></li>`).join('')}</ul></section>`
+const facts = list => `<section class="panel wide body"><dl>${list.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>`
+const part = (title, n, inside = '') => `<details class="part"><summary class="fold">${icon('go')}<h2>${title}</h2><small>${n}</small></summary>${inside}</details>`
+const points = list => `<ul>${list.map(d => `<li>${icon('dot')}<div>${d[0]}<small>${d[1]}<span style="display:block">If you disagree, a ${d[2]} change: ${d[3]}</span></small></div></li>`).join('')}</ul>`
+const report = (what, list) => `<section class="panel wide report">${part('What changed', 1, `<ul><li>${icon('dot')}<div>${what}</div></li></ul>`)}${part('Checks', '2 passed', `<ul><li>${icon('dot')}<div>Every source was opened again</div></li></ul>`)}${list ? part('Decisions it made without you', list.length, points(list)) : ''}</section>`
+const SIDE = [tile('Needs you', 1, 'amber', 'queue'), tile('Next', 2, '', 'queue'), tile('To spec or build', 2, '', 'queue'), tile('Room', '31% · 48%')].join('')
+
+function form(old) {
+  const t = TYPES[type] || {label: 'What to do', hint: '', src: 'One per line: a path from the repo’s root, or a link.'}
+  const value = old ? 'Research the “export” idea and write a spec. Don’t build it.' : ''
+  return `<h1 class="wide">${old ? 'Edit “Export”' : 'Add a task'}</h1><form class="panel wide body stack fields" onsubmit="return false">
+  <fieldset><legend>What kind of task</legend><div class="types">${Object.entries(TYPES).map(([k, x]) => `<label class="type"><input type="radio" name="type" value="${k}" ${type === k ? 'checked' : ''} required><span><b>${x.name}</b><span class="small soft">${x.gives}</span></span></label>`).join('')}</div>
+  ${old && !type ? '<p class="small soft">Not set: this task is from before there were types. It runs as it always did, so you don’t have to choose.</p>' : ''}</fieldset>
+  ${old ? '' : '<div class="field"><label for="repo">Repo</label><select id="repo"><option>my-app</option><option>my-site</option></select></div>'}
+  <div class="field"><label for="task">${t.label}</label><textarea id="task" rows="4" aria-describedby="h-task">${value}</textarea>${t.hint ? `<span class="small soft" id="h-task">${t.hint}</span>` : ''}</div>
+  <div class="field"><label for="src">${{build: 'The spec', review: 'The PR'}[type] || 'Sources'}</label><textarea id="src" class="mono" rows="2" aria-describedby="h-src"></textarea><span class="small soft" id="h-src">${t.src}</span></div>
+  ${old ? '' : '<div class="field"><label for="name">Name</label><input id="name"></div>'}
+  <div class="field"><label for="after">Run after</label><select id="after"><option>Nothing, run it when it’s next</option></select></div>
+  <div class="row"><div class="field"><label for="model">Model</label><select id="model"><option>Opus</option></select></div><div class="field"><label for="effort">Effort</label><select id="effort"><option>High</option></select></div></div>
+  ${old ? '<p class="small soft">A change gives the task a fresh start, also when it was stuck.</p>' : ''}
+  <div class="row"><button class="act">${old ? 'Save' : 'Add to the queue'}</button><button type="button" class="key">Discard</button></div></form>`
+}
+
+// The panel this spec is about.
+function onward(from) {
+  const spec = from === 'spec', next = spec ? 'Build this' : 'Spec this', file = spec ? 'docs/specs/2027-01-04-saved-searches.md' : 'docs/research/saved-searches.md'
+  if (state === 'queued') return `<section class="panel wide body stack"><h2 class="label">${spec ? 'Its build' : 'Its spec'}</h2><p>Queued as <a class="link" href="#queued">Saved searches ${spec ? 'build' : 'spec'}</a>. If you remove that task, you can queue it here again.</p></section>`
+  if (state === 'gone') return `<section class="panel wide body stack"><h2 class="label">${next}</h2><p><span class="mono small">${file}</span> isn’t on main any more, so there is nothing to ${spec ? 'build' : 'write a spec'} from here. If it was moved, add a task with its new path.</p></section>`
+  const list = LISTS[from], many = spec && state === 'phases', picked = PHASES.filter((_, i) => !off[i]).length, n = Object.values(open).filter(v => v.trim()).length
+  return `<section class="panel wide next"><div class="body stack"><h2 class="label">${spec ? 'Next: build it' : 'Next: a spec'}</h2>
+    <p>${spec ? 'You approved this spec by merging it.' : 'You approved this research by merging it.'} The worker assumed the following. Correct what is wrong, or go on as it is.</p></div>
+    <ul class="lines">${list.map((d, i) => `<li class="assumed"><div class="grow"><b>${d[0]}</b><span class="under small soft">${d[1]}</span>${i in open ? `<div class="field"><label for="c${i}">What should it be?</label><textarea id="c${i}" data-c="${i}" rows="2" aria-describedby="t${i}">${esc(open[i])}</textarea><span class="small soft" id="t${i}">A ${d[2]} change: ${d[3]}</span></div>` : ''}</div>
+      <button class="key" data-open="${i}">${i in open ? 'Take it back' : 'Correct'}</button></li>`).join('')}</ul>
+    <div class="body stack">${many ? `<fieldset><legend>Its phases</legend>${PHASES.map((p, i) => `<label class="choice"><input class="tick" type="checkbox" data-p="${i}" ${off[i] ? '' : 'checked'}><span>${p}</span></label>`).join('')}<p class="small soft">One task and one PR for each. Each waits until the one before it is merged.</p></fieldset>` : ''}
+    <div class="field"><label for="extra">Anything else it should know</label><textarea id="extra" rows="2" aria-describedby="h-extra">${esc(extra)}</textarea><span class="small soft" id="h-extra">Optional${spec ? ', such as a limit' : ', such as what you chose from the research'}.</span></div>
+    ${state === 'refused' ? `<p class="small red" role="alert">Your copy of ${file} differs from the one on main. Get it there first, then queue it.</p>` : ''}
+    <div class="row"><button class="act" data-send>${next}${many && picked > 1 ? `, ${picked} tasks` : ''}${n ? ` with ${n} correction${n > 1 ? 's' : ''}` : ''}</button><button class="key" data-form>Open it in the form</button><button class="key" data-leave>Leave it</button></div>
+    <p class="small soft">It gets the file as its source, and runs with Opus, high effort. Nothing starts before you press this.</p></div></section>`
+}
+
+const pr = '<button class="key">Open the PR</button>', TITLE = 'Saved searches', META = 'my-app · Opus, high effort · '
+const review = (from, text, note, tone, hint) => [lead('Review', 'blue', META + TYPES[from].name, TITLE),
+  `<section class="panel alert wide body stack"><p>${text}</p><div class="row"><button class="act">Merge</button>${pr}</div><p class="small ${tone}">${note}</p>${hint}</section>`, report('One file was added', LISTS[from])].join('')
+const FOUND = 'Five similar apps let people save a search. Four keep it on the server, with the filters but not the sort order. Two found that a plain menu is used more than a page of its own.'
+const SPEC = 'The spec lets someone save the search they are looking at, give it a name, and open it from a menu.'
+const merged = from => [lead('Merged', 'green', META + TYPES[from].name, TITLE, `<p>${from === 'spec' ? SPEC : FOUND}</p>`, `<div class="row"><button class="act quiet">Open the PR</button></div>`, '<p class="small green">Merged, and main is up to date in your checkout.</p>'), onward(from), report('One file was added')].join('')
+const group = (name, list, amber, note = '') => `<section class="panel wide ${amber ? 'alert' : ''}"><div class="head"><h2>${name}</h2>${note}<span class="count ${amber ? 'amber' : ''}">${list.length}</span></div><ul class="lines">${list.map(([first, name, type, last, to]) => `<li><a class="line" href="#${to || ''}">${first}<span class="grow"><b>${name}</b><span class="under small soft">${type}</span></span>${last ? `<span class="small soft last">${last}</span>` : ''}${icon('go')}</a></li>`).join('')}</ul></section>`
+
+const SCREENS = {
+  add: ['Add a task', () => [form(), lines('Next', ['1', 'Export', 'soft'], ['2', 'Dark mode', 'soft'], ['3', 'The new task', 'amber', true]) + SIDE, 'Add a task']],
+  review: ['Research to review', () => [review('research', FOUND, 'No checks ran on it.', 'soft', '<p class="small soft">Merging it means that you approve it. After that you can queue its spec here.</p>'), SIDE, TITLE]],
+  research: ['Research, merged', () => [merged('research'), SIDE, TITLE], {'': 'Offered', queued: 'Already queued', gone: 'File is gone', refused: 'Refused'}],
+  spec: ['Spec, merged', () => [merged('spec'), SIDE, TITLE], {'': 'One PR', phases: 'Several phases', queued: 'Already queued', gone: 'File is gone'}],
+  queued: ['After the button', () => [[lead('Next · number 3', 'soft', META + 'Build', 'Saved searches build', `<p class="text">Build this spec.
+
+I corrected what it assumed. My words win over the file, so change the file too:
+- It says: “At most 20 searches are saved for each person.” Instead: 50, and say so before it is full.</p>`,
+    `<div class="row"><button class="act">${icon('run')}Run now</button><button class="key">${icon('edit')}Edit</button><button class="key danger">${icon('remove')}Remove</button></div>`),
+    facts([['State', 'Number 3 in line'], ['Type', 'Build'], ['Repo', 'my-app'], ['Led by', 'Opus, high effort'], ['Sources', '<span class="mono">docs/specs/2027-01-04-saved-searches.md</span>']])].join(''), SIDE, 'Saved searches build']],
+  queue: ['Queue', () => [['<h1 class="wide">4 tasks in the queue</h1>',
+    group('Needs you', [['<span class="kind blue">Review</span>', 'Offline maps', 'Research', 'Ready to review', 'review']], true),
+    group('Next', [['<span class="n">1</span>', 'Export', '', 'Opus, high effort', 'old'], ['<span class="n">2</span>', 'Dark mode', 'Build', 'Opus, medium effort', 'queued']]),
+    group('Waiting', [['', 'Review pr 12', 'PR review', '2 results in my-app wait for your review'], ['', 'Weekly digest', 'Custom', 'Waits for Dark mode to be merged']]),
+    group('Ready to spec or build', [['<span class="kind soft">Spec it</span>', 'Saved searches', 'Research', 'Merged, Mon 4 Jan', 'research'], ['<span class="kind soft">Build it</span>', 'Shortcut keys', 'Spec', 'Merged, Sun 3 Jan', 'spec']]),
+    group('Recently done', [['', 'Settings page', 'Build', 'Merged, Sat 2 Jan']])].join(''), tile('Room', '31% · 48%') + lines('Nights', ['Mon', '3 done', 'soft']), 'Queue']],
+  home: ['Home', () => [group('Needs you', [['<span class="kind blue">Review</span>', 'Offline maps', '', '', 'review']], true).replace('panel wide', 'panel') + group('Next', [['<span class="n">1</span>', 'Export', '', ''], ['<span class="n">2</span>', 'Dark mode', '', '']]).replace('panel wide', 'panel'),
+    lines('Nights', ['Mon', '3 done', 'soft']) + tile('To spec or build', 2, '', 'queue') + tile('Recently done', 1), '']],
+  odd: ['Result that doesn’t fit', () => [review('research', FOUND, 'No checks ran on it.', 'soft', '<p class="small amber">A research task should add one file in docs/research/. This one also changed src/search.js. Look at that before you merge.</p>'), SIDE, TITLE]],
+  old: ['Task without a type', () => [form(true), SIDE, 'Export']]}
+
+let at = ''
+function draw() {
+  const now = location.hash.slice(1) in SCREENS ? location.hash.slice(1) : 'add'
+  if (now !== at) { at = now; type = null; state = ''; open = {}; off = {}; extra = ''; scrollTo(0, 0) }
+  const [, make, states] = SCREENS[now], [main, side, trail] = make()
+  $('main').innerHTML = main; $('side').innerHTML = side
+  $('trail').innerHTML = trail ? `<a href="#home">Deck</a>${icon('go')}<span>${trail}</span>` : ''
+  $('bar').innerHTML = `<b>Mockup</b><select id="pick" aria-label="Screen">${Object.entries(SCREENS).map(([k, s]) => `<option value="${k}" ${k === now ? 'selected' : ''}>${s[0]}</option>`).join('')}</select>${states ? `<select id="state" aria-label="State">${Object.entries(states).map(([k, s]) => `<option value="${k}" ${k === state ? 'selected' : ''}>${s}</option>`).join('')}</select>` : ''}<button id="theme">Dark or light</button>`
+}
+const say = text => { $('said').textContent = text; setTimeout(() => { $('said').textContent = '' }, 4000) }
+const redraw = id => { draw(); id && $(id)?.focus() }
+addEventListener('hashchange', draw)
+addEventListener('submit', e => e.preventDefault())
+addEventListener('input', e => {
+  if (e.target.id === 'extra') extra = e.target.value
+  if (e.target.dataset.c) { open[e.target.dataset.c] = e.target.value; const n = Object.values(open).filter(v => v.trim()).length, b = document.querySelector('[data-send]'); b.textContent = b.textContent.replace(/ with .*$/, '') + (n ? ` with ${n} correction${n > 1 ? 's' : ''}` : '') }
+})
+addEventListener('change', e => {
+  if (e.target.id === 'pick') location.hash = e.target.value
+  if (e.target.id === 'state') { state = e.target.value; redraw('state') }
+  if (e.target.name === 'type') { type = e.target.value; const text = $('task').value, src = $('src').value; draw(); $('task').value = text; $('src').value = src; document.querySelector(`[value=${type}]`).focus() }
+  if (e.target.dataset.p) { off[e.target.dataset.p] = !e.target.checked; draw() }
+})
+addEventListener('click', e => {
+  const b = e.target.closest('button')
+  if (!b) return
+  if (b.id === 'theme') { const r = document.documentElement; r.dataset.theme = (r.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark' }
+  if (b.dataset.open) { const i = b.dataset.open; i in open ? delete open[i] : open[i] = ''; redraw(`c${i}`) }
+  if ('send' in b.dataset) { location.hash = 'queued'; say('Added to the queue.') }
+  if ('form' in b.dataset) { const t = at === 'spec' ? 'build' : 'spec'; location.hash = 'add'; setTimeout(() => { type = t; draw(); $('src').value = t === 'build' ? 'docs/specs/2027-01-04-saved-searches.md' : 'docs/research/saved-searches.md' }, 50) }
+  if ('leave' in b.dataset) say('Left. It is under “Recently done” now.')
+})
+draw()
+</script>
+</body>
+</html>
