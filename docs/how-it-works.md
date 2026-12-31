@@ -17,7 +17,7 @@ Only one task runs at a time. With the switch on, the next one starts once all o
 - **Fewer than two results in its repo wait for your review.** Without a PR, a branch counts as merged once
   `main` has its changes, also after a squash. If one keeps counting as waiting, delete the branch.
 
-The page says what it waits for.
+The page says what it waits for. Switching autopilot off lets a running task finish.
 
 **Order.** Paused tasks go on first. Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
 it finishes the repos it began that day, then goes to the one left longest.
@@ -48,13 +48,17 @@ it are not stopped. It looks every 15 seconds, and requests that are under way s
 
 - **A task's worker** is ended, and the task waits until you try it again. What it committed stays.
 - **Your own session**, in the app or a terminal on this Mac, ends at its next step and waits for you. That needs autopilot
-  and its hook switched on. Without the hook you only get a notification. One that you leave is forgotten after a week.
+  and its hook switched on. Without the hook you only get a notification. To let it go on, press
+  "Let it go on" on the page or run `python3 autopilot.py let-go`, then tell the session to continue. One that you leave is
+  forgotten after a week.
 
 ## When something goes wrong
 
 - **A task fails twice**: it waits for you. `attempts` in `local/config.json` sets how often it may try. Hitting
   a usage limit, stopping the run or pausing it doesn't count as a failure.
-- **Two failures in a row, or three usage limits in a row**: autopilot stops starting tasks, and tells you.
+- **Two failures in a row, or three usage limits in a row**: autopilot stops starting tasks, and tells you. Its switch on
+  the page, or `python3 autopilot.py go-on`, starts it again.
+- **A task has a question**: add your answer to the task with Edit, and it runs again.
 - **A fresh start**: "Try again" or editing the task gives it one. Changing what is in its sources, such as its spec, doesn't.
 - **A partly done task** doesn't release the tasks that wait for it. Take it out of their `after` if what it
   built is enough.
@@ -67,7 +71,8 @@ counts as one result waiting for your review, and is at most three PRs high.
 
 Merge from the bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it and
 points them at `main`: every five minutes while its switch is on, else when you run a task yourself. The
-page says when to wait before merging the next one. Conflicts are left to you.
+page says when to wait before merging the next one. Conflicts are left to you. To change something in a PR, queue a new task that
+links it.
 
 ## Merging from the page
 
@@ -91,4 +96,5 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 ## What is kept
 
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
+- The history is `local/ledger.jsonl`: one line per start, per result and per merge on the page.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.

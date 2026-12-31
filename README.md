@@ -3,20 +3,32 @@
 Works through the tasks you queued, one at a time, while you are away. Each task ends in one PR,
 and you merge everything.
 
-1. **Have something to hand over.** Either a spec you approved, in the repo's own format or from
-   [spec-template.md](skills/queue/spec-template.md), or only an idea. For an idea the worker
-   researches, assumes the answers to its own questions, and hands back a spec with mockups. Or a PR
-   to review: the worker pushes its fixes to that PR's own branch.
-2. **Say "queue it"**, type `/queue`, or fill in "Add a task" on the page, which uses no agent. That
-   writes one task file in `local/queue/`.
-3. **While you are away**, [always.py](always.py) starts one orchestrator per task
-   ([worker.md](agents/worker.md)), each in its own worktree and branch. The orchestrator chooses its
-   own agents.
-4. **Read the report**, look at the riskiest decisions, and merge each PR on the page or on GitHub, or close it. To change
-   something, queue a new task that links the PR. A spec that came from an idea is built only when
-   you queue it too.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.png">
+  <img src="docs/images/page-light.png" alt="Autopilot's page: the task that runs now, what needs you, what is next, how much of your usage is left, and the last nights">
+</picture>
 
-A task file says what to do and where the work is described. How ideas and specs look, and where
+```mermaid
+flowchart LR
+  spec[Approved spec] --> queue[(Queue)]
+  idea[Idea] --> queue
+  review[PR to review] --> queue
+  queue -- while you are away --> worker[Worker, in its own worktree]
+  worker --> pr[PR and report]
+  pr --> you{You}
+  you -- merge --> main[main]
+  you -- queue a change --> queue
+```
+
+- **To queue something**, say "queue it", type `/queue`, or press "Add a task" on the page, which uses no agent.
+- **An approved spec** gets built. It can be in the repo's own format or from [spec-template.md](skills/queue/spec-template.md).
+- **An idea** comes back as a spec with mockups, and the answers the worker assumed. It is built only when you queue that too.
+- **A PR to review** gets its fixes pushed to its own branch.
+- **The worker** follows [this brief](agents/worker.md), and chooses its own agents.
+
+## A task file
+
+Each task is one file in `local/queue/`. It says what to do and where the work is described. How ideas and specs look, and where
 they live, is up to each repo. For example `local/queue/my-app-dark-mode.toml`:
 
 ```toml
@@ -52,34 +64,14 @@ You need a Mac with Claude Code 2.1.349 or later, `gh` and Python 3.14 or later.
 
 ## Use
 
-| To | Do this |
-|---|---|
-| Add a task, see the nights, what needs you, what is next and what was done lately | `python3 autopilot.py page`, then http://localhost:8787 |
-| See every task and why it waits | `python3 autopilot.py list` |
-| Take a task out | Open it on the page, then Remove, or `python3 autopilot.py remove <task>` |
-| Change a task, or answer a blocked one | Open it on the page, then Edit, or edit the task file |
-| Change what runs first | Open Next on the page and drag a task by its dots, or `python3 autopilot.py order <task> <task>` |
-| Run a task now, also a paused one, while you work, or with the switch off | Open it on the page, then Run now, or `python3 autopilot.py run <task>` |
-| Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
-| Have it start tasks by itself, or not | The On/Off switch at the top of the page. The running task goes on either way |
-| Merge a PR and pull `main` in your checkout | Open the task on the page, then Merge |
-| Pause the running task | Pause, on the page's first screen. It stays paused until you run it again |
-| Let it go on after it stopped itself | The same switch, or `python3 autopilot.py go-on` |
-| Let your own session go on after it used too much too fast | "Let it go on" on the page, or `python3 autopilot.py let-go`. Then tell the session to continue |
-| Change a limit, or a default for new tasks | The sliders icon on the page |
-| Add a repo | `local/config.json` |
-| See what a run cost, and how the work was split | Open its night on the page, then the task, then Run details |
-| See the history | `local/ledger.jsonl`, one line per start, per result and per merge on the page |
+Open the page with `python3 autopilot.py page`, at http://localhost:8787. You can do nearly everything there: add, change
+and reorder tasks, run or pause one, read the reports, merge, and change the limits. `python3 autopilot.py --help` lists the commands.
 
-| Folder | Holds |
-|---|---|
-| `agents/` | What the workers get: their instructions, settings and guard. And the hook that stops a session |
-| `*.py` | The program. `autopilot.py` has the commands, and each file says at its top what it is for |
-| `page/` | The local page |
-| `skills/` | `/queue` with the spec template, and three for any repo: `orchestrator` for leading agents, `docs-guardrails` for turning written rules into checks, and `onboard-agentic-repo` for setting a repo up for agents |
-| `docs/` | [How it works](docs/how-it-works.md), and the specs and research behind it |
-| `tests/` | The checks |
-| `local/` | Yours only: config, queue and history. Git ignores it, so back it up yourself |
+`local/` holds your config, queue and history. Git ignores it, so back it up yourself. To add a repo, name it in
+`local/config.json`.
+
+[skills](skills) also has three skills that work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning
+written rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 
 ## Good to know
 
