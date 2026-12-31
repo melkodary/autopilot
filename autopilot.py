@@ -27,12 +27,18 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "page"))
-import always
 import brake
 import store
 import tasks
-import ui
 import worker
+
+
+# What only some commands need is imported by those, so a half-finished edit there doesn't stop the others.
+def always(what):
+    def command():
+        import always
+        return getattr(always, what)()
+    return command
 
 
 def go_on():
@@ -52,6 +58,7 @@ def hook(how):
 
 
 def page(port):
+    import ui
     try:
         ui.serve(port)
     except KeyboardInterrupt:
@@ -65,7 +72,7 @@ def page(port):
 
 COMMANDS = {"list": tasks.listing, "next": tasks.pick, "work": worker.work, "add": tasks.add, "edit": tasks.edit, "order": tasks.order,
             "run": worker.run_now, "retry": tasks.retry, "remove": tasks.remove, "page": page, "go-on": go_on, "let-go": let_go,
-            "hook": hook, "on": always.on, "off": always.off, "watch": always.watch}
+            "hook": hook, "on": always("on"), "off": always("off"), "watch": always("watch")}
 
 
 def main():

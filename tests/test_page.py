@@ -248,6 +248,28 @@ class Page(Base):
         self.assertIn("Autopilot is at", p.stdout.readline())
         self.assertEqual(headline(), "All quiet")
 
+    def test_a_broken_page_stops_no_other_command(self):
+        copy = self.copy()
+        for name in ("page/ui.py", "always.py"):
+            (copy / name).write_text("def half(")
+        for command in (["list"], ["let-go"], ["next", "--run", "n"]):
+            p = subprocess.run([sys.executable, copy / "autopilot.py", *command], env=self.env, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_what_can_be_started_again(self):
+        copy = self.copy()
+
+        def python(code):
+            code = f"import sys; sys.path[:0] = [{str(copy)!r}, {str(copy / 'page')!r}]; import restart; {code}"
+            return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split()
+        (copy / ".#look.py").symlink_to("nowhere")  # an editor's lock
+        self.assertEqual(python("print(bool(restart.stamp()), restart.loads())"), ["True", "True"])
+        # One that failed is tried again later, though nothing changed: the Mac may just have been busy.
+        self.assertEqual(python("c = restart.Changes(); c.started = 'old'; restart.loads = lambda: False; print(c.ready()); restart.loads = lambda: True; "
+                                "print(c.ready()); restart.AGAIN = -1; print(c.ready())"), ["False", "False", "True"])
+        (copy / "page/ui.py").write_text("def half(")
+        self.assertEqual(python("print(restart.loads())"), ["False"])
+
     def test_it_serves_this_mac_only(self):
         self.add("t")
         with socket.socket() as s:

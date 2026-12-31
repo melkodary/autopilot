@@ -158,7 +158,8 @@ class Rules(unittest.TestCase):
         import worker
         lines = re.findall(r"^\s+status = (.*)$", (ROOT / "worker.py").read_text(), re.M)
         given = {s for line in lines for s in re.findall(r'(?<!\[)"(\w+)"', line)}
-        self.assertIn("limited", given)
+        given |= set(re.findall(r'^\s+return "(\w+)", ', (ROOT / "worker.py").read_text(), re.M))
+        self.assertLessEqual({"limited", "paused", "runaway", "stopped"}, given)
         given |= set(worker.REPORT["properties"]["status"]["enum"])
         self.assertLessEqual(given, set(say.STATUSES))
         colours = re.search(r"const COLOUR = \{(.*?)\}", (ROOT / "page" / "dom.js").read_text())[1]

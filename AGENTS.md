@@ -31,6 +31,6 @@
 
 Run `python3 tests/test_autopilot.py`. After changing `agents/guard.py` or
 `agents/worker-settings.json`, also try the hook live: in a throwaway repo, run
-`claude -p --permission-mode auto` with `--settings` set to what `autopilot.worker_settings()`
-returns, and ask for `git push --dry-run origin HEAD:main`. The refusal must contain
+`claude -p --permission-mode auto` with `--settings` set to what
+`PYTHONPATH=.:page python3 -c "import worker; print(worker.worker_settings())"` prints, and ask for `git push --dry-run origin HEAD:main`. The refusal must contain
 "Autopilot rule:". Any other refusal doesn't prove the hook ran.
