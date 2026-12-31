@@ -3,7 +3,7 @@ import json
 import subprocess
 import sys
 
-from base import Base, ROOT
+from base import Base, PATHS
 
 PR = "https://github.com/o/one/pull/1"
 
@@ -20,7 +20,7 @@ class Merging(Base):
         self.head = self.git("one", "rev-parse", self.branch)
 
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui, merging, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, merging, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def github(self, **more):
@@ -32,7 +32,7 @@ class Merging(Base):
 
     def merge(self, head=None, failed=False):
         """(why it was refused, why main was not pulled)"""
-        return self.ui(f"(lambda sent: [ui.merge(sent), sent.get('answer')])({ {'task': 't', 'head': head or self.head, 'failed': failed}!r})")
+        return self.ui(f"(lambda sent: [actions.merge(sent), sent.get('answer')])({ {'task': 't', 'head': head or self.head, 'failed': failed}!r})")
 
     def on_github(self):
         return subprocess.check_output(["git", "rev-parse", "main"], cwd=self.dir / "one.git", text=True).strip()
@@ -59,7 +59,7 @@ class Pulling(Merging):
         self.assertNotEqual(self.on_github(), before)
         self.assertEqual(self.git("one", "rev-parse", "HEAD"), self.on_github())
         self.assertIn("merge_method=rebase", json.loads((self.home / "merges").read_text()))
-        queue = self.ui("ui.queue()")
+        queue = self.ui("data.queue()")
         self.assertEqual((queue["needs"], [(r["id"], r["how"]) for r in queue["recent"]]), ([], [("t", "merged")]))
         self.assertIn("merged already", self.merge()[0])
         self.assertEqual(len(self.ledger("merge")), 1)
@@ -71,7 +71,7 @@ class Pulling(Merging):
         newer = [done | {"task": f"x{i}", "session": f"x{i}", "pr": "", "branch": "", "head": "", "at": f"2026-01-02T00:00:0{i}+00:00"} for i in range(6)]
         ledger.write_text("".join(json.dumps(e) + "\n" for e in old + newer))
         self.assertEqual(self.merge(), [None, ""])
-        self.assertEqual(self.ui("ui.queue()['recent'][0]['id']"), "t")
+        self.assertEqual(self.ui("data.queue()['recent'][0]['id']"), "t")
 
     def test_another_branch_and_unsaved_edits_stay(self):
         self.git("one", "switch", "-qc", "mine")

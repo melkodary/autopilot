@@ -15,8 +15,9 @@
   `local/` out of files and commit messages. The tests check the files, not the messages.
 
 - **An update meets the old version still running.** `watch` and the page go on for some seconds with the
-  old code while the new files are there, so don't move or remove `always.py`, `brake.py`, `pausing.py`, `stacking.py` or
-  `page/usage.py`: an older `watch` looks at them to notice the update.
+  old code while the new files are there. To notice the update, an older one imports `autopilot.py` and then every
+  `page/*.py`, with only those two folders on its path. So `autopilot.py` stays in the root, puts `core/` on the
+  path itself, and `page/` stays where it is.
 
 ## Settled, so leave these alone unless asked
 
@@ -32,5 +33,5 @@
 Run `python3 tests/test_autopilot.py`. After changing `agents/guard.py` or
 `agents/worker-settings.json`, also try the hook live: in a throwaway repo, run
 `claude -p --permission-mode auto` with `--settings` set to what
-`PYTHONPATH=.:page python3 -c "import worker; print(worker.worker_settings())"` prints, and ask for `git push --dry-run origin HEAD:main`. The refusal must contain
+`PYTHONPATH=core python3 -c "import worker; print(worker.worker_settings())"` prints, and ask for `git push --dry-run origin HEAD:main`. The refusal must contain
 "Autopilot rule:". Any other refusal doesn't prove the hook ran.

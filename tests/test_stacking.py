@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 
-from base import Base, ROOT
+from base import Base, PATHS
 
 
 class PullRequests(Base):
@@ -47,7 +47,7 @@ class PullRequests(Base):
         self.add("again", "--source", other)
         self.assertIn("2 results", self.states()["new"])
         self.assertEqual(self.states()["again"], "ready")  # adds no PR to read
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()['needs']))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.queue()['needs']))"
         needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
         self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
         self.assertEqual((needs[0]["text"], needs[0]["left"]), ("x", ["two findings"]))
@@ -58,7 +58,7 @@ class PullRequests(Base):
         self.work(PR=self.URL)
         self.add("o")
         self.work(PR=other)
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; q = ui.queue(); print(json.dumps([q['recent'], q['needs']]))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; q = data.queue(); print(json.dumps([q['recent'], q['needs']]))"
 
         def page():
             recent, needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
@@ -109,7 +109,7 @@ class Stacking(Base):
         return json.loads((self.home / "prs.json").read_text())[self.pr[id]][2]
 
     def hint(self, id):
-        return next(n["hint"] for n in self.ui("ui.queue()['needs']") if n["task"] == id)
+        return next(n["hint"] for n in self.ui("data.queue()['needs']") if n["task"] == id)
 
     def on_main(self, id):
         return f"-{id}-" in self.remote_git("ls-tree", "--name-only", "main")
@@ -142,14 +142,14 @@ class Stacking(Base):
         return commit
 
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def remote_git(self, *args):
         return subprocess.run(["git", *args], cwd=self.dir / "one.git", capture_output=True, text=True).stdout.strip()
 
     def catch_up(self, says=""):
-        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import stacking, store; stacking.catch_up(store.load_config())"
+        code = f"import sys; sys.path[:0] = {PATHS}; import stacking, store; stacking.catch_up(store.load_config())"
         p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
         self.assertEqual(p.returncode, 0)
         self.assertIn(says, p.stderr)
@@ -181,7 +181,7 @@ class StackStarting(Stacking):
         self.assertIn(self.pr["a"], said)
         self.build("c")
         self.assertEqual(self.states()["d"], "waits for a to be merged, because 3 PRs are stacked on each other")
-        needs = {n["task"]: n["hint"] for n in self.ui("ui.queue()['needs']")}
+        needs = {n["task"]: n["hint"] for n in self.ui("data.queue()['needs']")}
         self.assertEqual((needs["a"], needs["b"]), ("", "Built on A, so merge that one first."))
 
     def test_only_an_open_pr_in_the_same_repo_can_be_built_on(self):
@@ -224,7 +224,7 @@ class StackStarting(Stacking):
         self.build("a")
         self.open["a"][1] = "MERGED"
         self.sync()
-        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import look, shell, store
+        code = f"""import sys; sys.path[:0] = {PATHS}; import look, shell, store
 calls, gh = [], shell.gh
 shell.gh = lambda *args: calls.append(1) or (gh(*args) if len(calls) == 1 else (1, ""))
 look.look(store.load_config())"""
@@ -264,7 +264,7 @@ class StackKeptUp(Stacking):
         self.catch_up()
         self.assertEqual(self.remote_git("rev-parse", b["branch"]), after)  # once is enough
         self.assertEqual([e["how"] for e in self.ledger("stack")], ["updated"])
-        self.assertIn("before that", next(n["hint"] for n in self.ui("ui.queue()['needs']") if n["task"] == "b"))
+        self.assertIn("before that", next(n["hint"] for n in self.ui("data.queue()['needs']") if n["task"] == "b"))
 
     def test_a_change_below_goes_all_the_way_up(self):
         for id in "abc":
@@ -284,7 +284,7 @@ class StackKeptUp(Stacking):
         self.catch_up()
         self.assertEqual(self.remote_git("rev-parse", b["branch"]), before)
         self.assertEqual([e["how"] for e in self.ledger("stack")], ["conflict"])
-        self.assertIn("conflicts", next(n["hint"] for n in self.ui("ui.queue()['needs']") if n["task"] == "b"))
+        self.assertIn("conflicts", next(n["hint"] for n in self.ui("data.queue()['needs']") if n["task"] == "b"))
 
     def test_merged_into_the_pr_below_is_not_on_main_yet(self):
         self.build("a")

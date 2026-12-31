@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from base import Base, ROOT
+from base import Base, PATHS, ROOT
 
 
 class Page(Base):
@@ -30,7 +30,7 @@ class Page(Base):
         p.communicate()
         self.old_night("n", "Done.")
         self.git("one", "remote", "add", "origin", str(self.dir / "gone.git"))
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps([ui.nights(), ui.queue()]))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps([data.nights(), data.queue()]))"
         p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         nights, queue = json.loads(p.stdout)
@@ -47,10 +47,10 @@ class Page(Base):
                             "decisions": [{"what": "w", "if_you_disagree": "i"}], "left": "Deploy it to app.example. Then look at it.", "question": result["report"]["question"]}
         with (self.home / "ledger.jsonl").open("a") as f:
             f.write(json.dumps(result) + "\n")
-        task = self.ui("ui.nights()")[0]["tasks"][0]
+        task = self.ui("data.nights()")[0]["tasks"][0]
         self.assertEqual([c["what"] for c in task["checks"]], ["Tests passed.", "Lint: not run."])
         self.assertEqual((task["left"], task["changes"], task["noticed"], task["split"]), (["Deploy it to app.example.", "Then look at it."], [], [], None))
-        card = self.ui("ui.queue()")["needs"][0]
+        card = self.ui("data.queue()")["needs"][0]
         self.assertEqual([card[k] for k in ("text", "left", "checks", "decisions")], ["x", *(task[k] for k in ("left", "checks", "decisions"))])
 
     def test_a_question_comes_with_the_name_of_its_task(self):
@@ -60,7 +60,7 @@ class Page(Base):
         result["report"]["question"] = {"ask": "Which one?", "why": "y", "recommend": "r"}
         with (self.home / "ledger.jsonl").open("a") as f:
             f.write(json.dumps(result) + "\n")
-        card, = self.ui("ui.queue()['needs']")
+        card, = self.ui("data.queue()['needs']")
         self.assertEqual((card["name"], card["title"]), ("T", "Which one?"))
 
     def test_a_task_shows_its_cost_and_its_subagents(self):
@@ -68,7 +68,7 @@ class Page(Base):
         parts = [{"type": "claim", "run": run, "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": "s", "at": at}
                  for run, at in (("2026-01-01", "2026-01-01T10:00:00+00:00"), ("2026-01-02", "2026-01-02T10:00:00+00:00"))]
         (self.home / "ledger.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts))
-        self.assertEqual([(n["tasks"][0]["cost"], n["tasks"][0]["agents"]) for n in self.ui("ui.nights()")], [("", None)] * 2)
+        self.assertEqual([(n["tasks"][0]["cost"], n["tasks"][0]["agents"]) for n in self.ui("data.nights()")], [("", None)] * 2)
 
         def said(at):
             return {"type": "assistant", "timestamp": at}
@@ -86,19 +86,19 @@ class Page(Base):
                 ("agent-4", "2026-01-02T10:06:00.000Z", {"stoppedForCopy": True})):
             (folder / f"s/subagents/{file}.meta.json").write_text(json.dumps(about))
             (folder / f"s/subagents/{file}.jsonl").write_text(json.dumps(said(at)) + "\n")
-        second, first = (n["tasks"][0] for n in self.ui("ui.nights()"))
+        second, first = (n["tasks"][0] for n in self.ui("data.nights()"))
         self.assertEqual((first["cost"], first["agents"]), ("$1.50 at API prices", [{"role": "Review it", "on": "Opus, high effort"}]))
         self.assertEqual((second["cost"], second["agents"]), ("At least $2.50 at API prices", [
             {"role": "Find it", "on": "Explore, Haiku 5.5"}, {"role": "Fix it", "on": ""}]))
         self.assertEqual((first["skill"], second["skill"]), (False, False))
         for odd in ({}, {"totalCostUSD": None}, {"totalCostUSD": "1.2"}):  # kept in another way than we know
             (folder / "s.jsonl").write_text(json.dumps(said("2026-01-02T10:01:00.000Z")) + "\n" + json.dumps({"type": "cost-state", **odd}) + "\n")
-            self.assertEqual(self.ui("ui.nights()")[0]["tasks"][0]["cost"], "")
+            self.assertEqual(self.ui("data.nights()")[0]["tasks"][0]["cost"], "")
 
     def test_a_task_shows_whether_it_weighed_what_to_hand_to_agents(self):
         self.add("t")
         self.work("done")
-        task = self.ui("ui.nights()")[0]["tasks"][0]
+        task = self.ui("data.nights()")[0]["tasks"][0]
         self.assertEqual((task["split"], task["skill"]), ("Alone: small", None))  # there is no transcript
         claim, = self.ledger("claim")
         file = self.dir / f"transcripts/a-project/{claim['session']}.jsonl"
@@ -109,7 +109,7 @@ class Page(Base):
         other = {"type": "user", "timestamp": claim["at"], "toolUseResult": "Error: orchestrator"}
         for lines, loaded in (([other, loads("ship")], False), ([loads("orchestrator", False)], False), ([other, loads("orchestrator")], True)):
             file.write_text("".join(json.dumps(line) + "\n" for line in lines))
-            self.assertIs(self.ui("ui.nights()")[0]["tasks"][0]["skill"], loaded)
+            self.assertIs(self.ui("data.nights()")[0]["tasks"][0]["skill"], loaded)
 
     def test_the_skill_counts_from_when_it_was_loaded(self):
         """A worker that was paused twice, and loaded the skill in the second part."""
@@ -119,7 +119,7 @@ class Page(Base):
         file = self.dir / "transcripts/a-project/s.jsonl"
         file.parent.mkdir(parents=True)
         file.write_text(json.dumps({"timestamp": "2026-01-02T10:01:00.000Z", "toolUseResult": {"success": True, "commandName": "orchestrator"}}) + "\n")
-        nights = self.ui("ui.nights()")
+        nights = self.ui("data.nights()")
         self.assertEqual([n["tasks"][0]["skill"] for n in nights], [True, True, False])
         self.assertEqual([n["tasks"][0]["resumed"] for n in nights], [True, True, False])
 
@@ -127,12 +127,12 @@ class Page(Base):
         self.limit(attempts=1)
         self.add("t")
         self.work("empty")
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.queue()))"
         out = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
         self.assertIn("no attempts left", json.loads(out)["needs"][0]["text"])
 
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def test_a_task_that_crashed_without_a_result_can_be_tried_again(self):
@@ -141,13 +141,13 @@ class Page(Base):
         self.work("empty")
         ledger = self.home / "ledger.jsonl"
         ledger.write_text(ledger.read_text().splitlines()[0] + "\n")
-        card, = self.ui("ui.queue()['needs']")
+        card, = self.ui("data.queue()['needs']")
         self.assertTrue(card["stuck"])
         self.assertIn("without leaving a result", card["text"])
-        self.assertIsNone(self.ui("ui.try_again('t')"))
-        self.assertIsNone(self.ui("ui.try_again('t')"))  # already ready: nothing to complain about
+        self.assertIsNone(self.ui("actions.try_again('t')"))
+        self.assertIsNone(self.ui("actions.try_again('t')"))  # already ready: nothing to complain about
         self.assertEqual(len(self.ledger("retry")), 1)
-        self.assertEqual(self.ui("ui.queue()['needs']"), [])
+        self.assertEqual(self.ui("data.queue()['needs']"), [])
 
     def test_a_stuck_task_opens_with_its_notes(self):
         opened = self.dir / "opened"
@@ -156,17 +156,17 @@ class Page(Base):
         fake.chmod(0o755)
         self.add("t")
         self.work("blocked")
-        self.assertTrue(self.ui("ui.queue()['needs']")[0]["stuck"])
-        self.assertIsNone(self.ui("ui.open_task('t')"))
+        self.assertTrue(self.ui("data.queue()['needs']")[0]["stuck"])
+        self.assertIsNone(self.ui("actions.open_task('t')"))
         self.assertEqual(opened.read_text().split(), ["-t", str(self.home / "queue/t.toml"), str(self.root / "one/docs/a.md")])
         (self.root / "one/docs/a.md").unlink()
-        self.assertIn("a.md isn't in your checkout", self.ui("ui.open_task('t')"))
-        self.assertIn("isn't in the queue", self.ui("ui.open_task('nope')"))
+        self.assertIn("a.md isn't in your checkout", self.ui("actions.open_task('t')"))
+        self.assertIn("isn't in the queue", self.ui("actions.open_task('nope')"))
 
     def test_the_form_adds_what_the_command_would(self):
         def add(**fields):
             form = {"repo": "one", "name": "Saved searches", "task": " Say \"hi\"\nthen $5 ", "sources": "", "after": "", "model": "opus", "effort": "low"}
-            return self.ui(f"ui.add_task({form | fields!r})")
+            return self.ui(f"actions.add_task({form | fields!r})")
         self.assertIsNone(add(sources="docs/a.md\n\n  https://example.com/x \n"))
         self.assertIsNone(add(name="One: again", after="one-saved-searches"))
         tasks = {t["id"]: t for t in self.call("list")["tasks"]}
@@ -183,23 +183,23 @@ class Page(Base):
         self.assertEqual({t["id"]: t["instruction"] for t in self.call("list")["tasks"]}["one-cafe-resume"], "\u0628\u062d\u062b \x7f")
         self.call("remove", "one-cafe-resume")
         self.assertEqual(len(self.states()), 2)
-        form = self.ui("ui.queue()['form']")
+        form = self.ui("data.queue()['form']")
         self.assertEqual((form["repos"], {t["id"] for t in form["earlier"]}), (["one", "two"], {"one-saved-searches", "one-again"}))
 
     def test_the_page_edits_orders_and_runs(self):
         for id in ("one-a", "one-b", "one-c"):
             self.add(id)
-        queue = self.ui("ui.queue()")
+        queue = self.ui("data.queue()")
         self.assertEqual([t["id"] for t in queue["tonight"]], ["one-a", "one-b", "one-c"])
         self.assertTrue(all(t["ready"] and t["able"] for t in queue["tonight"]))
-        self.assertIsNone(self.ui("ui.set_order(['one-c', 'finished-meanwhile', 'one-a'])"))
-        self.assertEqual([t["id"] for t in self.ui("ui.queue()['tonight']")], ["one-c", "one-a", "one-b"])
+        self.assertIsNone(self.ui("actions.set_order(['one-c', 'finished-meanwhile', 'one-a'])"))
+        self.assertEqual([t["id"] for t in self.ui("data.queue()['tonight']")], ["one-c", "one-a", "one-b"])
         old = queue["edit"]["one-b"]
         form = {k: old[k] for k in ("sources", "after", "model", "effort", "stamp")} | {"id": "one-b", "task": "Answer: yes", "after": "one-a\none-c"}
-        problem, sent = self.ui(f"(lambda f: [ui.edit_task(f), f])({form!r})")
+        problem, sent = self.ui(f"(lambda f: [actions.edit_task(f), f])({form!r})")
         self.assertIsNone(problem)
-        self.assertIn("has changed since", self.ui(f"ui.edit_task({form!r})"))
-        new = self.ui("ui.queue()")
+        self.assertIn("has changed since", self.ui(f"actions.edit_task({form!r})"))
+        new = self.ui("data.queue()")
         self.assertEqual((new["edit"]["one-b"]["task"], new["edit"]["one-b"]["after"]), ("Answer: yes", "one-a\none-c"))
         said = json.loads(sent["answer"])  # what the page shows until it has read the queue again
         self.assertEqual(said["edit"], new["edit"]["one-b"])
@@ -207,12 +207,12 @@ class Page(Base):
         self.assertEqual((said["about"]["task"], said["about"]["after"]), ("Answer: yes", ["A", "C"]))
         self.assertFalse(new["waiting"][0]["able"])
         self.assertEqual((new["waiting"][0]["note"], new["waiting"][0]["after"]), ("Waits for A to be done", ["A", "C"]))
-        self.assertIn("can't run now: waits for one-a", self.ui("ui.run_now('one-b')"))
+        self.assertIn("can't run now: waits for one-a", self.ui("actions.run_now('one-b')"))
         self.env["FAKE"] = "slow"
-        self.assertIsNone(self.ui("ui.run_now('one-c')"))
+        self.assertIsNone(self.ui("actions.run_now('one-c')"))
         self.wait_for("working")  # it outlives the process that started it
-        self.assertIn("C is still running", self.ui("ui.run_now('one-a')"))
-        running = self.ui("[ui.nights()[0], ui.queue()]")
+        self.assertIn("C is still running", self.ui("actions.run_now('one-a')"))
+        running = self.ui("[data.nights()[0], data.queue()]")
         self.assertIn("by hand", running[0]["label"])
         self.assertNotIn("one-c", running[1]["edit"])
         now = running[1]["running"]
@@ -226,7 +226,7 @@ class Page(Base):
 
     def usage(self, text=None):
         (self.home / "usage").write_text(text or "")
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.usage()))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.usage()))"
         found = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
         return found, {l["key"]: l for l in found["limits"]}
 
@@ -258,7 +258,7 @@ class Page(Base):
             self.assertIsNone(limits["five_hour"]["warning"])
 
     def test_reset_times_are_read(self):
-        sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+        sys.path[:0] = PATHS
         import usage
         now = datetime(2026, 12, 30, 22, 0, tzinfo=timezone.utc)
         for text, want in (("resets Dec 31 at 12am (UTC)", (2026, 12, 31, 0, 0)), ("resets Jan 2 at 8:30pm (UTC)", (2027, 1, 2, 20, 30)),
@@ -284,18 +284,18 @@ class Page(Base):
                 return json.loads(r.read())[0]["headline"]
         self.old_night("n", "x")
         self.assertEqual(headline(), "Nothing ran")
-        ui = (copy / "page/ui.py").read_text()
-        (copy / "page/ui.py").write_text(ui + "\ndef half(")
+        data = (copy / "page/data.py").read_text()
+        (copy / "page/data.py").write_text(data + "\ndef half(")
         time.sleep(3.5)
         self.assertEqual(headline(), "Nothing ran")  # a broken edit is waited out
-        (copy / "page/ui.py").write_text(ui.replace("nothing ran", "all quiet"))
+        (copy / "page/data.py").write_text(data.replace("nothing ran", "all quiet"))
         self.assertIn("starting again", p.stdout.readline())
         self.assertIn("Autopilot is at", p.stdout.readline())
         self.assertEqual(headline(), "All quiet")
 
     def test_a_broken_page_stops_no_other_command(self):
         copy = self.copy()
-        for name in ("page/ui.py", "always.py"):
+        for name in ("page/ui.py", "core/always.py"):
             (copy / name).write_text("def half(")
         for command in (["list"], ["let-go"], ["next", "--run", "n"]):
             p = subprocess.run([sys.executable, copy / "autopilot.py", *command], env=self.env, capture_output=True, text=True)
@@ -305,9 +305,9 @@ class Page(Base):
         copy = self.copy()
 
         def python(code):
-            code = f"import sys; sys.path[:0] = [{str(copy)!r}, {str(copy / 'page')!r}]; import restart; {code}"
+            code = f"import sys; sys.path[:0] = {[str(copy / f) for f in ('', 'core', 'page')]}; import restart; {code}"
             return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split()
-        (copy / ".#look.py").symlink_to("nowhere")  # an editor's lock
+        (copy / "core/.#look.py").symlink_to("nowhere")  # an editor's lock
         self.assertEqual(python("print(bool(restart.stamp()), restart.loads())"), ["True", "True"])
         # One that failed is tried again later, though nothing changed: the Mac may just have been busy.
         self.assertEqual(python("c = restart.Changes(); c.started = 'old'; restart.loads = lambda: False; print(c.ready()); restart.loads = lambda: True; "
@@ -340,7 +340,7 @@ class Page(Base):
         for path in loaded:
             self.assertEqual(get(f"/{path}"), (200, (ROOT / "page" / path).read_text()))
         self.assertEqual(get("/icon.svg"), (200, (ROOT / "page/icon.svg").read_text()))
-        for path in ("/ui.py", "/page.html", "/../store.py", "/page/page.js"):
+        for path in ("/ui.py", "/data.py", "/page.html", "/../core/store.py", "/page/page.js"):
             self.assertEqual(get(path)[0], 404, path)
         self.assertEqual(len(json.loads(get("/queue")[1])["tonight"]), 1)
         self.assertEqual(get("/nights", Host="evil.example")[0], 403)

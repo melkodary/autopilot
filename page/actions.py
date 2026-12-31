@@ -1,0 +1,149 @@
+"""What the page's buttons do. Each returns why it was refused, or None."""
+import json
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import always
+import brake
+import look
+import merging
+import say
+import store
+import taskfile
+import tasks
+from data import about, answers, choices, editable, name, stamp
+
+
+def open_task(task_id):
+    """Opens the task and the notes it names, all as text."""
+    config = store.load_config()
+    task = next((t for t in taskfile.load_tasks(config) if t["id"] == task_id and not t["problem"]), None)
+    if not task:
+        return "That task isn't in the queue any more. Reload the page."
+    files = [Path(config["root"]) / task["repo"] / f for f in task["sources"]
+             if f.endswith(".md") and not taskfile.LINK.fullmatch(f)]
+    missing = [f.name for f in files if not f.is_file()]
+    subprocess.run(["open", "-t", store.QUEUE / f"{task_id}.toml", *(f for f in files if f.is_file())], check=True)
+    return f"{', '.join(missing)} isn't in your checkout. Pull main in that repo first." if missing else None
+
+
+def try_again(task_id):
+    # Editing the task already gave it a fresh start: nothing left to do.
+    if any(t["id"] == task_id and t["state"].kind == look.Kind.READY for t in look.look(store.load_config())):
+        answers["/queue"].forget()
+        return None
+    return change(tasks.retry, name=task_id)
+
+
+def change(command, **args):
+    """Runs one of autopilot's own commands. Returns why it was refused, or None."""
+    try:
+        command(**args)
+    except (store.Refused, RuntimeError) as err:
+        return f"{say.upper(str(err))}."
+    finally:
+        answers["/queue"].forget()
+    return None
+
+
+def add_task(form):
+    """Puts the new task's id into the form as its `answer`, for the page to open it."""
+    def add(**task):
+        form["answer"] = tasks.add(**task)["queued"]
+    repo, id = form["repo"], tasks.slug(form["name"])
+    if id and not id.startswith(f"{tasks.slug(repo)}-"):
+        id = f"{repo}-{id}"
+    return change(add, repo=repo, task=form["task"].strip(), id=id,
+                  sources=[s.strip() for s in form["sources"].splitlines() if s.strip()],
+                  after=[form["after"]] if form["after"] else [], stack=bool(form.get("stack")), model=form["model"], effort=form["effort"])
+
+
+def edit_task(form):
+    """Puts the task as it is now into the form as its `answer`: working out the whole queue again takes seconds."""
+    file = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
+    if file and stamp(file.read_text()) != form["stamp"]:
+        return "The task file has changed since this page read it. What you typed is still in the form."
+    problem = change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
+                     sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
+                     stack=bool(form.get("stack")))
+    if not problem:
+        config = store.load_config()
+        now = [t for t in taskfile.load_tasks(config) if t["id"] == form["id"] and "text" in t]
+        form["answer"] = json.dumps({"edit": editable(config, now).get(form["id"]), "about": about(config, now[0]) if now else {}})
+    return problem
+
+
+def set_order(names):
+    here = {p.stem for p in store.QUEUE.glob("*.toml")}  # one may have finished since the page was read
+    return change(tasks.order, names=[n for n in names if n in here])
+
+
+def run_now(task_id):
+    """Starts the task in a process of its own, which outlives this page. Returns once it has started."""
+    config = store.load_config()
+    if now := store.running(config):
+        return f"{name(now['task'], now['repo'])} is still running. Only one task runs at a time."
+    with tempfile.TemporaryFile("w+") as said:
+        started = subprocess.Popen([sys.executable, store.ROOT / "autopilot.py", "run", "--", task_id], start_new_session=True,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=said)
+        while started.poll() is None:
+            if (now := store.running(config)) and now["task"] == task_id:
+                break
+            time.sleep(0.2)
+        answers["/queue"].forget()
+        if started.returncode:
+            said.seek(0)
+            why = (said.read().strip().splitlines() or ["It stopped without saying why"])[-1]
+            return f"{say.upper(why)}."
+    return None
+
+
+def merge(sent):
+    """Merges the task's PR. Its answer is why main was not pulled after it, or nothing."""
+    try:
+        sent["answer"] = merging.merge(store.load_config(), sent["task"], sent["head"], bool(sent["failed"]))
+    except store.Refused as err:
+        return str(err)
+    finally:
+        answers["/queue"].forget()
+    return None
+
+
+def press(button, *args):
+    """One of the buttons that change what may run."""
+    button(*args)
+    answers["/queue"].forget()
+
+
+def pause(task_id, yes):
+    """Asks the running task to pause until the owner runs it again, or takes that back."""
+    now = store.running(store.load_config())
+    answers["/queue"].forget()
+    if not now or now["task"] != task_id:
+        return "That task isn't running any more."
+    file = store.asked(now["session"])
+    if yes:
+        file.parent.mkdir(exist_ok=True)
+        file.touch()
+    else:
+        file.unlink(missing_ok=True)
+    return None
+
+
+def save_settings(changes):
+    if why := store.change_settings(changes, choices(store.load_config())):
+        return f"{why}."
+    answers["/queue"].forget()
+    if any(k.startswith("limits.stop_at_") for k in changes):  # it says where each limit stops
+        answers["/usage"].forget()
+    return None
+
+
+ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
+           "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/add": add_task,
+           "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
+           "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
+           "/merge": merge, "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

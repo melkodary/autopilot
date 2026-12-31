@@ -6,7 +6,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from base import ROOT
+from base import PATHS
 from test_always import Surviving, Watching
 
 
@@ -22,11 +22,11 @@ class Pauses(Watching):
         self.fake("steps")
 
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def press_pause(self, on=True):
-        self.assertIsNone(self.ui(f"ui.actions['/pause']({{'task': 't', 'on': {on}}})"))
+        self.assertIsNone(self.ui(f"actions.ACTIONS['/pause']({{'task': 't', 'on': {on}}})"))
 
     def pause(self):
         """Starts the task and pauses it with its button."""
@@ -63,7 +63,7 @@ class Pausing(Pauses):
         self.finish()
         self.ended("paused", "done")
         ledger = (self.home / "ledger.jsonl").read_text()
-        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import store; print([r['status'] for c, r in store.runs()], store.left_behind())"
+        code = f"import sys; sys.path[:0] = {PATHS}; import store; print([r['status'] for c, r in store.runs()], store.left_behind())"
         self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "['paused', 'done'] []", ledger)
         first, again = self.ledger("claim")
         self.assertEqual((first["session"], first["branch"]), (again["session"], again["branch"]))
@@ -119,7 +119,7 @@ class Pausing(Pauses):
         (self.home / "usage").write_text("Usage: plenty left")
         self.ended("paused")
         self.assertIn("can't be read", self.ledger()[0]["error"])
-        code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import pausing; "
+        code = (f"import sys; sys.path[:0] = {PATHS}; import pausing; "
                 "p = pausing.Pause(pausing.store.load_config(), 's', False); p.check(); print(p.reason()); p.check(); print(p.reason())")
         said = subprocess.check_output([sys.executable, "-c", code], env=self.env | {"AUTOPILOT_CHECK": "99"}, text=True)
         self.assertEqual(said.splitlines(), ["None", "your usage can't be read"])  # not at the first
@@ -160,7 +160,7 @@ class Pausing(Pauses):
         self.ended("done")
 
     def test_a_rate_needs_time_and_a_limit_that_was_not_reset(self):
-        sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+        sys.path[:0] = PATHS
         import usage
         now = datetime.now().astimezone()
 
@@ -194,7 +194,7 @@ class Pausing(Pauses):
         self.wait_for("working")
         self.press_pause()
         self.until(lambda: [p for p in (self.home / "pause").glob("*") if p.suffix != ".asked"], "the pause is asked for")
-        self.assertEqual(self.ui("[ui.queue()['running'][k] for k in ('pausing', 'asked')]"), [True, True])
+        self.assertEqual(self.ui("[data.queue()['running'][k] for k in ('pausing', 'asked')]"), [True, True])
         self.press_pause(False)
         self.until(lambda: not list((self.home / "pause").glob("*")), "it is taken back")
         self.finish()
@@ -225,7 +225,7 @@ class PausingByHand(Pauses):
         self.add("u")
         self.watch()
         self.wait_for("working")
-        self.ui("ui.actions['/auto']({'on': False})")
+        self.ui("actions.ACTIONS['/auto']({'on': False})")
         self.stays(1)
         self.assertTrue(self.alive())
         self.press_pause()
@@ -236,7 +236,7 @@ class PausingByHand(Pauses):
         self.finish()
         self.ended("paused", "done")
         self.stays(2)  # nothing after it
-        self.ui("ui.actions['/auto']({'on': True})")
+        self.ui("actions.ACTIONS['/auto']({'on': True})")
         self.ended("paused", "done", "done")
 
     def test_run_now_is_refused_where_it_would_pause_at_once(self):
@@ -273,7 +273,7 @@ class PausingByHand(Pauses):
         self.assertEqual(len({c["session"] for c in self.ledger("claim")}), 1)
 
     def test_pause_says_when_the_task_has_ended(self):
-        self.assertIn("isn't running any more", self.ui("ui.actions['/pause']({'task': 't', 'on': True})"))
+        self.assertIn("isn't running any more", self.ui("actions.ACTIONS['/pause']({'task': 't', 'on': True})"))
 
     def test_a_paused_task_goes_before_new_ones_and_counts_once(self):
         self.add("u")
@@ -289,7 +289,7 @@ class PausingByHand(Pauses):
         self.assertEqual((found["next"]["id"], found["held"]), ("t", []))
         self.assertEqual(self.work()["task"], "t")
         self.assertEqual(self.work()["task"], "u")
-        night, = self.ui("ui.nights()")
+        night, = self.ui("data.nights()")
         self.assertEqual((night["headline"], night["summary"]), ("Two finished", "Two tasks ran. "))
         self.assertEqual([t["status"] for t in night["tasks"]], ["Paused", "Done", "Done"])
 
@@ -297,7 +297,7 @@ class PausingByHand(Pauses):
         self.pause()
         for args in (("edit", "t", "--task", "x"), ("retry", "t")):
             self.assertIn("paused", self.call(*args))
-        queue = self.ui("ui.queue()")
+        queue = self.ui("data.queue()")
         row, = queue["paused"]
         self.assertEqual((row["id"], row["able"], row["by_owner"], queue["tonight"], queue["waiting"], queue["edit"]), ("t", True, True, [], [], {}))
         self.assertEqual(row["note"], "Paused by you")
@@ -386,7 +386,7 @@ class GoingOn(Pauses):
         def stopped(*statuses):
             log = [{"type": "on", "at": "2026-01-01T00:00:00+00:00"}, *({"type": "result", "status": s, "session": s, "task": "t"} for s in statuses)]
             (self.home / "ledger.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log))
-            return self.ui("ui.store.stopped_itself()")
+            return self.ui("data.store.stopped_itself()")
         self.assertIsNone(stopped("paused", "paused", "paused"))
         self.assertIsNone(stopped("failed", "paused"))
         self.assertIn("failed", stopped("failed", "paused", "failed"))

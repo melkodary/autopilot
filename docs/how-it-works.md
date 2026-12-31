@@ -98,3 +98,17 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
 - The history is `local/ledger.jsonl`: one line per start, per result and per merge on the page.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
+
+## The code
+
+`autopilot.py` has the commands and starts everything else. Each file says at its top what it is for. In `core/`:
+
+- **What the rest builds on**: `store.py` (what is kept in `local/`), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
+- **What it reads**: `taskfile.py`, `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
+- **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next)
+- **PRs**: `stacking.py`, `merging.py`
+- **A run**: `worker.py`, `pausing.py`, `brake.py` (stops what uses too much too fast)
+- **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
+
+In `page/`, `ui.py` serves the page, `data.py` works out what it shows, `actions.py` is what its buttons do, and
+`spent.py` reads what a run cost. The rest runs in the browser.

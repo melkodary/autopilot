@@ -9,7 +9,7 @@ import store
 def files():
     """Every file that `watch` and the page are made of. A new one counts by itself."""
     page = (f for f in (store.ROOT / "page").iterdir() if f.suffix in (".py", ".html", ".css", ".js", ".svg"))
-    return sorted(f for f in [*store.ROOT.glob("*.py"), *page] if not f.name.startswith("."))  # an editor's own files
+    return sorted(f for f in [store.ROOT / "autopilot.py", *(store.ROOT / "core").glob("*.py"), *page] if not f.name.startswith("."))  # an editor's own files
 
 
 def stamp():
@@ -19,7 +19,7 @@ def stamp():
 
 def loads():
     """Whether they can all be imported. A half-finished edit must not take anything down."""
-    code = f"import sys; sys.path[:0] = {[str(store.ROOT), str(store.ROOT / 'page')]}; import {', '.join(f.stem for f in files() if f.suffix == '.py')}"
+    code = f"import sys; sys.path[:0] = {[str(store.ROOT / folder) for folder in ('', 'core', 'page')]}; import {', '.join(f.stem for f in files() if f.suffix == '.py')}"
     try:
         return subprocess.run([sys.executable, "-c", code], stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode == 0

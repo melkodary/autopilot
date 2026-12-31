@@ -8,7 +8,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from base import Base, ROOT
+from base import Base, PATHS, ROOT
 
 
 class Guard(Base):
@@ -153,12 +153,12 @@ class Rules(unittest.TestCase):
                 self.assertLessEqual(set(wanted.split(", ")), given[where], f"{name} from {where}")
 
     def test_the_page_knows_every_status(self):
-        sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+        sys.path[:0] = PATHS
         import say
         import worker
-        lines = re.findall(r"^\s+status = (.*)$", (ROOT / "worker.py").read_text(), re.M)
+        lines = re.findall(r"^\s+status = (.*)$", (ROOT / "core" / "worker.py").read_text(), re.M)
         given = {s for line in lines for s in re.findall(r'(?<!\[)"(\w+)"', line)}
-        given |= set(re.findall(r'^\s+return "(\w+)", ', (ROOT / "worker.py").read_text(), re.M))
+        given |= set(re.findall(r'^\s+return "(\w+)", ', (ROOT / "core" / "worker.py").read_text(), re.M))
         self.assertLessEqual({"limited", "paused", "runaway", "stopped"}, given)
         given |= set(worker.REPORT["properties"]["status"]["enum"])
         self.assertLessEqual(given, set(say.STATUSES))

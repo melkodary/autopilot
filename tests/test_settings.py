@@ -3,17 +3,17 @@ import json
 import subprocess
 import sys
 
-from base import Base, ROOT
+from base import Base, PATHS, ROOT
 
 
 class Settings(Base):
     def save(self, **changes):
         """What the page says when these are saved: limits__worker_hours=3."""
         changes = {k.replace("__", "."): v for k, v in changes.items()}
-        return self.ui(f"ui.save_settings(json.loads({json.dumps(changes)!r}))")
+        return self.ui(f"actions.save_settings(json.loads({json.dumps(changes)!r}))")
 
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def kept(self):
@@ -43,12 +43,12 @@ class Settings(Base):
 
     def test_what_the_file_leaves_out_has_its_default(self):
         """And the example says the same, so that it doesn't matter who wrote the file."""
-        example = {s["key"]: s["value"] for s in self.ui("ui.all_settings()")}
+        example = {s["key"]: s["value"] for s in self.ui("data.all_settings()")}
         for part in ("features", "limits", "orchestrator"):
             self.config.pop(part)
         self.config["limits"] = {k: v for k, v in json.loads((ROOT / "config.example.json").read_text())["limits"].items() if f"limits.{k}" not in example}
         self.save_config()
-        now = self.ui("ui.all_settings()")
+        now = self.ui("data.all_settings()")
         self.assertEqual({s["key"]: s["value"] for s in now}, example)
         self.assertEqual({s["key"]: s["default"] for s in now}, example)
         self.assertEqual(self.add("t")["effort"], "high")
@@ -61,4 +61,4 @@ class Settings(Base):
         self.assertFalse(self.add("d", "--after", "a", "--no-stack")["stack"])
         self.assertFalse(self.add("e", "--after", "a", repo="two")["stack"])
         self.assertFalse(self.add("f")["stack"])
-        self.assertTrue(self.ui("ui.queue()['form']['stack']"))
+        self.assertTrue(self.ui("data.queue()['form']['stack']"))

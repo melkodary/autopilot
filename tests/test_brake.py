@@ -6,7 +6,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-from base import ROOT
+from base import PATHS, ROOT
 from test_always import Watching
 
 
@@ -28,7 +28,7 @@ class Braking(Watching):
             f.write(more + line + "\n")
 
     def python(self, code):
-        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always, brake, ui; {code}"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import always, brake, actions, data; {code}"
         return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip()
 
     def used(self, session):
@@ -96,9 +96,9 @@ class Braking(Watching):
         self.until(lambda: self.told() == ["Stopped: Big idea"], "one notification")
         shown = json.loads(self.python("print(json.dumps(always.program()['stopped_sessions']))"))
         self.assertEqual([(s["title"], s["used"][-15:]) for s in shown], [("Big idea", "with 1 subagent")])
-        self.python("ui.actions['/let-go']({'session': '../config.json'})")
+        self.python("actions.ACTIONS['/let-go']({'session': '../config.json'})")
         self.assertEqual(self.stopped(), ["s"])
-        self.python("ui.actions['/let-go']({'session': 's'})")
+        self.python("actions.ACTIONS['/let-go']({'session': 's'})")
         self.assertIsNone(self.hook("s"))
         self.assertFalse((self.home / "stopped").exists())
         time.sleep(1)
@@ -132,7 +132,7 @@ class Braking(Watching):
         self.stays(1)
         self.assertEqual(self.stopped(), [])  # it is over, so there is nothing left to stop
         self.assertIn("waiting for you to try again", self.states()["t"])
-        needs = json.loads(self.python("print(json.dumps(ui.queue()['needs']))"))
+        needs = json.loads(self.python("print(json.dumps(data.queue()['needs']))"))
         self.assertEqual([(n["kind"], n["stuck"]) for n in needs], [("Too fast", True)])
         self.until(lambda: self.told() == ["t was stopped"], "one notification")
         self.fake("done")

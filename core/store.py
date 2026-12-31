@@ -10,7 +10,7 @@ from pathlib import Path
 import settings
 import shell
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 LOCAL = Path(os.environ.get("AUTOPILOT_HOME", ROOT / "local"))  # the owner's own files
 LEDGER, QUEUE = LOCAL / "ledger.jsonl", LOCAL / "queue"
 FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"

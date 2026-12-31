@@ -9,7 +9,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-from base import Base, ROOT
+from base import Base, PATHS, ROOT
 from test_page import Page
 
 
@@ -54,7 +54,7 @@ class Watching(Base):
         os.utime(path, (changed, changed))
 
     def watch(self, **env):
-        code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import autopilot, always, worker; "
+        code = (f"import sys; sys.path[:0] = {PATHS}; import autopilot, always, worker; "
                 "worker.GRACE = 2; always.FRESH = always.AGAIN = 0.3; autopilot.main()")
         p = subprocess.Popen([sys.executable, "-c", code, "watch"], env=self.env | {"AUTOPILOT_TICK": "0.1"} | env,
                              start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -181,15 +181,15 @@ class Holding(Watching):
         self.add("t")
 
     def press(self, code):
-        subprocess.run([sys.executable, "-c", f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; {code}"],
+        subprocess.run([sys.executable, "-c", f"import sys; sys.path[:0] = {PATHS}; import actions, data; {code}"],
                        env=self.env, check=True)
 
     def auto(self):
-        code = f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always; print(always.program()['auto'])"
+        code = f"import sys; sys.path[:0] = {PATHS}; import always; print(always.program()['auto'])"
         return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip() == "True"
 
     def test_switched_off_by_the_owner_also_after_a_restart_and_for_work(self):
-        self.press("ui.actions['/auto']({'on': False})")
+        self.press("actions.ACTIONS['/auto']({'on': False})")
         self.watch()
         self.says("Switched off by you")
         self.watchers[-1].kill()
@@ -201,7 +201,7 @@ class Holding(Watching):
         self.add("u")
         self.watch()
         self.stays(1)
-        self.press("ui.actions['/auto']({'on': True})")
+        self.press("actions.ACTIONS['/auto']({'on': True})")
         self.ended("done", "done")
 
     def test_a_mistake_in_the_script_is_a_failure_and_not_a_stop(self):
@@ -235,7 +235,7 @@ class Holding(Watching):
         self.stays(2)
         self.assertIn("two tasks in a row", self.work()["reason"])
         self.fake("done")
-        self.press("ui.actions['/auto']({'on': True})")
+        self.press("actions.ACTIONS['/auto']({'on': True})")
         self.ended("failed", "failed", "done")
         self.assertTrue(self.auto())
 
@@ -260,7 +260,7 @@ class Holding(Watching):
         self.stays(3)
 
     def test_after_a_usage_limit_it_waits_for_the_reset_that_usage_shows(self):
-        code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always, store; from datetime import *; "
+        code = (f"import sys; sys.path[:0] = {PATHS}; import always, store; from datetime import *; "
                 "store.append({'type': 'result', 'status': 'limited', 'session': 's'}); w = always.Watch(); config = store.load_config(); "
                 "soon, late = (datetime.now(timezone.utc) + timedelta(hours=h) for h in (3, 50)); "
                 "w.read_usage = lambda wait: {'five_hour': (99, soon), 'weekly': (95, late), 'fable': (1, None)}; "
@@ -269,8 +269,8 @@ class Holding(Watching):
 
     def test_the_page_says_what_it_does(self):
         def program():
-            out = subprocess.run([sys.executable, "-c", f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; "
-                                  "import ui; print(json.dumps([ui.always.program(), ui.nights()]))"],
+            out = subprocess.run([sys.executable, "-c", f"import sys, json; sys.path[:0] = {PATHS}; "
+                                  "import actions, data; print(json.dumps([data.always.program(), data.nights()]))"],
                                  env=self.env, capture_output=True, text=True, check=True).stdout
             return json.loads(out)
         found, _ = program()
@@ -281,7 +281,7 @@ class Holding(Watching):
         found, _ = program()
         self.assertEqual((found["on"], found["kind"]), (True, "waiting"))
         self.assertIn("you're working", found["text"])
-        self.press("ui.actions['/auto']({'on': False})")
+        self.press("actions.ACTIONS['/auto']({'on': False})")
         self.assertTrue(found["auto"])
         found, _ = program()
         self.assertEqual((found["on"], found["auto"], found["text"]), (True, False, "Switched off by you"))
@@ -363,16 +363,16 @@ class Surviving(Watching):
             return self.watchers[-1]
         p = watch()
         self.says("Nothing to do")
-        good = (copy / "always.py").read_text()
-        (copy / "always.py").write_text(good + "\ndef half(")
+        good = (copy / "core/always.py").read_text()
+        (copy / "core/always.py").write_text(good + "\ndef half(")
         time.sleep(1)
         self.assertIsNone(p.poll())
-        (copy / "always.py").write_text(good)
+        (copy / "core/always.py").write_text(good)
         self.assertEqual(p.wait(10), 0)
         p = watch()
         self.add("t")
         self.wait_for("working")
-        (copy / "always.py").write_text(good + "\n")
+        (copy / "core/always.py").write_text(good + "\n")
         time.sleep(1)
         self.assertIsNone(p.poll())  # not while a task runs
         (self.home / "finish").touch()
@@ -439,7 +439,7 @@ class OnAndOff(Base):
         self.assertEqual(self.ui_program(), [False, True])
 
     def ui_program(self):
-        code = (f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always, store; "
+        code = (f"import sys, json; sys.path[:0] = {PATHS}; import always, store; "
                 "print(json.dumps([always.program()['on'], store.lately() is None]))")
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 

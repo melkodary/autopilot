@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from base import Base, ROOT
+from base import Base, PATHS, ROOT
 
 
 class Queue(Base):
@@ -324,7 +324,7 @@ class Stopping(Base):
         self.assertEqual([json.loads(l)["type"] for l in lines if l != '{"type": "cla'], ["claim", "result"] * 2)
 
     def test_a_command_that_hangs_is_ended_with_what_it_started(self):
-        code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import shell; shell.PATIENCE = 0.5; "
+        code = (f"import sys; sys.path[:0] = {PATHS}; import shell; shell.PATIENCE = 0.5; "
                 f"print(shell.run('sh', '-c', 'sleep 62 & echo $! > {self.home}/shell; wait')[0])")
         self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True, timeout=20).strip(), "124")
         self.assertGone(int((self.home / "shell").read_text()))

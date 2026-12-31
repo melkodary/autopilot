@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+PATHS = [str(ROOT), str(ROOT / "core"), str(ROOT / "page")]
 
 CLAUDE = r'''#!/usr/bin/env python3
 import json, os, signal, subprocess, sys, time
@@ -202,9 +203,9 @@ class Base(unittest.TestCase):
     def copy(self):
         """Autopilot's own files, to change them or to run them from somewhere else."""
         copy = self.dir / "copy"
-        shutil.copytree(ROOT / "page", copy / "page", ignore=shutil.ignore_patterns("__pycache__"))
-        for file in ROOT.glob("*.py"):
-            shutil.copy(file, copy)
+        for folder in ("core", "page"):
+            shutil.copytree(ROOT / folder, copy / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(ROOT / "autopilot.py", copy)
         return copy
 
     def repo(self, name):
