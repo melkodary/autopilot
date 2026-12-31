@@ -14,11 +14,16 @@
 - **This repo is public.** Keep the owner's repo names, home-folder paths and anything from
   `local/` out of files and commit messages. The tests check the files, not the messages.
 
+- **An update meets the old version still running.** `watch` and the page go on for some seconds with the
+  old code while the new files are there, so don't move or remove `always.py`, `brake.py`, `pausing.py`, `stacking.py` or
+  `page/usage.py`: an older `watch` looks at them to notice the update.
+
 ## Settled, so leave these alone unless asked
 
 - Workers start with `claude -p`, because autopilot runs outside the Claude app, with no tool for starting app sessions.
 - The base branch is always `main`, with no detection and no setting.
-- Only the standard library, so it runs from the checkout with nothing to install.
+- Only the standard library, so it runs from the checkout with nothing to install. The page is native
+  modules without a framework, so there is nothing to build either. `ruff` runs in CI only.
 - The queue skill uses `~/.claude/skills/queue/../../` only in shell commands. File tools shorten that
   path before following the link, and miss.
 

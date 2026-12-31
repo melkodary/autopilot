@@ -1,0 +1,12 @@
+# Mistakes only, no style. Run in CI: autopilot itself needs nothing installed.
+target-version = "py314"
+
+[lint]
+select = ["E9", "F", "B"]
+
+# The hooks run with whatever python3 a session finds, so they must stay readable for an older one.
+[per-file-target-version]
+"agents/*.py" = "py39"
+
+[lint.per-file-ignores]
+"tests/*" = ["B023"]  # these functions are called before the loop goes on

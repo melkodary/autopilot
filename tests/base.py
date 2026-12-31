@@ -1,0 +1,256 @@
+"""Stand-ins for `claude`, `gh` and macOS, and the folders each test gets for itself."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+CLAUDE = r'''#!/usr/bin/env python3
+import json, os, signal, subprocess, sys, time
+a, home, mode = sys.argv, os.environ["AUTOPILOT_HOME"], os.environ.get("FAKE", "done")
+if os.path.exists(home + "/fake"):
+    mode = open(home + "/fake").read()
+if "/usage" in a:
+    print(json.dumps({"result": open(home + "/usage").read()}))
+    sys.exit()
+said = sys.stdin.read()
+open(home + "/calls", "a").write(json.dumps({"args": a, "said": said}) + "\n")
+
+def step(tool, **who):
+    """Asks the hook in the settings, as Claude does before each step. False if it is held back."""
+    hook = json.loads(a[a.index("--settings") + 1])["hooks"]["PreToolUse"][0]
+    if tool != hook.get("matcher", tool):
+        return True
+    p = subprocess.run(hook["hooks"][0]["command"], shell=True, input=json.dumps({"tool_name": tool, "tool_input": {}, **who}), capture_output=True, text=True, check=True)
+    return '"defer"' not in p.stdout
+
+def steps(name, branch):
+    """Works in small steps, until it is told to finish or to pause."""
+    while mode != "report" and not os.path.exists(home + "/finish"):
+        time.sleep(0.05)
+        open(home + "/working", "w").close()
+        if not step("Read"):
+            if step("Read", agent_id="a1"):  # Claude waits for these before it ends
+                open(home + "/agent", "w").write("finished")
+            print(json.dumps({"is_error": False, "stop_reason": "tool_deferred", "result": "", "modelUsage": {"n": {}}}))
+            sys.exit()
+    while mode == "report" and not os.path.exists(home + "/pause/" + session):
+        open(home + "/working", "w").close()
+        time.sleep(0.05)
+    if not step("StructuredOutput"):
+        sys.exit("the report was held back")
+
+if "--resume" in a:
+    session = a[a.index("--resume") + 1]
+    open(home + "/pid", "w").write(str(os.getpid()))
+    if not os.path.exists(home + "/session-" + session):
+        sys.exit("No conversation found with session ID: " + session)
+    name, branch, *cut = open(home + "/session-" + session).read().split()
+    if cut and not said:
+        sys.exit("Error: No deferred tool marker found in the resumed session.")
+    if mode in ("steps", "report"):
+        steps(name, branch)
+        mode = "done"
+    if mode == "wait":
+        open(home + "/working", "w").close()
+        time.sleep(60)
+    if mode == "done":
+        print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
+            "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "changes": [], "checks": [], "decisions": [], "noticed": [],
+            "left": [], "question": {"ask": "", "why": "", "recommend": ""}}}))
+    else:
+        print(json.dumps({"is_error": True, "result": mode}))
+    sys.exit()
+open(home + "/brief", "w").write(said)
+open(home + "/args", "w").write(" ".join(a))
+open(home + "/pid", "w").write(str(os.getpid()))
+if mode == "deaf":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+name = a[a.index("--worktree") + 1]
+tree, branch = ".claude/worktrees/" + name, os.environ.get("BRANCH", "worktree-" + name)
+if os.path.exists(home + "/branch"):
+    branch = open(home + "/branch").read()
+if os.path.isdir(tree):  # Claude goes on in one that is there
+    branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=tree, text=True).strip()
+else:
+    subprocess.run(["git", "worktree", "add", "-q", "-b", branch, tree], check=True)
+if mode not in ("blocked", "empty"):
+    for n in "12":
+        open(f"{tree}/{name}-{n}.txt", "w").write("x\n")
+        subprocess.run("git add . && git commit -qm w", shell=True, cwd=tree, check=True)
+if mode in ("steps", "report"):
+    session = a[a.index("--session-id") + 1]
+    open(home + "/session-" + session, "w").write(name + " " + branch)
+    steps(name, branch)
+    mode = "done"
+if mode in ("slow", "deaf"):
+    open(home + "/working", "w").close()
+    time.sleep(60)
+if mode == "stubborn":  # with a command in a group of its own, as Claude Code's shells are
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    shell = subprocess.Popen(["sleep", "61"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    open(home + "/shell", "w").write(str(shell.pid))
+    open(home + "/working", "w").close()
+    time.sleep(60)
+if mode == "wait":
+    open(home + "/session-" + a[a.index("--session-id") + 1], "w").write(name + " " + branch + " cut")
+    open(home + "/working", "w").close()
+    while not os.path.exists(home + "/finish"):
+        time.sleep(0.05)
+    mode = "done"
+if mode.startswith("error:"):
+    print(json.dumps({"is_error": True, "result": mode[6:]}))
+elif mode == "empty":
+    print(json.dumps({"result": "hi"}))
+else:
+    print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
+        "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "changes": [], "checks": [], "decisions": [], "noticed": [],
+        "left": list(filter(None, [os.environ.get("LEFT")])), "question": {"ask": "", "why": "", "recommend": ""}}}))
+'''
+
+GH = r'''#!/usr/bin/env python3
+import json, os, sys
+file = os.environ["AUTOPILOT_HOME"] + "/prs.json"
+prs = json.load(open(file))  # url: [branch, state, the branch it goes into, its merge commit, when it was merged]
+if sys.argv[2] == "edit":
+    if os.path.exists(os.environ["AUTOPILOT_HOME"] + "/no-edit"):
+        sys.exit(1)
+    prs[sys.argv[3]][2] = sys.argv[sys.argv.index("--base") + 1]
+    json.dump(prs, open(file, "w"))
+elif sys.argv[2] == "view":
+    if sys.argv[3] not in prs:
+        sys.exit(1)
+    if "-q" not in sys.argv:
+        pr = prs[sys.argv[3]]
+        branch, state, into, commit, at = pr + ["main", None, None][len(pr) - 2:]
+        print(json.dumps({"state": state, "headRefName": branch, "baseRefName": into, "mergeCommit": commit and {"oid": commit},
+                          "mergedAt": at, "isCrossRepository": False}))
+        sys.exit()
+    print(prs[sys.argv[3]][1])
+else:
+    print(next((u for u, (b, _) in prs.items() if b == sys.argv[sys.argv.index("--head") + 1]), ""))
+'''
+
+
+# In place of launchctl, osascript and caffeinate: the tests must never reach the real ones.
+MAC = r'''#!/usr/bin/env python3
+import json, os, sys
+name = os.path.basename(sys.argv[0])
+with open(os.environ["AUTOPILOT_HOME"] + "/" + name, "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\n")
+sys.exit(name == "launchctl" and sys.argv[1] == "print" or "refuse" in os.environ and sys.argv[1] == "bootstrap")
+'''
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name).resolve()
+        self.home, self.root, bin = self.dir / "home", self.dir / "root", self.dir / "bin"
+        for d in (self.home, self.root, bin):
+            d.mkdir()
+        for name, text in (("claude", CLAUDE), ("gh", GH), ("launchctl", MAC), ("osascript", MAC), ("caffeinate", MAC)):
+            (bin / name).write_text(text)
+            (bin / name).chmod(0o755)
+        self.prs({})
+        self.config = json.loads((ROOT / "config.example.json").read_text()) | {
+            "root": str(self.root), "repos": [{"name": "one"}, {"name": "two", "not_as_orchestrator": ["fable"]}]}
+        self.save_config()
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE"))} | {
+            "AUTOPILOT_HOME": str(self.home), "AUTOPILOT_AGENTS": str(self.dir / "agents"),
+            "AUTOPILOT_SETTINGS": str(self.dir / "settings.json"), "AUTOPILOT_BRAKE": "0.2",
+            "AUTOPILOT_TRANSCRIPTS": str(self.dir / "transcripts"), "PATH": f"{bin}:{os.environ['PATH']}", "PYTHONDONTWRITEBYTECODE": "1",
+            "GIT_CONFIG_GLOBAL": "/dev/null", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}}
+        for name in ("one", "two"):
+            self.repo(name)
+
+    def copy(self):
+        """Autopilot's own files, to change them or to run them from somewhere else."""
+        copy = self.dir / "copy"
+        shutil.copytree(ROOT / "page", copy / "page", ignore=shutil.ignore_patterns("__pycache__"))
+        for file in ROOT.glob("*.py"):
+            shutil.copy(file, copy)
+        return copy
+
+    def repo(self, name):
+        path = self.root / name
+        (path / "docs").mkdir(parents=True)
+        self.git(name, "init", "-q", "-b", "main")
+        for spec in "abc":
+            (path / f"docs/{spec}.md").write_text(f"# {name} {spec}\n")
+        self.commit(name)
+
+    def git(self, repo, *args):
+        p = subprocess.run(["git", *args], cwd=self.root / repo, env=self.env, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout.strip()
+
+    def commit(self, repo):
+        self.git(repo, "add", "docs")
+        self.git(repo, "commit", "-qm", "docs")
+
+    def remote(self, repo):
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.dir / f"{repo}.git"], check=True)
+        self.git(repo, "remote", "add", "origin", str(self.dir / f"{repo}.git"))
+        self.git(repo, "push", "-q", "origin", "main")
+
+    def prs(self, prs):
+        (self.home / "prs.json").write_text(json.dumps(prs))
+
+    def save_config(self):
+        (self.home / "config.json").write_text(json.dumps(self.config))
+
+    def assertGone(self, pid):
+        end = time.time() + 5
+        while time.time() < end:
+            state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+            if not state or state.startswith("Z"):
+                return
+            time.sleep(0.05)
+        self.fail(f"process {pid} still runs")
+
+    def limit(self, **limits):
+        self.config["limits"] |= limits
+        self.save_config()
+
+    def start(self, *args, grace=10, **env):
+        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, worker; worker.GRACE = {grace}; autopilot.main()"
+        return subprocess.Popen([sys.executable, "-c", code, *args], env=self.env | env, cwd=self.root / "one",
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def call(self, *args, **options):
+        p = self.start(*args, **options)
+        out, err = p.communicate(timeout=50)
+        return json.loads(out) if p.returncode == 0 else err.strip()
+
+    def add(self, id, *args, repo="one", source="docs/a.md", task="Build it."):
+        return self.call("add", "--repo", repo, "--id", id, "--task", task, *(["--source", source] if source else []), *args)
+
+    def work(self, fake="done", run="n", skip=(), **options):
+        return self.call("work", "--run", run, *skip, FAKE=fake, **options)
+
+    def states(self):
+        return {t["id"]: t["state"] for t in self.call("list")["tasks"]}
+
+    def ledger(self, kind="result"):
+        return [e for e in map(json.loads, (self.home / "ledger.jsonl").read_text().splitlines()) if e["type"] == kind]
+
+    def wait_for(self, name):
+        end = time.time() + 20
+        while not (self.home / name).exists():
+            self.assertLess(time.time(), end, f"{name} never appeared")
+            time.sleep(0.05)
+
+    def alive(self):
+        try:
+            os.kill(int((self.home / "pid").read_text()), 0)
+            return True
+        except ProcessLookupError:
+            return False

@@ -72,6 +72,7 @@ You need a Mac with Claude Code 2.1.349 or later, `gh` and Python 3.14 or later.
 | Folder | Holds |
 |---|---|
 | `agents/` | What the workers get: their instructions, settings and guard. And the hook that stops a session |
+| `*.py` | The program. `autopilot.py` has the commands, and each file says at its top what it is for |
 | `page/` | The local page |
 | `skills/queue/` | The `/queue` skill and the spec template |
 | `skills/orchestrator/` | How a main session leads agents, in any repo |

@@ -1,0 +1,306 @@
+"""The page's data, and its server."""
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+from base import Base, ROOT
+
+
+class Page(Base):
+    def old_night(self, run, why):
+        """What a nightly run wrote when it closed, before autopilot ran all the time. The page still shows it."""
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write(json.dumps({"type": "end", "run": run, "why": why, "usage": None, "at": "2026-01-01T00:00:00+00:00"}) + "\n")
+
+    def test_its_data_survives_a_failed_fetch_and_a_stopped_run(self):
+        self.add("t")
+        self.work()
+        self.add("s", repo="two")
+        p = self.start("work", "--run", "n", FAKE="slow")
+        self.wait_for("working")
+        p.terminate()
+        p.communicate()
+        self.old_night("n", "Done.")
+        self.git("one", "remote", "add", "origin", str(self.dir / "gone.git"))
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps([ui.nights(), ui.queue()]))"
+        p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        nights, queue = json.loads(p.stdout)
+        self.assertEqual((nights[0]["headline"], nights[0]["summary"]), ("One finished, one stopped early", "Two tasks ran. Done."))
+        self.assertEqual([n["title"] for n in queue["needs"]], ["T"])
+        self.assertEqual(len(queue["tonight"]), 1)
+
+    def test_older_reports_have_the_same_sections(self):
+        self.add("t")
+        self.work()
+        result, = self.ledger()
+        result["report"] = {"status": "done", "branch": "b", "pr": "", "built": "x", "checks": "Tests passed.\n\nLint: not run.",
+                            "decisions": [{"what": "w", "if_you_disagree": "i"}], "left": "Deploy it to app.example. Then look at it.", "question": result["report"]["question"]}
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write(json.dumps(result) + "\n")
+        task = self.ui("ui.nights()")[0]["tasks"][0]
+        self.assertEqual([c["what"] for c in task["checks"]], ["Tests passed.", "Lint: not run."])
+        self.assertEqual((task["left"], task["changes"], task["noticed"]), (["Deploy it to app.example.", "Then look at it."], [], []))
+        card = self.ui("ui.queue()")["needs"][0]
+        self.assertEqual([card[k] for k in ("text", "left", "checks", "decisions")], ["x", *(task[k] for k in ("left", "checks", "decisions"))])
+
+    def test_a_task_shows_its_cost_and_its_subagents(self):
+        """A worker that was paused: each part shows what was spent and started in it."""
+        parts = [{"type": "claim", "run": run, "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": "s", "at": at}
+                 for run, at in (("2026-01-01", "2026-01-01T10:00:00+00:00"), ("2026-01-02", "2026-01-02T10:00:00+00:00"))]
+        (self.home / "ledger.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts))
+        self.assertEqual([(n["tasks"][0]["cost"], n["tasks"][0]["agents"]) for n in self.ui("ui.nights()")], [("", None)] * 2)
+
+        def said(at):
+            return {"type": "assistant", "timestamp": at}
+
+        def cost(dollars, **more):
+            return {"type": "cost-state", "totalCostUSD": dollars, **more}
+        folder = self.dir / "transcripts/a-project"
+        (folder / "s/subagents/deeper").mkdir(parents=True)
+        lines = [said("2026-01-01T10:01:00.000Z"), cost(1.5), said("2026-01-02T10:01:00.000Z"), cost(4, hasUnknownModelCost=True)]
+        (folder / "s.jsonl").write_text("\n".join(map(json.dumps, lines)) + '\n{"timestamp": "cut o')
+        for file, at, about in (
+                ("agent-1", "2026-01-01T10:05:00.000Z", {"agentType": "general-purpose", "description": "Review it", "model": "opus", "effort": "high"}),
+                ("deeper/agent-2", "2026-01-02T10:09:00.000Z", {"agentType": "general-purpose", "description": "Fix it"}),
+                ("agent-3", "2026-01-02T10:05:00.000Z", {"agentType": "Explore", "description": "Find it", "model": "claude-haiku-5-5"}),
+                ("agent-4", "2026-01-02T10:06:00.000Z", {"stoppedForCopy": True})):
+            (folder / f"s/subagents/{file}.meta.json").write_text(json.dumps(about))
+            (folder / f"s/subagents/{file}.jsonl").write_text(json.dumps(said(at)) + "\n")
+        second, first = (n["tasks"][0] for n in self.ui("ui.nights()"))
+        self.assertEqual((first["cost"], first["agents"]), ("$1.50 at API prices", [{"role": "Review it", "on": "Opus, high effort"}]))
+        self.assertEqual((second["cost"], second["agents"]), ("At least $2.50 at API prices", [
+            {"role": "Find it", "on": "Explore, Haiku 5.5"}, {"role": "Fix it", "on": ""}]))
+        for odd in ({}, {"totalCostUSD": None}, {"totalCostUSD": "1.2"}):  # kept in another way than we know
+            (folder / "s.jsonl").write_text(json.dumps(said("2026-01-02T10:01:00.000Z")) + "\n" + json.dumps({"type": "cost-state", **odd}) + "\n")
+            self.assertEqual(self.ui("ui.nights()")[0]["tasks"][0]["cost"], "")
+
+    def test_a_task_out_of_attempts_says_so_whatever_the_limit(self):
+        self.limit(attempts=1)
+        self.add("t")
+        self.work("empty")
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()))"
+        out = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+        self.assertIn("no attempts left", json.loads(out)["needs"][0]["text"])
+
+    def ui(self, code):
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps({code}))"
+        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+
+    def test_a_task_that_crashed_without_a_result_can_be_tried_again(self):
+        self.limit(attempts=1, stale_claim_hours=0)
+        self.add("t")
+        self.work("empty")
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text().splitlines()[0] + "\n")
+        card, = self.ui("ui.queue()['needs']")
+        self.assertTrue(card["stuck"])
+        self.assertIn("without leaving a result", card["text"])
+        self.assertIsNone(self.ui("ui.try_again('t')"))
+        self.assertIsNone(self.ui("ui.try_again('t')"))  # already ready: nothing to complain about
+        self.assertEqual(len(self.ledger("retry")), 1)
+        self.assertEqual(self.ui("ui.queue()['needs']"), [])
+
+    def test_a_stuck_task_opens_with_its_notes(self):
+        opened = self.dir / "opened"
+        fake = self.dir / "bin/open"
+        fake.write_text(f'#!/bin/sh\necho "$@" > "{opened}"\n')
+        fake.chmod(0o755)
+        self.add("t")
+        self.work("blocked")
+        self.assertTrue(self.ui("ui.queue()['needs']")[0]["stuck"])
+        self.assertIsNone(self.ui("ui.open_task('t')"))
+        self.assertEqual(opened.read_text().split(), ["-t", str(self.home / "queue/t.toml"), str(self.root / "one/docs/a.md")])
+        (self.root / "one/docs/a.md").unlink()
+        self.assertIn("a.md isn't in your checkout", self.ui("ui.open_task('t')"))
+        self.assertIn("isn't in the queue", self.ui("ui.open_task('nope')"))
+
+    def test_the_form_adds_what_the_command_would(self):
+        def add(**fields):
+            form = {"repo": "one", "name": "Saved searches", "task": " Say \"hi\"\nthen $5 ", "sources": "", "after": "", "model": "opus", "effort": "low"}
+            return self.ui(f"ui.add_task({form | fields!r})")
+        self.assertIsNone(add(sources="docs/a.md\n\n  https://example.com/x \n"))
+        self.assertIsNone(add(name="One: again", after="one-saved-searches"))
+        tasks = {t["id"]: t for t in self.call("list")["tasks"]}
+        first = tasks["one-saved-searches"]
+        self.assertEqual((first["instruction"], first["sources"]), ('Say "hi"\nthen $5', ["docs/a.md", "https://example.com/x"]))
+        self.assertEqual((first["model"], first["effort"], first["state"]), ("opus", "low", "ready"))
+        self.assertIn("waits for one-saved-searches", tasks["one-again"]["state"])
+        for problem, fields in (("No such file in one: docs/no.md", {"sources": "docs/no.md"}), ("letters a to z or digits", {"name": "?!"}),
+                                ("The task is empty", {"task": " "}), ("does not let fable", {"repo": "two", "model": "fable"}),
+                                ("Nope is not in config", {"repo": "nope"})):
+            self.assertIn(problem, add(**fields))
+        self.assertIn("letters a to z", add(name="\u0628\u062d\u062b"))
+        self.assertIsNone(add(name="Caf\u00e9 r\u00e9sum\u00e9", task="\u0628\u062d\u062b \x7f"))
+        self.assertEqual({t["id"]: t["instruction"] for t in self.call("list")["tasks"]}["one-cafe-resume"], "\u0628\u062d\u062b \x7f")
+        self.call("remove", "one-cafe-resume")
+        self.assertEqual(len(self.states()), 2)
+        form = self.ui("ui.queue()['form']")
+        self.assertEqual((form["repos"], {t["id"] for t in form["earlier"]}), (["one", "two"], {"one-saved-searches", "one-again"}))
+
+    def test_the_page_edits_orders_and_runs(self):
+        for id in ("one-a", "one-b", "one-c"):
+            self.add(id)
+        queue = self.ui("ui.queue()")
+        self.assertEqual([t["id"] for t in queue["tonight"]], ["one-a", "one-b", "one-c"])
+        self.assertTrue(all(t["ready"] and t["able"] for t in queue["tonight"]))
+        self.assertIsNone(self.ui("ui.set_order(['one-c', 'finished-meanwhile', 'one-a'])"))
+        self.assertEqual([t["id"] for t in self.ui("ui.queue()['tonight']")], ["one-c", "one-a", "one-b"])
+        old = queue["edit"]["one-b"]
+        form = {k: old[k] for k in ("sources", "after", "model", "effort", "stamp")} | {"id": "one-b", "task": "Answer: yes", "after": "one-a\none-c"}
+        self.assertIsNone(self.ui(f"ui.edit_task({form!r})"))
+        self.assertIn("has changed since", self.ui(f"ui.edit_task({form!r})"))
+        new = self.ui("ui.queue()")
+        self.assertEqual((new["edit"]["one-b"]["task"], new["edit"]["one-b"]["after"]), ("Answer: yes", "one-a\none-c"))
+        self.assertFalse(new["waiting"][0]["able"])
+        self.assertEqual((new["waiting"][0]["note"], new["waiting"][0]["after"]), ("Waits for A to be done", ["A", "C"]))
+        self.assertIn("can't run now: waits for one-a", self.ui("ui.run_now('one-b')"))
+        self.env["FAKE"] = "slow"
+        self.assertIsNone(self.ui("ui.run_now('one-c')"))
+        self.wait_for("working")  # it outlives the process that started it
+        self.assertIn("C is still running", self.ui("ui.run_now('one-a')"))
+        running = self.ui("[ui.nights()[0], ui.queue()]")
+        self.assertIn("by hand", running[0]["label"])
+        self.assertNotIn("one-c", running[1]["edit"])
+        now = running[1]["running"]
+        self.assertEqual((now["id"], now["name"], now["repo"], now["led"], now["task"]),
+                         ("one-c", "C", "one", "Opus, high effort", "Build it."))
+        os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
+        end = time.time() + 20
+        while not self.ledger():
+            self.assertLess(time.time(), end)
+            time.sleep(0.05)
+
+    def usage(self, text=None):
+        (self.home / "usage").write_text(text or "")
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.usage()))"
+        found = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return found, {l["key"]: l for l in found["limits"]}
+
+    @staticmethod
+    def text(weekly, resets, fable=10, five=16):
+        when = f"{resets:%b} {resets.day} at {resets.hour % 12 or 12}{resets:%p}".replace("AM", "am").replace("PM", "pm")
+        return (f"You are using your subscription\n\nCurrent session: {five}% used \u00b7 2h 18m of 5h \u00b7 resets {when} (UTC)\n"
+                f"Current week (all models): {weekly}% used \u00b7 day 5 of 7 \u00b7 resets {when} (UTC)\n"
+                f"Current week (Fable): {fable}% used \u00b7 resets {when} (UTC)\n")
+
+    def test_live_usage_warns_when_a_limit_is_over_its_mark(self):
+        now = datetime.now(timezone.utc)
+        found, limits = self.usage(self.text(95, now + timedelta(days=3)))
+        self.assertTrue(found["live"])
+        self.assertEqual([l["used"] for l in found["limits"]], [16, 95, 10])
+        self.assertIn("95% used. Nothing starts until it resets on", limits["weekly"]["warning"])
+        self.assertIsNone(limits["fable"]["warning"])
+        self.assertIsNone(self.usage(self.text(79, now + timedelta(days=3)))[1]["weekly"]["warning"])
+        self.assertIn("Fable tasks", self.usage(self.text(5, now + timedelta(days=3), fable=80))[1]["fable"]["warning"])
+
+    def test_usage_falls_back_to_the_last_reading(self):
+        self.assertEqual(self.usage()[0]["limits"], [])
+        (self.home / "usage.json").write_text(json.dumps({"usage": {"five_hour": 99, "weekly": 95, "fable": 74}, "at": "2026-01-01T00:00:00+00:00"}))
+        for text in (None, "Usage: plenty left"):
+            found, limits = self.usage(text)
+            self.assertFalse(found["live"])
+            self.assertTrue(found["saved"])
+            self.assertIn("95% used at the last reading", limits["weekly"]["warning"])
+            self.assertIsNone(limits["five_hour"]["warning"])
+
+    def test_reset_times_are_read(self):
+        sys.path[:0] = [str(ROOT), str(ROOT / "page")]
+        import usage
+        now = datetime(2026, 12, 30, 22, 0, tzinfo=timezone.utc)
+        for text, want in (("resets Dec 31 at 12am (UTC)", (2026, 12, 31, 0, 0)), ("resets Jan 2 at 8:30pm (UTC)", (2027, 1, 2, 20, 30)),
+                           ("resets Dec 31 at 12pm (Europe/Berlin)", (2026, 12, 31, 11, 0)), ("resets 11pm (UTC)", (2026, 12, 30, 23, 0)),
+                           ("resets 1am (UTC)", (2026, 12, 31, 1, 0))):
+            self.assertEqual(usage.reset_time(text, now), datetime(*want, tzinfo=timezone.utc), text)
+        for text in ("resets soon", "resets Dec 31 at 8pm (Nowhere/Land)", "resets Foo 31 at 8pm (UTC)"):
+            self.assertIsNone(usage.reset_time(text, now), text)
+
+    def test_it_starts_again_when_its_files_change(self):
+        copy = self.copy()
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        p = subprocess.Popen([sys.executable, copy / "autopilot.py", "page", "--port", str(port)], env=self.env,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(p.communicate)
+        self.addCleanup(p.terminate)
+        self.assertIn("Autopilot is at", p.stdout.readline())
+
+        def headline():
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/nights") as r:
+                return json.loads(r.read())[0]["headline"]
+        self.old_night("n", "x")
+        self.assertEqual(headline(), "Nothing ran")
+        ui = (copy / "page/ui.py").read_text()
+        (copy / "page/ui.py").write_text(ui + "\ndef half(")
+        time.sleep(3.5)
+        self.assertEqual(headline(), "Nothing ran")  # a broken edit is waited out
+        (copy / "page/ui.py").write_text(ui.replace("nothing ran", "all quiet"))
+        self.assertIn("starting again", p.stdout.readline())
+        self.assertIn("Autopilot is at", p.stdout.readline())
+        self.assertEqual(headline(), "All quiet")
+
+    def test_it_serves_this_mac_only(self):
+        self.add("t")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        p = self.start("page", "--port", str(port))
+        self.addCleanup(p.communicate)
+        self.addCleanup(p.terminate)
+        self.assertIn(str(port), p.stdout.readline())
+        second = self.call("page", "--port", str(port))
+        self.assertIn("already running", second)
+        self.assertNotIn("Traceback", second)
+
+        def get(path, **headers):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=headers)) as r:
+                    return r.status, r.read().decode()
+            except urllib.error.HTTPError as err:
+                return err.code, ""
+        self.assertIn("<title>Autopilot</title>", get("/")[1])
+        loaded = re.findall(r'"/(page\.\w+)"', get("/")[1])
+        self.assertEqual(set(loaded), {"page.css", "page.js"})
+        for path in loaded:
+            self.assertEqual(get(f"/{path}"), (200, (ROOT / "page" / path).read_text()))
+        for path in ("/ui.py", "/page.html", "/../store.py", "/page/page.js"):
+            self.assertEqual(get(path)[0], 404, path)
+        self.assertEqual(len(json.loads(get("/queue")[1])["tonight"]), 1)
+        self.assertEqual(get("/nights", Host="evil.example")[0], 403)
+
+        def retry(task, **headers):
+            return post("/retry", {"task": task}, **headers)
+
+        def post(path, body, **headers):
+            request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body).encode(),
+                                             {"Content-Type": "application/json"} | headers)
+            try:
+                with urllib.request.urlopen(request) as r:
+                    return r.status
+            except urllib.error.HTTPError as err:
+                return err.code
+        self.assertEqual(retry("nope"), 409)
+        self.work("blocked")
+        self.assertEqual(retry("t", Origin="http://evil.example"), 403)
+        self.assertIn("blocked", self.states()["t"])
+        self.assertEqual(retry("t"), 200)
+        self.assertEqual(self.states()["t"], "ready")
+        self.assertEqual(json.loads(get("/queue")[1])["needs"], [])  # not the answer from before
+        form = {"repo": "two", "name": "new", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low"}
+        for path, body in (("/add", form), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form)):
+            self.assertEqual(post(path, body, Origin="http://evil.example"), 403)
+            self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
+        self.assertEqual(set(self.states()), {"t"})
+        self.assertEqual(post("/add", form), 200)
+        self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"t", "two-new"})
+        self.assertEqual(post("/remove", {"task": "t"}), 200)
+        self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"two-new"})
