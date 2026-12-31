@@ -57,6 +57,10 @@ export function ranScreen(id, n) {
 
 const question = ({question: q, ...t}) => section(t, 'question', 'It needs your answer', '', q.ask ? [point('question', 'amber', q.ask, q.why), q.recommend ? point('dot', 'soft', `It recommends: ${q.recommend}`) : null].filter(Boolean) : [], true)
 
+// Whether it knew how to lead agents, how it split the work, and which agents it really started.
+const skill = t => t.skill ? 'Loaded' : t.skill === false ? t.status === 'Running' ? 'Not loaded yet' : 'Not loaded' : ''
+
 const details = t => section(t, 'clock', 'Run details', [t.cost, t.lead.split(',')[0], t.agents?.length ? several(t.agents.length, 'subagent') : ''].filter(Boolean).join(' \u00b7 '),
   [facts([['Repo', t.repo], ['Ran', `${clock(t.from)} to ${ends(t)}`], ['Cost', t.cost], ['Led by', t.lead], ['Models', t.models], ['Branch', t.branch],
+    ['Orchestrator skill', skill(t)], ['Why this split', t.split === '' ? 'It gave no reason' : t.split && [t.split, t.resumed ? el('small', {}, 'About the whole run, also before the pause') : null]],
     ['Subagents', t.agents && (t.agents.length ? t.agents.map(a => el('div', {}, a.role, a.on ? el('small', {}, a.on) : null)) : 'None')]])])

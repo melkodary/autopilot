@@ -67,7 +67,7 @@ You need a Mac with Claude Code 2.1.349 or later, `gh` and Python 3.14 or later.
 | Let your own session go on after it used too much too fast | "Let it go on" on the page, or `python3 autopilot.py let-go`. Then tell the session to continue |
 | Change a limit, or a default for new tasks | The sliders icon on the page |
 | Add a repo | `local/config.json` |
-| See what a run cost and which subagents worked on it | Open its night on the page, then the task, then Run details. The cost is what the API would charge, not a bill. Both go when Claude Code deletes the session, after 30 days by default |
+| See what a run cost, which subagents worked on it, and why the work was split that way | Open its night on the page, then the task, then Run details. The cost is what the API would charge, not a bill. The reason is the worker's own account. "Orchestrator skill" says whether it loaded the skill. All but the reason go when Claude Code deletes the session, after 30 days by default |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
 
 | Folder | Holds |
