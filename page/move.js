@@ -1,21 +1,24 @@
 // Changing the order of the tasks that are next.
 import {load, queue} from './data.js'
+import {draw} from './deck.js'
 import {$, post, say} from './dom.js'
-import {LIMIT, all, drawQueue} from './list.js'
+import {LIMIT, all} from './queue.js'
 
 export let moves = 0, sending = Promise.resolve(), dragging = false
 
-export function move(t, to) {  // to: its place among the other tasks that are ready
-  const q = queue, at = q.tonight.indexOf(t)
-  if (at === to) return
+const place = id => queue.tonight.findIndex(t => t.id === id)
+
+export function move(id, to) {  // to: its place among the other tasks that are ready
+  const q = queue, at = place(id), t = q.tonight[at]
+  if (!t || at === to) return
   // Shown at once: working out the queue again takes seconds.
   q.tonight.splice(at, 1)
   q.tonight.splice(to, 0, t)
   if (to >= LIMIT.next) all.next = true  // never moved out of sight
-  drawQueue()
-  const place = q.tonight.indexOf(t) + 1, mine = ++moves
+  draw()
+  const mine = ++moves
   const tasks = q.tonight.map(x => x.id)
-  say(`${t.name} is now number ${place}.`)
+  say(`${t.name} is now number ${place(id) + 1}.`)
   sending = sending.then(async () => {
     const problem = await post('/order', {tasks})
     if (problem) say(problem)
@@ -23,10 +26,10 @@ export function move(t, to) {  // to: its place among the other tasks that are r
   })
 }
 
-export function drag(t, event) {
+export function drag(id, event) {
   if (event.button || dragging) return
   const grip = event.currentTarget, row = grip.closest('li'), list = $('tonight'), others = [...list.children].filter(li => li !== row)
-  const at = queue.tonight.indexOf(t), from = event.clientY + scrollY
+  const at = place(id), from = event.clientY + scrollY
   let y = event.clientY, to = at
   dragging = true
   grip.setPointerCapture(event.pointerId)
@@ -50,10 +53,10 @@ export function drag(t, event) {
     clear()
     row.classList.remove('dragged')
     row.style.transform = ''
-    if (drop && to !== at) move(t, to)
-    else drawQueue()  // whatever arrived meanwhile
+    if (drop && to !== at) move(id, to)
+    else draw()  // whatever arrived meanwhile
   }
-  const escape = e => { if (e.key === 'Escape') end(false) }
+  const escape = e => { if (e.key === 'Escape') { e.preventDefault(); end(false) } }
   addEventListener('keydown', escape, true)
   grip.onpointermove = e => { y = e.clientY }
   grip.onpointerup = () => end(true)
@@ -61,9 +64,9 @@ export function drag(t, event) {
   follow()
 }
 
-export function moveByKey(t, event) {
-  const by = {ArrowUp: -1, ArrowDown: 1}[event.key], at = queue.tonight.indexOf(t)
+export function moveByKey(id, event) {
+  const by = {ArrowUp: -1, ArrowDown: 1}[event.key], at = place(id)
   if (!by || dragging) return
   event.preventDefault()
-  if (queue.tonight[at + by]) move(t, at + by)
+  if (queue.tonight[at + by]) move(id, at + by)
 }

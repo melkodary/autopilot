@@ -109,7 +109,7 @@ def nights():
         said = ", ".join(parts) or "nothing ran"
         ran = f"{number(len(last)).capitalize()} {'task' if len(last) == 1 else 'tasks'} ran. " if tasks else ""
         closing = end["why"] if end else ""
-        out.append({"label": day(run_id), "headline": say.upper(said),
+        out.append({"id": run_id, "label": day(run_id), "headline": say.upper(said),
                     "summary": ran + closing, "tasks": tasks})
     return out
 
@@ -180,7 +180,7 @@ def cards(config, queued):
             recent.append({"id": r["task"], "built": report["built"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
                            "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended or r["task"] in stuck:
-            card = {"task": r["task"], "repo": r["repo"], "title": title, "pr": r.get("pr"), **told}
+            card = {"task": r["task"], "repo": r["repo"], "name": title, "title": title, "pr": r.get("pr"), **told}
             needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
     recent = sorted(reversed(recent), key=lambda r: -r["at"])  # of two in the same second, the later one first
     kinds = ("Too fast", "Question", "Review", "Partly done", "Failed")
@@ -303,10 +303,13 @@ def change(command, **args):
 
 
 def add_task(form):
+    """Puts the new task's id into the form as `added`, for the page to open it."""
+    def add(**task):
+        form["added"] = tasks.add(**task)["queued"]
     repo, id = form["repo"], tasks.slug(form["name"])
     if id and not id.startswith(f"{tasks.slug(repo)}-"):
         id = f"{repo}-{id}"
-    return change(tasks.add, repo=repo, task=form["task"].strip(), id=id,
+    return change(add, repo=repo, task=form["task"].strip(), id=id,
                   sources=[s.strip() for s in form["sources"].splitlines() if s.strip()],
                   after=[form["after"]] if form["after"] else [], stack=bool(form.get("stack")), model=form["model"], effort=form["effort"])
 
@@ -314,7 +317,7 @@ def add_task(form):
 def edit_task(form):
     file = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
     if file and stamp(file.read_text()) != form["stamp"]:
-        return "The task file has changed since this page read it. Copy what you typed, then reload the page."
+        return "The task file has changed since this page read it. What you typed is still in the form."
     return change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
                   sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
                   stack=bool(form.get("stack")))
@@ -462,8 +465,9 @@ class Page(BaseHTTPRequestHandler):
         def make():
             if self.path not in actions or self.headers.get("Content-Type") != "application/json":
                 return self.reply(404, "Not found", "text/plain")
-            problem = actions[self.path](json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-            self.reply(409 if problem else 200, problem or "Done", "text/plain")
+            sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            problem = actions[self.path](sent)
+            self.reply(409 if problem else 200, problem or sent.get("added", "Done"), "text/plain")
         self.answer(make)
 
     def log_request(self, *args):

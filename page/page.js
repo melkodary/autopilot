@@ -1,9 +1,7 @@
 // Where the page starts.
-import {load, look} from './data.js'
-import {$, icon, typing} from './dom.js'
-import {dragging} from './move.js'
-import './settings.js'
-import {drawView} from './view.js'
+import {load, look, refresh} from './data.js'
+import {draw} from './deck.js'
+import {$, icon} from './dom.js'
 
 // Dark or light: as the Mac is set, until the button says otherwise.
 const system = matchMedia('(prefers-color-scheme:dark)')
@@ -24,9 +22,10 @@ system.onchange = drawTheme
 addEventListener('storage', drawTheme)  // changed in another tab
 drawTheme()
 
-drawView()
+$('gear').append(icon('settings'))
+draw()
 load()
 // So that what starts and ends shows by itself.
 setInterval(() => { if (!document.hidden) look() }, 10000)
-setInterval(() => { if (!document.hidden && !dragging && !typing()) load() }, 60000)
-document.addEventListener('visibilitychange', () => { if (!document.hidden) load() })
+setInterval(() => { if (!document.hidden) refresh() }, 60000)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })

@@ -1,120 +1,196 @@
-// Adding and editing a task.
-import {load, queue} from './data.js'
-import {$, el, post, say} from './dom.js'
-
-const form = $('form'), field = form.elements
+// Adding and editing a task. Each form is made once and keeps what is typed in it until that is sent or discarded.
+import {came, editAt, go, here, taskAt} from './address.js'
+import {changed, checking, load, queue, trouble} from './data.js'
+import {draw} from './deck.js'
+import {$, el, link, post, reading, say, title, upper, wrong} from './dom.js'
+import {find, nextList, tiles} from './side.js'
 
 const STARTS = {
   'Build a spec': 'Build this spec.',
   'Turn an idea into a spec': 'Research this idea and write a spec, with mockups if it has a screen. Don\u2019t build it.\n\nThe idea: ',
   'Review a PR': 'Review this PR and fix the real problems.'}
 
-let editing = null, draft = null  // the task being edited, and what was typed for a new one meanwhile
+let adding = null, editing = null  // the new task being written, and the one edit
 
-let named = false  // whether the name was typed, so it is no longer suggested
-
-function suggestName() {
-  if (named || editing) return
-  const said = Object.values(STARTS).reduce((text, start) => text.replace(start.trim(), ''), field.task.value).trim()
-  const source = field.sources.value.trim().split('\n')[0], pr = source.match(/\/pull\/(\d+)/)
-  const from = pr ? `review pr ${pr[1]}` : source.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()
-    .replace(/\.\w+$/, '').replace(/^\d{4}-\d\d-\d\d-|-design$/g, '')
-  const words = (said || from).normalize('NFKD').replace(/[\u0300-\u036f\u2019']/g, '').match(/[a-z0-9]+/gi) || []  // what a name can hold
-  field.name.value = words.slice(0, 5).join(' ').slice(0, 50)
-}
-
-function start(text) {
-  const own = Object.values(STARTS).reduce((now, s) => now.startsWith(s.trim()) ? now.slice(s.trim().length) : now, field.task.value.trim()).trim()
-  field.task.value = own ? text + (text.endsWith(' ') ? '' : '\n') + own : text
-  suggestName();
-  (text.endsWith(' ') ? field.task : field.sources).focus()
-}
-
-function choices(select, options, chosen) {
-  const kept = select.value
-  select.replaceChildren(...options.map(([value, label]) => el('option', {value, defaultSelected: value === chosen}, label)))
-  select.value = options.some(([value]) => kept && value === kept) ? kept : chosen
-}
-
-const typed = () => Object.fromEntries([...field].filter(f => f.name).map(f => [f.name, f.type === 'checkbox' ? f.checked : f.value]))
-
-function fill(values) {
-  form.reset()
-  for (const [name, value] of Object.entries(values || {})) {
-    if (field[name]?.type === 'checkbox') field[name].checked = !!value
-    else if (value && field[name]) field[name].value = value
+const read = (f, k) => f.field[k].type === 'checkbox' ? f.field[k].checked : f.field[k].value
+function write(f, k, value) {
+  const input = f.field[k]
+  if (input.type === 'checkbox') input.checked = !!value
+  else {
+    if (input.options && ![...input.options].some(o => o.value === value)) input.append(new Option(value.split('\n').join(' and '), value))
+    input.value = value
   }
-  offerStack()
+}
+// The fields that hold something typed or chosen here. A name counts once it isn't the suggested one.
+const touched = f => Object.keys(f?.base || {}).filter(k => k === 'name' ? f.named : read(f, k) !== f.base[k])
+export const typed = () => touched(adding).length + touched(editing).length > 0
+export const fields = () => adding ? {name: read(adding, 'name'), after: read(adding, 'after')} : {}
+
+// Gives every field that wasn't touched here its value, and leaves the others.
+function fill(f, values) {
+  const mine = touched(f).map(k => [k, read(f, k)])
+  f.base = {}
+  for (const [k, value] of Object.entries(values)) {
+    write(f, k, value)
+    f.base[k] = read(f, k)
+  }
+  for (const [k, value] of mine) write(f, k, value)
+}
+
+function choices(f, k, options) {
+  const select = f.field[k], value = select.value, label = select.selectedOptions[0]?.text, made = JSON.stringify(options)
+  if (select.dataset.made === made) return
+  select.dataset.made = made
+  select.replaceChildren(...options.map(([value, label]) => new Option(label, value)))
+  if (value && !options.some(o => o[0] === value)) select.append(new Option(label, value))  // chosen here, and gone meanwhile
+  if (label !== undefined) select.value = value
 }
 
 // Only a task in the same repo leaves a branch to start from.
-function offerStack() {
-  const repo = editing ? queue.edit[editing.id]?.repo : field.repo.value, before = field.after.value.split('\n')
+function offerStack(f) {
+  const repo = f.id ? queue.edit[f.id]?.repo : read(f, 'repo'), before = read(f, 'after').split('\n')
   const can = queue.form.earlier.some(t => before.includes(t.id) && t.repo === repo)
-  $('stack').hidden = !can
-  field.stack.disabled = !can
-  $('h-after').textContent = `It waits until that task is done${can && field.stack.checked ? '' : ' and merged'}.`
+  f.stack.hidden = !can
+  f.field.stack.disabled = !can
+  f.waits.textContent = `It waits until that task is done${can && read(f, 'stack') ? '' : ' and merged'}.`
 }
 
-export function openForm(id) {
-  const task = id && queue.edit[id], kept = editing
-  const same = kept ? kept.id === id && kept.stamp === task.stamp : !id  // reopened, so what was typed stays
-  if (!same && !kept) draft = typed()
-  editing = id ? {id, stamp: task.stamp} : null
-  $('add-title').textContent = id ? `Edit \u201c${task.name}\u201d` : 'Add a task'
-  $('f-send').textContent = id ? 'Save' : 'Add to the queue'
-  $('f-note').hidden = !id
-  if (!same) $('f-problem').hidden = true
-  for (const e of form.querySelectorAll('[data-new]')) {
-    e.hidden = !!id
-    for (const input of e.querySelectorAll('input,select')) input.disabled = !!id
-  }
-  const f = queue.form, title = list => list.map(x => [x, x[0].toUpperCase() + x.slice(1)])
-  choices(field.repo, f.repos.map(r => [r, r]), f.repos[0])
-  const after = [['', 'Nothing, run it when it\u2019s next'], ...f.earlier.filter(t => t.id !== id).map(t => [t.id, t.name])]
-  // What it waits for now may be merged already, or be several tasks.
-  if (task && !after.some(([value]) => value === task.after)) after.push([task.after, task.after.split('\n').join(' and ')])
-  choices(field.after, after, '')
-  choices(field.model, title(task && !f.models.includes(task.model) ? [...f.models, task.model] : f.models), f.chosen.model)
-  choices(field.effort, title(f.efforts), f.chosen.effort)
-  field.stack.defaultChecked = f.stack  // it follows this until it is ticked or cleared by hand
-  if (!same) fill(task || draft)
-  offerStack()
-  $('add').showModal()
+function suggestName(f) {
+  if (f.id || f.named) return
+  const said = Object.values(STARTS).reduce((text, start) => text.replace(start.trim(), ''), read(f, 'task')).trim()
+  const source = read(f, 'sources').trim().split('\n')[0], pr = source.match(/\/pull\/(\d+)/)
+  const from = pr ? `review pr ${pr[1]}` : source.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()
+    .replace(/\.\w+$/, '').replace(/^\d{4}-\d\d-\d\d-|-design$/g, '')
+  const words = (said || from).normalize('NFKD').replace(/[\u0300-\u036f\u2019']/g, '').match(/[a-z0-9]+/gi) || []  // what a name can hold
+  write(f, 'name', words.slice(0, 5).join(' ').slice(0, 50))
 }
 
-export const addButton = $('add-task')
-addButton.onclick = () => openForm()
-document.querySelector('.starts').append(...Object.entries(STARTS).map(([label, text]) =>
-  el('button', {type: 'button', onclick: () => start(text)}, label)))
-field.task.oninput = field.sources.oninput = suggestName
-field.repo.onchange = field.after.onchange = field.stack.onchange = offerStack
-field.name.oninput = () => { named = field.name.value !== '' }
-$('f-close').onclick = () => $('add').close()  // what was typed stays for next time
-form.onsubmit = async event => {
-  event.preventDefault()
-  const problem = $('f-problem'), send = $('f-send')
-  if (send.disabled) return
-  problem.hidden = send.disabled = true
-  const label = send.textContent, sent = editing
-  send.textContent = sent ? 'Saving\u2026' : 'Adding\u2026'
-  const refused = await post(sent ? '/edit' : '/add', {...Object.fromEntries(new FormData(form)), ...sent})
-  send.disabled = false
-  send.textContent = label
-  if (refused) {
-    problem.textContent = refused
-    problem.hidden = false
-    return problem.scrollIntoView({block: 'nearest'})
+function start(f, text) {
+  const now = read(f, 'task').trim(), own = Object.values(STARTS).reduce((now, s) => now.startsWith(s.trim()) ? now.slice(s.trim().length) : now, now).trim()
+  write(f, 'task', own ? text + (text.endsWith(' ') ? '' : '\n') + own : text)
+  follow(f);
+  (text.endsWith(' ') ? f.field.task : f.field.sources).focus()
+}
+
+function follow(f, name) {  // something was typed or chosen
+  if (!name) suggestName(f)
+  offerStack(f)
+  draw()
+}
+
+function make(id) {
+  const f = {id, base: null, named: false, sending: false}, at = k => `f-${k}`
+  const field = (k, label, input, ...more) => el('div', {className: 'field'}, el('label', {htmlFor: at(k)}, label), more.length && k === 'task' ? more : null, input, k === 'task' ? null : more)
+  const select = (k, props) => el('select', {id: at(k), name: k, ...props})
+  f.waits = el('span', {className: 'small soft', id: 'h-after'})
+  f.stack = el('label', {className: 'choice', hidden: true}, el('input', {type: 'checkbox', className: 'tick', name: 'stack', id: at('stack'), 'aria-describedby': 'h-stack'}), el('span', {}, 'Start before it is merged',
+    el('span', {className: 'small soft', id: 'h-stack'}, 'It starts from that task\u2019s PR once it is done. If you then reject that PR, this work may be wasted.')))
+  f.place = el('span', {className: 'small soft'})
+  f.problem = el('p', {className: 'notice bad', role: 'alert', hidden: true})
+  f.news = el('div', {className: 'notice', role: 'status', hidden: true})
+  f.send = el('button', {className: 'act', id: 'f-send'}, id ? 'Save' : 'Add to the queue')
+  f.form = el('form', {className: 'panel wide body stack fields', onsubmit: e => { e.preventDefault(); submit(f) }, oninput: e => {
+    const name = e.target.name === 'name'
+    if (name) f.named = e.target.value !== ''
+    follow(f, name)
+  }},
+    f.news,
+    id ? null : field('repo', 'Repo', select('repo', {required: true})),
+    field('task', 'What to do', el('textarea', {id: at('task'), name: 'task', rows: 5, required: true, dir: 'auto'}),
+      ...(id ? [] : [el('div', {className: 'row', role: 'group', ariaLabel: 'Start from'}, Object.entries(STARTS).map(([label, text], i) => el('button', {type: 'button', className: 'key', id: `start-${i}`, onclick: () => start(f, text)}, label)))])),
+    field('sources', 'Sources', el('textarea', {id: at('sources'), name: 'sources', className: 'mono', rows: 2, 'aria-describedby': 'h-sources', spellcheck: false, dir: 'auto'}),
+      el('span', {className: 'small soft', id: 'h-sources'}, 'Optional, one per line: a path from the repo\u2019s root, or a link.')),
+    id ? null : field('name', 'Name', el('input', {id: at('name'), name: 'name', maxLength: 50, required: true, autocomplete: 'off'})),
+    field('after', 'Run after', select('after', {'aria-describedby': 'h-after'}), f.waits, f.stack),
+    el('div', {className: 'row'}, field('model', 'Model', select('model')), field('effort', 'Effort', select('effort'))),
+    id ? el('p', {className: 'small soft'}, 'A change gives the task a fresh start, also when it was stuck.') : null,
+    f.problem,
+    el('div', {className: 'row'}, f.send, el('button', {type: 'button', className: 'key', id: 'f-discard', onclick: () => {
+      if (id) editing = null
+      else adding = null
+      go(came && came !== here ? came : '#')
+    }}, 'Discard'), f.place))
+  f.field = f.form.elements
+  return f
+}
+
+// Gives a form what is known now, without touching what was typed in it.
+function renew(f) {
+  const q = queue.form, task = f.id && queue.edit[f.id], title = list => list.map(x => [x, upper(x)])
+  if (!f.id) choices(f, 'repo', q.repos.map(r => [r, r]))
+  choices(f, 'after', [['', 'Nothing, run it when it\u2019s next'], ...q.earlier.filter(t => t.id !== f.id).map(t => [t.id, t.name])])
+  choices(f, 'model', title(task && !q.models.includes(task.model) ? [...q.models, task.model] : q.models))
+  choices(f, 'effort', title(q.efforts))
+  const {name, repo, stamp, ...values} = f.id ? task || {} : {stamp: JSON.stringify([q.repos[0], q.chosen, q.stack]), task: '', sources: '', after: '', stack: q.stack, model: q.chosen.model, effort: q.chosen.effort}
+  const anew = f.id ? task && (!f.base || !touched(f).length) : true
+  if (anew && stamp !== f.stamp) {
+    fill(f, f.id ? values : {repo: q.repos[0], name: '', ...values})
+    f.stamp = stamp
+    suggestName(f)
   }
-  $('add').close()
-  if (sent) {
-    editing = null
-    fill(draft)
+  if (f.id) {
+    const other = !task ? 'This task can\u2019t be edited now: it runs, is paused, or is gone. What you typed is still here.'
+      : stamp !== f.stamp ? 'The task was changed elsewhere since you began. What you typed is still here, and can\u2019t be saved over the new one just like that.' : ''
+    f.news.hidden = !other
+    if (f.news.dataset.said !== other) {
+      f.news.dataset.said = other
+      f.news.replaceChildren(el('span', {className: 'grow'}, other), ...(task && other ? [el('button', {type: 'button', className: 'key', id: 'f-mine', onclick: () => {
+        const now = queue.edit[f.id]
+        if (!now) return
+        fill(f, Object.fromEntries(Object.keys(f.base).map(k => [k, now[k]])))
+        f.stamp = now.stamp
+        f.problem.hidden = true
+        draw()
+        f.field.task.focus()
+      }}, 'Keep what I typed, take the rest from the new one')] : []))
+    }
   } else {
-    form.reset()
-    named = false
+    f.place.textContent = read(f, 'after') ? 'It waits for that task before it gets a place in line.' : `It would be about number ${queue.tonight.length + 1} in line.`
   }
-  say(sent ? 'Saved.' : 'Added to the queue.')
-  if (!sent) addButton.focus()
-  load()
+  offerStack(f)
+}
+
+async function submit(f) {
+  if (f.sending) return
+  const all = () => JSON.stringify([...f.field].filter(i => i.name).map(i => read(f, i.name))), sent = all(), from = here, label = f.send.textContent
+  let id = f.id
+  f.problem.hidden = f.sending = true
+  f.send.textContent = f.id ? 'Saving\u2026' : 'Adding\u2026'
+  const refused = await post(f.id ? '/edit' : '/add', {...Object.fromEntries(new FormData(f.form)), ...(f.id ? {id, stamp: f.stamp} : {})}, said => { id ??= said })
+  f.sending = false
+  f.send.textContent = label
+  if (refused) {
+    f.problem.textContent = refused
+    f.problem.hidden = false
+    if (f.id) load()  // the file may have changed
+    if (here !== from) return say(`Not ${f.id ? 'saved' : 'added'}. ${refused}`)
+    return f.problem.scrollIntoView({block: 'center'})
+  }
+  if (sent === all()) {  // else more was typed since, which isn't sent
+    if (f === editing) editing = null
+    if (f === adding) adding = null
+  }
+  say(f.id ? 'Saved.' : 'Added to the queue.')
+  changed()
+  if (here === from) go(taskAt(id))
+  else draw()
+}
+
+export function formScreen(id) {
+  const task = id && find(id)?.t, name = task?.name || queue?.edit[id]?.name || 'A task'
+  const trail = id ? [['Queue', '#queue'], [name, taskAt(id)], ['Edit', here]] : [['Add a task', '#add']]
+  const screen = main => ({trail, main, side: [nextList(id), tiles()]})
+  if (!queue) return screen(trouble ? wrong('The queue can\u2019t be read now, and a task can\u2019t be written without it.') : reading(id ? 'Edit a task' : 'Add a task', 'Checking GitHub\u2026'))
+  if (id && editing && editing.id !== id && touched(editing).length) {
+    return screen(wrong('You have an edit of another task that isn\u2019t saved. The page keeps one edit at a time.', link('other', editAt(editing.id), {className: 'act'}, 'Go to that edit'),
+      el('button', {className: 'key danger', id: 'drop-other', onclick: () => { editing = null; draw(); $('title')?.focus() }}, 'Discard it and edit this one')))
+  }
+  if (id && !queue.edit[id] && !(editing?.id === id && touched(editing).length)) {
+    return screen(checking() ? reading('Edit a task', 'Checking GitHub\u2026') : wrong(trouble && !task ? 'The queue can\u2019t be read now, so this task can\u2019t be found.' : task ? 'This task can\u2019t be edited: it runs, is paused, or is done.' : 'That task isn\u2019t in the queue any more, so it can\u2019t be edited.', task ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
+  }
+  if (id && editing?.id !== id) editing = make(id)
+  if (!id) adding ??= make()
+  const f = id ? editing : adding
+  renew(f)
+  return screen([title(id ? `Edit \u201c${name}\u201d` : 'Add a task', 'wide'), f.form])
 }

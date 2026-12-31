@@ -1,25 +1,26 @@
 // What the server says, and reading it again.
-import {$, el, typing} from './dom.js'
-import {drawQueue, drawTop} from './list.js'
+import {draw} from './deck.js'
+import {STOPPED} from './dom.js'
 import {dragging, moves} from './move.js'
-import {drawNights, setNights} from './nights.js'
+import {unsent} from './unsent.js'
 
-export let program = null, queue = null, usage = null, old = false  // old: the queue is the one from last time
-let version = null
+export let program = null, queue = null, usage = null, nights = null, settings = null
+export let old = false  // the queue is the one from last time
+export let trouble = '', unread = ''  // why the queue, or the settings, can't be read
+let version = null, stale = true, loading = false, loads = 0
+
+// Whether the queue that is being read may hold what the one shown here doesn't.
+export const checking = () => stale && !trouble
 
 export async function look() {
   try {
     const r = await fetch('/program'), before = JSON.stringify(program)
     if (!r.ok) return
     program = await r.json()
-    if (dragging) return
     // A task started or ended since the queue was read.
-    const behind = queue && program.on && (program.kind === 'running') !== !!queue.running && !typing()
-    if (behind && !loading) load()
-    if (before === JSON.stringify(program)) return
-    const focused = document.activeElement?.id
-    drawTop()
-    if (focused && document.activeElement?.id !== focused) $(focused)?.focus({preventScroll: true})
+    const behind = queue && program.on && (program.kind === 'running') !== !!queue.running
+    if (behind && !loading && !dragging) load()
+    if (before !== JSON.stringify(program)) draw()
   } catch {}  // load() says so when the page is gone
 }
 
@@ -36,52 +37,64 @@ function lastTime() {
 function keep() {
   try { localStorage.queue = JSON.stringify({version, queue}) } catch {}  // no room: the next visit starts blank
 }
-const blank = () => el('section', {className: 'group blank'}, el('p', {className: 'soft', style: 'padding-bottom:10px'}, 'Reading the queue and checking GitHub\u2026'),
-  el('ul', {ariaHidden: 'true'}, [55, 40, 65, 48].map(wide => el('li', {}, el('i', {style: 'width:64px'}), el('i', {style: `width:${wide}%`})))))
 
-let loading = false
 async function readUsage() {
   try {
     const u = await fetch('/usage')
     usage = u.ok ? await u.json() : {limits: []}
   } catch { usage ??= {limits: []} }
-  if (!dragging) drawTop()
+  draw()
 }
+async function readSettings() {
+  try {
+    const r = await fetch('/settings')
+    settings = r.ok ? await r.json() : null
+    unread = r.ok ? '' : await r.text()
+  } catch { [settings, unread] = [null, STOPPED] }
+  draw()
+}
+
 export async function load() {
-  const before = moves
+  const before = moves, mine = ++loads
   loading = true
   try {
     // Each part shows as soon as it is there.
-    const reading = fetch('/queue')
-    reading.catch(() => {})  // said below
+    const answer = fetch('/queue')
+    answer.catch(() => {})  // said below
     readUsage()
+    readSettings()
     const [n] = await Promise.all([fetch('/nights'), look()])
     version ??= n.headers.get('X-Version')
-    if (version !== n.headers.get('X-Version') && !typing()) return location.reload()  // the page itself was updated
-    setNights(await n.json())
-    if (!dragging) drawNights()
-    if (!queue) {
-      lastTime()
-      if (queue) drawQueue()
-      else $('list').replaceChildren(blank())
-    }
-    const r = await reading
+    if (version !== n.headers.get('X-Version') && !unsent()) return location.reload()  // the page itself was updated
+    if (!n.ok) throw new Error(await n.text())
+    nights = await n.json()
+    if (!queue) lastTime()
+    draw()
+    const r = await answer
     if (!r.ok) throw new Error(await r.text())
     const fresh = await r.json()
     while (dragging) await new Promise(done => setTimeout(done, 100))  // the drop needs the queue it began with
-    if (before !== moves) return  // worked out before the last move, which loads again
+    if (before !== moves || mine !== loads) return  // worked out before the last change, which loads again
     queue = fresh
-    old = false
-    $('trouble').hidden = true
+    old = stale = false
+    trouble = ''
     keep()
     await look()
-    drawQueue()
+    draw()
   } catch (err) {
-    if (!queue) $('list').replaceChildren()
-    $('trouble').hidden = false
-    $('trouble').textContent = `Can\u2019t load the queue${queue ? ', so this is how it was before' : ''}. ${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`
-    if (old) { old = false; drawTop() }
+    if (mine !== loads) return
+    trouble = `Can\u2019t load the queue${queue ? ', so this is how it was before' : ''}. ${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`
+    old = false
+    draw()
   } finally {
-    loading = false
+    if (mine === loads) loading = false
   }
+}
+export const refresh = () => { if (!loading && !dragging) load() }
+
+// Something was just changed, so what is shown is out of date until it is read again.
+export function changed(removed) {
+  if (removed && queue) for (const [k, list] of Object.entries(queue)) if (Array.isArray(list)) queue[k] = list.filter(t => (t.id ?? t.task) !== removed)
+  stale = true
+  load()
 }

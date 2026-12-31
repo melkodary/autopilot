@@ -56,18 +56,18 @@ You need a Mac with Claude Code 2.1.349 or later, `gh` and Python 3.14 or later.
 |---|---|
 | Add a task, see the nights, what needs you, what is next and what was done lately | `python3 autopilot.py page`, then http://localhost:8787 |
 | See every task and why it waits | `python3 autopilot.py list` |
-| Take a task out | Choose it on the page, then Remove, or `python3 autopilot.py remove <task>`. Its file is kept in `local/queue/removed/` |
-| Change a task, or answer a blocked one | Choose it on the page, then Edit, or edit the task file |
-| Change what runs first | Drag a task on the page by its dots, or `python3 autopilot.py order <task> <task>` |
-| Run a task now, also a paused one, while you work, or with the switch off | Choose it on the page, then Run now, or `python3 autopilot.py run <task>` |
+| Take a task out | Open it on the page, then Remove, or `python3 autopilot.py remove <task>`. Its file is kept in `local/queue/removed/` |
+| Change a task, or answer a blocked one | Open it on the page, then Edit, or edit the task file |
+| Change what runs first | Open Next on the page and drag a task by its dots, or `python3 autopilot.py order <task> <task>` |
+| Run a task now, also a paused one, while you work, or with the switch off | Open it on the page, then Run now, or `python3 autopilot.py run <task>` |
 | Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
-| Have it start tasks by itself, or not | The "Autopilot" switch on the page. The running task goes on either way |
-| Pause the running task | Choose it on the page, then Pause. It stays paused until you run it again |
+| Have it start tasks by itself, or not | The On/Off switch at the top of the page. The running task goes on either way |
+| Pause the running task | Pause, on the page's first screen. It stays paused until you run it again |
 | Let it go on after it stopped itself | The same switch, or `python3 autopilot.py go-on` |
 | Let your own session go on after it used too much too fast | "Let it go on" on the page, or `python3 autopilot.py let-go`. Then tell the session to continue |
 | Change a limit, or a default for new tasks | The sliders icon on the page |
 | Add a repo | `local/config.json` |
-| See what a run cost and which subagents worked on it | Open its task under Nights. The cost is what the API would charge, not a bill. Both go when Claude Code deletes the session, after 30 days by default |
+| See what a run cost and which subagents worked on it | Open its night on the page, then the task, then Run details. The cost is what the API would charge, not a bill. Both go when Claude Code deletes the session, after 30 days by default |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
 
 | Folder | Holds |
@@ -129,6 +129,8 @@ You need a Mac with Claude Code 2.1.349 or later, `gh` and Python 3.14 or later.
 - Changing a task's sources, such as its spec, doesn't restart a stuck task. Editing the task does.
 - A partly done task doesn't release the tasks that wait for it. Take it out of their `after` if
   what it built is enough.
+- Every screen of the page has its own address. Escape goes one level up, and left and right go to the one before and after it
+  in the list at the side. What you type or change stays until you send or discard it, but not when the tab is closed or reloaded.
 - The page works on this Mac only, and loads its font from Google. It reads your usage from
   `claude /usage`, and shows what the last run saved when it can't. It
   starts again by itself when its files change.
