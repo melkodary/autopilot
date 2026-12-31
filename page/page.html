@@ -56,6 +56,8 @@ header .icon:hover:enabled{background:#26375f;color:inherit}
 .switch[aria-checked=true] i::after{left:21px}
 .switch:disabled{cursor:default}.switch:disabled i{opacity:.5}
 @media(prefers-reduced-motion:reduce){.switch i::after{transition:none}}
+#strip .checking{margin-left:auto;font-size:14px;color:#b6c4dd}
+.blank li{gap:12px;min-height:44px;padding:0 14px}.blank i{height:12px;border-radius:3px;background:var(--line)}
 .link{min-height:44px;padding:0;border:0;background:none;color:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .log{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px 32px;align-items:start;padding-top:24px;padding-bottom:56px}
 .nights button{display:block;width:100%;min-height:56px;padding:8px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left}
@@ -217,7 +219,7 @@ form .tick span span{display:block}
 <main>
   <div class="wrap stack" id="stopped" style="gap:8px" role="status"></div>
   <div id="queue">
-    <div class="wrap"><p class="warning" id="warning" hidden></p>
+    <div class="wrap"><p class="warning" id="trouble" role="alert" hidden></p><p class="warning" id="warning" hidden></p>
       <div class="find row" id="find" hidden><input type="search" id="words" placeholder="Find a task" aria-label="Find a task" autocomplete="off"><div class="row" id="repos" style="gap:8px" role="group" aria-label="Show one repo"></div></div></div>
     <div class="wrap cols"><div class="stack" id="list"></div><section class="sheet stack" id="panel" aria-label="The chosen task" hidden></section></div>
   </div>
@@ -259,7 +261,7 @@ form .tick span span{display:block}
 <script>
 const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', 'Too fast': '--red', Paused: '--grey', Running: '--sky', Review: '--sky'}
 const $ = id => document.getElementById(id)
-let version = null, program = null, queue = null, usage = null, nights = null, picked = 0, open = null, view = location.hash === '#nights' ? 'nights' : 'queue'
+let version = null, program = null, queue = null, old = false, usage = null, nights = null, picked = 0, open = null, view = location.hash === '#nights' ? 'nights' : 'queue'
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag)
@@ -756,7 +758,7 @@ const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switc
     const problem = await post('/auto', {on})
     say(problem || (on ? 'Autopilot is on.' : queue?.running ? 'Autopilot is off. The running task goes on.' : 'Autopilot is off.'))
     await look()
-    drawQueue()
+    drawTop()
     $('auto')?.focus()
     setTimeout(look, 6000)  // by then it has looked again too
   }}, el('i', {ariaHidden: 'true'}), `Autopilot ${program?.auto ? 'on' : 'off'}`)
@@ -765,9 +767,9 @@ async function look() {
     const r = await fetch('/program'), before = JSON.stringify(program)
     if (!r.ok) return
     program = await r.json()
-    if (!queue || dragging) return
+    if (dragging) return
     // A task started or ended since the queue was read.
-    const behind = program.on && (program.kind === 'running') !== !!queue.running && !$('add').open
+    const behind = queue && program.on && (program.kind === 'running') !== !!queue.running && !$('add').open
     if (behind && !loading) load()
     if (before === JSON.stringify(program)) return
     const focused = document.activeElement?.id
@@ -778,10 +780,11 @@ async function look() {
 
 // What autopilot does now, and what comes next.
 function state() {
-  const {running: r, paused, tonight} = queue, {on, auto, kind, text = ''} = program || {}, next = paused.find(t => !t.by_owner) || tonight[0]
+  const {running: r, paused, tonight} = queue || {paused: [], tonight: []}, {on, auto, kind, text = ''} = program || {}, next = paused.find(t => !t.by_owner) || tonight[0]
   const task = (kind, t) => el('button', {className: 'link', id: `row-top-${t.id}`, onclick: e => { show('queue'); choose(kind, t.id, e) }}, t.name)
   if (r) return [r.pausing ? 'Pausing ' : 'Working on ', task('running', r), r.pausing ? ' at its next step' : `, for ${length(Math.max(0, Date.now() - r.from))}`, !on || auto ? '' : '. Nothing starts after it']
-  if (kind === 'running') return 'Starting a task'
+  if (!program) return ''
+  if (kind === 'running') return old || !queue ? 'Working on a task' : 'Starting a task'
   if (!on) return 'Not set up to start tasks by itself'
   if (kind === 'stopped') return `${text.replace('Stopped itself:', 'It switched itself off, because')}. Nothing starts by itself`
   if (!auto) return 'Nothing starts by itself'
@@ -789,12 +792,13 @@ function state() {
   return ['Next: ', task(paused.includes(next) ? 'paused' : 'next', next), AWAY.test(text) ? `, ${text.replace(AWAY, '')}` : `. ${text}`]
 }
 function drawTop() {
-  const q = queue, r = q.running
-  $('tab-queue').textContent = `Queue (${q.tonight.length + q.waiting.length + q.paused.length + (r ? 1 : 0)})`
-  addButton.disabled = false
+  const q = queue || {tonight: []}
+  if (queue) $('tab-queue').textContent = `Queue (${q.tonight.length + q.waiting.length + q.paused.length + (q.running ? 1 : 0)})`
+  addButton.disabled = !queue
   $('strip').replaceChildren(el('div', {className: 'wrap row'},
     toggle(), el('p', {className: 'now'}, state()),
-    q.runs_at ? el('p', {}, el('span', {}, `Next run at ${q.runs_at}: `), q.tonight.length ? `${q.tonight.length} ${q.tonight.length === 1 ? 'task' : 'tasks'}` : 'nothing is ready') : null))
+    q.runs_at ? el('p', {}, el('span', {}, `Next run at ${q.runs_at}: `), q.tonight.length ? `${q.tonight.length} ${q.tonight.length === 1 ? 'task' : 'tasks'}` : 'nothing is ready') : null,
+    old ? el('p', {className: 'checking'}, 'Checking GitHub\u2026') : null))
   $('stopped').replaceChildren(...(program?.stopped_sessions || []).map(s => el('div', {className: 'warning row', style: 'gap:4px 16px;align-items:center'},
     el('span', {style: 'flex:1 1 300px'}, el('b', {}, s.title), ` was stopped: ${s.used}.`),
     el('button', {className: 'act quiet', id: `let-go-${s.session}`, onclick: async e => {
@@ -805,8 +809,8 @@ function drawTop() {
   const warning = usage?.limits.find(l => l.warning && (l.key !== 'fable' || q.fable_next))?.warning
   $('warning').hidden = !warning || !q.tonight.length
   $('warning').textContent = warning || ''
-  $('meters').hidden = !usage
-  $('meters').replaceChildren(...(usage?.limits.length ? usage.limits.map(l => el('span', {}, `${l.name} ${l.used}%`, meter(l))) : ['Usage unknown']))
+  $('meters').hidden = false
+  $('meters').replaceChildren(...(!usage ? ['Reading usage\u2026'] : usage.limits.length ? usage.limits.map(l => el('span', {}, `${l.name} ${l.used}%`, meter(l))) : ['Usage unknown']))
   $('room').replaceChildren(el('h2', {}, 'Room to run'), ...room(usage))
 }
 
@@ -865,31 +869,65 @@ function drawQueue() {
 }
 $('words').oninput = () => { words = $('words').value; drawQueue() }
 
+// Working out the queue takes seconds, most of them for GitHub. Until then the page shows it as it was last time.
+function lastTime() {
+  try {
+    const kept = JSON.parse(localStorage.queue || 'null')
+    if (kept?.version !== version) return  // another version of the page may have kept it in another form
+    queue = kept.queue
+    if (program?.kind !== 'running') queue.running = null
+    old = true
+  } catch {}
+}
+function keep() {
+  try { localStorage.queue = JSON.stringify({version, queue}) } catch {}  // no room: the next visit starts blank
+}
+const blank = () => el('section', {className: 'group blank'}, el('p', {className: 'soft', style: 'padding-bottom:10px'}, 'Reading the queue and checking GitHub\u2026'),
+  el('ul', {ariaHidden: 'true'}, [55, 40, 65, 48].map(wide => el('li', {}, el('i', {style: 'width:64px'}), el('i', {style: `width:${wide}%`})))))
+
 let loading = false
+async function readUsage() {
+  try {
+    const u = await fetch('/usage')
+    usage = u.ok ? await u.json() : {limits: []}
+  } catch { usage ??= {limits: []} }
+  if (!dragging) drawTop()
+}
 async function load() {
   const before = moves
   loading = true
   try {
-    const n = await fetch('/nights')
+    // Each part shows as soon as it is there.
+    const reading = fetch('/queue')
+    reading.catch(() => {})  // said below
+    readUsage()
+    const [n] = await Promise.all([fetch('/nights'), look()])
     version ??= n.headers.get('X-Version')
     if (version !== n.headers.get('X-Version') && !$('add').open) return location.reload()  // the page itself was updated
     nights = await n.json()
     if (open === null) open = 0
     if (!dragging) drawNights()
-    if (!queue) $('list').replaceChildren(el('p', {className: 'soft'}, 'Reading the queue and checking GitHub\u2026'))
-    const r = await fetch('/queue')
+    if (!queue) {
+      lastTime()
+      if (queue) drawQueue()
+      else $('list').replaceChildren(blank())
+    }
+    const r = await reading
     if (!r.ok) throw new Error(await r.text())
     const fresh = await r.json()
+    while (dragging) await new Promise(done => setTimeout(done, 100))  // the drop needs the queue it began with
     if (before !== moves) return  // worked out before the last move, which loads again
     queue = fresh
+    old = false
+    $('trouble').hidden = true
+    keep()
     await look()
     drawQueue()
-    const u = await fetch('/usage')
-    usage = u.ok ? await u.json() : {limits: []}
-    drawQueue()
   } catch (err) {
-    $('list').replaceChildren(el('h2', {}, 'Can\u2019t load the queue'), el('p', {}, `${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`))
-    $('panel').hidden = true
+    if (!queue) $('list').replaceChildren()
+    $('trouble').hidden = false
+    $('trouble').textContent = `Can\u2019t load the queue${queue ? ', so this is how it was before' : ''}. ${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`
+    if (old) { old = false; drawTop() }
   } finally {
     loading = false
   }
