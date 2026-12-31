@@ -1,4 +1,4 @@
-"""What a worker cost and which subagents it started, read from what Claude Code keeps of its session.
+"""What a worker cost, which subagents it started and whether it loaded the orchestrator skill, read from what Claude Code keeps of its session.
 
 Claude Code deletes that after a while (30 days, unless the owner set another time). Then nothing is known.
 """
@@ -8,6 +8,7 @@ from datetime import datetime
 import owner
 
 PLAIN = ("general-purpose", "claude", "fork")  # kinds of agent that say nothing about the role
+SKILL = "orchestrator"
 known = {}
 
 
@@ -26,14 +27,18 @@ def time_of(line):
     return datetime.fromisoformat(line["timestamp"]) if line.get("timestamp") else None
 
 
-def totals(path):
-    """[(when, the session's cost until then, whether that is all of it)], one for each time it ended."""
-    found, at = [], None
+def told(path):
+    """([(when, the session's cost until then, whether that is all of it)], one for each time it ended, and
+    when it first loaded the orchestrator skill, or None)"""
+    found, at, skill = [], None, None
     for line in lines(path):
         if line.get("type") == "cost-state" and at:
             found.append((at, line["totalCostUSD"], not line.get("hasUnknownModelCost")))
         at = time_of(line) or at
-    return found
+        result = line.get("toolUseResult")
+        if not skill and isinstance(result, dict) and result.get("commandName") == SKILL and result.get("success"):
+            skill = at
+    return found, skill
 
 
 def model_name(model):
@@ -63,18 +68,19 @@ def cached(make, path):
 
 
 def spent(session, start, end):
-    """The cost and the subagents of the part of this session that began at `start`. `end` is when it went
+    """The cost, the subagents and the skill of the part of this session that began at `start`. `end` is when it went
     on after a pause, or None. The cost is empty until the worker ends, and the subagents are None if
-    nothing is left to read."""
+    nothing is left to read. So is `skill`, which else says whether the orchestrator skill was loaded by then."""
     try:
         path = next(owner.TRANSCRIPTS.glob(f"*/{session}.jsonl"), None)
         if not path:
-            return {"cost": "", "agents": None}
-        costs = cached(totals, path)
+            return {"cost": "", "agents": None, "skill": None}
+        costs, skill = cached(told, path)
         agents = [cached(agent, m) for m in path.with_suffix("").glob("subagents/**/*.meta.json")]
-        return part(costs, agents, start, end)
+        # What it loaded before a pause it still knows after it.
+        return part(costs, agents, start, end) | {"skill": bool(skill and (not end or skill < end))}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return {"cost": "", "agents": None}  # Claude Code may change what it keeps, and the page must go on
+        return {"cost": "", "agents": None, "skill": None}  # Claude Code may change what it keeps, and the page must go on
 
 
 def part(costs, agents, start, end):

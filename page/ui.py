@@ -67,8 +67,9 @@ def day(run_id):
 
 
 def sections(result):
-    """What the worker reported. In older reports the checks and what is left are one text each."""
-    report = {"built": "", "changes": [], "checks": [], "decisions": [], "left": [], "noticed": [],
+    """What the worker reported. In older reports the checks and what is left are one text each, and
+    `split` is None: they were not asked for it."""
+    report = {"built": "", "split": None, "changes": [], "checks": [], "decisions": [], "left": [], "noticed": [],
               "question": {"ask": "", "why": "", "recommend": ""}} | (result.get("report") or {})
     if isinstance(report["checks"], str):
         report["checks"] = [{"what": part, "result": "", "note": ""} for part in report["checks"].split("\n\n") if part.strip()]
@@ -100,7 +101,9 @@ def nights():
             problem = say.upper(error) or ("Still working." if status == "running" else "It stopped without leaving a result.")
             tasks.append({
                 "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
-                "status": say.label(status), "built": report["built"] or problem, "reported": bool(r.get("report")), "pr": r.get("pr"),
+                "status": say.label(status), "built": report["built"] or problem, "split": report["split"],
+                "resumed": any(o["session"] == c["session"] and when(o) < when(c) for o in claims),
+                "reported": bool(r.get("report")), "pr": r.get("pr"),
                 "lead": f"{r['model'].capitalize()}, {r['effort']} effort" if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],

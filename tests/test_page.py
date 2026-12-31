@@ -49,7 +49,7 @@ class Page(Base):
             f.write(json.dumps(result) + "\n")
         task = self.ui("ui.nights()")[0]["tasks"][0]
         self.assertEqual([c["what"] for c in task["checks"]], ["Tests passed.", "Lint: not run."])
-        self.assertEqual((task["left"], task["changes"], task["noticed"]), (["Deploy it to app.example.", "Then look at it."], [], []))
+        self.assertEqual((task["left"], task["changes"], task["noticed"], task["split"]), (["Deploy it to app.example.", "Then look at it."], [], [], None))
         card = self.ui("ui.queue()")["needs"][0]
         self.assertEqual([card[k] for k in ("text", "left", "checks", "decisions")], ["x", *(task[k] for k in ("left", "checks", "decisions"))])
 
@@ -90,9 +90,38 @@ class Page(Base):
         self.assertEqual((first["cost"], first["agents"]), ("$1.50 at API prices", [{"role": "Review it", "on": "Opus, high effort"}]))
         self.assertEqual((second["cost"], second["agents"]), ("At least $2.50 at API prices", [
             {"role": "Find it", "on": "Explore, Haiku 5.5"}, {"role": "Fix it", "on": ""}]))
+        self.assertEqual((first["skill"], second["skill"]), (False, False))
         for odd in ({}, {"totalCostUSD": None}, {"totalCostUSD": "1.2"}):  # kept in another way than we know
             (folder / "s.jsonl").write_text(json.dumps(said("2026-01-02T10:01:00.000Z")) + "\n" + json.dumps({"type": "cost-state", **odd}) + "\n")
             self.assertEqual(self.ui("ui.nights()")[0]["tasks"][0]["cost"], "")
+
+    def test_a_task_shows_whether_it_weighed_what_to_hand_to_agents(self):
+        self.add("t")
+        self.work("done")
+        task = self.ui("ui.nights()")[0]["tasks"][0]
+        self.assertEqual((task["split"], task["skill"]), ("Alone: small", None))  # there is no transcript
+        claim, = self.ledger("claim")
+        file = self.dir / f"transcripts/a-project/{claim['session']}.jsonl"
+        file.parent.mkdir(parents=True)
+
+        def loads(name, success=True):
+            return {"type": "user", "timestamp": claim["at"], "toolUseResult": {"success": success, "commandName": name}}
+        other = {"type": "user", "timestamp": claim["at"], "toolUseResult": "Error: orchestrator"}
+        for lines, loaded in (([other, loads("ship")], False), ([loads("orchestrator", False)], False), ([other, loads("orchestrator")], True)):
+            file.write_text("".join(json.dumps(line) + "\n" for line in lines))
+            self.assertIs(self.ui("ui.nights()")[0]["tasks"][0]["skill"], loaded)
+
+    def test_the_skill_counts_from_when_it_was_loaded(self):
+        """A worker that was paused twice, and loaded the skill in the second part."""
+        parts = [{"type": "claim", "run": f"2026-01-0{day}", "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": "s",
+                  "at": f"2026-01-0{day}T10:00:00+00:00"} for day in (1, 2, 3)]
+        (self.home / "ledger.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts))
+        file = self.dir / "transcripts/a-project/s.jsonl"
+        file.parent.mkdir(parents=True)
+        file.write_text(json.dumps({"timestamp": "2026-01-02T10:01:00.000Z", "toolUseResult": {"success": True, "commandName": "orchestrator"}}) + "\n")
+        nights = self.ui("ui.nights()")
+        self.assertEqual([n["tasks"][0]["skill"] for n in nights], [True, True, False])
+        self.assertEqual([n["tasks"][0]["resumed"] for n in nights], [True, True, False])
 
     def test_a_task_out_of_attempts_says_so_whatever_the_limit(self):
         self.limit(attempts=1)

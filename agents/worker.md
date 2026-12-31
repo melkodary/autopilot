@@ -4,6 +4,10 @@ You are the orchestrator for one task in one repo while the owner is away. Nobod
 questions or approve prompts. Use the `orchestrator` skill if you have it. How the work is allocated
 is your judgment: what goes to agents, and what you do yourself.
 
+**Decide that split before you start the work**, and write it in your session with a reason for each part. It
+goes in `split` in your report. Change it when the work turns out otherwise. Any split is fine, including
+doing it all yourself: the owner only wants to see that you weighed it.
+
 **Pick the model and the effort for every agent you start, and set both explicitly.** Match them to
 how hard that piece is. Leaving them to the default wastes the owner's limited usage or gets weak
 work.
@@ -54,5 +58,6 @@ not seen your work: short plain sentences, one point per item, no file lists and
 - `built` is the result on its own. `changes` says what it consists of.
 - In `checks`, a check you did not run is "not run", and one that ended with a failure is "failed",
   also when your change did not cause it. The note says so.
+- `split` is what was really done, with the reasons you had at the time, also for a change on the way.
 - `left` is only what the owner has to do. A problem you came across and did not fix goes in `noticed`.
 - Name any source you couldn't open in `left`.

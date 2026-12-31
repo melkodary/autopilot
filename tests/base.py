@@ -62,7 +62,7 @@ if "--resume" in a:
         time.sleep(60)
     if mode == "done":
         print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
-            "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "changes": [], "checks": [], "decisions": [], "noticed": [],
+            "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "split": "Alone: small", "changes": [], "checks": [], "decisions": [], "noticed": [],
             "left": [], "question": {"ask": "", "why": "", "recommend": ""}}}))
     else:
         print(json.dumps({"is_error": True, "result": mode}))
@@ -110,7 +110,7 @@ elif mode == "empty":
     print(json.dumps({"result": "hi"}))
 else:
     print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
-        "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "changes": [], "checks": [], "decisions": [], "noticed": [],
+        "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "split": "Alone: small", "changes": [], "checks": [], "decisions": [], "noticed": [],
         "left": list(filter(None, [os.environ.get("LEFT")])), "question": {"ask": "", "why": "", "recommend": ""}}}))
 '''
 

@@ -54,6 +54,8 @@ REPORT = fields(
         why=text("the reason, in one sentence"),
         size={"enum": ["small", "medium", "large"], "description": "how much work it is to change if the owner disagrees"},
         if_you_disagree=text("what that change touches, in one sentence"))),
+    split=text("how you split the work and why, in one to three sentences: what you did yourself, what agents did, "
+               "and the reason for each. Say so if it changed on the way"),
     left=listed("what the owner has to do, and any part of the task you skipped, one step each", text("one step, in one sentence")),
     noticed=listed("problems you found and did not fix, outside this task", text("one problem, in one sentence")),
     question=fields(ask=text("only when blocked, else empty: the question, in one sentence"),
