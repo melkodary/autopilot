@@ -305,6 +305,7 @@ class Page(Base):
         self.assertEqual(set(loaded), {"page.css", "page.js"})
         for path in loaded:
             self.assertEqual(get(f"/{path}"), (200, (ROOT / "page" / path).read_text()))
+        self.assertEqual(get("/icon.svg"), (200, (ROOT / "page/icon.svg").read_text()))
         for path in ("/ui.py", "/page.html", "/../store.py", "/page/page.js"):
             self.assertEqual(get(path)[0], 404, path)
         self.assertEqual(len(json.loads(get("/queue")[1])["tonight"]), 1)
@@ -334,6 +335,10 @@ class Page(Base):
         for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form)):
             self.assertEqual(post(path, body, Origin="http://evil.example"), 403)
             self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
+        sent = {"task": "t", "head": "x", "failed": False}
+        page = f"http://127.0.0.1:{port}"
+        self.assertEqual([post("/merge", sent), post("/merge", sent, Origin="http://evil.example"), post("/merge", sent, Origin=page)], [403, 403, 409])
+        self.assertFalse(json.loads(get("/pr?task=t")[1])["can"])
         self.assertEqual(set(self.states()), {"t"})
         self.assertEqual((post("/settings", {"limits.worker_hours": 99}), post("/settings", {"limits.worker_hours": 3})), (409, 200))
         self.assertEqual({s["key"]: s["value"] for s in json.loads(get("/settings")[1])}["limits.worker_hours"], 3)

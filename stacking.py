@@ -15,21 +15,27 @@ import taskfile
 over = set()  # sessions whose PR is merged, so nobody has to ask GitHub again
 
 
+def at_work(config):
+    """(the running claim, the links of the PRs its task names), or (None, [])."""
+    now = store.running(config)
+    sources = [s for t in taskfile.load_tasks(config) if now and t["id"] == now["task"] for s in t.get("sources", [])]
+    return now, [m[0] for s in sources if (m := github.PR_URL.match(s))]
+
+
 def catch_up(config):
     """Brings what changed below into each open PR that is stacked. Lowest first, so it goes all the way up."""
     root = Path(config["root"])
     todo = [r for r in store.last_results().values() if r.get("base") and r.get("pr") and r["status"] in ("done", "partial") and r["session"] not in over]
     if not todo:
         return
-    now = store.running(config)
-    at_work = [s for t in taskfile.load_tasks(config) if now and t["id"] == now["task"] for s in t.get("sources", [])]
+    now, links = at_work(config)
     with (store.LOCAL / "stack.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return  # `watch` and a run started by hand would both push the same
         for r in todo:
-            if now and now["task"] == r["task"] or any((m := github.PR_URL.match(s)) and m[0] == r["pr"] for s in at_work):
+            if now and now["task"] == r["task"] or r["pr"] in links:
                 continue  # a push would come between what the worker commits and pushes
             if r["pr"] == r["base"]["pr"]:
                 continue  # it worked on the PR below itself

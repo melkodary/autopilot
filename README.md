@@ -1,4 +1,4 @@
-# Autopilot
+# <img src="page/icon.svg" alt="" width="64" align="middle"> Autopilot
 
 Works through the tasks you queued, one at a time, while you are away. Each task ends in one PR,
 and you merge everything.
@@ -12,7 +12,7 @@ and you merge everything.
 3. **While you are away**, [always.py](always.py) starts one orchestrator per task
    ([worker.md](agents/worker.md)), each in its own worktree and branch. The orchestrator chooses its
    own agents.
-4. **Read the report**, look at the riskiest decisions, and merge or close each PR. To change
+4. **Read the report**, look at the riskiest decisions, and merge each PR on the page or on GitHub, or close it. To change
    something, queue a new task that links the PR. A spec that came from an idea is built only when
    you queue it too.
 
@@ -62,13 +62,14 @@ You need a Mac with Claude Code 2.1.349 or later, `gh` and Python 3.14 or later.
 | Run a task now, also a paused one, while you work, or with the switch off | Open it on the page, then Run now, or `python3 autopilot.py run <task>` |
 | Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
 | Have it start tasks by itself, or not | The On/Off switch at the top of the page. The running task goes on either way |
+| Merge a PR and pull `main` in your checkout | Open the task on the page, then Merge |
 | Pause the running task | Pause, on the page's first screen. It stays paused until you run it again |
 | Let it go on after it stopped itself | The same switch, or `python3 autopilot.py go-on` |
 | Let your own session go on after it used too much too fast | "Let it go on" on the page, or `python3 autopilot.py let-go`. Then tell the session to continue |
 | Change a limit, or a default for new tasks | The sliders icon on the page |
 | Add a repo | `local/config.json` |
 | See what a run cost and which subagents worked on it | Open its night on the page, then the task, then Run details. The cost is what the API would charge, not a bill. Both go when Claude Code deletes the session, after 30 days by default |
-| See the history | `local/ledger.jsonl`, one line per start and per result |
+| See the history | `local/ledger.jsonl`, one line per start, per result and per merge on the page |
 
 | Folder | Holds |
 |---|---|
@@ -124,6 +125,10 @@ You need a Mac with Claude Code 2.1.349 or later, `gh` and Python 3.14 or later.
   It catches mistakes. It is not a sandbox.
 - Workers get none of your connectors (Drive, 1Password and so on).
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
+- "Merge" uses the repo's default way to merge on GitHub, and only for the commit the page showed. Failed or
+  running checks are a warning, so set a rule on GitHub if they must block. Then `main` is pulled in
+  your checkout. That only moves it forward: your own edits and the branch you are on stay, and if it can't be
+  done, the page says why. A PR you merge on GitHub itself is not pulled.
 - Without a PR, a branch counts as merged once `main` has its changes, also after a squash. If one
   keeps counting as waiting for review, delete the branch.
 - Changing a task's sources, such as its spec, doesn't restart a stuck task. Editing the task does.
