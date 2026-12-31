@@ -18,10 +18,12 @@ Repeat:
    take hours. End your turn and wait to be woken: don't poll, and never start a second one.
 3. **Read its output.** If it has a `status`, keep it for the report and go back to step 1.
    If it has `waited_for`, the owner was running that task themselves: go back to step 1, and
-   leave it out of the report. If it has `"next": null` instead, the run is over.
+   leave it out of the report. If it is `paused` with `by_owner`, the owner paused only that task: keep
+   it for the report and go back to step 1. If it has `"next": null` instead, the run is over.
 
-If the script itself fails, a worker comes back `limited` (it hit a usage limit) or `paused` (the
-owner needs the plan, and it goes on in a later run), or two in a row come back `failed` or `runaway` (it was stopped for using the plan too fast), stop there. Don't repair anything or run a worker another way.
+If the script itself fails, a worker comes back `limited` (it hit a usage limit) or `paused` without `by_owner`
+(the owner needs the plan, and it goes on in a later run), or two in a row come back `failed` or
+`runaway` (it was stopped for using the plan too fast), stop there. Don't repair anything or run a worker another way.
 
 When the run is over, whatever the reason, record it once:
 

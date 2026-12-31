@@ -48,12 +48,14 @@ header .icon:hover:enabled{background:#26375f;color:inherit}
 #strip{background:#1a2848;color:#eaf0fa}
 #strip .wrap{gap:0 40px;align-items:center;min-height:52px;padding-top:4px;padding-bottom:4px}
 #strip p>span{color:#b6c4dd}
-#strip .hold{gap:8px;margin-left:auto}
-@media(max-width:700px){#strip .hold{margin:4px 0 8px}}
-#strip .hold button{min-height:44px;padding:0 14px;border:1px solid #7f92bb;border-radius:4px;background:none;color:inherit;font-size:14px}
-#strip .hold button:not([aria-pressed=true]):hover{background:#26375f}
-#strip .hold [aria-pressed=true]{background:#eaf0fa;border-color:#eaf0fa;color:var(--night);font-weight:700}
-#strip .hold button:disabled{opacity:.6}
+#strip .now{flex:1 1 300px}
+.switch{display:inline-flex;gap:10px;align-items:center;min-height:44px;padding:0 8px 0 0;border:0;background:none;font-weight:700}
+.switch i{position:relative;width:42px;height:24px;border-radius:12px;background:#5f729c}
+.switch i::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .12s}
+.switch[aria-checked=true] i{background:#2f9e68}
+.switch[aria-checked=true] i::after{left:21px}
+.switch:disabled{cursor:default}.switch:disabled i{opacity:.5}
+@media(prefers-reduced-motion:reduce){.switch i::after{transition:none}}
 .link{min-height:44px;padding:0;border:0;background:none;color:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .log{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px 32px;align-items:start;padding-top:24px;padding-bottom:56px}
 .nights button{display:block;width:100%;min-height:56px;padding:8px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left}
@@ -394,16 +396,17 @@ async function post(path, body) {  // why it was refused, or nothing
   } catch { return STOPPED }
 }
 
-const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.', '/run': 'It is running now.'}
-async function act(path, task, button) {
+const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.', '/run': 'It is running now.',
+  '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
+async function act(path, task, button, on) {
   const tools = button.parentElement
   tools.querySelector('[role=alert]')?.remove()
   button.disabled = true
-  const problem = await post(path, {task})
+  const problem = await post(path, {task, on})
   button.disabled = false
   if (problem) tools.append(el('span', {className: 'small', role: 'alert'}, problem))
   else if (path !== '/open') {
-    say(DONE[path])
+    say(path === '/pause' ? DONE[path](on) : DONE[path])
     if (path === '/remove') choose(null)
     addButton.focus()
     load()
@@ -411,7 +414,7 @@ async function act(path, task, button) {
 }
 
 function runNow(t, button) {
-  if (!confirm(`Run \u201c${t.name}\u201d now?\n\nIt starts a worker, which uses your Claude usage. From this page it can${canHold() ? ' be paused, not stopped' : '\u2019t be stopped'}.`)) return
+  if (!confirm(`Run \u201c${t.name}\u201d now?\n\nIt starts a worker, which uses your Claude usage. You can pause it from this page.`)) return
   say('Starting it\u2026')
   act('/run', t.id, button)
 }
@@ -542,13 +545,15 @@ const PANELS = {
     el('div', {className: 'report'}, reported(n))],
   done: t => [t.built ? el('p', {}, t.built) : null, facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]]),
     t.pr ? el('div', {className: 'buttons row'}, prLink(t)) : null, el('div', {className: 'report'}, reported(t))],
-  running: t => [...taskText(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`), el('p', {className: 'small soft'}, t.pausing ? 'It pauses at its next step. Agents it started finish first.' : 'It can\u2019t be changed or stopped from here while it runs.' + (canHold() ? ' \u201cPause autopilot\u201d pauses it too.' : ''))],
-  paused: t => [...taskText(t, t.note, goesOn()), el('p', {className: 'small soft'}, 'It can\u2019t be changed while it is paused. Removing it gives up the session, and leaves its branch.'), tools(t)],
+  running: t => [...taskText(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`), el('p', {className: 'small soft'}, t.pausing ? `It pauses at its next step. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.'),
+    t.asked ? el('div', {className: 'buttons row'}, button('run', t, 'Don\u2019t pause', e => act('/pause', t.id, e.currentTarget, false))) : el('div', {className: 'buttons row'}, button('pause', t, t.pausing ? 'Keep it paused' : 'Pause', e => act('/pause', t.id, e.currentTarget, true), 'act'))],
+  paused: t => [...taskText(t, t.note, goesOn(t)), el('p', {className: 'small soft'}, 'It can\u2019t be changed while it is paused. Removing it gives up the session, and leaves its branch.'), tools(t)],
   next: t => [...taskText(t, `Number ${queue.tonight.indexOf(t) + 1} ${queue.runs_at ? 'on the next run' : 'in line'}`), tools(t)],
   waiting: t => [...taskText(t, t.note), tools(t)]}
 // When a paused task goes on: what the program waits for now.
-const goesOn = () => ({held: 'When you press \u201cPause autopilot\u201d again', stopped: 'When you press \u201cGo on\u201d', running: 'After the task that runs now'})[program?.kind]
-  || (program?.on ? program.text.replace(/^.*Goes on (.)/, (_, first) => first.toUpperCase()) : 'With the next nightly run, or once autopilot is switched on')
+const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?.auto ? {running: 'After the task that runs now'}[program.kind] || upper(program.text.replace(AWAY, ''))
+  : program?.on ? 'When you press \u201cRun now\u201d, or switch autopilot on' : 'With the next nightly run, or when you press \u201cRun now\u201d'
+const AWAY = /^Waiting: you're working\. Starts /, upper = text => text && text[0].toUpperCase() + text.slice(1)
 function taskText(t, state, next) {
   return [t.task ? el('p', {className: 'said', dir: 'auto'}, t.task) : null,
     facts([['State', state], ['Goes on', next], ['Repo', t.repo], ['Led by', t.led], ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
@@ -558,7 +563,8 @@ const tools = t => el('div', {className: 'buttons row'},
   t.able ? button('run', t, 'Run now', e => runNow(t, e.currentTarget), 'act') : null,
   queue.edit[t.id] ? button('edit', t, 'Edit', () => openForm(t.id)) : null,
   t.ready && queue.tonight.indexOf(t) !== 0 ? button('top', t, 'Move to the top', () => { move(t, 0); $('chosen')?.focus() }) : null,
-  button('remove', t, 'Remove', e => act('/remove', t.id, e.currentTarget)))
+  button('remove', t, 'Remove', e => act('/remove', t.id, e.currentTarget)),
+  queue.running && (t.ready || queue.paused.includes(t)) ? el('p', {className: 'small soft', style: 'flex-basis:100%'}, `You can run it once \u201c${queue.running.name}\u201d has ended or is paused. Only one task runs at a time.`) : null)
 
 function drawPanel() {
   const found = chosen && find(), panel = $('panel')
@@ -696,6 +702,7 @@ const ICONS = {
   run: '<path d="M7 4.5v15l12-7.5z"/>',
   edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9zM14.5 6l3.5 3.5"/>',
   remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>',
   dark: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
   light: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
@@ -741,24 +748,18 @@ drawTheme()
 
 const meter = l => el('div', {className: 'meter', ariaHidden: 'true'}, el('i', {style: `width:${Math.min(l.used, 100)}%`}), el('b', {style: `left:${l.stop}%`}))
 
-// What the program that starts tasks is doing, and the owner's say in it.
-const canHold = () => !!program?.on && program.kind !== 'off'
-function hold() {
-  if (!canHold()) return null
-  const press = (id, text, path, on, said, title) => el('button', {id, title, ...(on === null ? {} : {ariaPressed: String(on)}), onclick: async e => {
+// The one switch: whether autopilot starts tasks by itself. Each task has its own buttons to run or pause it.
+const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switch', ariaChecked: String(!!program?.auto), disabled: !program?.on,
+  title: program?.on ? 'Whether autopilot starts tasks by itself' : 'To set it up, run \u201cpython3 autopilot.py on\u201d', onclick: async e => {
+    const on = !program.auto
     e.currentTarget.disabled = true
-    const problem = await post(path, {on: !on})
-    say(problem || said)
+    const problem = await post('/auto', {on})
+    say(problem || (on ? 'Autopilot is on.' : queue?.running ? 'Autopilot is off. The running task goes on.' : 'Autopilot is off.'))
     await look()
-    $(id)?.focus()
+    drawQueue()
+    $('auto')?.focus()
     setTimeout(look, 6000)  // by then it has looked again too
-  }}, text)
-  return el('div', {className: 'hold row', role: 'group', ariaLabel: 'When autopilot works'},
-    program.kind === 'stopped' ? press('go-on', 'Go on', '/go-on', null, 'It starts tasks again.', 'Start tasks again') : null,
-    program.held ? null : press('keep-going', 'Keep going', '/keep-going', !!program.keep_going_until, program.keep_going_until ? 'It waits again while you work.' : 'It also starts tasks, and goes on with a paused one, while you work, until your 5-hour limit resets.',
-      program.keep_going_until ? `Starts tasks while you work, until ${clock(program.keep_going_until)}` : 'Start tasks also while you work'),
-    press('leave-it', 'Pause autopilot', '/hold', program.held, program.held ? 'It starts tasks again.' : queue?.running ? 'The running task pauses at its next step, and nothing new starts.' : 'Nothing starts until you press it again.', 'Pause the running task, and start nothing until this is pressed again'))
-}
+  }}, el('i', {ariaHidden: 'true'}), `Autopilot ${program?.auto ? 'on' : 'off'}`)
 async function look() {
   try {
     const r = await fetch('/program'), before = JSON.stringify(program)
@@ -775,21 +776,25 @@ async function look() {
   } catch {}  // load() says so when the page is gone
 }
 
-// "Dark mode is paused: you're working. Goes on when ..."
-function isPaused(t) {
-  const why = program?.kind === 'held' ? 'Paused: you paused autopilot. Press \u201cPause autopilot\u201d again to go on' : program?.text || ''
-  return [el('button', {className: 'link', id: `row-top-${t.id}`, onclick: e => { show('queue'); choose('paused', t.id, e) }}, t.name),
-    why.startsWith('Paused') ? ` is p${why.slice(1)}` : ` is paused. ${why}`]
+// What autopilot does now, and what comes next.
+function state() {
+  const {running: r, paused, tonight} = queue, {on, auto, kind, text = ''} = program || {}, next = paused.find(t => !t.by_owner) || tonight[0]
+  const task = (kind, t) => el('button', {className: 'link', id: `row-top-${t.id}`, onclick: e => { show('queue'); choose(kind, t.id, e) }}, t.name)
+  if (r) return [r.pausing ? 'Pausing ' : 'Working on ', task('running', r), r.pausing ? ' at its next step' : `, for ${length(Math.max(0, Date.now() - r.from))}`, !on || auto ? '' : '. Nothing starts after it']
+  if (kind === 'running') return 'Starting a task'
+  if (!on) return 'Not set up to start tasks by itself'
+  if (kind === 'stopped') return `${text.replace('Stopped itself:', 'It switched itself off, because')}. Nothing starts by itself`
+  if (!auto) return 'Nothing starts by itself'
+  if (kind !== 'waiting' || !next) return text
+  return ['Next: ', task(paused.includes(next) ? 'paused' : 'next', next), AWAY.test(text) ? `, ${text.replace(AWAY, '')}` : `. ${text}`]
 }
 function drawTop() {
-  const q = queue, last = nights?.find(n => !n.tasks.some(t => t.status === 'Running')), r = q.running
+  const q = queue, r = q.running
   $('tab-queue').textContent = `Queue (${q.tonight.length + q.waiting.length + q.paused.length + (r ? 1 : 0)})`
   addButton.disabled = false
   $('strip').replaceChildren(el('div', {className: 'wrap row'},
-    el('p', {}, el('span', {}, 'Now: '), r ? [el('button', {className: 'link', id: `row-running-${r.id}`, onclick: e => { show('queue'); choose('running', r.id, e) }}, r.name), `, for ${length(Math.max(0, Date.now() - r.from))}${r.pausing ? '. It pauses at its next step' : ''}`]
-      : q.paused.length ? isPaused(q.paused[0]) : !program ? 'nothing is running' : program.text || 'starting a task'),
-    q.runs_at ? el('p', {}, el('span', {}, `Next run at ${q.runs_at}: `), q.tonight.length ? `${q.tonight.length} ${q.tonight.length === 1 ? 'task' : 'tasks'}` : 'nothing is ready') : null,
-    last ? el('p', {}, el('span', {}, `${last.label}: `), el('button', {className: 'link', id: 'last-night', onclick: () => { picked = nights.indexOf(last); open = 0; drawNights(); show('nights') }}, last.headline)) : null, hold()))
+    toggle(), el('p', {className: 'now'}, state()),
+    q.runs_at ? el('p', {}, el('span', {}, `Next run at ${q.runs_at}: `), q.tonight.length ? `${q.tonight.length} ${q.tonight.length === 1 ? 'task' : 'tasks'}` : 'nothing is ready') : null))
   $('stopped').replaceChildren(...(program?.stopped_sessions || []).map(s => el('div', {className: 'warning row', style: 'gap:4px 16px;align-items:center'},
     el('span', {style: 'flex:1 1 300px'}, el('b', {}, s.title), ` was stopped: ${s.used}.`),
     el('button', {className: 'act quiet', id: `let-go-${s.session}`, onclick: async e => {

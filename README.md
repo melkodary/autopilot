@@ -64,11 +64,11 @@ page shows. Use one of the two, not both.
 | Take a task out | Choose it on the page, then Remove, or `python3 autopilot.py remove <task>`. Its file is kept in `local/queue/removed/` |
 | Change a task, or answer a blocked one | Choose it on the page, then Edit, or edit the task file |
 | Change what runs first | Drag a task on the page by its dots, or `python3 autopilot.py order <task> <task>` |
-| Run a task now | Choose it on the page, then Run now, or `python3 autopilot.py run <task>` |
+| Run a task now, also a paused one, while you work, or with the switch off | Choose it on the page, then Run now, or `python3 autopilot.py run <task>` |
 | Give a stuck task a fresh start | "Try again" on the page, or `python3 autopilot.py retry <task>` |
-| Let it start or go on while you work, until your 5-hour limit resets | "Keep going" on the page |
-| Pause the running task, and have nothing start | "Pause autopilot" on the page. Press it again to go on |
-| Let it go on after it stopped itself | "Go on" on the page, or `python3 autopilot.py go-on` |
+| Have it start tasks by itself, or not | The "Autopilot" switch on the page. The running task goes on either way |
+| Pause the running task | Choose it on the page, then Pause. It stays paused until you run it again |
+| Let it go on after it stopped itself | The same switch, or `python3 autopilot.py go-on` |
 | Let your own session go on after it used too much too fast | "Let it go on" on the page, or `python3 autopilot.py let-go`. Then tell the session to continue |
 | Add a repo, or change a limit | `local/config.json` |
 | See what a run cost and which subagents worked on it | Open its task under Nights. The cost is what the API would charge, not a bill. Both go when Claude Code deletes the session, after 30 days by default |
@@ -91,11 +91,11 @@ page shows. Use one of the two, not both.
   usage is under the `stop_at` marks in `local/config.json`. The page says what it waits for. It reads
   the times in Claude Code's transcripts, not what was said.
 - A running task pauses at 85% of the 5-hour limit or 90% of the weekly one (`pause_at` in
-  `local/config.json`), when you are back and the last hour's rate would use up the 5-hour limit, or
-  when your usage can't be read. That goes for "Run now" too. It pauses at its next step, once the
+  `local/config.json`), or when your usage can't be read, also one you ran yourself. One that autopilot
+  started also pauses when you are back and the last hour's rate would use up the 5-hour limit. It pauses at its next step, once the
   agents and commands it started are done, so it can take ten minutes or more.
 - A paused task goes on by itself, in the same session and before new ones, once a task may start
-  again. Until then you can only remove it. It isn't a failure, and the pause isn't part of
+  again, unless you paused it: then it waits until you run it. Until then you can only run or remove it. It isn't a failure, and the pause isn't part of
   `worker_hours`. If its session is lost, it starts again on its branch.
 - A session that uses $20 of tokens at API prices within 10 minutes is stopped, with its subagents
   (`stop_at_dollars_per_10_minutes` in `local/config.json`). That is meant for a session that starts far too many
@@ -113,15 +113,14 @@ page shows. Use one of the two, not both.
   same repo, once that is done. Its own PR goes into that PR's branch, so it shows only its own changes. A
   stack counts as one result waiting for your review, and is at most three PRs high. Merge from the
   bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it and points
-  them at `main`: every five minutes while it is on, else at the start of the next run, and not while it is
-  paused. The page says when to wait before merging the next one. It leaves conflicts to you.
+  them at `main`: every five minutes while its switch is on, else at the start of a nightly run. The page says when to wait before merging the next one. It leaves conflicts to you.
 - Finished tasks move to `local/queue/finished/`.
 - A repo is skipped while too many of its results wait for your review, and a task that keeps
   failing waits for you. `limits` in `local/config.json` sets both. Hitting a usage limit, stopping the
   run or pausing it doesn't count as a failure.
 - Tasks you put in order run first, in that order. The rest follow: a run finishes the repo it is
   on, then goes to the one left longest. `local/queue/order.json` keeps your order.
-- Running a task now ignores the limits per repo and the marks for starting, but not what a task waits for. Only one task
+- Running a task now ignores the limits per repo and the marks for starting, but not the marks for pausing or what a task waits for. Only one task
   runs at a time. If one is still going when the night starts, the night waits for it.
 - Workers can't merge or push to `main`: [guard.py](agents/guard.py) refuses it, for workers only.
   It catches mistakes. It is not a sandbox.

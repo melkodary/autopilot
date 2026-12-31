@@ -3,7 +3,7 @@
 `autopilot.py work` looks here while its worker runs, so this holds for every worker, also one of
 "Run now" or of the nightly run, and whether or not `watch` is there. When it is time, it writes a file
 that agents/guard.py sees at the worker's next step. The same session goes on later, as the next
-task that `work` picks.
+task that `work` picks. One that the owner paused waits until they run it.
 """
 import os
 import sys
@@ -21,18 +21,22 @@ MARKS = (("five_hour", "5-hour limit", "pause_at_5_hour_percent", 85, "stop_at_5
 
 
 class Pause:
-    def __init__(self, config, session, held):
-        self.limits, self.file = config["limits"], ap.PAUSES / session
+    def __init__(self, config, session, by_hand):
+        self.limits, self.file, self.asked = config["limits"], ap.PAUSES / session, ap.asked(session)
+        self.by_hand = by_hand  # then the owner wants it to run while they work
         self.brake = brake.Worker(config, session)
-        # One that the owner started while they held the rest goes on until they press the button again.
-        self.held_before = held
         self.checked, self.unread = time.monotonic(), 0
         self.full = self.fast = None  # why usage says to pause: a mark, or the rate while the owner works
         self.why = None  # the last reason, also once it is gone: the worker may have paused by then
-        self.over()
+        self.clear()
 
     def over(self):
         self.file.unlink(missing_ok=True)
+
+    def clear(self):
+        """Not from look(): the owner may just be pressing the button."""
+        self.over()
+        self.asked.unlink(missing_ok=True)
 
     def look(self):
         """Asks the worker to pause, or takes that back. A mistake here must not cost the worker its work."""
@@ -48,14 +52,10 @@ class Pause:
             print(f"can't tell whether to pause: {err!r}", file=sys.stderr)
 
     def reason(self):
-        controls = ap.controls()
-        self.held_before = self.held_before and controls["held"]
         if time.monotonic() - self.checked >= CHECK:
             self.check()
             self.checked = time.monotonic()
-        if controls["held"] and not self.held_before:
-            return "you pressed \"Pause autopilot\""
-        return self.full or (self.fast if controls["keep_going_until"] <= time.time() else None)
+        return ap.BY_OWNER if self.asked.exists() else self.full or self.fast
 
     def check(self):
         self.fast, found = None, usage.live(datetime.now().astimezone())
@@ -68,7 +68,7 @@ class Pause:
         over = [f"the {name} is {found[key][0]:g}% used" for key, name, pause, mark, start in MARKS
                 if found[key][0] >= max(self.limits.get(pause, mark), self.limits[start])]
         self.full = over[0] if over else None
-        if usage.runs_out(found, usage.save(found)) and self.owner_active():
+        if usage.runs_out(found, usage.save(found)) and not self.by_hand and self.owner_active():
             self.fast = "you're working, and at the last hour's rate the 5-hour limit would run out before it resets"
 
     def owner_active(self):

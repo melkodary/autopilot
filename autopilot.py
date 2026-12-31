@@ -45,12 +45,14 @@ LOCAL = Path(os.environ.get("AUTOPILOT_HOME", ROOT / "local"))  # the owner's ow
 LEDGER, QUEUE = LOCAL / "ledger.jsonl", LOCAL / "queue"
 FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"
 ORDER = QUEUE / "order.json"  # the owner's own order. Not in the task files: a changed file is a fresh start.
-CONTROLS = LOCAL / "controls.json"  # what the owner set with the page's two buttons
+CONTROLS = LOCAL / "controls.json"  # whether the owner switched it off on the page
 PAUSES = Path(os.path.abspath(LOCAL / "pause"))  # a file here, named after a session, asks that worker to pause. It says why.
 BY_HAND = "-by-hand"  # how the name of a run that the owner started for one task ends
 MODELS = ("fable", "opus", "sonnet", "haiku")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 STUCK = ("partial", "blocked", "failed", "runaway")  # how the state of a task that waits for the owner starts
+BY_OWNER = "you paused it"  # why a task is paused that waits until the owner runs it
+CUT_OFF = "You were stopped in the middle of a step, and can go on now. Look at what is there, then finish your task and report."
 FREE = ("limited", "stopped", "paused")  # results that say nothing about the task, so they are no attempt
 GRACE = 10  # seconds a worker gets to clean up before it is killed
 LOOK = min(2, float(os.environ.get("AUTOPILOT_TICK", 2)))  # seconds between looks at whether a worker should pause
@@ -191,7 +193,12 @@ def controls():
         found = json.loads(CONTROLS.read_text())
     except FileNotFoundError:
         found = {}
-    return {"held": bool(found.get("held")), "keep_going_until": found.get("keep_going_until") or 0}
+    return {"held": bool(found.get("held"))}
+
+
+def asked(session):
+    """The file that says the owner pressed "Pause" on the task that this session does."""
+    return PAUSES / f"{session}.asked"
 
 
 def set_controls(**changes):
@@ -201,7 +208,7 @@ def set_controls(**changes):
 
 
 def lately():
-    """The results since `on` or the owner's last "Go on". None while it isn't switched on."""
+    """The results since `on` or the owner's last `go-on`. None while it isn't switched on."""
     found = None
     for e in events():
         if e["type"] == "on" or e["type"] == "go_on" and found is not None:
@@ -214,7 +221,7 @@ def lately():
 
 
 def stopped_itself():
-    """Why nothing starts until the owner says "Go on", or None. A stopped or paused run says nothing either way."""
+    """Why nothing starts until the owner says `go-on`, or None. A stopped or paused run says nothing either way."""
     ends = [r["status"] for r in lately() or [] if r["status"] not in ("stopped", "paused")]
     if len(ends) > 1 and {*ends[-2:]} <= {"failed", "runaway"}:
         return "two tasks in a row failed" if "runaway" not in ends[-2:] else "two tasks in a row failed or used too much too fast"
@@ -383,8 +390,8 @@ def load_tasks(config):
 
 def look(config):
     """Sets each task's `state`: "ready", or the reason it waits. One that is ready, or waits only
-    for the owner's reviews, is `able` to run when they ask for it. A paused one has its last result
-    as `paused`, and goes on by itself."""
+    for the owner's reviews, is `able` to run when they ask for it. So is a paused one, which has its
+    last result as `paused`. It goes on by itself, unless the owner paused it."""
     root, limits = Path(config["root"]), config["limits"]
     claims, results, tasks = events("claim"), events("result"), load_tasks(config)
     retries = Counter(r["task"] for r in events("retry"))
@@ -439,7 +446,8 @@ def look(config):
         tries = {c["session"] for c in mine if c["version"] == t["version"]} - excused
         t["attempt"] = len(tries) + 1
         if t.get("paused"):
-            return f"paused, because {held['error']}"
+            t["able"] = True
+            return "paused by you" if held.get("by_owner") else f"paused, because {held['error']}"
         absent = [s for s in t["sources"] if not LINK.fullmatch(s) and git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{s}")[0]]
         missing = f"waits for {', '.join(absent)} to reach main"
         if absent and not (t["stack"] and t["after"]):  # else the PR it starts from may have them
@@ -533,13 +541,17 @@ def tidy_up(config):
         gone = left_behind()  # again: one may have ended before the lock was free
         for claim in gone:
             stop_session(claim["session"])
-            (PAUSES / claim["session"]).unlink(missing_ok=True)
+            # The owner wanted it paused, so it must not start again by itself.
+            pause = asked(claim["session"]).exists() and "model" in claim
+            for file in (PAUSES / claim["session"], asked(claim["session"])):
+                file.unlink(missing_ok=True)
             cwd = Path(config["root"]) / claim["repo"]
             branch = own_branch(cwd, claim["branch"], None)
-            append({"type": "result", **{k: claim[k] for k in ("task", "repo", "version", "session", "base") if k in claim}, "status": "stopped",
-                    "orphan": True, "error": "autopilot itself was stopped while it ran", "branch": branch, "pr": None,
+            append({"type": "result", **{k: claim[k] for k in ("task", "repo", "version", "session", "base") if k in claim},
+                    **({"status": "paused", "error": BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
+                       else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
                     "head": git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
-                    "model": None, "effort": None, "models": [], "report": None})
+                    "model": claim["model"] if pause else None, "effort": claim["effort"] if pause else None, "models": [], "report": None})
     return gone
 
 
@@ -599,8 +611,8 @@ def own_branch(cwd, branch, reported):
 
 
 def can_start(task):
-    """Whether it is ready, or paused and can go on. The run decides when."""
-    return task["state"] == "ready" or task["state"].startswith("paused")
+    """Whether it is ready, or paused and goes on by itself. The run decides when."""
+    return task["state"] == "ready" or task["state"].startswith("paused, ")
 
 
 def started(claims, run_id):
@@ -761,7 +773,7 @@ def cmd_edit(args):
     if now and now["task"] == args.name:
         sys.exit("that task is running")
     if (held := paused().get(args.name)) and held["version"] == version(task.get("text"), sum(r["task"] == args.name for r in events("retry"))):
-        sys.exit("that task is paused, and goes on by itself. Remove it to give up what it was doing")
+        sys.exit("that task is paused. Run it now to go on, or remove it to give up what it was doing")
     repo = next((r for r in config["repos"] if r["name"] == task["repo"]), None)
     if not repo:  # also when the file can't be read
         sys.exit(task["problem"])
@@ -920,7 +932,8 @@ def launch(task, cwd, session, worktree, hours, pause):
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as err:  # a failure, not a stop: trying again and again would not help
         return None, [], f"the worker can't start: {err}"
-    said = "" if going_on else brief(task)
+    # Claude goes on with the step it paused at. One that was cut off has no such step, so it needs a word.
+    said = brief(task) if not going_on else CUT_OFF if going_on.get("cut") else ""
     end = time.monotonic() + hours * 3600 - (going_on["seconds"] if going_on else 0)
     try:
         while True:
@@ -972,9 +985,8 @@ def cmd_work(args):
                 fcntl.flock(wait, fcntl.LOCK_EX)
             return {"waited_for": now["task"]}
         return {"next": None, "reason": "another run is at work"}
-    held = controls()["held"]  # now: picking a task takes seconds, and the button may be pressed meanwhile
-    if not by_hand and held:
-        return {"next": None, "reason": "the owner holds it: \"Pause autopilot\" is on"}
+    if not by_hand and controls()["held"]:
+        return {"next": None, "reason": "the owner switched autopilot off on the page"}
     if not by_hand and (why := stopped_itself()):
         return {"next": None, "reason": f"it stopped itself, because {why}"}
 
@@ -1008,21 +1020,27 @@ def cmd_work(args):
     session = going_on["session"] if going_on else str(uuid.uuid4())
     worktree = f"autopilot-{task['id'][:50]}-{session[:4]}"
     branch = f"worktree-{worktree}"
-    pause = pausing.Pause(config, session, held)
+    pause = pausing.Pause(config, session, by_hand)
+    if by_hand:
+        pause.check()
+        if pause.full:
+            sys.exit(f"{task['id']} can't run now: it would pause at once, because {pause.full}")
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
     if task["base"]:
         same["base"] = task["base"]
-    append({"type": "claim", "run": args.run, "branch": branch, "pid": os.getpid(), **same})
-    keep_awake()
     broke, before, begun = None, going_on["seconds"] if going_on else 0, time.monotonic()
+    append({"type": "claim", "run": args.run, "branch": branch, "pid": os.getpid(), **same, "model": task["model"], "effort": task["effort"], "seconds": before})
+    keep_awake()
     try:
         report, models, error = launch(task, cwd, session, worktree, config["limits"]["worker_hours"], pause)
     except BaseException as err:  # stopped from outside, or a mistake in this script
         report, models, error, broke = None, [], str(err) or repr(err), err
-    pause.over()
+    by_owner = pause.asked.exists()
+    pause.clear()
 
     # Only a stop is free. A mistake would come back, so it has to count as a failure.
-    stopped = isinstance(broke, (SystemExit, KeyboardInterrupt)) or isinstance(error, Lost)
+    lost, cut = isinstance(error, Lost), False
+    stopped = isinstance(broke, (SystemExit, KeyboardInterrupt)) or lost
     if report:
         status = report["status"]
     elif isinstance(error, Paused):
@@ -1031,10 +1049,12 @@ def cmd_work(args):
         status = "runaway"
     elif stopped:
         status = "stopped"
-        if isinstance(error, Lost):  # so it starts again, on the branch it left
+        if lost:  # so it starts again, on the branch it left
             error = f"the paused session can't go on: {error}"
     else:
         status = "limited" if USAGE_LIMIT.search(error) else "failed"
+    if by_owner and status in ("stopped", "limited") and not lost:
+        status, cut = "paused", True  # it ended before its next step, and must not start again by itself
     branch = own_branch(cwd, going_on["branch"] if going_on else branch, report and report["branch"])
     link = PR_URL.search(report["pr"]) if report else None
     pr = link[0] if link else None if status in ("stopped", "paused") else find_pr(cwd, branch)
@@ -1042,7 +1062,9 @@ def cmd_work(args):
               "head": git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None,
               "model": task["model"], "effort": task["effort"], "models": sorted({*models, *(going_on["models"] if going_on else [])}), "report": report}
     if status == "paused":  # how long it has worked, for `worker_hours`
-        result["seconds"] = round(before + time.monotonic() - begun)
+        result |= {"seconds": round(before + time.monotonic() - begun), "by_owner": by_owner, "cut": cut}
+        if by_owner:
+            result["error"] = BY_OWNER
     append({"type": "result", **result})
     if broke:
         raise broke

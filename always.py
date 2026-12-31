@@ -14,7 +14,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 import autopilot as ap
@@ -86,7 +86,7 @@ class Watch:
         self.limited, self.looked, self.broken, self.caught_up = {}, 0, 0, 0
         self.said = read(STATUS) or {}
         self.files = {f: f.stat().st_mtime_ns for f in self.code()}
-        self.changed, self.paused = None, False
+        self.changed = None
 
     @staticmethod
     def code():
@@ -170,7 +170,6 @@ class Watch:
     def decide(self):
         """One look. Returns what to say, or the arguments to start a task with."""
         config, controls = ap.load_config(), ap.controls()
-        self.paused = False
         busy = self.busy()
         if not controls["held"] and time.time() - self.caught_up > GITHUB:  # also while a task runs, which takes hours
             stacking.catch_up(config)
@@ -179,27 +178,25 @@ class Watch:
             return "running", ""
         ap.tidy_up(config)
         if controls["held"]:
-            return "held", "Paused by you"
+            return "held", "Switched off by you"
         if why := ap.stopped_itself():
             return "stopped", f"Stopped itself: {why}"
         ready = self.look(config)
         if not ready:
             return "idle", "Nothing is ready to start" if any(ap.QUEUE.glob("*.toml")) else "Nothing to do"
-        self.paused = bool(ready[0].get("paused"))
         if time.time() - self.tried < 60:
             return "waiting", "Waiting: the last task didn't start. It tries again in a minute"
         if (until := self.after_a_limit(config)) > time.time():
             return "waiting", f"Waiting: a task hit a usage limit. Starts again on {usage.on(datetime.fromtimestamp(until).astimezone())}"
         away = config["limits"].get("owner_away_minutes", AWAY)
-        if controls["keep_going_until"] <= time.time():
-            try:
-                if time.time() - self.active_at > min(15, 3 * TICK):
-                    self.active, self.active_at = owner_active(away), time.time()
-            except OSError as err:
-                self.active_at = 0
-                return "waiting", f"Waiting: can't tell whether you're working ({err.strerror or err})"
-            if self.active:
-                return "waiting", f"Waiting: you're working. Starts when you've been away for {away} minutes"
+        try:
+            if time.time() - self.active_at > min(15, 3 * TICK):
+                self.active, self.active_at = owner_active(away), time.time()
+        except OSError as err:
+            self.active_at = 0
+            return "waiting", f"Waiting: can't tell whether you're working ({err.strerror or err})"
+        if self.active:
+            return "waiting", f"Waiting: you're working. Starts when you've been away for {away} minutes"
         # A limit over its mark stays so until it resets, so there is no hurry before that.
         resets = [reset for _, reset in self.over(config, self.usage or {})]
         wait = AGAIN if resets and all(r and r.timestamp() > time.time() for r in resets) else FRESH
@@ -230,8 +227,6 @@ class Watch:
             if kind == "start":
                 self.start(what)
                 kind, what = "running", ""
-            elif self.paused and kind == "waiting":
-                what = re.sub("Starts( again)?", "Goes on", what.replace("Waiting", "Paused", 1))
         except (Exception, SystemExit) as err:  # a config being edited, a disk that is full: say so and go on
             kind, what = "waiting", f"Waiting: something is wrong ({err})"
             self.broken = time.time() + 60
@@ -274,16 +269,16 @@ def program():
     elif said.get("kind") == "running":
         kind, text = "running", ""
     elif controls["held"]:
-        kind, text = "held", "Paused by you"
+        kind, text = "held", "Switched off by you"
     elif why:
         kind, text = "stopped", f"Stopped itself: {why}"
     elif said.get("kind") in (None, "held", "stopped"):  # the owner just changed that
         kind, text = "waiting", "Looking for the next task"
     else:
         kind, text = said["kind"], said["text"]
-    until = controls["keep_going_until"]
-    return {"on": on or alive, "kind": kind, "text": text, "held": controls["held"], "stopped_sessions": brake.stopped(),
-            "keep_going_until": int(until * 1000) if until > time.time() else None}
+    # `on` is whether macOS runs it, `auto` whether it starts tasks: the switch on the page.
+    return {"on": on or alive, "kind": kind, "text": text, "stopped_sessions": brake.stopped(),
+            "auto": (on or alive) and not controls["held"] and not why}
 
 
 def read(path):
@@ -368,25 +363,18 @@ def off(args):
     if ap.lately() is not None:
         ap.append({"type": "off"})
     STATUS.unlink(missing_ok=True)  # or the next `on` would tell of every result in between
-    paused = ap.controls()["held"]
-    ap.set_controls(held=False, keep_going_until=0)  # or the nightly run would be held for good
+    held = ap.controls()["held"]
+    ap.set_controls(held=False)  # or the nightly run would be held for good
     now, waits = ap.running(ap.load_config()), [t for t in ap.paused() if (ap.QUEUE / f"{t}.toml").exists()]
     said = f"{now['task']} is still running, and ends or pauses by itself." if now else "Nothing is running."
-    return {"on": False, "now": said + (f" Paused, until it is on again: {', '.join(waits)}." if waits else "")} | (
-        {"pause": "\"Pause autopilot\" was cleared too, so a nightly run would start tasks again."} if paused else {})
+    return {"on": False, "now": said + (f" Still paused: {', '.join(waits)}." if waits else "")} | (
+        {"switch": "It was switched off on the page. That is cleared too, so a nightly run would start tasks again."} if held else {})
 
 
-# The page's buttons
+# The page's switch
 
-def set_held(held):
-    ap.set_controls(held=held, **({"keep_going_until": 0} if held else {}))
-
-
-def keep_going(yes):
-    """Until the 5-hour limit resets, or for 5 hours if that isn't known."""
-    until = 0
-    if yes:
-        now = datetime.now().astimezone()
-        reset = (usage.live(now) or {}).get("five_hour", (0, None))[1]
-        until = (reset if reset and reset > now else now + timedelta(hours=5)).timestamp()
-    ap.set_controls(keep_going_until=until)
+def switch(auto):
+    """Whether it starts tasks by itself. The one that runs goes on either way."""
+    ap.set_controls(held=not auto)
+    if auto and ap.stopped_itself():
+        ap.cmd_go_on(None)

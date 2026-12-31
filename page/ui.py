@@ -3,7 +3,7 @@
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
-remove a task, and hold or release the program that starts them, nothing else.
+remove a task, pause the running one, and switch the program that starts them, nothing else.
 """
 import argparse
 import hashlib
@@ -147,7 +147,7 @@ def stacked(repo, result):
     target = "main" if below["state"] == "merged" else below["branch"]
     text = f"Built on {title}, " + ("which is merged." if target == "main" else "so merge that one first.")
     if pr["into"] != target and pr["into"] in stacking.chain(result["base"]):
-        text = f"Don't merge it yet: it still goes into the branch of a PR that is merged already. Autopilot points it at {'main' if target == 'main' else title} within minutes, unless it is paused or off."
+        text = f"Don't merge it yet: it still goes into the branch of a PR that is merged already. Autopilot points it at {'main' if target == 'main' else title} within minutes, unless it is off."
     how = said and said["how"]
     if how == "conflict":
         text += " It conflicts with what changed there since. Queue a task that links this PR to solve it."
@@ -200,6 +200,7 @@ def queue():
     kinds = ("Too fast", "Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     ready, paused = [t for t in tasks if t["state"] == "ready"], [t for t in tasks if t.get("paused") and t["state"] != "running"]
+    paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
     on = always.program()["on"]  # then there is no next night, and no limit per repo
     now, tonight = ap.running(config), ap.plan(ready, ap.events("claim"), None, float("inf") if on else limits["tasks_per_repo"])
     waiting = [t for t in tasks if t not in tonight and t not in paused and not t["state"].startswith(ap.STUCK)
@@ -236,9 +237,9 @@ def queue():
     def doing(claim):
         t = next((t for t in tasks if t["id"] == claim["task"]), None)
         return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND),
-                "pausing": (ap.PAUSES / claim["session"]).exists()}
+                "pausing": (ap.PAUSES / claim["session"]).exists() or ap.asked(claim["session"]).exists(), "asked": ap.asked(claim["session"]).exists()}
 
-    return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) for t in paused], "recent": recent[:RECENT],
+    return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner"))} for t in paused], "recent": recent[:RECENT],
             "runs_at": None if on else config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
@@ -325,9 +326,24 @@ def run_now(task_id):
 
 
 def press(button, *args):
-    """One of the buttons that hold or release the program."""
+    """One of the buttons that change what may run."""
     button(*args)
     answers["/queue"].forget()
+
+
+def pause(task_id, yes):
+    """Asks the running task to pause until the owner runs it again, or takes that back."""
+    now = ap.running(ap.load_config())
+    answers["/queue"].forget()
+    if not now or now["task"] != task_id:
+        return "That task isn't running any more."
+    file = ap.asked(now["session"])
+    if yes:
+        file.parent.mkdir(exist_ok=True)
+        file.touch()
+    else:
+        file.unlink(missing_ok=True)
+    return None
 
 
 class Cached:
@@ -350,9 +366,8 @@ class Cached:
 actions = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
            "/remove": lambda sent: change(ap.cmd_remove, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
-           "/hold": lambda sent: press(always.set_held, bool(sent["on"])), "/keep-going": lambda sent: press(always.keep_going, bool(sent["on"])),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/go-on": lambda sent: press(ap.cmd_go_on, None)}
+           "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180),
            "/program": Cached(always.program, 0)}
 
