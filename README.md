@@ -124,6 +124,7 @@ page shows. Use one of the two, not both.
 - The page works on this Mac only, and loads its font from Google. It reads your usage from
   `claude /usage`, and shows what the last run saved when it can't. It
   starts again by itself when its files change.
+- The page is dark or light as your Mac is. The sun or moon at the top right changes it in that browser.
 - The skills are in [skills](skills). `~/.claude/skills` holds a link to each, so moving this folder
   means making those links again.
 - The Mac must be awake with its lid open. On power, a running task keeps it awake. The Claude app must
