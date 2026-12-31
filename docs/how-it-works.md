@@ -47,10 +47,14 @@ the marks for pausing, or what the task waits for.
 
 A running task pauses when:
 
-- your usage reaches 85% of the 5-hour limit or 90% of the weekly one, or can't be read. This also holds for a task you ran yourself.
+- your usage reaches 85% of the 5-hour limit or 90% of the weekly one, or can't be read (see below). This also holds for a task you ran yourself.
 - you are back, and at the last hour's rate the 5-hour limit would run out before it resets. This holds only for a task
   that autopilot started, and you can switch it off.
 - you press Pause.
+
+A usage reading is tried three times, 10 seconds apart. If all three fail, `local/usage.log` says
+why and it is read again a minute later. A running task pauses only if that fails too, and the last reading is over 30 minutes old, or
+was within 10% of a pause mark. A new task does not start without a reading.
 
 It pauses at its next step, once the agents and commands it started are done, so it can take ten minutes or more.
 
