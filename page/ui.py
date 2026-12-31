@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,7 @@ SAY = {"done": "finished", "partial": "partly done", "blocked": "has a question"
        "limited": "hit a usage limit", "stopped": "stopped early", "runaway": "used too much too fast", "paused": "paused", "running": "running"}
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 RECENT = 5
+PARTS = ("changes", "checks", "decisions", "left", "noticed")
 settled = {}
 
 
@@ -67,7 +69,7 @@ def sections(result):
     if isinstance(report["checks"], str):
         report["checks"] = [{"what": part, "result": "", "note": ""} for part in report["checks"].split("\n\n") if part.strip()]
     if isinstance(report["left"], str):
-        report["left"] = [report["left"]] if report["left"].strip() else []
+        report["left"] = [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z])", report["left"].strip()) if s]
     return report
 
 
@@ -98,7 +100,7 @@ def nights():
                 "lead": f"{r['model'].capitalize()}, {r['effort']} effort" if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
-                **{k: report[k] for k in ("changes", "checks", "decisions", "left", "noticed", "question")},
+                **{k: report[k] for k in (*PARTS, "question")},
                 **spent(c["session"], when(c), went_on)})
         end, counts = ends.get(run_id), Counter(last.values())
         parts = [f"{number(n)} {SAY[s]}" for s, n in sorted(counts.items(), key=lambda i: list(SAY).index(i[0]))]
@@ -170,26 +172,22 @@ def queue():
             for t in tasks if t["state"].startswith(ap.STUCK)}
     for r in (last | {r["task"]: r for r in ap.events("result")}).values():
         state, report = states.get(r["task"], ""), sections(r)
-        left = " ".join(report["left"])
-        card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr")}
-        first = next(iter(report["decisions"]), None)
+        told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}}
+        card = {"task": r["task"], "repo": r["repo"], "title": name(r["task"], r["repo"]), "pr": r.get("pr"), **told}
         ended = r["status"] == "done" and outcome(root, refs, r)
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
-            recent.append({"id": r["task"], "built": report["built"], "name": card["title"], "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)),
+            recent.append({"id": r["task"], "built": report["built"], "name": card["title"], "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
                            "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended:
-            needs.append({**card, "kind": "Review", "strong": "Check first:" if first else "Left for you:" if left else "",
-                          "after": first["what"] if first else left, "hint": where(root / r["repo"], r),
-                          "text": f"Left for you: {left}" if first and left else "" if first else report["built"]})
+            needs.append({**card, "kind": "Review", "text": report["built"], "hint": where(root / r["repo"], r)})
         elif state.startswith("blocked"):
             q = report["question"]
             needs.append({**card, "kind": "Question", "title": q["ask"] or card["title"], "text": q["why"],
-                          "strong": "It recommends:", "after": q["recommend"], "pr": None, "stuck": True,
+                          "recommend": q["recommend"], "pr": None, "stuck": True,
                           "hint": "Add your answer to the task and it runs again."})
         elif state.startswith("partial"):
             needs.append({**card, "kind": "Partly done", "text": report["built"], "stuck": True,
-                          "strong": "Left:" if left else "", "after": left,
                           "hint": where(root / r["repo"], r)})
         elif state.startswith("failed"):
             needs.append({**card, "kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again."

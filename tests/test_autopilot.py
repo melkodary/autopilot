@@ -675,7 +675,7 @@ class PullRequests(Base):
         code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()['needs']))"
         needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
         self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
-        self.assertEqual((needs[0]["text"], needs[0]["strong"], needs[0]["after"]), ("x", "Left for you:", "two findings"))
+        self.assertEqual((needs[0]["text"], needs[0]["left"]), ("x", ["two findings"]))
 
     def test_the_page_lists_what_was_merged_or_closed_lately(self):
         other = self.URL.replace("7", "8")
@@ -1114,13 +1114,14 @@ class Page(Base):
         self.work()
         result, = self.ledger()
         result["report"] = {"status": "done", "branch": "b", "pr": "", "built": "x", "checks": "Tests passed.\n\nLint: not run.",
-                            "decisions": [{"what": "w", "if_you_disagree": "i"}], "left": "Deploy it.", "question": result["report"]["question"]}
+                            "decisions": [{"what": "w", "if_you_disagree": "i"}], "left": "Deploy it to app.example. Then look at it.", "question": result["report"]["question"]}
         with (self.home / "ledger.jsonl").open("a") as f:
             f.write(json.dumps(result) + "\n")
         task = self.ui("ui.nights()")[0]["tasks"][0]
         self.assertEqual([c["what"] for c in task["checks"]], ["Tests passed.", "Lint: not run."])
-        self.assertEqual((task["left"], task["changes"], task["noticed"]), (["Deploy it."], [], []))
-        self.assertEqual(self.ui("ui.queue()")["needs"][0]["text"], "Left for you: Deploy it.")
+        self.assertEqual((task["left"], task["changes"], task["noticed"]), (["Deploy it to app.example.", "Then look at it."], [], []))
+        card = self.ui("ui.queue()")["needs"][0]
+        self.assertEqual([card[k] for k in ("text", "left", "checks", "decisions")], ["x", *(task[k] for k in ("left", "checks", "decisions"))])
 
     def test_a_task_shows_its_cost_and_its_subagents(self):
         """A worker that was paused: each part shows what was spent and started in it."""
@@ -1868,12 +1869,16 @@ class Pausing(Pauses):
         self.assertEqual(said.splitlines(), ["None", "your usage can't be read"])  # not at the first
 
     def test_the_last_hours_rate_pauses_it_only_when_the_owner_is_back(self):
-        def an_hour_of_use():
-            (self.home / "usage.json").write_text(json.dumps({"usage": {}, "at": "2026-01-01T00:00:00+00:00", "hour": [[time.time() - 1800, 40]]}))
+        def an_hour_of_use():  # whether it stayed: the program may just be writing back what it read before
+            draft, file = self.home / "usage.json.next", self.home / "usage.json"
+            draft.write_text(json.dumps({"usage": {}, "at": "2026-01-01T00:00:00+00:00", "hour": [[time.time() - 1800, 40]]}))
+            draft.replace(file)
+            time.sleep(1)
+            return 40 in [used for _, used in json.loads(file.read_text())["hour"]]
         self.watch()
         self.wait_for("working")
         self.use(5, five=60, hours=3)  # 20% in half an hour, and three hours to go
-        an_hour_of_use()
+        self.until(an_hour_of_use, "the hour of use stays")
         self.stays(1)
         self.assertTrue(self.alive())
         self.transcript("mine/a.jsonl")
