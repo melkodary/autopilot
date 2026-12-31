@@ -1,6 +1,7 @@
 // The "Merge" button of a task whose PR waits for review, and what became of it.
-import {ask, here, taskAt} from './address.js'
+import {ask, decisionsAt, here, taskAt} from './address.js'
 import {changed, queue} from './data.js'
+import {notMade} from './decisions.js'
 import {draw} from './deck.js'
 import {el, post, say} from './dom.js'
 
@@ -9,6 +10,8 @@ const HOW = {squash: 'It is squashed into one commit on GitHub.', merge: 'It get
 const prs = {}, reading = new Set(), merging = new Set()  // {task: what GitHub said of its PR, and when}
 const seen = {}  // the commit it was at when the screen opened: a later one is not what the owner looked at
 const refused = {}, merged = {}  // why it wasn't merged, and [colour, text] for one that just was
+
+const shown = id => here === taskAt(id) || here === decisionsAt(id)  // whether its button is on the screen
 
 export function forgetPrs() { for (const kept of [prs, seen, refused, merged]) for (const id of Object.keys(kept)) delete kept[id] }
 
@@ -23,20 +26,21 @@ async function read(id) {
   reading.delete(id)
   prs[id] = {at: Date.now(), ...said || {can: false, again: true, tone: 'amber', text: 'The PR can\u2019t be read now.'}}
   if (said?.can && (seen[id] ??= said.head) !== said.head) prs[id] = {at: Date.now(), can: false, again: true, tone: 'amber', text: 'Something was pushed to it since you opened this. Look at it again first.'}
-  if (here === taskAt(id)) draw()
+  if (shown(id)) draw()
 }
 
 async function merge(t) {
   const pr = prs[t.id]
   if (!pr?.can || merging.has(t.id)) return
-  if (!ask(`Merge \u201c${t.name}\u201d (#${pr.number}) into main?\n\n${pr.text}\n\n${HOW[pr.how]} Then main is pulled in your ${t.repo} checkout.`)) return
+  const first = notMade(t)
+  if (!ask(`${first && `${first}\n\n`}Merge \u201c${t.name}\u201d (#${pr.number}) into main?\n\n${pr.text}\n\n${HOW[pr.how]} Then main is pulled in your ${t.repo} checkout.`)) return
   merging.add(t.id)
   delete refused[t.id]
   draw()
   let left = ''
   const problem = await post('/merge', {task: t.id, head: pr.head, failed: pr.failed}, said => { left = said })
   merging.delete(t.id)
-  const open = here === taskAt(t.id)
+  const open = shown(t.id)
   if (problem) {
     if (open) refused[t.id] = problem
     else say(`${t.name}: ${problem}`)
@@ -51,6 +55,7 @@ async function merge(t) {
   // Shown as merged at once: reading the queue again takes seconds.
   if (queue.needs.some(n => n.task === t.id)) {
     queue.needs = queue.needs.filter(n => n.task !== t.id)
+    queue.became[t.id] = 'merged'
     queue.recent.unshift({...t, built: t.text, how: 'merged', at: Date.now()})
   }
   changed()

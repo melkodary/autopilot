@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import always
+import decisions
 import github
 import look
 import say
@@ -72,7 +73,7 @@ def sections(result):
 
 
 def nights():
-    config = store.load_config()
+    config, latest = store.load_config(), store.last_results()
     claims, ends = store.events("claim"), {e["run"]: e for e in store.events("end")}  # the old nightly runs left a closing note
     runs, now = store.runs(), store.running(config)
     out = []
@@ -100,6 +101,7 @@ def nights():
                 "lead": led(r) if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
+                "cards": decisions.cards_of(r) if r and r == latest.get(c["task"]) else None,
                 **{k: report[k] for k in (*PARTS, "question")},
                 **spent(c["session"], when(c), went_on)})
         end, counts = ends.get(day_id), Counter(last.values())
@@ -164,15 +166,19 @@ def where(repo, result):
 
 
 def cards(config, queued):
-    """What needs the owner, and what was merged or closed lately."""
+    """What needs the owner, what was merged or closed lately, and what became of each finished task: {task: merged, open or closed}."""
     root, states, refs, needs, recent = Path(config["root"]), {t["id"]: t["state"] for t in queued}, {}, [], []
+    became = {}
     stuck = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
              for t in queued if t["state"].kind in look.STUCK}
     for r in (stuck | store.last_results()).values():
         report = sections(r)
-        told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}}
+        told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch")}
         title = name(r["task"], r["repo"])
         ended = r["status"] == "done" and outcome(root, refs, r)
+        if ended:
+            became[r["task"]] = ended
+            told["cards"] = decisions.cards_of(r)
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
             recent.append({"id": r["task"], "built": report["built"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
@@ -184,7 +190,7 @@ def cards(config, queued):
     recent = sorted(reversed(recent), key=lambda r: -max(r["at"], merged.get(r["id"], 0)))  # of two in the same second, the later one first
     kinds = ("Too fast", "Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
-    return needs, recent[:RECENT]
+    return needs, recent[:RECENT], became
 
 
 def need(kind, r, report, repo):
@@ -209,7 +215,7 @@ def need(kind, r, report, repo):
 def queue():
     config = store.load_config()
     queued, now = look.look(config), store.running(config)
-    needs, recent = cards(config, queued)
+    needs, recent, became = cards(config, queued)
     ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
     paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
     tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
@@ -234,9 +240,22 @@ def queue():
 
     return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not (now and now["task"] == t["id"])]),
             "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner"))} for t in paused],
-            "recent": recent, "fable_next": any("fable" in t["model"] for t in tonight),
+            "recent": recent, "became": became, "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
+
+
+def marks():
+    """{session: {number: what the owner thinks of that decision}}. A change that is in a new task is marked "task",
+    and says which one that is and whether it is done."""
+    config, results = store.load_config(), store.last_results()
+
+    def shown(d):
+        if not (id := d.get("task")):
+            return d
+        done = id in results and results[id]["status"] == "done"
+        return d | {"mark": "task", "task": {"id": id, "name": called(config, id), "done": done}}
+    return {f.stem: {n: shown(d) for n, d in decisions.read(f.stem).items()} for f in decisions.FOLDER.glob("*.json")}
 
 
 def called(config, id):
@@ -300,4 +319,4 @@ class Cached:
 
 
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180),
-           "/program": Cached(always.program, 0), "/settings": Cached(all_settings, 0)}
+           "/program": Cached(always.program, 0), "/decisions": Cached(marks, 0), "/settings": Cached(all_settings, 0)}
