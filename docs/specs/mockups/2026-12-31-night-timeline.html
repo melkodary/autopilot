@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockups: the shape of a night</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--ground:light-dark(#e6ebf3,#070b16);--panel:light-dark(#fff,#0f1629);--raised:light-dark(#eef2f8,#17203a);--line:light-dark(#ccd5e3,#222c47);
+  --edge:light-dark(#7c8aa5,#4c5b88);--text:light-dark(#101b34,#e6ecf8);--soft:light-dark(#48566f,#9aa8c4);--amber:light-dark(#8a5700,#ffb627);--green:light-dark(#0a6e43,#5fe0a0);
+  --red:light-dark(#b02e18,#ff8a75);--on-fill:light-dark(#fff,#070b16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;padding:24px 16px;background:var(--ground);color:var(--text);font:15px/1.5 B612,system-ui,sans-serif}
+h1,h2,p,ol{margin:0;padding:0}h1{font-size:22px}h2{font-size:24px;line-height:1.3}button{font:inherit;color:inherit;cursor:pointer}
+.soft{color:var(--soft)}.small{font-size:13px}.mono{font-family:'B612 Mono',monospace}
+.key{min-height:44px;padding:0 16px;border:1px solid var(--edge);border-radius:4px;background:var(--raised)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.night{max-width:840px;margin-top:40px}.night.phone{max-width:343px}
+.say{margin:6px 0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip{position:relative;height:34px;background:var(--panel);border:1px solid var(--line);border-radius:4px}
+.strip>*{position:absolute;top:0;bottom:0;display:grid;place-items:center;white-space:nowrap;font-size:13px}
+.bar{min-width:4px;border-right:1px solid var(--ground);background:var(--tone);color:var(--on-fill);font-weight:700;cursor:pointer}
+.bar.on{outline:2px solid var(--text);outline-offset:1px;z-index:1441!important}
+.gap{color:var(--soft)}
+.axis{position:relative;height:20px;margin-top:5px;font-size:12px}
+.axis span{position:absolute;padding-left:5px;border-left:1px solid var(--edge);line-height:16px}
+.lines{list-style:none;margin-top:14px;border:1px solid var(--line);border-radius:6px;background:var(--panel);overflow:hidden}
+.lines li{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 14px;cursor:pointer}.lines li+li{border-top:1px solid var(--line)}
+.lines li.on{background:var(--raised)}.grow{flex:1;min-width:0;font-weight:700}.kind{width:76px;text-align:right;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tone)}
+.phone .lines li{flex-wrap:wrap}.phone .grow{flex-basis:calc(100% - 40px)}.phone .when{flex:1;margin-left:24px}
+</style>
+</head>
+<body>
+<div class="top"><h1>The shape of a night, in one strip</h1><button class="key" id="theme">Dark or light</button></div>
+<p class="soft">Point at a bar or a row. The first night is also shown at phone width.</p>
+<div id="all"></div>
+<script>
+const TONE = {Done: 'green', Running: 'green', Question: 'amber', Failed: 'red', Paused: 'soft'}
+const NIGHTS = [
+  ['Four finished', 'Four tasks ran. 4 PRs', [['Play 1b play', '09:05', 5], ['Faster e2e', '12:12', 46], ['Flight deck', '12:58', 26], ['Play 1c review', '13:24', 16]]],
+  ['Four finished', 'Four tasks ran. 4 PRs', [['Play 1b play', '09:05', 5], ['Faster e2e', '12:12', 46], ['Flight deck', '12:58', 26], ['Play 1c review', '13:24', 16]], 'phone'],
+  ['One running, two finished, one question', 'Four tasks ran. 2 PRs', [['Saved searches', '22:40', 52], ['Export to CSV', '23:32', 18, 'Question'], ['Dark mode', '01:25', 41], ['Sign-in screen', '02:06', 64, 'Running']]],
+  ['Eleven finished, one question, one failed, one paused', 'Fourteen tasks ran. 11 PRs', [['Import', '00:10', 34], ['Search', '00:44', 21], ['Typo', '01:05', 1], ['Charts', '01:06', 48], ['Login', '01:54', 12, 'Failed'], ['Filters', '02:06', 27], ['Emails', '02:33', 38],
+    ['Backups', '03:11', 16, 'Question'], ['Tags', '03:27', 22], ['Undo', '05:02', 31], ['Print', '05:33', 9], ['Archive', '05:42', 44], ['Shortcuts', '06:26', 25], ['Themes', '06:51', 19, 'Paused']]],
+]
+const STEPS = [15, 30, 60, 120, 180, 360, 720]
+const length = m => (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min'
+const clock = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const el = (tag, className, text = '') => Object.assign(document.createElement(tag), {className, textContent: text})
+const fits = (box, text) => { box.textContent = text; const range = document.createRange(); range.selectNodeContents(box); if (range.getBoundingClientRect().width + 12 > box.clientWidth) box.textContent = '' }
+
+function night([headline, ran, list, phone = '']) {
+  let last = 0
+  const tasks = list.map(([name, at, long, status = 'Done']) => {
+    let from = at.split(':').reduce((h, m) => h * 60 + +m)
+    while (from < last) from += 1440  // past midnight
+    last = from
+    return {name, from, to: from + long, status}
+  })
+  const first = tasks[0].from, end = Math.max(...tasks.map(t => t.to)), most = phone || innerWidth < 700 ? 3 : 6
+  const step = STEPS.find(s => Math.ceil(end / s) - Math.floor(first / s) <= most) || 720
+  const start = Math.floor(first / step) * step, whole = Math.ceil(end / step) * step - start
+  const place = (box, from, to) => Object.assign(box.style, {left: `${(from - start) / whole * 100}%`, width: `${(to - from) / whole * 100}%`})
+  const all = el('div', `night ${phone}`), strip = el('div', 'strip'), axis = el('div', 'axis mono soft'), rows = el('ol', 'lines')
+  const summary = `${ran} · worked ${length(tasks.reduce((sum, t) => sum + t.to - t.from, 0))}.`, say = el('p', 'say small soft', summary)
+  all.append(el('p', 'mono small soft', `${clock(first)} to ${tasks.some(t => t.status === 'Running') ? 'now' : clock(end)}`), el('h2', '', headline), say, strip, axis, rows)
+  document.getElementById('all').append(all)
+  for (let at = start; at < start + whole; at += step) { const mark = el('span', '', clock(at)); mark.style.left = `${(at - start) / whole * 100}%`; axis.append(mark) }
+  tasks.forEach((t, i) => {
+    const before = tasks[i - 1]?.to
+    if (t.from - before >= 30) { const gap = el('span', 'gap'); place(gap, before, t.from); strip.append(gap); fits(gap, `Nothing ran · ${length(t.from - before)}`) }
+    const bar = el('span', 'bar'), row = el('li', '')
+    place(bar, t.from, t.to); bar.style.zIndex = 1440 - (t.to - t.from); strip.append(bar); fits(bar, t.name)
+    row.append(el('span', 'mono soft', i + 1), el('span', 'grow', t.name), el('span', 'mono small soft when', `${clock(t.from)} · ${length(t.to - t.from)}`), el('span', 'kind', t.status))
+    rows.append(row)
+    for (const e of [bar, row]) {
+      e.style.setProperty('--tone', `var(--${TONE[t.status]})`)
+      const on = yes => () => { bar.classList.toggle('on', yes); row.classList.toggle('on', yes); say.textContent = yes ? `${t.name} · ${clock(t.from)} · ${length(t.to - t.from)} · ${t.status}` : summary }
+      e.onmouseenter = on(true); e.onmouseleave = on(false)
+    }
+  })
+}
+const draw = () => { document.getElementById('all').replaceChildren(); NIGHTS.forEach(night) }
+document.fonts.ready.then(draw)
+addEventListener('resize', draw)
+document.documentElement.dataset.theme = 'dark'
+document.getElementById('theme').onclick = () => { const d = document.documentElement.dataset; d.theme = d.theme === 'dark' ? 'light' : 'dark' }
+</script>
+</body>
+</html>
