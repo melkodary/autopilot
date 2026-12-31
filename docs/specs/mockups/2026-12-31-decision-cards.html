@@ -185,7 +185,7 @@ textarea{width:100%;resize:vertical}
 /* New for the decision cards. */
 .strip{display:flex;gap:4px;padding:0}.strip a{flex:1;display:block;padding:19px 0;margin:-10px 0}.strip i{display:block;height:6px;border-radius:2px;background:var(--line)}
 .strip [aria-current] i{outline:2px solid var(--text);outline-offset:2px}
-.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .changed{background:var(--blue);box-shadow:none}.strip .not{background:var(--red)}
+.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .changed{background:var(--blue);box-shadow:none}.strip .task{background:var(--blue)}.strip .not{background:var(--red)}
 .card{padding:18px 20px 20px;gap:16px}
 .card h1{font-size:23px;max-width:34ch}
 .card .why{max-width:70ch}
@@ -222,7 +222,7 @@ const I = {go: '<path d="M9 5l7 7-7 7"/>', back: '<path d="M15 5l-7 7 7 7"/>', k
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>', dot: '<path d="M12 12h.01" stroke-width="7"/>', left: '<circle cx="12" cy="7.5" r="4"/><path d="M4.5 21c0-4 3.3-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/>'}
 const icon = (n, c = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${c}">${I[n]}</svg>`
 const $ = id => document.getElementById(id)
-const MARK = {open: ['Open', 'soft', 'open'], kept: ['Kept', 'green', 'kept'], change: ['To change', 'amber', 'change'], changed: ['Changed', 'blue', 'kept'], not: ['Not changed', 'red', 'not']}
+const MARK = {open: ['Open', 'soft', 'open'], kept: ['Kept', 'green', 'kept'], change: ['To change', 'amber', 'change'], changed: ['Changed', 'blue', 'kept'], not: ['Not changed', 'red', 'not'], task: ['In a new task', 'blue', 'go']}
 const chip = (w, t) => `<span class="chip ${t}">${w}</span>`
 const D = [
   {what: 'Invoices are listed newest first.', why: 'The one you look for is nearly always the last one.', other: 'List them oldest first, and scroll to the end when the page opens.', touches: 'The query and one test change.', size: 'small'},
@@ -236,10 +236,10 @@ const HALF = 'Round each line to cents, and add up the rounded lines.'
 
 const SCREENS = {task: 'Task', card: 'A card', send: 'What you want changed', queue: 'Queue', form: 'New task'}
 const STATES = {
-  task: {fresh: 'Just finished', some: 'Some looked at', waiting: 'Changes sent', back: 'Changes made', failed: 'The changes failed'},
-  card: {open: 'Open', phase1: 'Open (phases 1 and 2)', kept: 'Kept', change: 'To change', own: 'Your own words', asking: 'Asking', answered: 'Answered', limit: 'Over a mark', cut: 'Cut off', old: 'Old report', gone: 'Session deleted', noTree: 'Branch gone', sent: 'Being made', changed: 'Changed', not: 'Not changed', new: 'New'},
-  send: {some: 'Two to change', busy: 'Another task runs', none: 'Nothing to change', sent: 'Queued', running: 'Being made', failed: 'Failed', merged: 'PR merged', gone: 'Session deleted', phase1: 'Phase 1'},
-  queue: {next: 'Waiting its turn', running: 'Being made'}, form: {open: 'PR open', merged: 'PR merged'}}
+  task: {fresh: 'Just finished', some: 'Some looked at', waiting: 'Changes sent', paused: 'Changes paused', back: 'Changes made', failed: 'The changes failed'},
+  card: {open: 'Open', phase1: 'Open (phases 1 and 2)', kept: 'Kept', change: 'To change', own: 'Your own words', asking: 'Asking', answered: 'Answered', limit: 'Over \u201cPause at\u201d', cut: 'Cut off', old: 'Old report', gone: 'Session deleted', noTree: 'Branch gone', sent: 'Being made', task: 'In a new task', changed: 'Changed', not: 'Not changed', new: 'New'},
+  send: {some: 'Two to change', busy: 'Another task runs', none: 'Nothing to change', sent: 'Queued', running: 'Being made', paused: 'Paused', failed: 'Failed', merged: 'PR merged', closed: 'PR closed', task: 'In a new task', gone: 'Session deleted', phase1: 'Phase 1'},
+  queue: {next: 'Waiting its turn', running: 'Being made', paused: 'Paused'}, form: {open: 'PR open', merged: 'PR merged', closed: 'PR closed'}}
 let screen, state
 function read() { [screen, state] = location.hash.slice(1).split('/'); if (!STATES[screen]?.[state]) [screen, state] = ['card', 'open'] }
 read()
@@ -248,13 +248,13 @@ const key = (to, text, c = 'key') => `<a class="${c}" role="button" href="#${to}
 const off = (text, c = 'key') => `<button class="${c}" aria-disabled="true">${text}</button>`
 
 // Which card each state shows, and the marks of all six.
-const AT = {open: 1, phase1: 1, kept: 0, change: 1, own: 2, asking: 2, answered: 2, limit: 2, cut: 2, old: 3, gone: 3, noTree: 3, sent: 1, changed: 1, not: 2, new: 6}
+const AT = {open: 1, phase1: 1, kept: 0, change: 1, own: 2, asking: 2, answered: 2, limit: 2, cut: 2, old: 3, gone: 3, noTree: 3, sent: 1, task: 1, changed: 1, not: 2, new: 6}
 function marks() {
   if (screen === 'card') return {open: ['kept', 'open', 'open', 'open', 'open', 'open'], change: ['kept', 'change', 'open', 'open', 'open', 'open'], own: ['kept', 'change', 'change', 'open', 'open', 'open'], old: ['kept', 'change', 'kept', 'open', 'open', 'open'],
-    gone: ['kept', 'change', 'kept', 'open', 'open', 'open'], noTree: ['kept', 'change', 'kept', 'open', 'open', 'open'], sent: ['kept', 'change', 'change', 'kept', 'open', 'open'],
+    gone: ['kept', 'change', 'kept', 'open', 'open', 'open'], noTree: ['kept', 'change', 'kept', 'open', 'open', 'open'], sent: ['kept', 'change', 'change', 'kept', 'open', 'open'], task: ['kept', 'task', 'task', 'kept', 'open', 'open'],
     changed: ['kept', 'changed', 'not', 'kept', 'open', 'open', 'open'], not: ['kept', 'changed', 'not', 'kept', 'open', 'open', 'open'], new: ['kept', 'changed', 'not', 'kept', 'open', 'open', 'open']}[state]
     || (['asking', 'answered', 'limit', 'cut'].includes(state) ? ['kept', 'change', 'open', 'open', 'open', 'open'] : ['kept', 'open', 'open', 'open', 'open', 'open'])
-  return state === 'none' ? Array(6).fill('kept') : ['kept', 'change', 'change', 'kept', 'open', 'open']
+  return state === 'none' ? Array(6).fill('kept') : state === 'task' ? ['kept', 'task', 'task', 'kept', 'open', 'open'] : ['kept', 'change', 'change', 'kept', 'open', 'open']
 }
 const NOW = {...D[1], what: 'A failed payment shows a notice on every page until it has gone through.', why: 'You asked for this.', was: D[1].what}
 const all = () => marks().length > 6 ? [D[0], NOW, ...D.slice(2), NEW] : D
@@ -274,7 +274,7 @@ function field(p) {
     <textarea rows="${text ? 2 : 2}" aria-label="Your question, or how you want it" placeholder="${asks ? 'Such as: what if two people edit it at once?' : 'Such as: only show it to the owner'}">${text}</textarea>
     ${state === 'limit' ? '<p class="red small" role="alert">Not sent: the 5-hour limit is 87% used, and questions wait from 85%. It resets at 14:00. What you wrote stays here.</p>' : ''}
     ${state === 'gone' ? '<p class="small soft">You can\u2019t ask about this any more. Claude Code deleted the session, as it does after 30 days unless you set another time. You can still say how you want it, and queue that as a new task.</p>' : ''}
-    ${state === 'noTree' ? '<p class="small soft">Its branch is gone from this Mac. The session still knows what it did, but can\u2019t look at the PR\u2019s files.</p>' : ''}
+    ${state === 'noTree' ? '<p class="small soft">Its branch is gone, here and on GitHub. The session still knows what it did, but can\u2019t look at the PR\u2019s files.</p>' : ''}
     <div class="row">${asks ? key('card/asking', 'Ask the session') : ''}${key('card/own', 'Do it like this')}</div>
     ${asks && ['open', 'kept', 'old'].includes(state) ? '<p class="small soft">The first question reads the whole session again, about $1.75 at API prices. More within an hour cost a few cents.</p>' : ''}</div>`
 }
@@ -283,14 +283,15 @@ function card() {
   const prev = n ? `card/${n === 1 ? 'kept' : 'change'}` : 'send/some', next = n === 0 ? 'card/open' : n === 1 ? 'card/answered' : n === 6 ? 'send/some' : 'card/old'
   const other = old ? `<div class="way"><span class="label">If you disagree</span>${d.touches}<p class="small soft">This report doesn\u2019t say what else it could be. Write how you want it, or ask.</p></div>`
     : state === 'changed' ? `<div class="way is"><span class="label">It was</span><p>${d.was}</p></div>`
+    : m === 'task' ? `<div class="way is"><span class="label blue">In a new task</span><p>${d.other}</p><p class="small" style="margin-top:6px"><a class="link" href="#queue/next">Billing settings changes</a></p></div>`
     : m === 'change' ? `<div class="way on"><span class="label amber">What will be sent</span><p>${state === 'own' ? 'Round each line to cents, add up the rounded lines, and do the same in the export.' : d.other}</p>${state === 'sent' ? '' : '<p class="row" style="margin-top:6px"><button class="link">Edit</button><a class="link" href="#card/open">Undo</a></p>'}</div>`
     : `<div class="way"><span class="label">The other way</span><p>${d.other}</p><p class="small soft">${d.touches}</p></div>`
-  const buttons = state === 'sent' ? '<p class="small soft">Your changes are being made now, so this can only be read. It can be marked and asked about again after that.</p>'
+  const buttons = state === 'task' ? '<p class="small soft">The new task makes this change. To change your mind, edit or remove that task.</p>' : state === 'sent' ? '<p class="small soft">Your changes are being made now, so this can only be read. It can be marked and asked about again after that.</p>'
     : `<div class="row">${state === 'changed' ? key('send/none', 'Keep it') + key('card/change', 'Put it back') : `<a class="key ${m === 'kept' ? 'on' : ''}" role="button" aria-pressed="${m === 'kept'}" href="#card/${m === 'kept' ? 'open' : 'open'}" id="keep">${icon('kept')}${m === 'kept' ? 'Kept' : 'Keep it'}</a>`
       + (old ? '' : m === 'change' ? `<span class="key on change" aria-pressed="true">${icon('change')}To change</span>` : key('card/change', `${icon('change')}Do it the other way`))}</div>`
   return [`<nav class="wide strip" aria-label="All decisions">${list.map((x, i) => `<a href="#${i === n ? `card/${state}` : i === 0 ? 'card/kept' : 'card/open'}" ${i === n ? 'aria-current="true"' : ''} title="${x.what}"><i class="${marks()[i]}"></i><span class="sr">Decision ${i + 1}: ${MARK[marks()[i]][0]}</span></a>`).join('')}</nav>`,
     `<article class="panel wide"><div class="card stack"><div class="row"><span class="mono small">Decision ${n + 1} of ${list.length}</span>${chip(word, tone)}${state === 'new' ? chip('New', 'blue') : ''}<span class="small soft">a ${d.size} change</span></div>
-      <h1>${d.what}</h1><p class="why">${d.why}</p>${other}${buttons}</div>${state === 'sent' ? '' : field()}
+      <h1>${d.what}</h1><p class="why">${d.why}</p>${other}${buttons}</div>${['sent', 'task'].includes(state) ? '' : field()}
       <div class="ends">${key(prev, `${icon('back')}Previous`)}${key(next, `Next${icon('go')}`)}</div></article>`]
 }
 
@@ -298,9 +299,9 @@ const lead = (word, tone, name, ...more) => `<div class="wide stack"><div class=
 const row = (ic, name, note, body = '') => `<details class="part"><summary class="fold">${icon('go', 'turn')}${icon(ic)}<h2>${name}</h2><small>${note}</small></summary>${body}</details>`
 const listed = list => `<ul>${list.map(d => `<li>${icon('dot', 'soft')}<div>${d.what}<small>${d.why}</small></div></li>`).join('')}</ul>`
 function task() {
-  const T = {fresh: ['6 open', 'Go through them', 'card/kept'], some: ['1 kept, 2 to change, 3 open', 'Go on', 'card/old'], waiting: ['2 changes sent', 'Look at them', 'send/sent'], back: ['2 kept, 1 changed, 4 open', 'Go on', 'card/not'], failed: ['2 changes not made', 'See what went wrong', 'send/failed']}[state]
-  const waits = state === 'waiting', back = state === 'back'
-  return [lead(waits ? 'Next \u00b7 number 1' : 'Review', waits ? 'soft' : 'blue', 'Billing settings', waits ? `<p>Making 2 changes to its PR goes next, once you\u2019ve been away for 30 minutes.</p><div class="row">${key('send/running', `${icon('run')}Make them now`, 'act')}${key('send/some', 'Take them back')}</div>` : ''),
+  const T = {fresh: ['6 open', 'Go through them', 'card/kept'], some: ['1 kept, 2 to change, 3 open', 'Go on', 'card/old'], waiting: ['2 changes sent', 'Look at them', 'send/sent'], back: ['2 kept, 1 changed, 4 open', 'Go on', 'card/not'], paused: ['2 changes paused', 'Look at them', 'send/paused'], failed: ['2 changes not made', 'See what went wrong', 'send/failed']}[state]
+  const hold = state === 'paused', waits = state === 'waiting' || hold, back = state === 'back'
+  return [lead(hold ? 'Paused' : waits ? 'Next \u00b7 number 1' : 'Review', waits ? 'soft' : 'blue', 'Billing settings', waits ? `<p>${hold ? 'Making 2 changes to its PR is paused, because the 5-hour limit is 86% used. It goes on by itself.' : 'Making 2 changes to its PR goes next, once you\u2019ve been away for 30 minutes.'}</p><div class="row">${key('send/running', `${icon('run')}${hold ? 'Run now' : 'Make them now'}`, 'act')}${key('send/some', 'Take them back')}</div>` : ''),
     waits ? '' : `<section class="panel alert wide body stack"><p>${back ? 'You can see your invoices, change your card and cancel your plan on one page. A failed payment now shows on every page.' : 'You can see your invoices, change your card and cancel your plan on one page.'}</p>
       ${back ? `<p class="small"><b class="blue">1 changed, 1 not changed, 1 new decision</b> <span class="soft">\u00b7 in one new commit, 6 minutes ago</span></p>` : ''}${state === 'failed' ? '<p class="small red">Your 2 changes were not made: the run failed. The PR may have a part of them.</p>' : ''}
       <div class="row">${key('task/' + state, 'Merge', 'act')}${key('task/' + state, 'Open the PR')}</div><p class="small green">All 4 checks passed.</p></section>`,
@@ -314,13 +315,16 @@ const change = (n, text, extra = '') => `<li><span class="mono small soft">${n}<
 const TWO = (a = '', b = '') => `<ul class="lines send">${change(2, D[1].other, a)}${change(3, 'Round each line to cents, add up the rounded lines, and do the same in the export.', b || '<span class="under small soft">With your question and its answer</span>')}</ul>`
 function send() {
   const foot = (...x) => `<div class="body stack">${x.join('')}</div>`, still = '<p class="small soft">2 decisions are still open. They stay as they are.</p>', panel = (...x) => `<section class="panel wide"><div class="head"><h2>Changes</h2><span class="count amber">2</span></div>${x.join('')}</section>`
-  const newTask = key('form/' + (state === 'merged' ? 'merged' : 'open'), 'Queue as a new task', 'act')
+  const newTask = key('form/' + (['merged', 'closed'].includes(state) ? state : 'open'), 'Queue as a new task', 'act')
   const S = {
     some: ['What you want changed', 'All of it goes to the session that made this, which adds it to the same PR.', TWO() + foot(still, `<div class="row">${key('send/running', `${icon('run')}Make them now`, 'act')}${key('send/sent', 'Queue them')}</div>`, '<p class="small soft">Queued, they go before other tasks, once you\u2019ve been away for 30 minutes. It reads the session again, about $1.75 at API prices, and then does the work.</p>')],
     busy: ['What you want changed', 'All of it goes to the session that made this, which adds it to the same PR.', TWO() + foot(still, `<div class="row">${off(`${icon('run')}Make them now`, 'act')}${key('send/sent', 'Queue them')}</div>`, '<p class="small soft">Flag icons is running, and only one task runs at a time. Queued, these go right after it, once you\u2019ve been away for 30 minutes.</p>')],
     phase1: ['What you want changed', 'A new task makes these changes in the same PR.', TWO() + foot(still, `<div class="row">${newTask}</div>`, '<p class="small soft">You can read and change the task before you add it.</p>')],
     sent: ['Your changes go next', 'They start once you\u2019ve been away for 30 minutes, before any other task.', TWO() + foot(`<div class="row">${key('send/running', `${icon('run')}Make them now`, 'act')}${key('send/some', 'Take them back')}</div>`, '<p class="small soft">Until then the PR can\u2019t be merged here.</p>')],
     running: ['Your changes are being made', 'Started at 11:40, 3 min ago. The same session, in the same PR.', TWO() + foot(`<div class="row"><button class="key">${icon('pause')}Pause</button></div>`)],
+    paused: ['Your changes are paused', 'The 5-hour limit is 86% used. They go on by themselves, in the same session.', TWO() + foot(`<div class="row">${key('send/running', `${icon('run')}Run now`, 'act')}${key('send/some', 'Take them back')}</div>`, '<p class="small soft">Taking them back keeps your words. What it has pushed already stays in the PR.</p>')],
+    closed: ['What you want changed', 'The PR was closed without a merge. A new task can start from its branch, and open a new PR.', TWO() + foot(still, `<div class="row">${newTask}</div>`, '<p class="small soft">You can read and change the task before you add it.</p>')],
+    task: ['Your changes are in a new task', 'It makes them in the same PR.', TWO() + foot(still, `<div class="row">${key('queue/next', 'Open the task')}</div>`, '<p class="small soft">If you merge the PR before that task is done, the page asks first.</p>')],
     failed: ['Your changes were not made', 'The run failed after 4 min: the connection to Claude was lost. The PR may have a part of them. The report you read is from before.', TWO() + foot(`<div class="row">${key('send/running', 'Try again', 'act')}${key('send/some', 'Take them back')}${key('send/failed', 'Open the PR')}</div>`)],
     merged: ['What you want changed', 'The PR is merged, so these need a PR of their own.', TWO() + foot(`<div class="row">${newTask}</div>`, '<p class="small soft">You can read and change the task before you add it.</p>')],
     gone: ['What you want changed', 'Claude Code deleted the session that made this. A new one can still make these changes in the same PR.', TWO() + foot(still, `<div class="row">${newTask}</div>`, '<p class="small soft">You can read and change the task before you add it.</p>')]}
@@ -330,22 +334,24 @@ function send() {
 }
 
 function queue() {
-  const run = state === 'running', line = (first, name, under, last) => `<li><a class="line" href="#${under ? 'send/sent' : 'queue/' + state}">${first}<span class="grow"><b>${name}</b>${under ? `<span class="under small soft">${under}</span>` : ''}</span><span class="small soft repo">my-app</span><span class="small soft last">${last}</span>${icon('go')}</a></li>`, n = i => `<span class="n">${i}</span>`
-  return [`<h1 class="wide">${run ? 3 : 3} tasks in the queue</h1>`, run ? `<section class="panel wide row running">${chip('Running', 'green')}<a class="big grow" href="#send/running">Billing settings: 2 changes</a><span class="mono small soft">3 min \u00b7 my-app</span><button class="key">${icon('pause')}Pause</button></section>` : '',
-    `<section class="panel wide"><div class="head"><h2>Next</h2><span class="small soft">drag to reorder</span><span class="count">${run ? 2 : 3}</span></div><ol class="lines">${run ? '' : line(n(1), 'Billing settings: 2 changes', 'You sent these. They go before new tasks', 'Opus, high effort')}${line(n(run ? 1 : 2), 'Export as a file', '', 'Opus, high effort')}${line(n(run ? 2 : 3), 'Flag icons', '', 'Sonnet, medium effort')}</ol></section>`]
+  const run = state === 'running', hold = state === 'paused', line = (first, name, under, last) => `<li><a class="line" href="#${under ? 'send/sent' : 'queue/' + state}">${first}<span class="grow"><b>${name}</b>${under ? `<span class="under small soft">${under}</span>` : ''}</span><span class="small soft repo">my-app</span><span class="small soft last">${last}</span>${icon('go')}</a></li>`, n = i => `<span class="n">${i}</span>`
+  return [`<h1 class="wide">3 tasks in the queue</h1>`, run ? `<section class="panel wide row running">${chip('Running', 'green')}<a class="big grow" href="#send/running">Billing settings: 2 changes</a><span class="mono small soft">3 min \u00b7 my-app</span><button class="key">${icon('pause')}Pause</button></section>` : '',
+    hold ? `<section class="panel wide"><div class="head"><h2>Paused</h2><span class="count">1</span></div><ul class="lines"><li><a class="line" href="#send/paused"><span class="grow"><b>Billing settings: 2 changes</b><span class="under small soft">Paused, because the 5-hour limit is 86% used</span></span><span class="small soft repo">my-app</span>${icon('go')}</a></li></ul></section>` : '',
+    `<section class="panel wide"><div class="head"><h2>Next</h2><span class="small soft">drag to reorder</span><span class="count">${run || hold ? 2 : 3}</span></div><ol class="lines">${run || hold ? '' : line(n(1), 'Billing settings: 2 changes', 'You sent these. They go before new tasks', 'Opus, high effort')}${line(n(run || hold ? 1 : 2), 'Export as a file', '', 'Opus, high effort')}${line(n(run || hold ? 2 : 3), 'Flag icons', '', 'Sonnet, medium effort')}</ol></section>`]
 }
 const form = () => ['<div class="wide stack"><h1>Add a task</h1><p class="soft">Filled in from what you want changed. Nothing is queued until you add it.</p></div>', `<section class="panel wide body fields stack">
   <div class="row"><div class="field"><label for="r">Repo</label><select id="r"><option>my-app</option></select></div><div class="field"><label for="n">Name</label><input id="n" value="Billing settings changes"></div></div>
-  <div class="field"><label for="t">What to do</label><textarea id="t" rows="11">${state === 'merged' ? 'This PR is merged. Make these changes in a new PR.' : 'Make these changes in this PR, on its own branch.'} They are about decisions its worker made.
+  <div class="field"><label for="t">What to do</label><textarea id="t" rows="15">${state === 'merged' ? 'This PR is merged. Make these changes in a new PR.' : state === 'closed' ? 'This PR was closed. Start from its branch, make these changes, and open a new PR.' : 'Make these changes in this PR, on its own branch.'} They are about decisions its worker made.
 
 1. A failed payment shows a notice on the billing page only.
    I want: ${D[1].other}
 
 2. Amounts are rounded once, on the total.
    I want: Round each line to cents, add up the rounded lines, and do the same in the export.
-   Because our accountant adds up the lines on the invoice.</textarea></div>
+   I asked: Our accountant adds up the lines on the invoice. Won\u2019t a cent be missing there?
+   The session said: It can be. With lines of 3.335 and 2.225 the invoice shows 3.34 and 2.23, but a total of 5.56. If somebody adds up the lines, rounding each line is safer. The export then has to do the same, or the two will differ.</textarea></div>
   <div class="field"><label for="s">Sources</label><textarea id="s" rows="2">https://github.com/example/my-app/pull/12</textarea></div>
-  <div class="row"><button class="act">Add to the queue</button><a class="key" role="button" href="#send/${state === 'merged' ? 'merged' : 'gone'}">Discard</a></div></section>`]
+  <div class="row">${key('send/task', 'Add to the queue', 'act')}<a class="key" role="button" href="#send/${state === 'open' ? 'gone' : state}">Discard</a></div></section>`]
 
 const tile = (n, v, tone = '') => `<a class="tile" href="#task/some"><span class="label">${n}</span><span class="mono small ${tone}">${v}</span>${icon('go')}</a>`
 function side() {

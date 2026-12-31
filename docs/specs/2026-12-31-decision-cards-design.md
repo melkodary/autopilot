@@ -11,7 +11,7 @@ These were open. Riskiest first. The last column says what changes if you disagr
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
 | 1 | Questions go to a copy of the session that can only read files. Only the changes you send reach the real one | The copy left the session's file exactly as it was, and could change nothing when told to. See [what was tried](#what-was-tried) | The session answers itself. It then remembers the talk, but also every idea you dropped, and nothing can be asked while it works or is paused |
-| 2 | A question may be asked while another task runs, and also over your marks for starting. It is refused over the marks for pausing | Else you could wait hours for an answer of seconds. A question is one short answer, not a task | It waits for the running task, like everything else |
+| 2 | A question may be asked while another task runs, also when your usage is over "Start below" (70% and 80% unless you changed it). Over "Pause at" (85% and 90%) it is refused | Else you could wait hours for an answer of seconds. A question is one short answer, not a task | It waits for the running task, like everything else |
 | 3 | Sent changes go before new tasks, but after paused ones. "Make them now" starts them at once | They are short, and the PR you want to merge waits for them | They go last, or where you drag them |
 | 4 | "Do it the other way" needs a new line in the worker's report that says what the other way is | Today's "if you disagree" says what a change touches. Only about 20 of the 69 so far also say what to do instead | The button sends "do it the other way", and the session guesses what you mean |
 | 5 | The cards get a screen of their own, not a place inside the report | The arrow keys, the back button and the list at the side then work as they do everywhere. On a phone one card fills the screen | A card with two arrows inside the task's screen. The arrow keys there already go to the next task |
@@ -24,9 +24,9 @@ Your words: "a session agent might decide on some decision that I dont like or w
 with "decisions as cards, where I go next and previous instead of showing them all", and "controls, like interface
 with the agent session discussing it".
 
-A finished task has 4 to 9 decisions, about 6 on average. Today they are one long list, there is no way to tick off what
-you agree with, and to change one you write a new task by hand. That starts a new session, which knows nothing of
-the first.
+A finished task has 4 to 9 decisions, about 6 on average. Today they are one long list, there is no way to tick off
+what you agree with, and to change one you write a new task by hand. That starts a new session, which knows nothing
+of the first.
 
 ## Where this differs from your rough mock
 
@@ -92,6 +92,7 @@ the plain list.
 | To change | "Do it the other way", or "Do it like this" with your own words |
 | Changed | A follow-up run made the change |
 | Not changed | It didn't, and says why. This counts as open |
+| In a new task | You queued the change as a new task. The card links it. If you remove that task, it is "To change" again |
 
 - **"Keep it"** goes to the next open card, or to the overview when there is none. The focus stays on "Keep it", so
   you can go on pressing it. Pressing it on a kept card opens that one again.
@@ -101,6 +102,7 @@ the plain list.
   how you want it". The button isn't there.
 - Marks are saved at once. What you typed and didn't send stays until you leave the page, as in the form.
 - The side lists all decisions with their marks, then "What you want changed". On a phone that comes under the card.
+- **Only finished tasks have cards.** A partly done one shows the plain list, as today.
 
 **The overview**, `#decisions/<task>`, is what you see after the last card, and from "What you want changed":
 
@@ -108,9 +110,10 @@ the plain list.
 - Open decisions are counted, but don't stop you: "3 are still open. They stay as they are."
 - With nothing to change it says "Nothing to change", with "Merge" as on the task's screen.
 
-**Merging.** With changes that aren't sent, "Merge" asks once: "2 changes aren't sent. Merge without them?" While
-sent changes wait, it is refused until they are made or taken back. While they are being made it is refused, as for
-any running task.
+**Merging.** With changes that aren't sent, "Merge" asks once: "2 changes aren't sent. Merge without them?" With
+changes in a new task that isn't done, it asks the same and names that task. While sent changes wait, are paused or
+are being made, it is refused. This goes by the PR, not the task: a review task on the same PR has a "Merge" of its
+own.
 
 ## Behaviour: sending the changes
 
@@ -128,20 +131,24 @@ wasn't part of that. It is told to:
 | | "Make them now" | "Queue them" |
 |---|---|---|
 | Waits until you are away | No | Yes, if that is switched on |
-| Your marks for starting, and the Autopilot switch | Ignored | Hold |
-| Your marks for pausing | Hold | Hold |
+| "Start below" in Settings, and the Autopilot switch | Ignored | Hold |
+| "Pause at" in Settings | Hold | Hold |
 | Results that wait for your review | Ignored: there is no new PR | The same |
 | Another task runs | It can't be pressed, and says what runs | They go once it has ended |
 
 - So "Make them now" is "Run now", with its question before it. "Queue them" is a task that goes first.
-- One run at a time for each task. Until it starts you can press "Take them back", which keeps your marks and words.
+- One run at a time for each task. While it waits or is paused you can press "Take them back", which keeps your
+  marks and words. What a paused run has pushed stays in the PR.
+- A question that is still open is stopped when you send. The button says so: "This stops a question that isn't
+  answered yet."
 - While changes wait or are being made, the cards can be read, but not marked or asked about.
 - It uses the model and effort of the first run, may work as long as a task may, and pauses and goes on as a task
   does.
 
 **In the queue** a sent task leaves "Needs you" and stands first under "Next", as "Billing settings: 2 changes". It
-can't be dragged. While it runs, the page says "Making 2 changes to Billing settings". Then it is back under "Needs
-you". A night shows the run as a row of its own, with its own cost.
+can't be dragged. While it runs, the page says "Making 2 changes to Billing settings". Paused, it stands under
+"Paused", with "Run now" and "Take them back". Once it has ended, the task is back under "Needs you". A night shows
+the run as a row of its own, with its own cost, and its headline counts it apart: "one done, one follow-up failed".
 
 **What comes back:**
 
@@ -157,8 +164,9 @@ you". A night shows the run as a row of its own, with its own cost.
 | It ends | Then |
 |---|---|
 | With a report | The above, also when some changes were not made |
-| By a usage limit, a stop or a pause | It goes on by itself later, in the same session. If you paused it, when you run it |
+| By a usage limit, a stop or a pause | It goes on by itself later, in the same session. If you paused it, when you run it. Cut off twice in a row, it waits for you as in the next line |
 | Failed, or used too much too fast | The first report stays. The overview says what went wrong, that the PR may have a part of the changes, and has "Try again" and "Take them back" |
+| The session can't be opened | The same, but if Claude Code has deleted the session, a new task instead of "Try again" |
 
 ## Behaviour: asking the session
 
@@ -177,8 +185,8 @@ you". A night shows the run as a row of its own, with its own cost.
 
 | When | What happens |
 |---|---|
-| Usage is over a mark for starting | It is answered: you asked for it, as with "Run now" |
-| Over a mark for pausing (85% and 90%), or it can't be read | It isn't sent, and says why. What you wrote stays in the field |
+| Usage is over "Start below" | It is answered: you asked for it, as with "Run now" |
+| Over "Pause at", or it can't be read | It isn't sent, and says why. What you wrote stays in the field |
 | The limit is hit during the answer | The thread says so and when it resets, with "Ask again" |
 | It uses too much too fast | The same brake as for a worker stops it. It counts from when the question began, or the copy would be charged for what the worker used just before it ended |
 | A task runs beside it | Both count. The task may pause a little sooner, and goes on by itself |
@@ -191,20 +199,25 @@ settle there doesn't come back here by itself: write it on the card.
 
 ## When the session can't go on
 
+The worktree is the folder where the task did its work, apart from your own checkout.
+
 | What happened | Asking | Changes |
 |---|---|---|
 | All is there | Yes | The same session |
 | The worktree was removed | Yes, after autopilot has made it again from the branch | The same |
-| The worktree and the branch are gone | Yes, from the repo's folder, and the card says that it can't see the PR's files | A new task |
+| Its branch is open in your own checkout, and the worktree is gone | Yes, from the repo's folder | It isn't started: "Switch your checkout to another branch first." |
+| The worktree is gone, and the branch too, here and on GitHub | Yes, from the repo's folder, and the card says that it can't see the PR's files | A new task |
 | Claude Code deleted the session, after 30 days by default | No, and the card says why. The thread so far stays | A new task |
 | The PR is merged | Yes | A new task, with a PR of its own |
-| The PR is closed without a merge | Yes | A new task. You choose whether it opens a new PR |
-| The task failed, or has a question for you | No cards: "Try again" and "Edit" start it anew, as today | |
+| The PR is closed without a merge | Yes | A new task, which starts from its branch and opens a new PR. You can say otherwise in its text |
+| There is no PR, because the repo isn't on GitHub | Yes | The same session, on its branch. A new task names the branch |
+| The task failed, is partly done, or has a question for you | No cards: "Try again" and "Edit" start it anew, as today | |
 
 **A new task** opens the usual form, filled in: the same repo, a name, the PR's link as its source, and as its text
-the changes with their threads. You read it and add it. If the PR is still open, that worker pushes to the PR's own
-branch, as it does for a review today. So the changes land in the same PR, only from a session that has to read
-itself in first.
+the changes, with your questions and the answers word for word. You read it and add it. The changes are then marked
+"In a new task", so they can't be sent twice. If the PR is still open, that worker pushes to the PR's own branch, as
+it does for a review today. So the changes land in the same PR, only from a session that has to read itself in
+first.
 
 It is offered only when the same session can't go on. If the session turns out to be gone only when the run starts,
 the overview says so and offers it then.
@@ -222,7 +235,8 @@ first, 7 on from the follow-up. So nothing has to be renumbered or matched by it
 **What is kept:**
 
 - `local/decisions/<session>.json`: for each decision its mark, what you want and the thread, and the ID of the
-  copy.
+  copy. The page and the process that answers both write it, so each change reads, changes and writes it under one
+  short lock. Else "Keep it" could undo an answer that arrives at that moment.
 - **The ledger** gets `{"type": "changes", task, session, round, changes}` when you send, and `{"type":
   "changes_back", …}` when you take them back. The claim and the result of the run have the same session and a
   `round`. `store.runs()` and the cost of a run already work with several claims for one session.
@@ -234,11 +248,22 @@ card:
 
 - Sending moves the task's file from `queue/finished/` back to `queue/`, and the end of the run moves it back. Its
   text stays the same, so it is no new version. If the file is gone, a new task is the way.
-- `look.py`: a task with sent changes is ready, before it is looked at as done. Removing it from the queue takes the
-  changes back, and editing it is refused.
+- `look.py`: a task with sent changes is ready, before it is looked at as done. It asks first whether the PR is
+  still open, with `reviewed()`. If not, nothing starts, and the overview offers a new task. Removing it from the
+  queue takes the changes back, and editing it is refused.
 - `tasks.plan()`: paused, then sent changes, then the rest.
+- **The claim and the result take `base` and `branch` from the task's last result.** Without `base`, a stacked PR
+  would no longer be pointed at `main` when the one below is merged.
+- **A pause belongs to its round.** Today a paused run is found by the task's version, which stays the same here. So
+  one that was taken back must not come back when you send again.
 - `worker.launch()` can already resume a session. It gets the changes as its message, a fresh number of hours, and
-  makes a missing worktree again: `git worktree add <path> <branch>`.
+  makes a missing worktree again: `git worktree prune`, then `git worktree add <path> <branch>`, after fetching the
+  branch if only GitHub has it. After a limit or a stop it gets the changes again, with a line that it was cut off.
+- **`Lost` ends the round.** Today it counts as a stop, which would start a session that is gone again and again.
+  Only if its file is gone too is a new task offered.
+- `pausing.py` and `always.py`: the brake counts from when the follow-up began, and the wait after a usage limit is
+  kept for each result, not for each session. Both go by the session today, which was new for each try.
+- `stacking.at_work()` also gives the running task's own PR, which `merging.py` and `catch_up` then leave alone.
 - `store.last_results()` passes over a follow-up without a report, and gives one with a report the status the task
   had. This one place keeps the PR counted as open, and the tasks after it waiting for the right thing.
 - `tidy_up` has to copy `round` too, or a run that was cut off would count as the task's own.
@@ -263,8 +288,8 @@ depends on what the copy is told. `--strict-mcp-config` stays, as for a worker. 
 2 seconds, and only then. The field keeps its element, so what you type stays. Everything goes in as text with
 `el()`. Once the session view hides known kinds of keys, answers go through the same rules.
 
-**Only the page may send.** The new addresses need an `Origin`, as `/merge` does. This stops a worker that calls
-them by mistake, not one that means to.
+**Only the page may send.** The new addresses that change something need an `Origin`, as `/merge` does. Reading
+doesn't: a browser sends none then. This stops a worker that calls them by mistake, not one that means to.
 
 **Docs.** `docs/how-it-works.md` gets a section on changing a decision. "To change something in a PR, queue a new
 task" there and the arrow in the README's drawing change with phase 2.
@@ -283,10 +308,12 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`. The number is the ph
       link and each change word for word, and nothing is queued before you add it.
 - [ ] (1) Given text typed in the field, when the page refreshes itself, then the text, the focus and the cursor
       stay.
-- [ ] (1) Given changes that aren't sent, then "Merge" asks first.
+- [ ] (1) Given changes that aren't sent, then "Merge" asks first. Given changes added as a new task, then their
+      cards say so and link it, they can't be added again, and "Merge" names that task until it is done.
+- [ ] (1) Given a partly done task, then it has the plain list and no cards.
 - [ ] (2) Given 2 sent changes, a paused task and 3 ready ones, then the paused one goes first, the changes second.
-- [ ] (2) Given "Make them now" with autopilot switched off and usage between the marks, then it runs. Given usage
-      over a mark for pausing, then it is refused.
+- [ ] (2) Given "Make them now" with autopilot switched off and usage between "Start below" and "Pause at", then it
+      runs. Given usage over "Pause at", then it is refused.
 - [ ] (2) Given a repo with 2 results waiting for review, then sent changes for one of them still run.
 - [ ] (2) Given a follow-up that ends well, then the worker was started with the task's session, there is one card
       for the task, its report is the new one, the changed decisions say how they are now, and the new ones come
@@ -294,9 +321,20 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`. The number is the ph
 - [ ] (2) Given a follow-up that fails, runs away, is stopped, hits a limit, is paused, or whose script is killed,
       then the task still counts as done with its open PR, a task after it still waits for the merge, and the table
       above holds.
-- [ ] (2) Given a removed worktree, then it is made again from the branch and the same session goes on. Given a
-      removed branch, a deleted session, or a PR merged after sending, then nothing is pushed and the overview
-      offers a new task.
+- [ ] (2) Given a removed worktree, then it is made again from the branch and the same session goes on. The same if
+      the folder was deleted by hand, or the branch is only on GitHub. Given a branch that is gone in both places, a
+      deleted session, or a PR merged after sending, then no worker does the changes, nothing starts again by
+      itself, and the overview offers a new task.
+- [ ] (2) Given a task stacked on another PR, when its changes are made and the lower PR is merged, then its PR is
+      pointed at `main` and brought up to date, as before.
+- [ ] (2) Given changes that were sent, paused and taken back, when others are sent, then the worker gets only the
+      new ones.
+- [ ] (2) Given a build and a review task on one PR, when changes for the build wait or run, then "Merge" is refused
+      on both.
+- [ ] (2) Given a second usage limit in the same session, then it waits for the new reset. Given a worker that used
+      $19 and ended a minute ago, when its changes are made now, then the brake doesn't stop it.
+- [ ] (2) Given a night with a finished task and its failed follow-up, then its headline still counts the task as
+      done.
 - [ ] (2) Given sent changes that wait, then "Merge" is refused, and works again once they are taken back.
 - [ ] (2) Given two follow-ups in a row, then the numbers stay, and each night's row has its own cost.
 - [ ] (3) Given a session, when three questions are asked on two cards, then one copy is made, the answers come in
@@ -304,16 +342,19 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`. The number is the ph
 - [ ] (3) Given a copy, then it was started with only the three tools for reading, for the first question and the
       later ones.
 - [ ] (3) Given a running task, then a question is answered beside it, and the task goes on.
-- [ ] (3) Given usage over a mark for pausing, or usage that can't be read, then nothing is started and the text
-      stays in the field.
+- [ ] (3) Given usage over "Pause at", or usage that can't be read, then nothing is started and the text stays in
+      the field.
 - [ ] (3) Given a worker that used $19 and ended a minute ago, when a question is asked, then the brake doesn't stop
       it.
+- [ ] (3) Given an answer that arrives while "Keep it" is pressed on another card, 50 times in a row, then both are
+      kept.
+- [ ] (3) Given an open question, when changes are sent, then it is stopped first.
 - [ ] (3) Given a question whose process is killed, one of over 5 minutes, and one that you stop, then each says so
       and can be asked again.
 - [ ] (3) Given a follow-up after questions, then its message has the threads, and the next question makes a new
       copy.
-- [ ] (1, 2, 3) Given `<script>` in a decision, a question or an answer, then it shows as text. Given a request
-      without an `Origin`, then it is refused.
+- [ ] (1, 2, 3) Given `<script>` in a decision, a question or an answer, then it shows as text. Given a POST without
+      an `Origin`, then it is refused.
 - [ ] (2, 3) By hand, on a throwaway repo with the real Claude: ask twice, send two changes, and look at the PR.
 - [ ] (1, 2, 3) In a browser: every state of the mockup, by mouse and by keyboard only, at 1280 px and 375 px, dark
       and light.
@@ -369,4 +410,6 @@ Nothing new. The follow-up needs the PR's branch in your checkout or on GitHub, 
   Code first, and then knows less.
 - **Whether the session keeps to its limits** when it is resumed days later. It is started with the same guard and
   settings as before.
+- **A question during an update.** While a task runs, the old version may go on for hours. It doesn't know a copy
+  from a session of yours, so its brake may judge it as one.
 - **From one Mac and one version of Claude Code.**
