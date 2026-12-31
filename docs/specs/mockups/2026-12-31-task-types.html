@@ -218,13 +218,13 @@ const facts = list => `<section class="panel wide body"><dl>${list.map(([k, v]) 
 const part = (title, n, inside = '') => `<details class="part"><summary class="fold">${icon('go')}<h2>${title}</h2><small>${n}</small></summary>${inside}</details>`
 const points = list => `<ul>${list.map(d => `<li>${icon('dot')}<div>${d[0]}<small>${d[1]}<span style="display:block">If you disagree, a ${d[2]} change: ${d[3]}</span></small></div></li>`).join('')}</ul>`
 const report = (what, list) => `<section class="panel wide report">${part('What changed', 1, `<ul><li>${icon('dot')}<div>${what}</div></li></ul>`)}${part('Checks', '2 passed', `<ul><li>${icon('dot')}<div>Every source was opened again</div></li></ul>`)}${list ? part('Decisions it made without you', list.length, points(list)) : ''}</section>`
-const SIDE = [tile('Needs you', 1, 'amber', 'queue'), tile('Next', 2, '', 'queue'), tile('To spec or build', 2, '', 'queue'), tile('Room', '31% · 48%')].join('')
+const SIDE = [tile('Needs you', 2, 'amber', 'queue'), tile('Next', 2, '', 'queue'), tile('To spec or build', 2, '', 'queue'), tile('Room', '31% · 48%')].join('')
 
 function form(old) {
   const t = TYPES[type] || {label: 'What to do', hint: '', src: 'One per line: a path from the repo’s root, or a link.'}
   const value = old ? 'Research the “export” idea and write a spec. Don’t build it.' : ''
   return `<h1 class="wide">${old ? 'Edit “Export”' : 'Add a task'}</h1><form class="panel wide body stack fields" onsubmit="return false">
-  <fieldset><legend>What kind of task</legend><div class="types">${Object.entries(TYPES).map(([k, x]) => `<label class="type"><input type="radio" name="type" value="${k}" ${type === k ? 'checked' : ''} required><span><b>${x.name}</b><span class="small soft">${x.gives}</span></span></label>`).join('')}</div>
+  <fieldset><legend>What kind of task</legend><div class="types">${Object.entries(TYPES).map(([k, x]) => `<label class="type"><input type="radio" name="type" value="${k}" ${type === k ? 'checked' : ''} ${old ? '' : 'required'}><span><b>${x.name}</b><span class="small soft">${x.gives}</span></span></label>`).join('')}</div>
   ${old && !type ? '<p class="small soft">Not set: this task is from before there were types. It runs as it always did, so you don’t have to choose.</p>' : ''}</fieldset>
   ${old ? '' : '<div class="field"><label for="repo">Repo</label><select id="repo"><option>my-app</option><option>my-site</option></select></div>'}
   <div class="field"><label for="task">${t.label}</label><textarea id="task" rows="4" aria-describedby="h-task">${value}</textarea>${t.hint ? `<span class="small soft" id="h-task">${t.hint}</span>` : ''}</div>
@@ -268,19 +268,20 @@ const SCREENS = {
   spec: ['Spec, merged', () => [merged('spec'), SIDE, TITLE], {'': 'One PR', phases: 'Several phases', queued: 'Already queued', gone: 'File is gone'}],
   queued: ['After the button', () => [[lead('Next · number 3', 'soft', META + 'Build', 'Saved searches build', `<p class="text">Build this spec.
 
-I corrected what it assumed. My words win over the file, so change the file too:
-- It says: “At most 20 searches are saved for each person.” Instead: 50, and say so before it is full.</p>`,
+I corrected what it assumed. My words win over the file. Where the file still says otherwise, change it too:
+- It assumed: “At most 20 searches are saved for each person.” Instead: 50, and say so before it is full.</p>`,
     `<div class="row"><button class="act">${icon('run')}Run now</button><button class="key">${icon('edit')}Edit</button><button class="key danger">${icon('remove')}Remove</button></div>`),
     facts([['State', 'Number 3 in line'], ['Type', 'Build'], ['Repo', 'my-app'], ['Led by', 'Opus, high effort'], ['Sources', '<span class="mono">docs/specs/2027-01-04-saved-searches.md</span>']])].join(''), SIDE, 'Saved searches build']],
   queue: ['Queue', () => [['<h1 class="wide">4 tasks in the queue</h1>',
-    group('Needs you', [['<span class="kind blue">Review</span>', 'Offline maps', 'Research', 'Ready to review', 'review']], true),
+    group('Needs you', [['<span class="kind blue">Review</span>', 'Offline maps', 'Research', 'Ready to review', 'review'], ['<span class="kind blue">To read</span>', 'Old packages', 'Custom', 'Its answer', 'read']], true),
     group('Next', [['<span class="n">1</span>', 'Export', '', 'Opus, high effort', 'old'], ['<span class="n">2</span>', 'Dark mode', 'Build', 'Opus, medium effort', 'queued']]),
-    group('Waiting', [['', 'Review pr 12', 'PR review', '2 results in my-app wait for your review'], ['', 'Weekly digest', 'Custom', 'Waits for Dark mode to be merged']]),
+    group('Waiting', [['', 'Review pr 12', 'PR review · 2 results in my-app wait for your review', ''], ['', 'Weekly digest', 'Custom · Waits for Dark mode to be merged', '']]),
     group('Ready to spec or build', [['<span class="kind soft">Spec it</span>', 'Saved searches', 'Research', 'Merged, Mon 4 Jan', 'research'], ['<span class="kind soft">Build it</span>', 'Shortcut keys', 'Spec', 'Merged, Sun 3 Jan', 'spec']]),
     group('Recently done', [['', 'Settings page', 'Build', 'Merged, Sat 2 Jan']])].join(''), tile('Room', '31% · 48%') + lines('Nights', ['Mon', '3 done', 'soft']), 'Queue']],
   home: ['Home', () => [group('Needs you', [['<span class="kind blue">Review</span>', 'Offline maps', '', '', 'review']], true).replace('panel wide', 'panel') + group('Next', [['<span class="n">1</span>', 'Export', '', ''], ['<span class="n">2</span>', 'Dark mode', '', '']]).replace('panel wide', 'panel'),
     lines('Nights', ['Mon', '3 done', 'soft']) + tile('To spec or build', 2, '', 'queue') + tile('Recently done', 1), '']],
-  odd: ['Result that doesn’t fit', () => [review('research', FOUND, 'No checks ran on it.', 'soft', '<p class="small amber">A research task should add one file in docs/research/. This one also changed src/search.js. Look at that before you merge.</p>'), SIDE, TITLE]],
+  odd: ['Result that doesn’t fit', () => [review('research', FOUND, 'No checks ran on it.', 'soft', '<p class="small amber">A research task should add one file in docs/research/. When it finished, this one also changed src/search.js. Look at that before you merge.</p>'), SIDE, TITLE]],
+  read: ['Custom, only a report', () => [[lead('To read', 'blue', META + 'Custom', 'Old packages'), `<section class="panel alert wide body stack"><p>All 42 packages are up to date, and none has a known security problem. So there is nothing to change, and no PR.</p><div class="row"><button class="act">Got it</button></div></section>`, report('Nothing: it only looked', null)].join(''), SIDE, 'Old packages']],
   old: ['Task without a type', () => [form(true), SIDE, 'Export']]}
 
 let at = ''
