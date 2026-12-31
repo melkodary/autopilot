@@ -57,7 +57,7 @@ def decide(task, session, number, mark, want=""):
         raise store.Refused("say how you want it")
     with changing(session) as kept:
         if new := kept.get(str(number), {}).get("task"):
-            raise store.Refused(f"{new} makes this change already. Edit or remove that task")
+            raise store.Refused(f"the task {new} makes this change already. Edit or remove that one")
         kept.pop(str(number), None)
         if mark != "open":
             kept[str(number)] = {"mark": mark} | ({"want": want.strip()} if mark == "change" else {})

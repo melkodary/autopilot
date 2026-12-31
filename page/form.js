@@ -204,7 +204,7 @@ export function formScreen(id, from) {
     return screen(wrong('You are writing another task with changes, which isn\u2019t added yet. The page keeps one at a time.', link('other', changesAt(filling.from), {className: 'act'}, 'Go to that task'),
       el('button', {className: 'key danger', id: 'drop-other', onclick: () => { filling = null; draw(); $('title')?.focus() }}, 'Discard it and write this one')))
   }
-  if (from && !filled(from) && !(filling?.from === from && touched(filling).length)) {
+  if (from && !(filled(from) && queue.became[from]) && !(filling?.from === from && touched(filling).length)) {
     return screen(!marks || checking() ? reading('Add a task', 'Reading what you want changed\u2026') : wrong('There is nothing to change here, or it is in a new task already.', link('back', decisionsAt(from), {className: 'key'}, 'See the decisions')))
   }
   if (id && editing?.id !== id) editing = make(id)
