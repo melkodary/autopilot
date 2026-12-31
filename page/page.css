@@ -48,6 +48,8 @@ header .icon:hover:enabled{background:#26375f;color:inherit}
 .switch[aria-checked=true] i::after{left:21px}
 .switch:disabled{cursor:default}.switch:disabled i{opacity:.5}
 @media(prefers-reduced-motion:reduce){.switch i::after{transition:none}}
+#strip .checking{margin-left:auto;font-size:14px;color:#b6c4dd}
+.blank li{gap:12px;min-height:44px;padding:0 14px}.blank i{height:12px;border-radius:3px;background:var(--line)}
 .link{min-height:44px;padding:0;border:0;background:none;color:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .log{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px 32px;align-items:start;padding-top:24px;padding-bottom:56px}
 .nights button{display:block;width:100%;min-height:56px;padding:8px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left}

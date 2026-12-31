@@ -1,5 +1,5 @@
 // The switch and the line below it, and the list of tasks.
-import {look, program, queue, usage} from './data.js'
+import {look, old, program, queue, usage} from './data.js'
 import {$, COLOUR, date, el, length, post, say} from './dom.js'
 import {addButton} from './form.js'
 import {drag, dragging, moveByKey} from './move.js'
@@ -19,17 +19,18 @@ const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switc
     const problem = await post('/auto', {on})
     say(problem || (on ? 'Autopilot is on.' : queue?.running ? 'Autopilot is off. The running task goes on.' : 'Autopilot is off.'))
     await look()
-    drawQueue()
+    drawTop()
     $('auto')?.focus()
     setTimeout(look, 6000)  // by then it has looked again too
   }}, el('i', {ariaHidden: 'true'}), `Autopilot ${program?.auto ? 'on' : 'off'}`)
 
 // What autopilot does now, and what comes next.
 function state() {
-  const {running: r, paused, tonight} = queue, {on, auto, kind, text = ''} = program || {}, next = paused.find(t => !t.by_owner) || tonight[0]
+  const {running: r, paused, tonight} = queue || {paused: [], tonight: []}, {on, auto, kind, text = ''} = program || {}, next = paused.find(t => !t.by_owner) || tonight[0]
   const task = (kind, t) => el('button', {className: 'link', id: `row-top-${t.id}`, onclick: e => { show('queue'); choose(kind, t.id, e) }}, t.name)
   if (r) return [r.pausing ? 'Pausing ' : 'Working on ', task('running', r), r.pausing ? ' at its next step' : `, for ${length(Math.max(0, Date.now() - r.from))}`, !on || auto ? '' : '. Nothing starts after it']
-  if (kind === 'running') return 'Starting a task'
+  if (!program) return ''
+  if (kind === 'running') return old || !queue ? 'Working on a task' : 'Starting a task'
   if (!on) return 'Not set up to start tasks by itself'
   if (kind === 'stopped') return `${text.replace('Stopped itself:', 'It switched itself off, because')}. Nothing starts by itself`
   if (!auto) return 'Nothing starts by itself'
@@ -38,11 +39,12 @@ function state() {
 }
 
 export function drawTop() {
-  const q = queue, r = q.running
-  $('tab-queue').textContent = `Queue (${q.tonight.length + q.waiting.length + q.paused.length + (r ? 1 : 0)})`
-  addButton.disabled = false
+  const q = queue || {tonight: []}
+  if (queue) $('tab-queue').textContent = `Queue (${q.tonight.length + q.waiting.length + q.paused.length + (q.running ? 1 : 0)})`
+  addButton.disabled = !queue
   $('strip').replaceChildren(el('div', {className: 'wrap row'},
-    toggle(), el('p', {className: 'now'}, state())))
+    toggle(), el('p', {className: 'now'}, state()),
+    old ? el('p', {className: 'checking'}, 'Checking GitHub\u2026') : null))
   $('stopped').replaceChildren(...(program?.stopped_sessions || []).map(s => el('div', {className: 'warning row', style: 'gap:4px 16px;align-items:center'},
     el('span', {style: 'flex:1 1 300px'}, el('b', {}, s.title), ` was stopped: ${s.used}.`),
     el('button', {className: 'act quiet', id: `let-go-${s.session}`, onclick: async e => {
@@ -53,8 +55,8 @@ export function drawTop() {
   const warning = usage?.limits.find(l => l.warning && (l.key !== 'fable' || q.fable_next))?.warning
   $('warning').hidden = !warning || !q.tonight.length
   $('warning').textContent = warning || ''
-  $('meters').hidden = !usage
-  $('meters').replaceChildren(...(usage?.limits.length ? usage.limits.map(l => el('span', {}, `${l.name} ${l.used}%`, meter(l))) : ['Usage unknown']))
+  $('meters').hidden = false
+  $('meters').replaceChildren(...(!usage ? ['Reading usage\u2026'] : usage.limits.length ? usage.limits.map(l => el('span', {}, `${l.name} ${l.used}%`, meter(l))) : ['Usage unknown']))
   $('room').replaceChildren(el('h2', {}, 'Room to run'), ...room(usage))
 }
 
