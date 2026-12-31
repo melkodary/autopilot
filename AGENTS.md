@@ -16,7 +16,7 @@
 
 ## Settled, so leave these alone unless asked
 
-- Workers start with `claude -p`, because scheduled runs have no tool for starting app sessions.
+- Workers start with `claude -p`, because autopilot runs outside the Claude app, with no tool for starting app sessions.
 - The base branch is always `main`, with no detection and no setting.
 - Only the standard library, so it runs from the checkout with nothing to install.
 - The queue skill uses `~/.claude/skills/queue/../../` only in shell commands. File tools shorten that

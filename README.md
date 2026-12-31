@@ -11,7 +11,7 @@ and you merge everything.
    writes one task file in `local/queue/`.
 3. **While you are away**, [always.py](always.py) starts one orchestrator per task
    ([worker.md](agents/worker.md)), each in its own worktree and branch. The orchestrator chooses its
-   own agents. Or, with a nightly task, the dispatcher ([dispatcher.md](agents/dispatcher.md)) does.
+   own agents.
 4. **Read the report**, look at the riskiest decisions, and merge or close each PR. To change
    something, queue a new task that links the PR. A spec that came from an idea is built only when
    you queue it too.
@@ -39,7 +39,7 @@ PR's link in `sources`.
 
 ## Set up
 
-You need a Mac with the Claude desktop app, Claude Code 2.1.349 or later, `gh` and Python 3.11 or later (tested on 3.14). Check
+You need a Mac with Claude Code 2.1.349 or later, `gh` and Python 3.14 or later. Check
 `python3 --version`: the one that comes with macOS is too old.
 
 1. `mkdir -p local && cp config.example.json local/config.json`, then set the folder your repos are in
@@ -49,11 +49,6 @@ You need a Mac with the Claude desktop app, Claude Code 2.1.349 or later, `gh` a
    `off` stops that, and lets a running task finish.
 4. `python3 autopilot.py hook on`, if autopilot may also stop your own sessions when they use far too much too
    fast. It adds one hook to `~/.claude/settings.json`. `hook off` takes it out.
-
-Or let it work at night only: instead of step 3, add a nightly scheduled task in auto mode in the
-Claude app, with the prompt "Read <this folder>/agents/dispatcher.md and follow it. AUTOPILOT is
-<this folder>." A small model is enough. Set `runs_at` in `local/config.json` to its time, which the
-page shows. Use one of the two, not both.
 
 ## Use
 
@@ -76,7 +71,7 @@ page shows. Use one of the two, not both.
 
 | Folder | Holds |
 |---|---|
-| `agents/` | What the overnight agents get: their instructions, settings and guard. And the hook that stops a session |
+| `agents/` | What the workers get: their instructions, settings and guard. And the hook that stops a session |
 | `page/` | The local page |
 | `skills/queue/` | The `/queue` skill and the spec template |
 | `skills/orchestrator/` | How a main session leads agents, in any repo |
@@ -106,22 +101,21 @@ page shows. Use one of the two, not both.
     autopilot and its hook switched on. Without the hook you only get a notification.
     One that you leave is forgotten after a week.
 - It stops itself after two failures in a row, or three usage limits in a row, and tells you.
-- `tasks_per_repo` counts for the nightly run only.
 - A task waits until the files in its `sources` are on `main` (on GitHub, if the repo has a remote).
   A link never makes it wait. Workers can open public pages and what `gh` can reach.
 - With "Start before it is merged" (`stack`), a task starts from the open PR of the task before it, in the
   same repo, once that is done. Its own PR goes into that PR's branch, so it shows only its own changes. A
   stack counts as one result waiting for your review, and is at most three PRs high. Merge from the
   bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it and points
-  them at `main`: every five minutes while its switch is on, else at the start of a nightly run. The page says when to wait before merging the next one. It leaves conflicts to you.
+  them at `main`: every five minutes while its switch is on, else when you run a task yourself. The page says when to wait before merging the next one. It leaves conflicts to you.
 - Finished tasks move to `local/queue/finished/`.
 - A repo is skipped while too many of its results wait for your review, and a task that keeps
   failing waits for you. `limits` in `local/config.json` sets both. Hitting a usage limit, stopping the
   run or pausing it doesn't count as a failure.
-- Tasks you put in order run first, in that order. The rest follow: a run finishes the repo it is
-  on, then goes to the one left longest. `local/queue/order.json` keeps your order.
-- Running a task now ignores the limits per repo and the marks for starting, but not the marks for pausing or what a task waits for. Only one task
-  runs at a time. If one is still going when the night starts, the night waits for it.
+- Tasks you put in order run first, in that order. The rest follow: it finishes the repos it
+  began that day, then goes to the one left longest. `local/queue/order.json` keeps your order.
+- Running a task now ignores how many results wait for your review and the marks for starting, but not the marks for pausing or what a task waits for. Only one task
+  runs at a time.
 - Workers can't merge or push to `main`: [guard.py](agents/guard.py) refuses it, for workers only.
   It catches mistakes. It is not a sandbox.
 - Workers get none of your connectors (Drive, 1Password and so on).
@@ -137,5 +131,4 @@ page shows. Use one of the two, not both.
 - The page is dark or light as your Mac is. The sun or moon at the top right changes it in that browser.
 - The skills are in [skills](skills). `~/.claude/skills` holds a link to each, so moving this folder
   means making those links again.
-- The Mac must be awake with its lid open. On power, a running task keeps it awake. The Claude app must
-  be open for the nightly run only.
+- The Mac must be awake with its lid open. On power, a running task keeps it awake.

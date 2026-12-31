@@ -75,7 +75,7 @@ def sections(result):
 
 def nights():
     config = ap.load_config()
-    claims, ends = ap.events("claim"), {e["run"]: e for e in ap.events("end")}
+    claims, ends = ap.events("claim"), {e["run"]: e for e in ap.events("end")}  # the old nightly runs left a closing note
     runs, now = ap.runs(), ap.running(config)
     out = []
     for run_id in sorted({c["run"] for c in claims} | set(ends), reverse=True)[:14]:
@@ -165,7 +165,7 @@ def where(repo, result):
 
 def queue():
     config = ap.load_config()
-    root, limits, tasks = Path(config["root"]), config["limits"], ap.look(config)
+    root, tasks = Path(config["root"]), ap.look(config)
     states, refs, needs = {t["id"]: t["state"] for t in tasks}, {}, []
     recent = []
     last = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
@@ -201,8 +201,7 @@ def queue():
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     ready, paused = [t for t in tasks if t["state"] == "ready"], [t for t in tasks if t.get("paused") and t["state"] != "running"]
     paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
-    on = always.program()["on"]  # then there is no next night, and no limit per repo
-    now, tonight = ap.running(config), ap.plan(ready, ap.events("claim"), None, float("inf") if on else limits["tasks_per_repo"])
+    now, tonight = ap.running(config), ap.plan(ready, ap.events("claim"), f"{datetime.now():%Y-%m-%d}")
     waiting = [t for t in tasks if t not in tonight and t not in paused and not t["state"].startswith(ap.STUCK)
                and not (now and now["task"] == t["id"])]
 
@@ -211,7 +210,7 @@ def queue():
         return name(id, next((r["name"] for r in config["repos"] if id.startswith(f"{r['name']}-")), ""))
 
     def why(t):
-        text = "on a later run, because the next one has enough for this repo" if t["state"] == "ready" else t["state"]
+        text = t["state"]
         for id in t.get("after", []):
             text = text.replace(f"waits for {id}", f"waits for {called(id)}")
         return text[:1].upper() + text[1:]
@@ -236,11 +235,11 @@ def queue():
 
     def doing(claim):
         t = next((t for t in tasks if t["id"] == claim["task"]), None)
-        return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)), "by_hand": claim["run"].endswith(ap.BY_HAND),
+        return {"id": claim["task"], "repo": claim["repo"], **(about(t) if t else {}), "name": name(claim["task"], claim["repo"]), "from": ms(when(claim)),
                 "pausing": (ap.PAUSES / claim["session"]).exists() or ap.asked(claim["session"]).exists(), "asked": ap.asked(claim["session"]).exists()}
 
     return {"form": form, "edit": edit, "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner"))} for t in paused], "recent": recent[:RECENT],
-            "runs_at": None if on else config["runs_at"], "fable_next": any("fable" in t["model"] for t in tonight),
+            "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
 

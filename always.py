@@ -136,7 +136,7 @@ class Watch:
         files = sorted((str(p), p.stat().st_mtime_ns) for p in [*ap.QUEUE.glob("*.toml"), ap.ORDER, ap.LEDGER, ap.LOCAL / "config.json"] if p.exists())
         if files != self.seen or time.time() - self.looked > GITHUB:
             ready = [t for t in ap.look(config) if ap.can_start(t)]
-            self.found = ap.plan(ready, ap.events("claim"), None, float("inf"))
+            self.found = ap.plan(ready, ap.events("claim"), None)
             self.seen, self.looked = files, time.time()
         return self.found
 
@@ -216,7 +216,7 @@ class Watch:
         """In a session of its own, so that it goes on when this program ends."""
         self.started = len(ap.events("claim"))
         with (ap.LOCAL / "work.log").open("w") as log:
-            self.child = subprocess.Popen([sys.executable, str(ap.ROOT / "autopilot.py"), "work", "--always", "--run", f"{datetime.now():%Y-%m-%d}", *extra],
+            self.child = subprocess.Popen([sys.executable, str(ap.ROOT / "autopilot.py"), "work", "--run", f"{datetime.now():%Y-%m-%d}", *extra],
                                           start_new_session=True, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
 
     def step(self):
@@ -332,7 +332,7 @@ def unload(name):
 
 
 def on(args):
-    config = ap.load_config()
+    ap.load_config()  # says what to do if there is none
     if (ap.ROOT / ".git").is_file():
         sys.exit("this is a worktree, which may be removed. Switch it on from the main checkout")
     if missing := [c for c in ("claude", "gh", "git") if not shutil.which(c)]:
@@ -353,7 +353,7 @@ def on(args):
             off(args)
             sys.exit(f"macOS refused to start it (launchctl bootstrap: {code}), so it is switched off again")
     return {"on": True, "page": "http://localhost:8787",
-            "now": f"Switch off the nightly task in the Claude app, which runs at {config['runs_at']}. If the page was already running in a terminal, stop that one."}
+            "now": "If the page was already running in a terminal, stop that one."}
 
 
 def off(args):
@@ -364,11 +364,11 @@ def off(args):
         ap.append({"type": "off"})
     STATUS.unlink(missing_ok=True)  # or the next `on` would tell of every result in between
     held = ap.controls()["held"]
-    ap.set_controls(held=False)  # or the nightly run would be held for good
+    ap.set_controls(held=False)  # or the next `on` would start nothing
     now, waits = ap.running(ap.load_config()), [t for t in ap.paused() if (ap.QUEUE / f"{t}.toml").exists()]
     said = f"{now['task']} is still running, and ends or pauses by itself." if now else "Nothing is running."
     return {"on": False, "now": said + (f" Still paused: {', '.join(waits)}." if waits else "")} | (
-        {"switch": "It was switched off on the page. That is cleared too, so a nightly run would start tasks again."} if held else {})
+        {"switch": "It was switched off on the page. That is cleared too, so the next `on` starts tasks again."} if held else {})
 
 
 # The page's switch

@@ -58,7 +58,7 @@ def live(now):
 
 
 def save(found):
-    """Keeps a reading, for when the page can't read it, and the last hour's, for `rate`."""
+    """Keeps a reading, for when the page can't read it, and the last hour's, for `runs_out`."""
     now, five = datetime.now().astimezone(), found["five_hour"][0]
     try:
         hour = json.loads((ap.LOCAL / "usage.json").read_text()).get("hour", [])
@@ -84,26 +84,17 @@ def runs_out(found, hour):
     return used + (used - before) / (end - start) * left >= 100
 
 
-def next_run(runs_at, now):
-    hour, minute = map(int, runs_at.split(":"))
-    at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    return at if at > now else at + timedelta(days=1)
-
-
 def last_saved():
-    """The newest reading that the nightly run or `watch` left, or None."""
-    left = [e for e in ap.events("end") if e["usage"]][-1:]
+    """The newest reading that `watch` or a worker's script left, or None."""
     try:
-        left.append(json.loads((ap.LOCAL / "usage.json").read_text()))
+        return json.loads((ap.LOCAL / "usage.json").read_text())
     except (OSError, ValueError):
-        pass
-    return max(left, key=lambda e: datetime.fromisoformat(e["at"]), default=None)
+        return None
 
 
 def usage():
     config, now = ap.load_config(), datetime.now().astimezone()
-    # Switched on, there is no next run to wait for: a limit over its mark matters now.
-    run, found, saved = now if ap.lately() is not None else next_run(config["runs_at"], now), live(now), None
+    found, saved = live(now), None
     if not found:
         saved = last_saved()
         found = {k: (v, None) for k, v in saved["usage"].items()} if saved else {}
@@ -112,9 +103,9 @@ def usage():
         if key not in found:
             continue
         (used, resets), stop, warning = found[key], config["limits"][setting], None
-        if used >= stop and resets and resets > run:
+        if used >= stop and resets and resets > now:
             warning = f"The {name[0].lower() + name[1:] if key != 'five_hour' else name} is {round(used)}% used. {waits} until it resets on {on(resets)}."
-        elif used >= stop and not resets and key != "five_hour":  # that one resets long before the next night
+        elif used >= stop and not resets and key != "five_hour":  # that one may have reset since
             warning = f"The {name[0].lower() + name[1:]} was {round(used)}% used at the last reading. {waits} until it resets."
         limits.append({"key": key, "name": name, "used": round(used), "stop": stop,
                        "resets": resets and on(resets), "warning": warning})

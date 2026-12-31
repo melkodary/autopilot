@@ -1,7 +1,7 @@
 """Pauses a running worker while the owner needs their Claude plan.
 
 `autopilot.py work` looks here while its worker runs, so this holds for every worker, also one of
-"Run now" or of the nightly run, and whether or not `watch` is there. When it is time, it writes a file
+"Run now", and whether or not `watch` is there. When it is time, it writes a file
 that agents/guard.py sees at the worker's next step. The same session goes on later, as the next
 task that `work` picks. One that the owner paused waits until they run it.
 """

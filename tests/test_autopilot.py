@@ -413,7 +413,7 @@ ap.main()"""
         self.assertNotIn("a3", (self.home / "queue/order.json").read_text())
 
     def test_run_ignores_the_limits_but_nothing_else(self):
-        self.limit(unreviewed_per_repo=1, tasks_per_repo=1)
+        self.limit(unreviewed_per_repo=1)
         for id in "tuv":
             self.add(id)
         self.add("w", "--after", "v")
@@ -425,18 +425,15 @@ ap.main()"""
         self.assertIn("can't run now: waits for v", self.call("run", "w"))
         self.assertIn("no task called", self.call("run", "nope"))
 
-    def test_the_night_waits_for_a_task_run_by_hand(self):
+    def test_only_one_task_runs_at_a_time(self):
         self.add("t")
         self.add("u", repo="two")
         by_hand = self.start("run", "t", FAKE="slow")
         self.wait_for("working")
         self.assertIn("another run is at work", self.call("run", "u"))
-        night = self.start("work", "--run", "n")
-        with self.assertRaises(subprocess.TimeoutExpired):
-            night.wait(3)  # it is waiting by then, also on a busy Mac
+        self.assertEqual(self.work()["reason"], "another run is at work")
         by_hand.terminate()
         by_hand.communicate(timeout=20)
-        self.assertEqual(json.loads(night.communicate(timeout=20)[0]), {"waited_for": "t"})
         self.assertEqual(len(self.ledger("claim")), 1)
 
 
@@ -666,7 +663,6 @@ class PullRequests(Base):
     def test_a_pr_and_its_review_count_once(self):
         other = self.URL.replace("7", "8")
         self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/o", "OPEN"]})
-        self.limit(tasks_per_repo=9)
         self.work(PR=self.URL, LEFT="two findings")
         (self.home / "queue/d.toml").unlink()
         self.add("review", "--source", self.URL + "/files")
@@ -685,7 +681,6 @@ class PullRequests(Base):
 
     def test_the_page_lists_what_was_merged_or_closed_lately(self):
         other = self.URL.replace("7", "8")
-        self.limit(tasks_per_repo=9)
         self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/o", "OPEN"]})
         self.work(PR=self.URL)
         self.add("o")
@@ -719,7 +714,6 @@ class Stacking(Base):
     def setUp(self):
         super().setUp()
         self.remote("one")
-        self.limit(tasks_per_repo=99)
         self.pr = {n: f"https://github.com/o/r/pull/{i}" for i, n in enumerate("abcd", 1)}
         self.add("a")
         for before, id in ("ab", "bc", "cd"):
@@ -992,7 +986,7 @@ class StackOddly(Stacking):
         self.add("fix", source=self.pr["b"])
         self.call("order", "fix")
         self.commit_to(self.open["a"][0], "late.txt", "x\n")
-        ran = self.start("work", "--run", "n", "--always", FAKE="wait", PR=self.pr["b"])
+        ran = self.start("work", "--run", "n", FAKE="wait", PR=self.pr["b"])
         self.wait_for("working")
         before = self.remote_git("rev-parse", b["branch"])
         self.catch_up()
@@ -1097,6 +1091,11 @@ class StackOddly(Stacking):
 
 
 class Page(Base):
+    def old_night(self, run, why):
+        """What a nightly run wrote when it closed, before autopilot ran all the time. The page still shows it."""
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write(json.dumps({"type": "end", "run": run, "why": why, "usage": None, "at": "2026-01-01T00:00:00+00:00"}) + "\n")
+
     def test_its_data_survives_a_failed_fetch_and_a_stopped_run(self):
         self.add("t")
         self.work()
@@ -1105,13 +1104,13 @@ class Page(Base):
         self.wait_for("working")
         p.terminate()
         p.communicate()
-        self.call("end", "--run", "n", "--why", "Done.", "--usage", "1", "2", "3")
+        self.old_night("n", "Done.")
         self.git("one", "remote", "add", "origin", str(self.dir / "gone.git"))
         code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps([ui.nights(), ui.queue()]))"
         p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         nights, queue = json.loads(p.stdout)
-        self.assertEqual(nights[0]["headline"], "One finished, one stopped early")
+        self.assertEqual((nights[0]["headline"], nights[0]["summary"]), ("One finished, one stopped early", "Two tasks ran. Done."))
         self.assertEqual([n["title"] for n in queue["needs"]], ["T"])
         self.assertEqual(len(queue["tonight"]), 1)
 
@@ -1227,10 +1226,10 @@ class Page(Base):
         for id in ("one-a", "one-b", "one-c"):
             self.add(id)
         queue = self.ui("ui.queue()")
-        self.assertEqual([t["id"] for t in queue["tonight"]], ["one-a", "one-b"])
-        self.assertTrue(queue["waiting"][0]["ready"] and queue["waiting"][0]["able"])
+        self.assertEqual([t["id"] for t in queue["tonight"]], ["one-a", "one-b", "one-c"])
+        self.assertTrue(all(t["ready"] and t["able"] for t in queue["tonight"]))
         self.assertIsNone(self.ui("ui.set_order(['one-c', 'finished-meanwhile', 'one-a'])"))
-        self.assertEqual([t["id"] for t in self.ui("ui.queue()['tonight']")], ["one-c", "one-a"])
+        self.assertEqual([t["id"] for t in self.ui("ui.queue()['tonight']")], ["one-c", "one-a", "one-b"])
         old = queue["edit"]["one-b"]
         form = {k: old[k] for k in ("sources", "after", "model", "effort", "stamp")} | {"id": "one-b", "task": "Answer: yes", "after": "one-a\none-c"}
         self.assertIsNone(self.ui(f"ui.edit_task({form!r})"))
@@ -1248,18 +1247,16 @@ class Page(Base):
         self.assertIn("by hand", running[0]["label"])
         self.assertNotIn("one-c", running[1]["edit"])
         now = running[1]["running"]
-        self.assertEqual((now["id"], now["name"], now["repo"], now["led"], now["task"], now["by_hand"]),
-                         ("one-c", "C", "one", "Opus, high effort", "Build it.", True))
+        self.assertEqual((now["id"], now["name"], now["repo"], now["led"], now["task"]),
+                         ("one-c", "C", "one", "Opus, high effort", "Build it."))
         os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
         end = time.time() + 20
         while not self.ledger():
             self.assertLess(time.time(), end)
             time.sleep(0.05)
 
-    def usage(self, text=None, runs_at="01:11"):
+    def usage(self, text=None):
         (self.home / "usage").write_text(text or "")
-        self.config["runs_at"] = runs_at
-        self.save_config()
         code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.usage()))"
         found = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
         return found, {l["key"]: l for l in found["limits"]}
@@ -1271,20 +1268,19 @@ class Page(Base):
                 f"Current week (all models): {weekly}% used \u00b7 day 5 of 7 \u00b7 resets {when} (UTC)\n"
                 f"Current week (Fable): {fable}% used \u00b7 resets {when} (UTC)\n")
 
-    def test_live_usage_warns_only_if_it_resets_after_the_next_run(self):
+    def test_live_usage_warns_when_a_limit_is_over_its_mark(self):
         now = datetime.now(timezone.utc)
         found, limits = self.usage(self.text(95, now + timedelta(days=3)))
         self.assertTrue(found["live"])
         self.assertEqual([l["used"] for l in found["limits"]], [16, 95, 10])
         self.assertIn("95% used. Nothing starts until it resets on", limits["weekly"]["warning"])
         self.assertIsNone(limits["fable"]["warning"])
-        soon = (datetime.now() - timedelta(minutes=2)).strftime("%H:%M")  # the next run is almost a day away
-        self.assertIsNone(self.usage(self.text(95, now + timedelta(hours=3)), soon)[1]["weekly"]["warning"])
+        self.assertIsNone(self.usage(self.text(79, now + timedelta(days=3)))[1]["weekly"]["warning"])
         self.assertIn("Fable tasks", self.usage(self.text(5, now + timedelta(days=3), fable=80))[1]["fable"]["warning"])
 
-    def test_usage_falls_back_to_the_last_run(self):
+    def test_usage_falls_back_to_the_last_reading(self):
         self.assertEqual(self.usage()[0]["limits"], [])
-        self.call("end", "--run", "n", "--why", "x", "--usage", "99", "95", "74")
+        (self.home / "usage.json").write_text(json.dumps({"usage": {"five_hour": 99, "weekly": 95, "fable": 74}, "at": "2026-01-01T00:00:00+00:00"}))
         for text in (None, "Usage: plenty left"):
             found, limits = self.usage(text)
             self.assertFalse(found["live"])
@@ -1320,7 +1316,7 @@ class Page(Base):
         def headline():
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/nights") as r:
                 return json.loads(r.read())[0]["headline"]
-        self.call("end", "--run", "n", "--why", "x")
+        self.old_night("n", "x")
         self.assertEqual(headline(), "Nothing ran")
         ui = (copy / "page/ui.py").read_text()
         (copy / "page/ui.py").write_text(ui + "\ndef half(")
@@ -1462,8 +1458,8 @@ class Starting(Watching):
         super().setUp()
         self.add("t")
 
-    def test_tasks_start_one_after_the_other_whatever_the_limit_per_repo(self):
-        self.limit(tasks_per_repo=1, unreviewed_per_repo=9)
+    def test_tasks_start_one_after_the_other(self):
+        self.limit(unreviewed_per_repo=9)
         self.watch()
         self.ended("done")
         self.add("u")
@@ -1540,14 +1536,14 @@ class Holding(Watching):
         code = f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always; print(always.program()['auto'])"
         return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip() == "True"
 
-    def test_switched_off_by_the_owner_also_after_a_restart_and_for_the_night(self):
+    def test_switched_off_by_the_owner_also_after_a_restart_and_for_work(self):
         self.press("ui.actions['/auto']({'on': False})")
         self.watch()
         self.says("Switched off by you")
         self.watchers[-1].kill()
         self.watch()
         self.stays(0)
-        self.watchers[-1].kill()  # so that the night is not told that a run is at work
+        self.watchers[-1].kill()  # so that `work` is not told that a run is at work
         self.assertIn("switched autopilot off", self.work()["reason"])
         self.assertEqual(self.call("run", "t")["status"], "done")
         self.add("u")
@@ -1622,23 +1618,23 @@ class Holding(Watching):
     def test_the_page_says_what_it_does(self):
         def program():
             out = subprocess.run([sys.executable, "-c", f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; "
-                                  "import ui; print(json.dumps([ui.always.program(), ui.queue()['runs_at'], ui.nights()]))"],
+                                  "import ui; print(json.dumps([ui.always.program(), ui.nights()]))"],
                                  env=self.env, capture_output=True, text=True, check=True).stdout
             return json.loads(out)
-        found, runs_at, _ = program()
-        self.assertEqual((found["on"], found["text"], runs_at), (False, "Not switched on", "01:11"))
+        found, _ = program()
+        self.assertEqual((found["on"], found["text"]), (False, "Not switched on"))
         self.transcript("mine/a.jsonl")
         self.watch()
         self.says("you're working")
-        found, runs_at, _ = program()
-        self.assertEqual((found["on"], found["kind"], runs_at), (True, "waiting", None))
+        found, _ = program()
+        self.assertEqual((found["on"], found["kind"]), (True, "waiting"))
         self.assertIn("you're working", found["text"])
         self.press("ui.actions['/auto']({'on': False})")
         self.assertTrue(found["auto"])
-        found, _, _ = program()
+        found, _ = program()
         self.assertEqual((found["on"], found["auto"], found["text"]), (True, False, "Switched off by you"))
         self.assertEqual(self.call("run", "t")["status"], "done")
-        self.assertNotIn("closing note", json.dumps(program()[2]))
+        self.assertNotIn("closing note", json.dumps(program()[1]))
 
 
 class Surviving(Watching):
@@ -1733,7 +1729,7 @@ class Surviving(Watching):
         (self.home / "finish").touch()
         self.assertEqual(p.wait(10), 0)
 
-    def test_the_night_waits_for_a_worker_that_is_being_stopped(self):
+    def test_work_waits_for_a_worker_that_is_being_stopped(self):
         self.fake("stubborn")
         first = self.watch()
         self.wait_for("working")
@@ -1741,7 +1737,7 @@ class Surviving(Watching):
         self.kill_work()
         self.fake("done")
         self.limit(unreviewed_per_repo=9)
-        self.press_pause()  # so that only the night starts something
+        self.press_pause()  # so that only `work` below starts something
         self.watch()
         time.sleep(1)  # into the two seconds it is given to end
         (self.home / "controls.json").unlink()
@@ -1946,7 +1942,7 @@ class PausingByHand(Pauses):
         self.wait_for("working")
         self.press_pause()
         self.assertEqual(json.loads(by_hand.communicate(timeout=20)[0])["status"], "paused")
-        self.assertEqual(self.work()["reason"], "nothing ready")  # the nightly run leaves it to the owner
+        self.assertEqual(self.work()["reason"], "nothing ready")  # it is left to the owner
         self.finish()
         self.assertEqual(self.call("run", "t")["status"], "done")
 
@@ -2015,7 +2011,6 @@ class PausingByHand(Pauses):
         self.assertIn("isn't running any more", self.ui("ui.actions['/pause']({'task': 't', 'on': True})"))
 
     def test_a_paused_task_goes_before_new_ones_and_counts_once(self):
-        self.limit(tasks_per_repo=1)
         self.add("u")
         self.call("order", "t", "u")
         ran = self.start("work", "--run", "n")
@@ -2026,10 +2021,8 @@ class PausingByHand(Pauses):
         self.call("order", "u", "t")
         self.finish()
         found = self.call("next", "--run", "n")
-        self.assertEqual((found["next"]["id"], len(found["held"])), ("t", 1))  # its repo has had its one task
+        self.assertEqual((found["next"]["id"], found["held"]), ("t", []))
         self.assertEqual(self.work()["task"], "t")
-        self.assertIsNone(self.work()["next"])
-        self.limit(tasks_per_repo=2)
         self.assertEqual(self.work()["task"], "u")
         night, = self.ui("ui.nights()")
         self.assertEqual((night["headline"], night["summary"]), ("Two finished", "Two tasks ran. "))
@@ -2351,7 +2344,7 @@ class OnAndOff(Base):
         return {p.name: plistlib.loads(p.read_bytes()) for p in folder.glob("*")} if folder.exists() else {}
 
     def test_on_and_off(self):
-        self.assertIn("nightly", self.switch("on")["now"])
+        self.assertIn("localhost", self.switch("on")["page"])
         jobs = self.agents()
         self.assertEqual(sorted(j["ProgramArguments"][-1] for j in jobs.values()), ["page", "watch"])
         for job in jobs.values():

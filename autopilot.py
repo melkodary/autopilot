@@ -5,12 +5,11 @@
   autopilot.py retry NAME                                   give a stuck task a fresh start
   autopilot.py edit NAME [--task TEXT] [--source X ...]     change a task, which gives it a fresh start
   autopilot.py order NAME [NAME ...]                        run these first, in this order
-  autopilot.py run NAME                                     run a task now, whatever the limits per repo
+  autopilot.py run NAME                                     run a task now, whatever waits for your review
   autopilot.py remove NAME                                  take a task out of the queue
   autopilot.py list                                         every queued task and its state
   autopilot.py next --run ID                                what would run next
   autopilot.py work --run ID                                run that task to its end
-  autopilot.py end  --run ID --why TEXT --usage 5H WEEK FABLE   close the night, for the page
   autopilot.py page [--port N]                              open the page at http://localhost:8787
   autopilot.py on | off                                     let macOS keep it running, or stop that
   autopilot.py go-on                                        start tasks again after it stopped itself
@@ -18,15 +17,14 @@
   autopilot.py hook on | off                                let it stop your own sessions too, or not
   autopilot.py watch                                        what `on` keeps running: starts tasks by itself
 
---run names the night or the day (a date), so the per-repo limit counts within it. The ledger is
-append-only. This script writes nothing to a repo itself, apart from `git fetch`.
+--run names the day (a date), which the page groups the tasks by. The ledger is append-only. In a repo this
+script itself only fetches, adds worktrees, and updates the branches of stacked PRs.
 """
 import argparse
 import errno
 import fcntl
 import hashlib
 import json
-import math
 import os
 import re
 import signal
@@ -75,7 +73,7 @@ def listed(what, items):
     return {"type": "array", "description": what, "items": items}
 
 
-# What a worker hands back. The page and the nightly report are both made from this. Claude Code refuses
+# What a worker hands back. The page is made from this. Claude Code refuses
 # a report that doesn't fit, so its sections are always there. Lengths are only asked for: a worker that
 # kept breaking a hard limit would end with no report at all.
 REPORT = fields(
@@ -615,24 +613,20 @@ def can_start(task):
     return task["state"] == "ready" or task["state"].startswith("paused, ")
 
 
-def started(claims, run_id):
-    """How many tasks of each repo a run has started. One that was paused and went on counts once."""
-    return Counter({c["session"]: c["repo"] for c in claims if c["run"] == run_id}.values())
-
-
-def plan(ready, claims, run_id, per_repo):
-    """The ready tasks in the order a run takes them: first what was paused, whatever the limit per
-    repo, since it has begun. Then the ones the owner put in order. For the rest, it finishes the repo it is on, then goes to the one left longest, oldest task first."""
+def plan(ready, claims, run_id):
+    """The ready tasks in the order a run takes them: first what was paused, since it has begun. Then the ones
+    the owner put in order. For the rest, it finishes the repo it is on, then goes to the one left longest,
+    oldest task first."""
     rank = {name: i for i, name in enumerate(load_order())}
-    used = started(claims, run_id)
+    begun = {c["repo"] for c in claims if c["run"] == run_id}
     seen = {c["repo"]: c["at"] for c in claims}
     order = sorted((t for t in ready if t.get("paused")), key=lambda t: t["paused"]["at"])
     left = [t for t in ready if not t.get("paused")]
-    while free := [t for t in left if used[t["repo"]] < per_repo]:
-        task = min(free, key=lambda t: (rank.get(t["id"], len(rank)), not used[t["repo"]], seen.get(t["repo"], "")))
+    while left:
+        task = min(left, key=lambda t: (rank.get(t["id"], len(rank)), t["repo"] not in begun, seen.get(t["repo"], "")))
         left.remove(task)
         order.append(task)
-        used[task["repo"]] += 1
+        begun.add(task["repo"])
     return order
 
 
@@ -654,14 +648,11 @@ def cmd_next(args):
         if not task.get("able"):
             sys.exit(f"{only} can't run now: {task['state']}")
         return chosen(task, [])
-    claims, held, ready = events("claim"), [], []
-    per_repo = math.inf if getattr(args, "always", False) else config["limits"]["tasks_per_repo"]
+    held, ready = [], []
     for t in look(config):
-        tonight, go = started(claims, args.run)[t["repo"]], can_start(t)
+        go = can_start(t)
         if go and any(name in t["model"] for name in args.skip):
             go, t["state"] = False, f"{t['model']} is over its usage limit"
-        if go and tonight >= per_repo and not t.get("paused"):
-            go, t["state"] = False, f"{t['repo']} reached its limit for this run"
         if go:
             ready.append(t)
         else:
@@ -669,7 +660,7 @@ def cmd_next(args):
     if not ready:
         return {"next": None, "reason": "nothing ready", "held": held}
 
-    return chosen(plan(ready, claims, args.run, per_repo)[0], held)
+    return chosen(plan(ready, events("claim"), args.run)[0], held)
 
 
 def slug(name):
@@ -977,13 +968,6 @@ def cmd_work(args):
     if not lock and (left := left_behind()) and not any(at_work(c) for c in left):
         lock = take_lock(3 * GRACE)  # `watch` holds it to stop a worker whose script is gone
     if not lock:
-        now = running(config)
-        if now and now["run"].endswith(BY_HAND) and not by_hand:
-            # A task the owner started must not cost them the night. Usage has changed since, so
-            # this goes back to the dispatcher instead of on to a task.
-            with LEDGER.open("a") as wait:
-                fcntl.flock(wait, fcntl.LOCK_EX)
-            return {"waited_for": now["task"]}
         return {"next": None, "reason": "another run is at work"}
     if not by_hand and controls()["held"]:
         return {"next": None, "reason": "the owner switched autopilot off on the page"}
@@ -1002,7 +986,7 @@ def cmd_work(args):
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, interrupted)
 
-    if not getattr(args, "always", False):  # `watch` does this itself, all the time
+    if by_hand:  # `watch` does this itself, all the time, but it may be off
         stacking.catch_up(config)
     while True:
         found = cmd_next(args)
@@ -1080,12 +1064,6 @@ def cmd_run(args):
     return found if "status" in found else sys.exit(found["reason"])
 
 
-def cmd_end(args):
-    append({"type": "end", "run": args.run, "why": args.why,
-            "usage": dict(zip(("five_hour", "weekly", "fable"), args.usage)) if args.usage else None})
-    return {"ok": True}
-
-
 def cmd_go_on(args):
     append({"type": "go_on"})
     return {"ok": True}
@@ -1134,15 +1112,10 @@ def main():
         s = sub.add_parser(name)
         s.add_argument("--run", required=True)
         s.add_argument("--skip", action="append", default=[], help="a model to leave out, such as fable")
-        s.add_argument("--always", action="store_true", help="without the limit per repo, which is for a night")
     for name in ("on", "off", "watch", "go-on"):
         sub.add_parser(name)
     sub.add_parser("let-go").add_argument("session", nargs="?")
     sub.add_parser("hook").add_argument("how", choices=("on", "off"))
-    s = sub.add_parser("end")
-    s.add_argument("--run", required=True)
-    s.add_argument("--why", required=True)
-    s.add_argument("--usage", type=float, nargs=3)
     s = sub.add_parser("add")
     s.add_argument("--repo", required=True)
     s.add_argument("--id", required=True, help="a short name, such as my-app-dark-mode")
@@ -1169,7 +1142,7 @@ def main():
     s.add_argument("--port", type=int, default=8787)
     args = p.parse_args()
     done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "edit": cmd_edit, "order": cmd_order,
-            "run": cmd_run, "retry": cmd_retry, "remove": cmd_remove, "end": cmd_end, "page": cmd_page,
+            "run": cmd_run, "retry": cmd_retry, "remove": cmd_remove, "page": cmd_page,
             "go-on": cmd_go_on, "let-go": cmd_let_go, "hook": cmd_hook, "on": cmd_always, "off": cmd_always, "watch": cmd_always}[args.cmd](args)
     json.dump(done, sys.stdout, indent=2)
     print()

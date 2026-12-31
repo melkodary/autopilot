@@ -2,7 +2,8 @@
 
 **Status:** the plan was approved on 30 December 2026. The answers below were assumed and are the
 owner's to correct. Built in two PRs: this spec first, then
-[pausing](2026-12-30-usage-limiter-design.md).
+[pausing](2026-12-30-usage-limiter-design.md). The nightly run, its dispatcher, `runs_at` and
+`tasks_per_repo` were removed on 31 December 2026, so what is said of them below is history.
 
 **Answers assumed, riskiest first**
 
