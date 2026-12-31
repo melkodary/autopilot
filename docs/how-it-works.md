@@ -34,7 +34,8 @@ Only one task runs at a time. With the switch on, the next one starts once all o
 - **Fewer than two results in its repo wait for your review.** Without a PR, a branch counts as merged once
   `main` has its changes, also after a squash. If one keeps counting as waiting, delete the branch.
 
-The page says what it waits for. Switching autopilot off lets a running task finish.
+The page says what it waits for, and counts down the minutes until you count as away. Switching autopilot off lets a
+running task finish.
 
 **Order.** Paused tasks go on first. Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
 it finishes the repos it began that day, then goes to the one left longest.

@@ -74,6 +74,11 @@ class Watching(Base):
         except FileNotFoundError:
             return ""
 
+    def program(self):
+        """What the page is told about it."""
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import always; print(json.dumps(always.program()))"
+        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+
     def says(self, text):
         self.until(lambda: text in self.said(), f"says {text!r}")
 
@@ -113,6 +118,38 @@ class Starting(Watching):
         self.stays(0)
         self.transcript("mine/a.jsonl", minutes=45, touched=1)  # changed since, but not by a request
         self.ended("done")
+
+    def test_it_says_when_the_next_task_starts(self):
+        def starts():
+            return json.loads((self.home / "watch.json").read_text()).get("starts")
+        for name, minutes in (("a", 20), ("b", 10), ("c", 25)):  # the newest one counts, wherever it is found
+            self.transcript(f"mine/{name}.jsonl", minutes=minutes)
+        self.watch()
+        self.says("you're working")
+        self.assertAlmostEqual(starts(), time.time() + 20 * 60, delta=30)
+        self.assertAlmostEqual(self.program()["starts"], starts() * 1000, delta=1)
+        self.transcript("mine/a.jsonl")
+        self.until(lambda: starts() > time.time() + 29 * 60, "back to the full time")
+        self.limit(owner_away_minutes=60)
+        self.until(lambda: starts() > time.time() + 59 * 60, "the time in the settings")
+        (self.dir / "transcripts").rename(self.dir / "moved")
+        self.says("can't tell whether you're working")
+        self.assertIsNone(starts())
+        (self.dir / "moved").rename(self.dir / "transcripts")
+        self.says("you're working")
+        self.use(95)
+        self.feature(wait_until_away=False)
+        self.says("Waiting for the weekly limit")
+        self.assertIsNone(starts())
+
+    def test_the_page_can_read_what_an_older_watch_wrote(self):
+        self.watch()
+        self.ended("done")
+        self.says("Nothing to do")
+        self.watchers[0].send_signal(signal.SIGSTOP)  # it still holds its lock
+        (self.home / "watch.json").write_text(json.dumps({"kind": "waiting", "text": "Waiting: you're working", "results": 1}))
+        found = self.program()
+        self.assertEqual((found["kind"], found["starts"]), ("waiting", None))
 
     def test_the_owner_can_let_tasks_start_while_they_work(self):
         self.transcript("mine/a.jsonl")

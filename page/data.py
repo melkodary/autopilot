@@ -239,7 +239,7 @@ def queue():
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
     return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not (now and now["task"] == t["id"])]),
-            "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner"))} for t in paused],
+            "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
             "recent": recent, "became": became, "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}

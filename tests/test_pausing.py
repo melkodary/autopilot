@@ -124,6 +124,16 @@ class Pausing(Pauses):
         said = subprocess.check_output([sys.executable, "-c", code], env=self.env | {"AUTOPILOT_CHECK": "99"}, text=True)
         self.assertEqual(said.splitlines(), ["None", "your usage can't be read"])  # not at the first
 
+    def test_a_paused_task_that_cannot_go_on_is_not_the_next(self):
+        self.pause()
+        self.watchers[-1].kill()  # or it would go on with the task, once the pause isn't the owner's
+        self.watchers[-1].wait()
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text().replace('"by_owner": true', '"by_owner": false'))
+        self.assertFalse(self.ui("data.queue()")["paused"][0]["waits"])
+        self.git("one", "remote", "add", "origin", str(self.dir / "gone.git"))
+        self.assertTrue(self.ui("data.queue()")["paused"][0]["waits"])
+
     def test_the_last_hours_rate_pauses_it_only_when_the_owner_is_back(self):
         def an_hour_of_use():  # whether it stayed: the program may just be writing back what it read before
             draft, file = self.home / "usage.json.next", self.home / "usage.json"

@@ -1,6 +1,6 @@
 // A task from the queue, and what can be done with it.
 import {ask, editAt, go, here, nightAt, taskAt} from './address.js'
-import {changed, checking, nights, program, queue, trouble} from './data.js'
+import {changed, checking, countdown, nights, program, queue, trouble, upNext} from './data.js'
 import {draw} from './deck.js'
 import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, since, title, upper, wrong} from './dom.js'
 import {forgetPrs, mergedNote, mergeParts} from './merge.js'
@@ -56,9 +56,8 @@ const runButton = t => starting === t.id ? spinning(t, 'Starting\u2026')
 const spinning = (t, label) => el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('spin', 'spin'), label)
 const editLink = (t, label, className) => queue.edit[t.id] ? link(`edit-${t.id}`, editAt(t.id), {className}, icon('edit'), label) : null
 
-export const AWAY = /^Waiting: you're working\. Starts /
 // When a paused task goes on: what the program waits for now.
-const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?.auto ? {running: 'After the task that runs now'}[program.kind] || upper(program.text.replace(AWAY, ''))
+const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?.auto ? {running: 'After the task that runs now'}[program.kind] || (!countdown() ? upper(program.text) : upNext()?.id === t.id ? upper(countdown()) : t.waits ? null : `After \u201c${upNext()?.name}\u201d`)
   : program?.on ? 'When you press \u201cRun now\u201d, or switch autopilot on' : 'When you press \u201cRun now\u201d'
 
 const tools = t => el('div', {className: 'row'},

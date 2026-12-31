@@ -1,5 +1,5 @@
 // The whole queue, in groups.
-import {checking, queue, trouble} from './data.js'
+import {checking, countdown, queue, trouble, upNext} from './data.js'
 import {taskAt} from './address.js'
 import {draw} from './deck.js'
 import {$, HOW_TO_ADD, chip, date, el, icon, label, link, panel, put, reading, since, title, upper, wrong} from './dom.js'
@@ -37,7 +37,7 @@ const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Fai
 const review = n => n.left.length ? 'Left for you' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
 const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), n.ask, SHORT[n.kind] || review(n)],
-  next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), '', t.led], paused: t => [null, t.note], waiting: t => [null, t.note],
+  next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), '', t.led], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
   done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
 
 function grip(t) {

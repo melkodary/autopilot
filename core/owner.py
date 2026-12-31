@@ -27,12 +27,14 @@ def last_request(path):
 
 
 def active(minutes):
-    """Whether the owner used Claude Code in the last minutes. Raises OSError if that can't be told."""
+    """When the owner last used Claude Code, or None if not in the last minutes. Raises OSError if that can't be told."""
     since, seen = time.time() - minutes * 60, False
+    latest = since
     workers = {c["session"] for c in store.events("claim")}
 
     def fail(err):
-        raise err
+        if not isinstance(err, FileNotFoundError):  # else cleaned up meanwhile
+            raise err
     for folder, _, files in os.walk(TRANSCRIPTS, onerror=fail):
         for file in files:
             if not file.endswith(".jsonl"):
@@ -44,10 +46,10 @@ def active(minutes):
             if workers & {inside.stem, *inside.parts} or "-worktrees-autopilot-" in inside.parts[0]:
                 continue
             try:
-                if path.stat().st_mtime > since and last_request(path) > since:
-                    return True
+                if path.stat().st_mtime > latest:  # else it can't hold a later one
+                    latest = max(latest, last_request(path))
             except FileNotFoundError:
                 pass  # cleaned up meanwhile
     if not seen:
         raise FileNotFoundError("there are no transcripts")
-    return False
+    return latest if latest > since else None

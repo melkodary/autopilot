@@ -1,6 +1,6 @@
 // What the server says, and reading it again.
 import {draw} from './deck.js'
-import {STOPPED} from './dom.js'
+import {STOPPED, length} from './dom.js'
 import {dragging, moves} from './move.js'
 import {unsent} from './unsent.js'
 
@@ -13,6 +13,11 @@ let version = null, stale = true, loading = false, loads = 0, pressed = 0
 // Whether the queue that is being read may hold what the one shown here doesn't.
 export const checking = () => stale && !trouble
 
+// What starts next by itself: paused tasks go on first.
+export const upNext = () => queue && (queue.paused.find(t => !t.by_owner && !t.waits) || queue.tonight[0])
+// While the next task waits only for you to be away: how long that still takes, in whole minutes. Else nothing.
+export const countdown = () => program?.starts ? `in ${length(Math.max(1, Math.ceil((program.starts - Date.now()) / 6e4)) * 6e4)}` : ''
+
 export async function look() {
   try {
     const r = await fetch('/program'), before = JSON.stringify(program)
@@ -21,7 +26,7 @@ export async function look() {
     // A task started or ended since the queue was read.
     const behind = queue && program.on && (program.kind === 'running') !== !!queue.running
     if (behind && !loading && !dragging) load()
-    if (before !== JSON.stringify(program)) draw()
+    if (program.starts || before !== JSON.stringify(program)) draw()  // a countdown goes on while the answer stays the same
   } catch {}  // load() says so when the page is gone
 }
 

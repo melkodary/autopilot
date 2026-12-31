@@ -43,6 +43,7 @@ class Watch:
         self.child, self.started, self.found, self.seen = None, None, None, None
         self.usage, self.usage_at, self.active_at, self.active, self.tried, self.gives_way = None, 0, 0, None, 0, False
         self.limited, self.looked, self.broken, self.caught_up = {}, 0, 0, 0
+        self.starts = None  # when the next task starts if the owner stays away, in seconds
         self.said = store.read_json(STATUS) or {}
 
     def say(self, kind, text):
@@ -54,7 +55,7 @@ class Watch:
                     notify(*ended(r))
         if kind == "stopped" and self.said.get("kind") != "stopped":
             notify("Autopilot stopped itself", text)
-        now = {"kind": kind, "text": text, "results": len(results)}
+        now = {"kind": kind, "text": text, "results": len(results), "starts": self.starts}
         if now != self.said:
             self.said = now
             store.write_whole(STATUS, json.dumps(now))
@@ -109,6 +110,7 @@ class Watch:
 
     def decide(self):
         """One look. Returns what to say, or the arguments to start a task with."""
+        self.starts = None
         config, controls = store.load_config(), store.controls()
         busy = self.busy()
         if not controls["held"] and time.time() - self.caught_up > GITHUB:  # also while a task runs, which takes hours
@@ -137,6 +139,7 @@ class Watch:
             if config["features"]["wait_until_away"]:
                 return "waiting", f"Waiting: can't tell whether you're working ({err.strerror or err})"
         if self.active and config["features"]["wait_until_away"]:
+            self.starts = self.active + away * 60
             return "waiting", f"Waiting: you're working. Starts when you've been away for {away} minutes"
         # A limit over its mark stays so until it resets, so there is no hurry before that.
         resets = [reset for _, reset in self.over(config, self.usage or {})]
@@ -207,6 +210,7 @@ def watching():
 
 def program():
     """What the page says about it."""
+    starts = None
     on, controls, said = (AGENTS / f"{NAMES['watch']}.plist").exists(), store.controls(), store.read_json(STATUS) or {}
     alive, why = watching(), store.stopped_itself()
     if not alive:
@@ -220,9 +224,9 @@ def program():
     elif said.get("kind") in (None, "held", "stopped"):  # the owner just changed that
         kind, text = "waiting", "Looking for the next task"
     else:
-        kind, text = said["kind"], said["text"]
+        kind, text, starts = said["kind"], said["text"], said.get("starts")  # an older `watch` doesn't say when
     # `on` is whether macOS runs it, `auto` whether it starts tasks: the switch on the page.
-    return {"on": on or alive, "kind": kind, "text": text, "stopped_sessions": brake.stopped(),
+    return {"on": on or alive, "kind": kind, "text": text, "starts": starts and int(starts * 1000), "stopped_sessions": brake.stopped(),
             "auto": (on or alive) and not controls["held"] and not why}
 
 
