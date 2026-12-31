@@ -1,5 +1,6 @@
 // What a worker reported, the same for a night and for the queue.
-import {clock, date, el, icon, outside, panel, several} from './dom.js'
+import {progress} from './decisions.js'
+import {clock, date, el, icon, outside, panel, link, several} from './dom.js'
 
 export const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
 
@@ -29,13 +30,22 @@ function checks(t) {
     }))
 }
 
+// A finished task has a card for each decision. The list stays, folded.
+function decisions(t) {
+  const list = t.decisions.map(d => point('dot', 'soft', d.what, [d.why, el('span', {style: 'display:block'}, `If you disagree${d.size ? `, a ${d.size} change` : ''}: ${d.if_you_disagree}`)])), name = 'Decisions it made without you'
+  if (!t.cards) return section(t, 'decisions', name, t.decisions.length || (t.reported ? 'None reported' : ''), list)
+  const far = progress(t), key = `${t.id ?? t.from} ${t.name} decisions`
+  return el('div', {className: 'part decided'}, el('div', {className: 'fold'}, icon('decisions'), el('h2', {}, name), el('small', {}, list.length)),
+    far ? el('div', {className: 'row'}, el('span', {className: 'grow small soft'}, far.text), link('decide', far.to, {className: 'key'}, far.label, icon('go'))) : null,
+    el('details', {open: folds[key] ?? false, ontoggle: e => { folds[key] = e.currentTarget.open }}, el('summary', {className: 'link', id: 'part-decisions'}, 'Show them as a list'), el('ul', {}, list)))
+}
+
 // What the worker reported, the same for a night and for the queue.
 export const reported = t => [
   section(t, 'left', 'Left for you', t.left.length || '', t.left.map(l => point('todo', 'soft', l)), true),
   section(t, 'changes', 'What changed', t.changes.length || '', t.changes.map(c => point('dot', 'soft', c))),
   checks(t),
-  section(t, 'decisions', 'Decisions it made without you', t.decisions.length || (t.reported ? 'None reported' : ''),
-    t.decisions.map(d => point('dot', 'soft', d.what, [d.why, el('span', {style: 'display:block'}, `If you disagree${d.size ? `, a ${d.size} change` : ''}: ${d.if_you_disagree}`)]))),
+  decisions(t),
   section(t, 'noticed', 'Noticed, not fixed', t.noticed.length || '', t.noticed.map(n => point('noticed', 'amber', n)))]
 
 export const prLink = (t, className = 'act') => t.pr ? outside(t.id ? `pr-${t.id}` : 'pr', t.pr, className, 'Open the PR') : null

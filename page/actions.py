@@ -8,13 +8,14 @@ from pathlib import Path
 
 import always
 import brake
+import decisions
 import look
 import merging
 import say
 import store
 import taskfile
 import tasks
-from data import about, answers, choices, editable, name, stamp
+from data import about, answers, choices, editable, marks, name, stamp
 
 
 def open_task(task_id):
@@ -50,9 +51,16 @@ def change(command, **args):
 
 
 def add_task(form):
-    """Puts the new task's id into the form as its `answer`, for the page to open it."""
+    """Puts the new task's id into the form as its `answer`, for the page to open it. If the form was filled in with
+    `changes` to decisions, they are noted as being in this task."""
     def add(**task):
-        form["answer"] = tasks.add(**task)["queued"]
+        def new():
+            form["answer"] = tasks.add(**task)["queued"]
+            return form["answer"]
+        if changes := form.get("changes"):
+            decisions.hand_over(changes["task"], changes["session"], changes["asked"], new)
+        else:
+            new()
     repo, id = form["repo"], tasks.slug(form["name"])
     if id and not id.startswith(f"{tasks.slug(repo)}-"):
         id = f"{repo}-{id}"
@@ -101,6 +109,16 @@ def run_now(task_id):
     return None
 
 
+def decide(sent):
+    """Its answer is what is kept of the decisions in this report. The queue stays as it is."""
+    try:
+        decisions.decide(sent["task"], sent["session"], sent["number"], sent["mark"], sent.get("want", ""))
+    except store.Refused as err:
+        return f"{say.upper(str(err))}."
+    sent["answer"] = json.dumps(marks().get(sent["session"], {}))
+    return None
+
+
 def merge(sent):
     """Merges the task's PR. Its answer is why main was not pulled after it, or nothing."""
     try:
@@ -146,4 +164,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/decide": decide, "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

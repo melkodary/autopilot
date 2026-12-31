@@ -1,6 +1,7 @@
 # Decision cards, and a way to discuss them with the session
 
-**Status:** draft, written by a worker on 31 December 2026. Not approved and not built. Open the
+**Status:** approved by the owner on 31 December 2026, with the assumed answers as written. [Phase 1](#phases) was built the same
+day. Phases 2 and 3 are not built. Open the
 [mockups](mockups/2026-12-31-decision-cards.html) in a browser: the yellow bar switches between the screens, their
 states, and dark and light. The mockups are the reference for the look, and this spec for the behaviour.
 
@@ -298,19 +299,19 @@ task" there and the arrow in the README's drawing change with phase 2.
 
 With the tests' stand-ins and a temporary `AUTOPILOT_HOME`. The number is the phase that a check belongs to:
 
-- [ ] (1) Given a report with 6 decisions, when you keep 2, change 1 and reload, then all marks and words are still
+- [x] (1) Given a report with 6 decisions, when you keep 2, change 1 and reload, then all marks and words are still
       there, and the task's screen says "2 kept, 1 to change, 3 open".
-- [ ] (1) Given an open card, when "Keep it" is pressed by keyboard, then the next open card shows with the focus on
+- [x] (1) Given an open card, when "Keep it" is pressed by keyboard, then the next open card shows with the focus on
       "Keep it". After the last one the overview shows.
-- [ ] (1) Given a report from before this, then the card has no "Do it the other way", and your own words can be
+- [x] (1) Given a report from before this, then the card has no "Do it the other way", and your own words can be
       sent.
-- [ ] (1) Given changes and a PR that is open, merged or closed, then the new task's form has the repo, the PR's
+- [x] (1) Given changes and a PR that is open, merged or closed, then the new task's form has the repo, the PR's
       link and each change word for word, and nothing is queued before you add it.
-- [ ] (1) Given text typed in the field, when the page refreshes itself, then the text, the focus and the cursor
+- [x] (1) Given text typed in the field, when the page refreshes itself, then the text, the focus and the cursor
       stay.
-- [ ] (1) Given changes that aren't sent, then "Merge" asks first. Given changes added as a new task, then their
+- [x] (1) Given changes that aren't sent, then "Merge" asks first. Given changes added as a new task, then their
       cards say so and link it, they can't be added again, and "Merge" names that task until it is done.
-- [ ] (1) Given a partly done task, then it has the plain list and no cards.
+- [x] (1) Given a partly done task, then it has the plain list and no cards.
 - [ ] (2) Given 2 sent changes, a paused task and 3 ready ones, then the paused one goes first, the changes second.
 - [ ] (2) Given "Make them now" with autopilot switched off and usage between "Start below" and "Pause at", then it
       runs. Given usage over "Pause at", then it is refused.

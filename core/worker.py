@@ -52,6 +52,7 @@ REPORT = fields(
     decisions=listed("every choice the task, its sources or the guide did not settle, riskiest first", fields(
         what=text("what you decided, in one short sentence"),
         why=text("the reason, in one sentence"),
+        other_way=text("the best other choice, as an instruction that can be carried out as it stands, such as: List them oldest first"),
         size={"enum": ["small", "medium", "large"], "description": "how much work it is to change if the owner disagrees"},
         if_you_disagree=text("what that change touches, in one sentence"))),
     split=text("how you split the work and why, in one to three sentences: what you did yourself, what agents did, "
