@@ -14,6 +14,8 @@
   autopilot.py page [--port N]                              open the page at http://localhost:8787
   autopilot.py on | off                                     let macOS keep it running, or stop that
   autopilot.py go-on                                        start tasks again after it stopped itself
+  autopilot.py let-go [SESSION]                             let your own stopped sessions go on, or one of them
+  autopilot.py hook on | off                                let it stop your own sessions too, or not
   autopilot.py watch                                        what `on` keeps running: starts tasks by itself
 
 --run names the night or the day (a date), so the per-repo limit counts within it. The ledger is
@@ -48,7 +50,7 @@ PAUSES = Path(os.path.abspath(LOCAL / "pause"))  # a file here, named after a se
 BY_HAND = "-by-hand"  # how the name of a run that the owner started for one task ends
 MODELS = ("fable", "opus", "sonnet", "haiku")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-STUCK = ("partial", "blocked", "failed")  # how the state of a task that waits for the owner starts
+STUCK = ("partial", "blocked", "failed", "runaway")  # how the state of a task that waits for the owner starts
 FREE = ("limited", "stopped", "paused")  # results that say nothing about the task, so they are no attempt
 GRACE = 10  # seconds a worker gets to clean up before it is killed
 LOOK = min(2, float(os.environ.get("AUTOPILOT_TICK", 2)))  # seconds between looks at whether a worker should pause
@@ -214,8 +216,8 @@ def lately():
 def stopped_itself():
     """Why nothing starts until the owner says "Go on", or None. A stopped or paused run says nothing either way."""
     ends = [r["status"] for r in lately() or [] if r["status"] not in ("stopped", "paused")]
-    if ends[-2:] == ["failed"] * 2:
-        return "two tasks in a row failed"
+    if len(ends) > 1 and {*ends[-2:]} <= {"failed", "runaway"}:
+        return "two tasks in a row failed" if "runaway" not in ends[-2:] else "two tasks in a row failed or used too much too fast"
     if ends[-3:] == ["limited"] * 3:
         return "three tasks in a row hit a usage limit"
     return None
@@ -447,6 +449,8 @@ def look(config):
             return "done"
         if result and result["status"] in ("partial", "blocked") and result["version"] == t["version"]:
             return f"{result['status']}, waiting for you to edit it or try again"
+        if result and result["status"] == "runaway" and result["version"] == t["version"]:
+            return "runaway, waiting for you to try again"
         if [r.get("orphan") for r in results if r["task"] == t["id"] and r["version"] == t["version"]][-2:] == [True] * 2:
             return "failed to end twice, waiting for you"
         if len(tries) >= limits["attempts"]:
@@ -886,13 +890,17 @@ class Paused(str):
     """Why a worker was paused."""
 
 
+class Runaway(str):
+    """Why a worker was stopped for good: it used the plan too fast."""
+
+
 class Lost(str):
     """Why a paused session can't go on."""
 
 
 def launch(task, cwd, session, worktree, hours, pause):
     """Run the worker to its end, or until it pauses. Returns (its report or None, the models used, what
-    went wrong or None). What went wrong is a Paused or a Lost, if it was that."""
+    went wrong or None). What went wrong is a Paused, a Runaway or a Lost, if it was that."""
     going_on = task["paused"]
     if going_on and not (cwd / ".claude" / "worktrees" / worktree).is_dir():
         return None, [], Lost("its worktree is gone")  # without it, Claude would work in the owner's checkout
@@ -924,6 +932,9 @@ def launch(task, cwd, session, worktree, hours, pause):
             if time.monotonic() >= end:
                 stop(p)
                 return None, [], f"stopped after {hours} hours"
+            if why := pause.brake.look():
+                stop(p)
+                return None, [], Runaway(why)
             pause.look()
     except BaseException:
         stop(p)
@@ -1016,6 +1027,8 @@ def cmd_work(args):
         status = report["status"]
     elif isinstance(error, Paused):
         status = "paused"
+    elif isinstance(error, Runaway):
+        status = "runaway"
     elif stopped:
         status = "stopped"
         if isinstance(error, Lost):  # so it starts again, on the branch it left
@@ -1056,6 +1069,21 @@ def cmd_go_on(args):
     return {"ok": True}
 
 
+def cmd_let_go(args):
+    sys.path.insert(0, str(ROOT))
+    import brake
+    return {"let_go": brake.let_go(args.session)}
+
+
+def cmd_hook(args):
+    sys.path.insert(0, str(ROOT))
+    import brake
+    if args.how == "on" and (ROOT / ".git").is_file():
+        sys.exit("this is a worktree, which may be removed. Do this from the main checkout")
+    brake.connect(args.how == "on")
+    return {"hook": args.how, "in": str(brake.SETTINGS)}
+
+
 def cmd_always(args):
     sys.path[:0] = [str(ROOT), str(ROOT / "page")]
     import always
@@ -1087,6 +1115,8 @@ def main():
         s.add_argument("--always", action="store_true", help="without the limit per repo, which is for a night")
     for name in ("on", "off", "watch", "go-on"):
         sub.add_parser(name)
+    sub.add_parser("let-go").add_argument("session", nargs="?")
+    sub.add_parser("hook").add_argument("how", choices=("on", "off"))
     s = sub.add_parser("end")
     s.add_argument("--run", required=True)
     s.add_argument("--why", required=True)
@@ -1118,7 +1148,7 @@ def main():
     args = p.parse_args()
     done = {"list": cmd_list, "next": cmd_next, "work": cmd_work, "add": cmd_add, "edit": cmd_edit, "order": cmd_order,
             "run": cmd_run, "retry": cmd_retry, "remove": cmd_remove, "end": cmd_end, "page": cmd_page,
-            "go-on": cmd_go_on, "on": cmd_always, "off": cmd_always, "watch": cmd_always}[args.cmd](args)
+            "go-on": cmd_go_on, "let-go": cmd_let_go, "hook": cmd_hook, "on": cmd_always, "off": cmd_always, "watch": cmd_always}[args.cmd](args)
     json.dump(done, sys.stdout, indent=2)
     print()
 

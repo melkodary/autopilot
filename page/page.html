@@ -131,6 +131,7 @@ main h2{font-size:17px}
 .tag{border-radius:3px;padding:2px 8px;font-size:13px;font-weight:700}
 .act{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:var(--ink);color:var(--sheet);font-weight:700;text-decoration:none}
 .act:hover{background:var(--strong)}
+.warning .act,.warning .act:hover{background:var(--night);border-color:var(--night);color:#eaf0fa}
 .warning{margin-top:16px;background:var(--amber);border-radius:4px;padding:10px 14px}
 .meter{position:relative;height:10px;border-radius:2px;background:var(--meter)}
 .meter i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--blue)}
@@ -201,6 +202,7 @@ form .tick span span{display:block}
 <div id="room" popover></div>
 <div id="team" popover aria-label="Subagents"></div>
 <main>
+  <div class="wrap stack" id="stopped" style="gap:8px" role="status"></div>
   <div id="queue">
     <div class="wrap"><p class="warning" id="warning" hidden></p>
       <div class="find row" id="find" hidden><input type="search" id="words" placeholder="Find a task" aria-label="Find a task" autocomplete="off"><div class="row" id="repos" style="gap:8px" role="group" aria-label="Show one repo"></div></div></div>
@@ -242,7 +244,7 @@ form .tick span span{display:block}
   </form>
 </dialog>
 <script>
-const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', Paused: '--grey', Running: '--sky', Review: '--sky'}
+const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', 'Too fast': '--red', Paused: '--grey', Running: '--sky', Review: '--sky'}
 const $ = id => document.getElementById(id)
 let version = null, program = null, queue = null, usage = null, nights = null, picked = 0, open = null, view = location.hash === '#nights' ? 'nights' : 'queue'
 
@@ -759,6 +761,13 @@ function drawTop() {
       : q.paused.length ? isPaused(q.paused[0]) : !program ? 'nothing is running' : program.text || 'starting a task'),
     q.runs_at ? el('p', {}, el('span', {}, `Next run at ${q.runs_at}: `), q.tonight.length ? `${q.tonight.length} ${q.tonight.length === 1 ? 'task' : 'tasks'}` : 'nothing is ready') : null,
     last ? el('p', {}, el('span', {}, `${last.label}: `), el('button', {className: 'link', id: 'last-night', onclick: () => { picked = nights.indexOf(last); open = 0; drawNights(); show('nights') }}, last.headline)) : null, hold()))
+  $('stopped').replaceChildren(...(program?.stopped_sessions || []).map(s => el('div', {className: 'warning row', style: 'gap:4px 16px;align-items:center'},
+    el('span', {style: 'flex:1 1 300px'}, el('b', {}, s.title), ` was stopped: ${s.used}.`),
+    el('button', {className: 'act quiet', id: `let-go-${s.session}`, onclick: async e => {
+      e.currentTarget.disabled = true
+      say(await post('/let-go', {session: s.session}) || 'It can go on. Tell it to continue in that session.')
+      await look()
+    }}, 'Let it go on'))))
   const warning = usage?.limits.find(l => l.warning && (l.key !== 'fable' || q.fable_next))?.warning
   $('warning').hidden = !warning || !q.tonight.length
   $('warning').textContent = warning || ''
@@ -787,7 +796,7 @@ function drawQueue() {
     b.onkeydown = e => moveByKey(t, e)
     return b
   }
-  const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left'}
+  const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
   const cells = {
     needs: n => [el('span', {className: 'tag', style: `background:var(${COLOUR[n.kind]});justify-self:start`}, n.kind), n.name, SHORT[n.kind] || n.strong.replace(':', '')],
     paused: t => [null, t.name, t.note], next: t => [el('span', {className: 'more'}, q.tonight.indexOf(t) + 1), t.name, t.led], waiting: t => [null, t.name, t.ready ? 'On a later run' : t.note], done: t => [null, t.name, `${t.how[0].toUpperCase()}${t.how.slice(1)}, ${date(t.at)}`]}

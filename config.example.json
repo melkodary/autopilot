@@ -12,7 +12,8 @@
     "stop_at_weekly_percent": 80,
     "stop_at_fable_weekly_percent": 80,
     "pause_at_5_hour_percent": 85,
-    "pause_at_weekly_percent": 90
+    "pause_at_weekly_percent": 90,
+    "stop_at_dollars_per_10_minutes": 20
   },
   "repos": [
     { "name": "my-app" },

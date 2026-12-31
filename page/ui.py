@@ -21,14 +21,15 @@ from pathlib import Path
 
 import always
 import autopilot as ap
+import brake
 import stacking
 from spent import spent
 from usage import usage
 
 STATUS = {"done": "Done", "partial": "Partly done", "blocked": "Question", "failed": "Failed",
-          "limited": "Hit a usage limit", "stopped": "Stopped", "paused": "Paused", "running": "Running"}
+          "limited": "Hit a usage limit", "stopped": "Stopped", "runaway": "Too fast", "paused": "Paused", "running": "Running"}
 SAY = {"done": "finished", "partial": "partly done", "blocked": "has a question", "failed": "failed",
-       "limited": "hit a usage limit", "stopped": "stopped early", "paused": "paused", "running": "running"}
+       "limited": "hit a usage limit", "stopped": "stopped early", "runaway": "used too much too fast", "paused": "paused", "running": "running"}
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 RECENT = 5
 settled = {}
@@ -194,8 +195,11 @@ def queue():
             needs.append({**card, "kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again."
                           if state.startswith("failed to end") else f"It failed and has no attempts left. The last error: {r['error']}",
                           "stuck": True})
+        elif state.startswith("runaway"):
+            needs.append({**card, "kind": "Too fast", "text": f"Autopilot stopped it, because {r['error']}. Nothing starts it again until you try again.",
+                          "hint": where(root / r["repo"], r), "stuck": True})
     recent = sorted(reversed(recent), key=lambda r: -r["at"])  # of two in the same second, the later one first
-    kinds = ("Question", "Review", "Partly done", "Failed")
+    kinds = ("Too fast", "Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     ready, paused = [t for t in tasks if t["state"] == "ready"], [t for t in tasks if t.get("paused") and t["state"] != "running"]
     on = always.program()["on"]  # then there is no next night, and no limit per repo
@@ -349,6 +353,7 @@ actions = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(ap.cmd_remove, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/hold": lambda sent: press(always.set_held, bool(sent["on"])), "/keep-going": lambda sent: press(always.keep_going, bool(sent["on"])),
+           "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
            "/go-on": lambda sent: press(ap.cmd_go_on, None)}
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180),
            "/program": Cached(always.program, 0)}
@@ -405,7 +410,7 @@ class Page(BaseHTTPRequestHandler):
 
 def version():
     """Changes whenever a file the page is made of does."""
-    files = [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "stacking.py", *sorted(Path(__file__).parent.glob("*.*"))]
+    files = [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "stacking.py", *sorted(Path(__file__).parent.glob("*.*"))]
     return "-".join(str(f.stat().st_mtime_ns) for f in files if f.suffix in (".py", ".html"))
 
 
@@ -417,7 +422,7 @@ def restart_on_change(started):
         try:
             now = version()
             if now != started and now == before:
-                for f in (ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "stacking.py", *Path(__file__).parent.glob("*.py")):
+                for f in (ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "stacking.py", *Path(__file__).parent.glob("*.py")):
                     compile(f.read_text(), str(f), "exec")  # a half-finished edit must not take the page down
                 print("The files changed, so the page is starting again.", flush=True)
                 os.execv(sys.executable, [sys.executable, str(ap.ROOT / "autopilot.py"), *sys.argv[1:]])

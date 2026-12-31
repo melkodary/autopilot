@@ -12,6 +12,7 @@ from datetime import datetime
 
 import always
 import autopilot as ap
+import brake
 import usage
 
 CHECK = float(os.environ.get("AUTOPILOT_CHECK", 300))  # seconds between readings of the usage
@@ -22,6 +23,7 @@ MARKS = (("five_hour", "5-hour limit", "pause_at_5_hour_percent", 85, "stop_at_5
 class Pause:
     def __init__(self, config, session, held):
         self.limits, self.file = config["limits"], ap.PAUSES / session
+        self.brake = brake.Worker(config, session)
         # One that the owner started while they held the rest goes on until they press the button again.
         self.held_before = held
         self.checked, self.unread = time.monotonic(), 0

@@ -47,6 +47,8 @@ You need a Mac with the Claude desktop app, Claude Code 2.1.349 or later, `gh` a
 2. Link the skills, from this folder: `mkdir -p ~/.claude/skills && ln -sfn "$PWD"/skills/* ~/.claude/skills/`
 3. `python3 autopilot.py on`. macOS then keeps autopilot and its page running, also after a restart.
    `off` stops that, and lets a running task finish.
+4. `python3 autopilot.py hook on`, if autopilot may also stop your own sessions when they use far too much too
+   fast. It adds one hook to `~/.claude/settings.json`. `hook off` takes it out.
 
 Or let it work at night only: instead of step 3, add a nightly scheduled task in auto mode in the
 Claude app, with the prompt "Read <this folder>/agents/dispatcher.md and follow it. AUTOPILOT is
@@ -67,13 +69,14 @@ page shows. Use one of the two, not both.
 | Let it start or go on while you work, until your 5-hour limit resets | "Keep going" on the page |
 | Pause the running task, and have nothing start | "Pause autopilot" on the page. Press it again to go on |
 | Let it go on after it stopped itself | "Go on" on the page, or `python3 autopilot.py go-on` |
+| Let your own session go on after it used too much too fast | "Let it go on" on the page, or `python3 autopilot.py let-go`. Then tell the session to continue |
 | Add a repo, or change a limit | `local/config.json` |
 | See what a run cost and which subagents worked on it | Open its task under Nights. The cost is what the API would charge, not a bill. Both go when Claude Code deletes the session, after 30 days by default |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
 
 | Folder | Holds |
 |---|---|
-| `agents/` | What the overnight agents get: their instructions, settings and guard |
+| `agents/` | What the overnight agents get: their instructions, settings and guard. And the hook that stops a session |
 | `page/` | The local page |
 | `skills/queue/` | The `/queue` skill and the spec template |
 | `skills/orchestrator/` | How a main session leads agents, in any repo |
@@ -94,6 +97,14 @@ page shows. Use one of the two, not both.
 - A paused task goes on by itself, in the same session and before new ones, once a task may start
   again. Until then you can only remove it. It isn't a failure, and the pause isn't part of
   `worker_hours`. If its session is lost, it starts again on its branch.
+- A session that uses $20 of tokens at API prices within 10 minutes is stopped, with its subagents
+  (`stop_at_dollars_per_10_minutes` in `local/config.json`). That is meant for a session that starts far too many
+  agents, not for budgeting: many sessions that each stay under it are not stopped. It is looked at every 15
+  seconds, and requests that are under way still finish.
+  - A task's worker is ended, and the task waits until you try it again. What it committed stays.
+  - Your own session, in the app or a terminal on this Mac, ends at its next step and waits for you. That needs
+    autopilot and its hook switched on. Without the hook you only get a notification.
+    One that you leave is forgotten after a week.
 - It stops itself after two failures in a row, or three usage limits in a row, and tells you.
 - `tasks_per_repo` counts for the nightly run only.
 - A task waits until the files in its `sources` are on `main` (on GitHub, if the repo has a remote).

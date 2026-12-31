@@ -12,17 +12,19 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import autopilot as ap
+import brake
 import stacking
 import usage
 
 NAMES = {"watch": "local.autopilot.watch", "page": "local.autopilot.page"}
 AGENTS = Path(os.environ.get("AUTOPILOT_AGENTS", Path.home() / "Library" / "LaunchAgents"))
-TRANSCRIPTS = Path(os.environ.get("AUTOPILOT_TRANSCRIPTS", Path.home() / ".claude" / "projects"))
+TRANSCRIPTS = brake.TRANSCRIPTS
 TICK = float(os.environ.get("AUTOPILOT_TICK", 5))  # seconds between looks at the queue's files
 STATUS, LOCK = ap.LOCAL / "watch.json", ap.LOCAL / "watch.lock"
 AWAY = 30  # minutes without a request before the owner counts as away
@@ -88,7 +90,7 @@ class Watch:
 
     @staticmethod
     def code():
-        return [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "pausing.py", ap.ROOT / "stacking.py", ap.ROOT / "page" / "usage.py"]
+        return [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "pausing.py", ap.ROOT / "stacking.py", ap.ROOT / "page" / "usage.py"]
 
     def updated(self):
         """Whether autopilot's own files changed, have settled, and can be read."""
@@ -243,6 +245,7 @@ def watch(args):
     lock = LOCK.open("a")
     fcntl.flock(lock, fcntl.LOCK_EX)  # a second one waits here for the first to end
     program = Watch()
+    threading.Thread(target=brake.keep_looking, args=(notify,), daemon=True).start()
     while not program.updated() or program.busy():
         program.step()
         time.sleep(TICK)
@@ -279,7 +282,7 @@ def program():
     else:
         kind, text = said["kind"], said["text"]
     until = controls["keep_going_until"]
-    return {"on": on or alive, "kind": kind, "text": text, "held": controls["held"],
+    return {"on": on or alive, "kind": kind, "text": text, "held": controls["held"], "stopped_sessions": brake.stopped(),
             "keep_going_until": int(until * 1000) if until > time.time() else None}
 
 
@@ -301,7 +304,7 @@ def write(path, what):
 def ended(result):
     task, report = result["task"], result.get("report") or {}
     said = {"done": "is done", "partial": "is partly done", "blocked": "has a question", "failed": "failed",
-            "limited": "hit a usage limit", "stopped": "was stopped"}[result["status"]]
+            "limited": "hit a usage limit", "stopped": "was stopped", "runaway": "was stopped"}[result["status"]]
     return f"{task} {said}", (report.get("question") or {}).get("ask") or report.get("built") or result.get("error") or ""
 
 

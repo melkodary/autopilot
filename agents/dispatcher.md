@@ -21,7 +21,7 @@ Repeat:
    leave it out of the report. If it has `"next": null` instead, the run is over.
 
 If the script itself fails, a worker comes back `limited` (it hit a usage limit) or `paused` (the
-owner needs the plan, and it goes on in a later run), or two in a row come back `failed`, stop there. Don't repair anything or run a worker another way.
+owner needs the plan, and it goes on in a later run), or two in a row come back `failed` or `runaway` (it was stopped for using the plan too fast), stop there. Don't repair anything or run a worker another way.
 
 When the run is over, whatever the reason, record it once:
 
@@ -35,7 +35,7 @@ Leave out `--usage` if it couldn't be read.
 Your last message, short enough to read on a phone. Relay what the worker reported, without
 checking it or vouching for it. For each task:
 
-    <repo>: <task>: <done | partial | blocked | limited | paused | failed>
+    <repo>: <task>: <done | partial | blocked | limited | paused | runaway | failed>
     PR: <link, or branch>
     Checks: <passed, failed or not run, as the worker reported>
     Result: <one sentence, from the worker's `built`>

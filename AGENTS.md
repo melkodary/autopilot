@@ -9,6 +9,8 @@
   stand-in. Without the stand-in, they still start the real Claude.
 - **`on` and `off` change what macOS runs for the owner**, whatever `AUTOPILOT_HOME` is. Leave them to the
   owner. The tests put stand-ins for `launchctl` first on the `PATH`.
+- **`hook on` and `hook off` change the owner's Claude settings for every session.** Leave them to the owner too, and
+  point `AUTOPILOT_SETTINGS` at a temporary file to try them. A hook that exits with 2 blocks all their work.
 - **This repo is public.** Keep the owner's repo names, home-folder paths and anything from
   `local/` out of files and commit messages. The tests check the files, not the messages.
 
