@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockups: groups of tasks</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
+<style>
+/* The page's own styles, as they were on 31 December 2026. What is new is at the end. */
+/* The deck's colours, by day and by night. */
+:root{color-scheme:light dark;--ground:light-dark(#e6ebf3,#070b16);--panel:light-dark(#fff,#0f1629);--raised:light-dark(#eef2f8,#17203a);
+  --line:light-dark(#ccd5e3,#222c47);--edge:light-dark(#7c8aa5,#4c5b88);--text:light-dark(#101b34,#e6ecf8);--soft:light-dark(#48566f,#9aa8c4);
+  --amber:light-dark(#8a5700,#ffb627);--green:light-dark(#0a6e43,#5fe0a0);--blue:light-dark(#1c56b8,#7cc4ff);--red:light-dark(#b02e18,#ff8a75);
+  --shadow:light-dark(rgb(16 27 52 / .25),rgb(0 0 0 / .6));--mono:'B612 Mono',ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:15px/1.5 B612,system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,p,ul,ol,dl,dd{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:inherit;text-decoration:none}a:hover{color:var(--amber)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+h1:focus,h2:focus{outline:0}
+svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:26px;line-height:1.25;text-wrap:balance}
+.big{font-size:20px;font-weight:700;line-height:1.3}
+.mono{font-family:var(--mono)}.small{font-size:13px}
+.soft{color:var(--soft)}.amber{color:var(--amber)}.green{color:var(--green)}.blue{color:var(--blue)}.red{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.grow{flex:1 1 0;min-width:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.text{white-space:pre-line;max-width:78ch}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+/* The top, and the trail under it. */
+.top{border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:10px;padding-bottom:10px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:700;letter-spacing:.2em}
+.now{flex:1 1 240px;display:flex;flex-wrap:wrap;gap:0 20px;min-width:0;color:var(--soft)}
+.now a{color:var(--text);text-decoration:underline;text-underline-offset:3px}.now a:hover{color:var(--amber)}
+.checking{font-size:13px}
+.switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--green);border-radius:4px;background:none;color:var(--green);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.switch::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.switch[aria-checked=false]{border-color:var(--edge);color:var(--soft)}
+.switch:disabled{border-style:dashed;cursor:default}
+.act{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:#ffb627;color:#101b34;font-weight:700}
+.act:hover{color:#101b34;filter:brightness(1.08)}
+.key{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:4px;background:var(--raised)}
+.key:hover{border-color:var(--amber)}
+.key[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--ground)}
+.key.danger{color:var(--red)}
+[aria-disabled=true]{opacity:.6;cursor:default}
+.act[aria-disabled=true]{opacity:1;background:var(--line);color:var(--soft);filter:none}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{rotate:1turn}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.icon{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:4px;background:none;color:var(--soft)}
+.icon:hover{border-color:var(--edge);color:var(--text)}
+.link{padding:0;border:0;background:none;color:var(--blue);text-align:left;text-decoration:underline;text-underline-offset:3px}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;padding-top:6px;font-size:14px}
+.trail a{display:inline-flex;align-items:center;min-height:44px;color:var(--soft)}.trail a:hover{color:var(--amber)}
+.trail svg{width:14px;height:14px;color:var(--edge)}
+.trail .close{margin-left:auto;gap:8px}
+kbd{font:12px var(--mono);padding:1px 6px;border:1px solid var(--edge);border-radius:3px;color:var(--soft)}
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px;padding:10px 14px;border:1px solid var(--amber);border-left-width:4px;border-radius:4px;background:var(--panel)}
+.notice.bad{border-color:var(--red)}
+.notice .grow{flex-basis:260px}
+form .notice{margin:0}
+#said{position:fixed;z-index:3;left:50%;bottom:20px;translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid var(--green);border-radius:4px;background:var(--raised);box-shadow:0 8px 30px var(--shadow)}
+#said:empty{display:none}
+
+/* The main part and the side. */
+.deck{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,28vw,340px);gap:16px;align-items:start;padding-top:16px;padding-bottom:40px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;min-width:0}
+aside{display:flex;flex-direction:column;gap:10px;min-width:0}
+.wide{grid-column:1/-1}
+.panel{min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.panel.alert{border-color:var(--amber)}
+.running{padding:14px 16px}.running .big{flex-basis:260px}
+.head{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line)}
+.head:last-child{border-bottom:0}
+.head h2,.label{flex:1;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.alert .head h2,.label.amber{color:var(--amber)}
+a.head:hover h2{color:inherit}
+.head h2{scroll-margin-top:20px}
+.count{font:700 18px var(--mono)}
+.body{padding:14px 16px 16px}
+.more{display:flex;flex-wrap:wrap;gap:0 18px;padding:0 16px;border-top:1px solid var(--line);font-size:13px;color:var(--soft)}
+.more a,.more button{display:inline-flex;align-items:center;min-height:44px}
+.lines li+li{border-top:1px solid var(--line)}
+.line{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}
+.line svg{color:var(--edge)}
+.line[aria-current]{background:var(--raised);box-shadow:inset 3px 0 var(--amber)}
+aside .line{min-height:44px;font-size:14px}
+.under{display:block}
+.one-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind{flex:none;width:88px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;overflow-wrap:normal}
+aside .kind{width:76px;font-size:11px}
+.n{flex:none;min-width:22px;font:14px var(--mono);color:var(--soft)}
+main .last{width:160px;text-align:right}
+.ran .kind{width:106px;text-align:right}
+.movable{display:flex;align-items:center;background:var(--panel)}
+.movable .line{flex:1;min-width:0;padding-left:0}
+.chip{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid currentColor;border-radius:3px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.mini{flex:0 0 48px;display:flex;gap:3px}.mini i{flex:1;min-width:1px;height:6px;background:var(--line)}.mini.one{flex-basis:14px}
+aside .last{flex:0 0 112px;text-align:right}
+.meter{position:relative;height:8px;background:var(--line)}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--blue)}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--amber)}.meter .pause{background:var(--red)}
+.pair{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:14px}
+.tile{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.tile .label{font-size:12px;white-space:nowrap}.tile .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile svg{color:var(--edge)}
+.tile.alert{border-color:var(--amber)}.tile.alert .label{color:var(--amber)}
+.refusal{flex-basis:100%}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14px}
+dt{color:var(--soft)}dd small{display:block;font-size:13px;color:var(--soft)}
+.blank i{height:12px;border-radius:3px;background:var(--line)}
+
+/* A worker's report: lines that unfold. */
+.part+.part{border-top:1px solid var(--line)}
+.fold{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}
+.fold>svg{color:var(--soft)}
+summary.fold{cursor:pointer;list-style:none}summary.fold:hover{background:var(--raised)}
+summary::-webkit-details-marker{display:none}
+.fold h2{flex:1 1 auto;font-size:15px}
+.fold small{font:13px var(--mono);color:var(--soft);text-align:right}
+div.fold{padding-left:44px}
+[open]>.fold .turn{rotate:90deg}
+.part ul,.part dl{max-width:82ch;padding:0 16px 16px 44px}
+.report li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:4px 0}
+.report li>svg{margin-top:2px}
+.report li small{display:block;font-size:13px;color:var(--soft)}
+.report em{font-style:normal;font-weight:700}
+
+/* Fields, for a task and for the settings. */
+label{font-weight:700}
+input,select,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--edge);border-radius:4px;background:var(--ground)}
+input::placeholder{color:var(--soft);opacity:1}
+textarea{width:100%;resize:vertical}
+.find input{flex:1 1 220px;min-width:0}
+.fields{gap:18px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}.field input,.field select{width:100%}
+.row>.field{flex:0 1 200px}
+.tick,.field .tick{flex:none;width:22px;height:22px;min-height:0;margin:0;accent-color:#ffb627}
+.choice{display:flex;gap:10px;padding:8px 0;font-weight:400;cursor:pointer}.choice .small{display:block}
+.setting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
+.setting+.setting{border-top:1px solid var(--line)}
+.setting>div:first-child{flex:1 1 240px;min-width:0}
+.setting .value{display:flex;align-items:center;gap:8px;min-width:150px}
+.setting input[type=number]{width:88px;font-family:var(--mono);text-align:right}
+.setting select{width:150px}
+.setting .link{display:block;min-height:32px}
+.changed{box-shadow:inset 3px 0 var(--amber)}
+.foot{position:sticky;z-index:1;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--edge);border-radius:6px;background:var(--raised)}
+.foot .grow{flex-basis:180px}
+
+/* Putting the tasks that are next in another order. */
+.grip{flex:none;cursor:grab;touch-action:none}
+.dragged{position:relative;z-index:1;box-shadow:0 6px 24px 8px var(--shadow);user-select:none}
+.dragged .grip{cursor:grabbing}
+.drop-before,.drop-after{position:relative}
+.drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:var(--blue)}
+.drop-after::before{top:auto;bottom:-2px}
+
+@media(max-width:900px){main .last{display:none}}
+@media(min-width:701px) and (max-width:1060px){aside .mini:not(.one){display:none}}
+@media(max-width:700px){
+  .wrap{padding-left:14px;padding-right:14px}
+  .deck{grid-template-columns:minmax(0,1fr)}
+  .now{order:1;flex-basis:180px}.now~span{order:2}
+  .top .act{margin-left:auto}
+  .top .wrap{gap:4px 12px}
+  h1{font-size:22px}
+  main .repo{display:none}
+  .ran{flex-wrap:wrap}.ran .grow{flex-basis:calc(100% - 70px)}.ran .when{margin-left:32px;flex:1}
+  .setting .value{min-width:0}
+}
+
+/* New for groups. */
+.movable>.tick{margin:0 12px 0 16px}.movable:has(>.tick:disabled){opacity:.5}
+.movable:has(>.tick:checked){background:var(--raised);box-shadow:inset 3px 0 var(--amber)}
+label.line{font-weight:400;cursor:pointer}
+.of{flex:none;padding:1px 7px;border:1px solid var(--edge);border-radius:3px;font:12px var(--mono);color:var(--soft)}
+.warn{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px}.warn svg{margin-top:2px;color:var(--amber)}
+.foot .warns{flex:1 1 100%;display:flex;flex-direction:column;gap:6px}
+.head .key{min-height:36px;padding:0 10px;font-size:13px}
+.one{border-top:1px solid var(--line)}.one:first-child{border-top:0}
+.one>.fold{min-height:64px}.one>.fold .chip{flex:none}.one>.fold h3{font-size:15px;margin:0}
+.one .inside{padding:0 16px 16px 44px;display:flex;flex-direction:column;gap:12px;max-width:86ch}
+.one h4{margin:0;font-size:13px;color:var(--soft)}.one .inside li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:3px 0}.one .inside li small{display:block;font-size:13px;color:var(--soft)}
+@media(max-width:700px){.one .inside{padding-left:16px}.of{display:none}.head .key{min-height:44px}}
+
+/* Only for this mockup. */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 20px;background:#ffe27a;color:#101b34}.bar select,.bar button{min-height:36px;padding:4px 10px;border:1px solid #101b34;border-radius:4px;background:#fff;color:#101b34}
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<header class="top"><div class="wrap"><a class="brand" href="#queue">AUTOPILOT</a><button class="switch" aria-checked="true">On</button>
+  <p class="now" id="now"></p><a class="act" href="#queue">Add a task</a></div></header>
+<nav class="wrap trail" id="trail" aria-label="Where you are"></nav>
+<div class="wrap deck"><main id="main"></main><aside id="side" aria-label="Everything else, in brief"></aside></div>
+<p id="said" role="status"></p>
+<script>
+// A mockup: nothing here talks to a server. The spec next to it decides the behaviour.
+const $ = id => document.getElementById(id)
+const P = {go: '<path d="M9 5l7 7-7 7"/>', dot: '<path d="M12 12h.01" stroke-width="7"/>', edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9zM14.5 6l3.5 3.5"/>', run: '<path d="M7 4.5v15l12-7.5z"/>',
+  move: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>', top: '<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>',
+  noticed: '<path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.3v.01"/>', group: '<rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M12 10v4"/>',
+  apart: '<rect x="4" y="3.5" width="16" height="5.5" rx="1.5"/><rect x="4" y="15" width="16" height="5.5" rx="1.5"/><path d="M4 12h3M10.5 12h3M17 12h3"/>', open: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5"/>', retry: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4v5.5h-5.5"/>'}
+const icon = w => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[w]}</svg>`
+const T = {
+  dark: {name: 'Dark mode', repo: 'my-app', led: ['Opus', 'high']}, keys: {name: 'Shortcut keys', repo: 'my-app', led: ['Sonnet', 'medium']},
+  csv: {name: 'Export to CSV', repo: 'my-app', led: ['Opus', 'medium']}, blog: {name: 'Blog feed', repo: 'my-site', led: ['Opus', 'medium']},
+  empty: {name: 'Empty states', repo: 'my-app', led: ['Sonnet', 'low']}, maps: {name: 'Offline maps spec', repo: 'my-app', led: ['Opus', 'high'], spec: true},
+  pr: {name: 'Review pr 12', repo: 'my-app', led: ['Opus', 'medium'], pr: true},
+  digest: {name: 'Weekly digest', repo: 'my-app', led: ['Opus', 'medium'], waits: 'Saved searches'}}
+const START = () => ({next: ['dark', 'keys', 'csv', 'blog', 'empty', 'maps', 'pr'], waiting: ['digest']})
+let q = START(), g = null, ticking = false, ticked = [], state = '', at = '', note = ''
+const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`, quote = id => `“${T[id].name}”`
+const title = ids => ids.length > 1 ? `${T[ids[0]].name}, and ${ids.length - 1} more` : T[ids[0]].name
+const best = (ids, i, order) => ids.map(id => T[id].led[i]).sort((a, b) => order.indexOf(a) - order.indexOf(b))[0]
+const led = ids => `${best(ids, 0, ['Fable', 'Opus', 'Sonnet', 'Haiku'])}, ${best(ids, 1, ['max', 'xhigh', 'high', 'medium', 'low'])} effort`
+function warnings(ids) {
+  const w = [], held = ids.filter(id => T[id].waits), prs = ids.filter(id => T[id].pr), specs = ids.filter(id => T[id].spec), rest = ids.filter(id => !T[id].spec && !T[id].pr)
+  if (ids.length > 1 && held.length) w.push(`${quote(held[0])} waits for ${T[held[0]].waits} to be merged. The whole group waits with it.`)
+  if (ids.length > 1 && prs.length) w.push(`${quote(prs[0])} works on a PR that is there already. Its fixes go there, so this group ends with two PRs to check.`)
+  if (specs.length && rest.length) w.push(`The PR holds a draft to approve, ${quote(specs[0])}, and changes that ship. Merging takes both.`)
+  if (ids.length > 4) w.push(`${ids.length} tasks may take longer than the 4 hours that one run gets.`)
+  return w
+}
+const warn = t => `<p class="warn small">${icon('noticed')}<span>${t}</span></p>`
+const chip = (w, c) => `<span class="chip ${c}">${w}</span>`
+const lead = (word, tone, meta, name, ...more) => `<div class="wide stack"><div class="row">${chip(word, tone)}<span class="mono small soft">${meta}</span></div><h1>${name}</h1>${more.join('')}</div>`
+const tile = (name, text, tone = '', to = 'queue') => `<a class="tile ${tone === 'amber' ? 'alert' : ''}" href="#${to}"><span class="label">${name}</span><span class="mono small ${tone}">${text}</span>${icon('go')}</a>`
+const facts = list => `<section class="panel wide body"><dl>${list.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>`
+const nights = '<section class="panel"><div class="head"><h2>Nights</h2></div><ul class="lines"><li><a class="line" href="#night"><span class="grow">Mon 4 Jan</span><span class="small last amber">1 question, 3 done</span></a></li><li><a class="line" href="#night"><span class="grow">Sun 3 Jan</span><span class="small last green">2 done</span></a></li></ul></section>'
+const SIDE = () => tile('Needs you', 1, 'amber') + tile('Next', q.next.length) + tile('Room', '31% · 48%') + nights
+const btn = (what, label, cls = 'key', more = '') => `<button class="${cls}" data-do="${what}" ${more}>${label}</button>`
+
+// The queue, with and without ticking.
+function row(id, n) {
+  const isGroup = id === 'group', t = isGroup ? {name: title(g), repo: 'my-app', led: led(g).split(' effort')[0].split(', ')} : T[id]
+  const other = ticking && ticked.length && t.repo !== T[ticked[0] === 'group' ? g[0] : ticked[0]].repo
+  const under = other ? `One group works in one repo, and this is in ${t.repo}` : isGroup ? g.map(x => T[x].name).join(' · ') : t.waits ? `Waits for ${t.waits} to be merged` : ''
+  const inside = `${n ? `<span class="n">${n}</span>` : ''}<span class="grow"><b>${t.name}</b>${under ? `<span class="under small soft">${under}</span>` : ''}</span>${isGroup ? `<span class="of">${g.length} tasks</span>` : ''}<span class="small soft repo">${t.repo}</span>${n ? `<span class="small soft last">${t.led[0]}, ${t.led[1]} effort</span>` : ''}`
+  if (ticking) return `<li class="movable"><input class="tick" type="checkbox" id="t-${id}" data-tick="${id}" ${ticked.includes(id) ? 'checked' : ''} ${other ? 'disabled' : ''}><label class="line" for="t-${id}">${inside}</label></li>`
+  return `<li class="${n ? 'movable' : ''}">${n ? `<button class="icon grip" aria-label="Move ${t.name}">${icon('move')}</button>` : ''}<a class="line" href="#${isGroup ? 'group' : 'queue'}">${inside}${icon('go')}</a></li>`
+}
+const ids = () => ticked.flatMap(id => id === 'group' ? g : [id])
+function queueScreen() {
+  const next = q.next, all = ids(), w = warnings(all)
+  return `<h1 class="wide">${next.length + q.waiting.length} in the queue</h1>
+  <section class="panel alert wide"><div class="head"><h2>Needs you</h2><span class="count amber">1</span></div><ul class="lines"><li><a class="line" href="#result"><span class="kind blue">Review</span><span class="grow"><b>Saved searches</b></span><span class="small soft repo">my-app</span><span class="small soft last">Ready to review</span>${icon('go')}</a></li></ul></section>
+  <section class="panel wide"><div class="head"><h2>Next</h2>${ticking ? '' : `<span class="small soft">drag to reorder</span>${btn('tick', `${icon('group')}Group tasks`)}`}<span class="count">${next.length}</span></div><ol class="lines">${next.map((id, i) => row(id, i + 1)).join('')}</ol></section>
+  <section class="panel wide"><div class="head"><h2>Waiting</h2><span class="count">${q.waiting.length}</span></div><ul class="lines">${q.waiting.map(id => row(id, 0)).join('') || '<li class="line soft">Nothing waits.</li>'}</ul></section>
+  ${ticking ? `<div class="foot wide" role="group" aria-label="Group tasks"><span class="grow" role="status"><b>${!ticked.length ? 'Tick the tasks that go together' : all.length < 2 ? 'Tick at least one more' : `${all.length} tasks, one PR`}</b>${all.length > 1 ? `<span class="under small soft">Led by ${led(all)}. You can change that after.</span>` : ''}</span>
+    ${btn('make', all.length < 2 ? 'Group' : ticked.includes('group') ? 'Add to the group' : `Group ${all.length} tasks`, 'act', all.length < 2 || ticked.length < 2 ? 'aria-disabled="true"' : '')}${btn('stop', 'Cancel')}
+    ${w.length ? `<div class="warns">${w.map(warn).join('')}</div>` : ''}</div>`
+    : ''}`
+}
+
+// A group in line, running, paused or stuck.
+function groupScreen() {
+  const list = g || ['dark', 'keys', 'csv'], w = warnings(list), held = list.some(id => T[id].waits), locked = state === 'running' || state === 'paused'
+  const place = Math.max(1, q.next.indexOf('group') + 1)
+  const head = {
+    '': [held ? 'Waiting' : `Next · number ${place}`, 'soft'], running: ['Running', 'green'], paused: ['Paused', 'soft'], failed: ['Failed', 'red']}[state]
+  const buttons = {
+    '': btn('run', `${icon('run')}Run now`, 'act', held ? 'hidden' : '') + `<a class="key" href="#edit">${icon('edit')}Edit</a>` + (held || place === 1 ? '' : btn('top', `${icon('top')}Move to the top`)) + btn('apart', `${icon('apart')}Break up`),
+    running: btn('', `${icon('run')}Running`, 'act', 'aria-disabled="true"') + btn('pause', `${icon('pause')}Pause`),
+    paused: btn('run', `${icon('run')}Run now`, 'act') + btn('apart', `${icon('apart')}Break up`),
+    failed: btn('retry', `${icon('retry')}Try again`, 'act') + `<a class="key" href="#edit">${icon('edit')}Edit</a>` + btn('apart', `${icon('apart')}Break up`)}[state]
+  const says = {
+    '': '', running: 'It does them one after another. It can’t be changed while it runs. Pausing keeps its work.',
+    paused: 'It can’t be changed while it is paused. Breaking it up gives up the session. What it has done so far stays on its branch, but the tasks start again on their own.',
+    failed: 'It failed twice. The last error: stopped after 4 hours. The commits of the tasks it finished are on its branch, and another try goes on from there.'}[state]
+  return lead(...head, `my-app · ${led(list)} · one PR`, title(list), `<div class="row">${buttons}</div>`, says ? `<p class="small soft">${says}</p>` : '') +
+    (w.length && !locked ? `<section class="panel alert wide body stack">${w.map(warn).join('')}</section>` : '') +
+    `<section class="panel wide"><div class="head"><h2>In this order</h2>${locked ? '' : '<span class="small soft">drag to reorder</span>'}<span class="count">${list.length}</span></div><ol class="lines">${list.map((id, i) =>
+      `<li class="movable">${locked ? '<span style="width:16px"></span>' : `<button class="icon grip" aria-label="Move ${T[id].name}">${icon('move')}</button>`}<a class="line" href="#member"><span class="n">${i + 1}</span><span class="grow"><b>${T[id].name}</b><span class="under small soft">${T[id].waits ? `Waits for ${T[id].waits} to be merged` : `You set ${T[id].led[0]}, ${T[id].led[1]} effort`}</span></span></a>${locked ? '' : `<button class="key small" data-out="${id}" style="margin-right:12px">Take out</button>`}</li>`).join('')}</ol>
+      ${locked ? '' : `<p class="more">${btn('more', 'Add another task', 'link')}</p>`}</section>` +
+    facts([['State', {'': held ? 'Waits for Saved searches to be merged' : `Number ${place} in line`, running: 'Started at 23:10, 48 min ago', paused: 'Paused, because the 5-hour limit is 86% used', failed: 'Failed 2 times, waiting for you'}[state]],
+      ...(state === 'paused' ? [['Goes on', 'By itself, when a task may start again']] : []), ['Repo', 'my-app'], ['Led by', `${led(list)}<small>The strongest that you set for one of them</small>`], ...(note ? [['For all of them', note]] : [])])
+}
+const editScreen = () => `<h1 class="wide">Edit “${title(g || ['dark', 'keys', 'csv'])}”</h1><form class="panel wide body stack fields">
+  <div class="field"><label for="f-note">What holds for all of them</label><textarea id="f-note" rows="3" aria-describedby="h-note">${note}</textarea><span class="small soft" id="h-note">Optional, such as “They all change the same menu, so look at it as a whole.” Each task keeps its own text.</span></div>
+  <div class="row"><div class="field"><label for="f-model">Model</label><select id="f-model"><option>Opus</option><option>Fable</option><option>Sonnet</option></select></div><div class="field"><label for="f-effort">Effort</label><select id="f-effort"><option>High</option><option>Medium</option><option>Low</option></select></div></div>
+  <p class="small soft">This is for the worker that leads them. A change gives the group a fresh start, also when it was stuck.</p><div class="row">${btn('save', 'Save', 'act')}<a class="key" href="#group">Discard</a></div></form>`
+const memberScreen = () => lead('In a group', 'soft', 'my-app · Sonnet, medium effort', 'Shortcut keys', '<p class="text">Add shortcut keys for search, new item and going back. List them in the help.</p>',
+    `<div class="row"><a class="act" href="#group">Open its group</a><button class="key">${icon('edit')}Edit</button>${btn('takeout', 'Take it out')}</div>`, '<p class="small soft">It runs with its group, so it has no “Run now” of its own. Editing it gives the whole group a fresh start.</p>') +
+  facts([['State', 'Second of 3 in “Dark mode, and 2 more”'], ['Repo', 'my-app'], ['Led by', 'Opus, high effort, as its group<small>You set Sonnet, medium effort. The worker is told, and may use that for an agent it gives this task to</small>'], ['Sources', '<span class="mono">docs/specs/shortcut-keys.md</span>']])
+
+// What comes back.
+const li = (list, w = 'dot') => `<ul>${list.map(x => `<li>${icon(w)}<div>${x}</div></li>`).join('')}</ul>`
+const one = (n, name, word, tone, built, parts, open) => `<details class="one" ${open ? 'open' : ''}><summary class="fold">${icon('go').replace('<svg', '<svg class="turn"')}<span class="n">${n}</span><span class="grow"><h3>${name}</h3><span class="under small soft">${built}</span></span>${chip(word, tone)}</summary><div class="inside">${parts}</div></details>`
+const sec = (h, inside) => `<div><h4>${h}</h4>${inside}</div>`
+const commits = (n, list) => sec(count(n, 'commit'), `<ul>${list.map(([h, t]) => `<li>${icon('dot')}<div><a class="link mono small" href="#result">${h}</a> ${t}</div></li>`).join('')}</ul>`)
+const DARK = open => one(1, 'Dark mode', 'Done', 'green', 'The app follows the system’s dark setting, and has a switch of its own.',
+  sec('What changed', li(['Every screen has dark colours.', 'Settings has a switch: light, dark or as the system.'])) +
+  sec('Decisions it made without you', li(['The switch is in Settings, not in the menu.<small>The menu is full on a phone. If you disagree, a small change: one link.</small>'])) + commits(2, [['3f0c1aa', 'Dark mode: colours and a switch'], ['9b27e04', 'Dark mode: fix the contrast of links']]), open)
+const KEYS = open => one(2, 'Shortcut keys', 'Done', 'green', 'Search, new item and going back have keys, listed in the help.',
+  sec('Left for you', li(['Try the keys on a German keyboard: the worker had none.'])) + sec('What changed', li(['Three keys work on every screen, except in a field.'])) + commits(1, [['c81d5f7', 'Shortcut keys: search, new item, back']]), open)
+const CSV = (kind) => kind === 'partial' ? one(3, 'Export to CSV', 'Partly done', 'soft', 'A list can be exported. Its filters are not in the file yet.',
+    sec('What is missing', li(['The filters need a change on the server, which this repo doesn’t hold.'])) + commits(1, [['e5520cd', 'Export to CSV: a list as a file']]) + '<p class="small">What is there is in this PR and works on its own. The rest is back in the queue, under “Needs you”. <a class="link" href="#left">See the task</a></p>', true)
+  : one(3, 'Export to CSV', 'Question', 'amber', 'Left out of this PR.', sec('It asks', '<p>May the export hold e-mail addresses?</p>') + '<p class="small">Nothing of it is in this PR. It is back in the queue, under “Needs you”. <a class="link" href="#left">Answer it there</a></p>', true)
+const whole = `<section class="panel wide report"><details class="part"><summary class="fold">${icon('go')}<h2>Checks</h2><small>3 passed</small></summary><ul><li>${icon('dot')}<div>All tests, after the last task</div></li><li>${icon('dot')}<div>Review of the whole branch by a fresh agent</div></li><li>${icon('dot')}<div>Every screen in a browser, dark and light</div></li></ul></details>
+  <details class="part"><summary class="fold">${icon('go')}<h2>Noticed, not fixed</h2><small>1</small></summary><ul><li>${icon('noticed')}<div>The help page has a broken link.</div></li></ul></details>
+  <details class="part"><summary class="fold">${icon('go')}<h2>Run details</h2><small>$7.40 for 3 tasks · Opus · 3 subagents</small></summary><dl><dt>Ran</dt><dd>Mon 4 Jan, 23:10 to 00:36</dd><dt>Cost</dt><dd>$7.40 at API prices<small>For the whole run. What one task cost can’t be told</small></dd><dt>Led by</dt><dd>Opus, high effort</dd><dt>Tasks</dt><dd>3 asked, 2 done, 1 question</dd><dt>Why this split</dt><dd>I did the tasks myself, since each touches only a few files. A fresh agent reviewed the whole branch.</dd></dl></details></section>`
+function resultScreen() {
+  const none = state === 'none', merged = state === 'merged', name = none ? 'Dark mode, and 2 more' : 'Dark mode, and 2 more'
+  const left = state === 'partial' ? 'partial' : 'blocked'
+  const text = {'': '2 of 3 tasks are done. 1 has a question and is not in this PR.', partial: '2 of 3 tasks are done, and 1 is partly done.', merged: '2 of 3 tasks are done. 1 had a question and is not in this PR.', squash: '2 of 3 tasks are done. 1 has a question and is not in this PR.'}[state]
+  return lead(merged ? 'Merged' : 'Review', merged ? 'green' : 'blue', `my-app · Opus, high effort · ${left === 'partial' ? 4 : 3} commits`, name, merged ? `<p>${text}</p><div class="row"><button class="key">Open the PR</button></div><p class="small green">Merged, and main is up to date in your checkout.</p>` : '') +
+    (merged ? '' : `<section class="panel alert wide body stack"><p>${text}</p><div class="row">${btn('merge', 'Merge', 'act')}<button class="key">Open the PR</button></div><p class="small green">All 3 checks passed.</p>
+      <p class="small ${state === 'squash' ? 'amber' : 'soft'}">${state === 'squash' ? 'This repo only allows squashing, so the tasks become one commit on main. You can’t take one of them back on its own after that.' : 'Its commits go to main one by one, so you can take one task back later.'}</p></section>`) +
+    `<section class="panel wide"><div class="head"><h2>The tasks</h2><span class="count">3</span></div>${DARK(false)}${KEYS(false)}${CSV(left)}</section>` +
+    (merged ? '' : `<p class="wide small soft">Don’t want one of them? ${btn('drop', 'Ask for its removal', 'link')} adds a task that takes its commits out of this PR.</p>`) + whole
+}
+const leftScreen = () => lead('Question', 'amber', 'my-app · Opus, medium effort', 'Export to CSV') + `<section class="panel alert wide body stack"><h2 class="label amber">It asks</h2><p class="big">May the export hold e-mail addresses?</p><p class="soft">The spec says “every column”. The privacy page says that addresses are never exported. A wrong guess would leak them or leave out what you need.</p>
+  <p><b class="amber">It recommends: </b>Leave them out, as the privacy page promises.</p><div class="row"><button class="act">${icon('edit')}Edit the task</button><button class="key">${icon('retry')}Try again</button><button class="key">${icon('open')}Open its files</button></div><p class="small soft">Add your answer to the task and it runs again, on its own. It was left out of the PR of <a class="link" href="#result">Dark mode, and 2 more</a>.</p></section>`
+const nightScreen = () => `<div class="wide stack"><p class="mono small soft">Mon 4 Jan · 22:31 to 00:36</p><h1>One question, three done</h1><p class="small soft">Two runs, 4 tasks. 2 PRs · worked 2 h 1 min.</p></div>
+  <section class="panel wide"><ol class="lines"><li><a class="line ran" href="#night"><span class="n">1</span><span class="grow"><b>Saved searches</b><span class="one-line small soft">Someone can save a search and open it again.</span></span><span class="mono small soft when">22:31 · 35 min</span><span class="kind green">Done</span>${icon('go')}</a></li>
+  <li><a class="line ran" href="#result"><span class="n">2</span><span class="grow"><b>Dark mode, and 2 more</b><span class="one-line small soft">2 of 3 tasks are done. 1 has a question.</span></span><span class="mono small soft when">23:10 · 1 h 26 min</span><span class="kind amber">Question</span>${icon('go')}</a></li></ol></section>`
+const afterScreen = () => `<h1 class="wide">5 in the queue</h1><section class="panel alert wide"><div class="head"><h2>Needs you</h2><span class="count amber">2</span></div><ul class="lines">
+  <li><a class="line" href="#left"><span class="kind amber">Question</span><span class="grow"><b>Export to CSV</b><span class="under small soft">May the export hold e-mail addresses?</span></span><span class="small soft repo">my-app</span><span class="small soft last">Needs your answer</span>${icon('go')}</a></li>
+  <li><a class="line" href="#result"><span class="kind blue">Review</span><span class="grow"><b>Dark mode, and 2 more</b><span class="under small soft">2 of 3 tasks are done</span></span><span class="small soft repo">my-app</span><span class="small soft last">Left for you</span>${icon('go')}</a></li></ul></section>
+  <section class="panel wide"><div class="head"><h2>Next</h2><span class="small soft">drag to reorder</span><span class="count">4</span></div><ol class="lines">${['blog', 'empty', 'maps', 'pr'].map((id, i) => row(id, i + 1)).join('')}</ol></section>`
+
+const SCREENS = {
+  queue: ['Queue', queueScreen, 'Queue'],
+  group: ['A group in the queue', groupScreen, 'Group', {'': 'In line', running: 'Running', paused: 'Paused', failed: 'Failed twice'}],
+  edit: ['Edit a group', editScreen, 'Edit'], member: ['A task in a group', memberScreen, 'Shortcut keys'],
+  result: ['What comes back', resultScreen, 'Dark mode, and 2 more', {'': 'One has a question', partial: 'One is partly done', squash: 'Repo that only squashes', merged: 'Merged'}],
+  after: ['Queue after that run', afterScreen, 'Queue'], left: ['The task that was left out', leftScreen, 'Export to CSV'], night: ['A night', nightScreen, 'Mon 4 Jan']}
+function draw() {
+  const now = location.hash.slice(1) in SCREENS ? location.hash.slice(1) : 'queue'
+  if (now !== at) { at = now; state = ''; if (now !== 'queue') ticking = false; scrollTo(0, 0) }
+  if (now === 'after') ticking = false
+  const [, make, trail, states] = SCREENS[now]
+  $('main').innerHTML = make(); $('side').innerHTML = SIDE()
+  $('now').textContent = now === 'group' && state === 'running' ? 'Working on Dark mode, and 2 more, for 48 min' : 'Nothing is running'
+  $('trail').innerHTML = `<a href="#queue">Deck</a>${icon('go')}${trail === 'Queue' ? '' : `<a href="#queue">Queue</a>${icon('go')}`}<span aria-current="page">${trail}</span>`
+  $('bar').innerHTML = `<b>Mockup</b><select id="pick" aria-label="Screen">${Object.entries(SCREENS).map(([k, s]) => `<option value="${k}" ${k === now ? 'selected' : ''}>${s[0]}</option>`).join('')}</select>${states ? `<select id="state" aria-label="State">${Object.entries(states).map(([k, s]) => `<option value="${k}" ${k === state ? 'selected' : ''}>${s}</option>`).join('')}</select>` : ''}<button id="reset">Start over</button><button id="theme">Dark or light</button>`
+}
+let quiet
+const say = text => { $('said').textContent = text; clearTimeout(quiet); quiet = setTimeout(() => { $('said').textContent = '' }, 4000) }
+const goTo = to => { location.hash === `#${to}` ? draw() : location.hash = to }
+function apart() {
+  const list = g || [], i = q.next.indexOf('group'), j = q.waiting.indexOf('group')
+  if (i >= 0) q.next.splice(i, 1, ...list.filter(id => !T[id].waits)); if (j >= 0) q.waiting.splice(j, 1)
+  if (g) q.waiting.push(...list.filter(id => T[id].waits))
+  g = null
+}
+function make() {
+  const all = ids(); if (all.length < 2 || ticked.length < 2) return
+  const place = Math.max(0, q.next.findIndex(id => ticked.includes(id)))
+  for (const k of ['next', 'waiting']) q[k] = q[k].filter(id => !ticked.includes(id))
+  if (g && !ticked.includes('group')) { say('This mockup keeps one group at a time.'); q = START() }
+  g = all.sort((a, b) => 0)
+  g.some(id => T[id].waits) ? q.waiting.unshift('group') : q.next.splice(place, 0, 'group')
+  ticking = false; ticked = []; goTo('group'); say('Grouped. They run as one task now.')
+}
+const DO = {tick: () => { ticking = true; ticked = [] }, stop: () => { ticking = false; ticked = [] }, make, top: () => { q.next = ['group', ...q.next.filter(x => x !== 'group')]; say('It is number 1 now.') },
+  apart: () => { apart(); goTo('queue'); say('Broken up. Each task is on its own again.') }, run: () => { state = 'running' }, pause: () => { state = 'paused' }, retry: () => { state = ''; say('It runs again when it’s next.') },
+  more: () => { ticking = true; ticked = g ? ['group'] : []; goTo('queue') }, save: () => { note = $('f-note').value; goTo('group'); say('Saved.') }, takeout: () => { goTo('queue'); say('Taken out. It is on its own again.') },
+  merge: () => { state = 'merged' }, drop: () => say('Opens “Add a task” with the PR’s link and which commits to take out.')}
+addEventListener('hashchange', draw)
+addEventListener('submit', e => e.preventDefault())
+addEventListener('change', e => {
+  if (e.target.id === 'pick') location.hash = e.target.value
+  if (e.target.id === 'state') { state = e.target.value; draw(); $('state').focus() }
+  if (e.target.dataset.tick) { const id = e.target.dataset.tick; ticked = e.target.checked ? [...q.next, ...q.waiting].filter(x => ticked.includes(x) || x === id) : ticked.filter(x => x !== id); draw(); $(`t-${id}`).focus() }
+})
+addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  if (b.id === 'theme') { const r = document.documentElement; r.dataset.theme = (r.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark' }
+  if (b.id === 'reset') { q = START(); g = null; ticking = false; ticked = []; note = ''; state = ''; goTo('queue') }
+  if (b.dataset.out) {
+    if (!g) return say('Group some tasks on the queue screen first.')
+    const id = b.dataset.out; g = g.filter(x => x !== id); T[id].waits ? q.waiting.push(id) : q.next.splice(q.next.indexOf('group') + 1, 0, id)
+    if (g.length < 2) { apart(); goTo('queue'); say('One task is left, so the group is gone.') } else { if (q.waiting.includes('group') && !g.some(x => T[x].waits)) { q.waiting = q.waiting.filter(x => x !== 'group'); q.next.unshift('group') } draw(); say(`${T[id].name} is on its own again.`) }
+  }
+  if (b.dataset.do && b.getAttribute('aria-disabled') !== 'true') { DO[b.dataset.do]?.(); draw() }
+})
+draw()
+</script>
+</body>
+</html>
