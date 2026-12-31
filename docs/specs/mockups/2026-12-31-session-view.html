@@ -216,20 +216,20 @@ const I = {go: '<path d="M9 5l7 7-7 7"/>', passed: '<path d="M4.5 12.5l5 5 10-11
   dot: '<path d="M12 12h.01" stroke-width="7"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>', open: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5"/>', none: ''}
 const icon = (n, c = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${c}">${I[n]}</svg>`
 const ID = '5e0c1f7a-3b52-4d0e-9a41-7c2d86b1f0aa', HID = '<span class="hid">hidden</span>'
-const SCREENS = {running: 'Running task', details: 'Run details', session: 'Session', agent: 'A subagent'}
+const SCREENS = {running: 'Running task', details: 'A task that ran', session: 'Session', agent: 'A subagent'}
 const STATES = {running: {command: 'A command', thinking: 'Between steps', agents: 'Subagents', quiet: 'Quiet for long', list: 'Its own list (phase 3)', phase1: 'Without the full view (phase 1)', unread: 'Can\u2019t be read'},
-  details: {ended: 'Ended', paused: 'Paused', gone: 'Deleted'}, session: {ended: 'Ended', live: 'Running', behind: 'Running, scrolled up', gone: 'Deleted', strange: 'New format'}, agent: {ended: 'Ended'}}
+  details: {ended: 'Ended', paused: 'Paused', gone: 'Deleted'}, session: {ended: 'Ended', live: 'Running', behind: 'Running, scrolled up', cut: 'Stopped', starting: 'Starting', gone: 'Deleted', strange: 'New format'}, agent: {ended: 'Ended', live: 'Running'}}
 let [screen, state] = location.hash.slice(1).split('/')
 if (!STATES[screen]?.[state]) [screen, state] = ['running', 'command']
 let only = false
 const $ = id => document.getElementById(id)
 const status = (ok, live) => live ? icon('spin', 'spin green') : ok === false ? icon('failed', 'red') : icon('passed', 'green')
-const short = ([at, line, took, ok, live]) => `<li class="step"><time>${at}</time>${status(ok, live)}<span>${line}${ok === false ? ' <b class="red">failed</b>' : ''}</span><span class="took">${took}</span></li>`
+const short = ([at, line, took, ok, code]) => `<li class="step"><time>${at}</time>${status(ok)}<span>${line}${ok === false ? ' <b class="red">failed</b>' : ''}${code ? `<span class="under small soft mono">${code}</span>` : ''}</span><span class="took">${took}</span></li>`
 const chip = (w, t) => `<span class="chip ${t}">${w}</span>`
 const lead = (word, tone, name, ...more) => `<div class="wide stack"><div class="row">${chip(word, tone)}<span class="mono small soft">my-app \u00b7 Opus, high effort</span></div><h1>${name}</h1>${more.join('')}</div>`
 const tile = (n, v, tone = '') => `<a class="tile" href="#">${`<span class="label">${n}</span>`}<span class="mono ${tone}">${v}</span>${icon('go')}</a>`
 
-const STEPS = [['02:36', 'Read src/search/store.ts', '1 s'], ['02:37', 'Edited src/search/store.ts', '1 s'], ['02:38', 'Ran the tests', '1 min', false], ['02:40', 'Edited src/search/store.ts', '1 s'], ['02:41', 'Committed its work', '2 s']]
+const STEPS = [['02:36', 'Read src/search/store.ts', '1 s'], ['02:37', 'Edited src/search/store.ts', '1 s'], ['02:38', 'Ran the tests', '1 min', false, 'npm test -- --run saved-searches'], ['02:40', 'Edited src/search/store.ts', '1 s'], ['02:41', 'Committed its work', '2 s', true, 'git commit -am "Find a saved search by its ID"']]
 const NOW = {
   command: {line: 'Running the tests', long: 'for 2 min', code: 'npm test -- --run saved-searches', quiet: 'Nothing new for 2 min.'},
   thinking: {line: 'Thinking, or writing its next step', long: 'for 20 s', quiet: 'The last step ended 20 s ago.'},
@@ -243,22 +243,24 @@ function nowPanel() {
   const n = NOW[state], full = state !== 'phase1'
   return `<section class="panel wide"><div class="body stack"><h2 class="label">Now</h2><div class="nowline"><p class="big">${n.line}</p><span class="mono soft">${n.long}</span></div>${n.code ? `<p class="mono small soft">${n.code}</p>` : ''}
     ${n.list ? `<p>${n.list}</p>` : ''}<p class="small soft">${n.quiet}</p></div>
-    ${n.who ? `<div class="head"><h2>Subagents at work</h2><span class="count">${n.who.length}</span></div><ul class="lines">${n.who.map(w => `<li><a class="line" href="#agent/ended">${icon('agents')}<span class="grow">${w[0]}<span class="under small soft">${w[1]}</span><span class="under small">${w[2]}</span></span>${icon('go')}</a></li>`).join('')}</ul>` : ''}
+    ${n.who ? `<div class="head"><h2>Subagents at work</h2><span class="count">${n.who.length}</span></div><ul class="lines">${n.who.map(w => `<li><a class="line" href="#agent/live">${icon('agents')}<span class="grow">${w[0]}<span class="under small soft">${w[1]}</span><span class="under small">${w[2]}</span></span>${icon('go')}</a></li>`).join('')}</ul>` : ''}
     <div class="head"><h2>Last steps</h2></div><ol class="log">${STEPS.map(short).join('')}</ol>
-    ${full ? `<p class="more"><a class="link" href="#session/live">Everything it wrote and ran</a></p>` : ''}</section>`
+    <p class="more" style="padding-top:8px;padding-bottom:8px">${full ? '<a class="link" href="#session/live">Everything it wrote and ran</a>' : ''}<span style="align-self:center">Known kinds of keys are hidden. Others can still show.</span></p></section>`
 }
 const copy = (label, what) => `<button class="key" data-copy="${what}">${label}</button>`
-const OPEN = `cd ~/code/my-app/.claude/worktrees/autopilot-my-app-saved-searches-5e0c && claude --resume ${ID} --fork-session`
-const opening = (live, paused) => `<div class="row">${copy('Copy the command to open a copy', OPEN + (live ? ' --permission-mode plan' : ''))}</div><p class="small soft">${live ? `It opens a copy in Claude Code that can read and answer, but starts out changing nothing. The task ${paused ? 'can still go on where it paused' : 'isn\u2019t disturbed'}.` : 'It opens a copy of the session in Claude Code, so you can ask it things. What is shown here stays as it was.'}</p>`
+const OPEN = `cd ~/code/my-app/.claude/worktrees/autopilot-my-app-saved-searches-5e0c && claude --resume ${ID} --fork-session --permission-mode plan`
+const opening = paused => `<div class="row">${copy('Copy the command to open a copy', OPEN)}</div><p class="small soft">It opens a copy in Claude Code, so you can ask it things. The copy starts out changing nothing, and ${paused ? 'the task can still go on where it paused' : 'the session itself stays as it is'}.</p>`
 
 const running = () => [lead('Running', 'green', 'Saved searches', '<p class="text">Build phase 1 only.</p>', `<div class="row"><button class="key">${icon('pause')}Pause</button></div>`), nowPanel(),
-  `<section class="panel wide body stack"><dl><dt>State</dt><dd>Started at 02:14, 29 min ago</dd><dt>Repo</dt><dd>my-app</dd><dt>Led by</dt><dd>Opus, high effort</dd><dt>Session</dt><dd class="id">${ID}</dd></dl>${opening(true)}</section>`]
+  `<section class="panel wide body stack"><dl><dt>State</dt><dd>Started at 02:14, 29 min ago</dd><dt>Repo</dt><dd>my-app</dd><dt>Led by</dt><dd>Opus, high effort</dd><dt>Session</dt><dd class="id">${ID}</dd></dl>${opening()}</section>`]
 function details() {
   const gone = state === 'gone', paused = state === 'paused'
   return [lead(paused ? 'Paused' : 'Review', paused ? 'soft' : 'blue', 'Saved searches', gone ? '' : ''),
-    `<section class="panel wide report"><details class="part" open><summary class="fold">${icon('go', 'turn')}${icon('clock')}<h2>Run details</h2><small>${gone ? 'Opus' : '$6.40 at API prices \u00b7 Opus \u00b7 2 subagents'}</small></summary>
-    <dl><dt>Ran</dt><dd>${gone ? 'Mon 23 Nov, 02:14 to 03:21' : `Thu 31 Dec, ${paused ? '02:14 to 02:41' : '04:05 to 04:14'}`}</dd>${gone ? '' : '<dt>Cost</dt><dd>$6.40 at API prices</dd>'}<dt>Led by</dt><dd>Opus, high effort</dd><dt>Session</dt><dd><span class="id">${ID}</span>${gone ? '<small>Claude Code has deleted what it held. It keeps a session for 30 days, unless you set another time.</small>' : '<small>Claude Code keeps it until about 30 January.</small>'}</dd></dl>
-    ${gone ? '' : `<div class="body stack" style="padding-left:44px;padding-top:0"><p><a class="link" href="#session/ended">Everything it wrote and ran</a></p>${opening(paused, paused)}</div>`}</details></section>`]
+    `<section class="panel wide report"><details class="part" open><summary class="fold">${icon('go', 'turn')}${icon('open')}<h2>Session</h2><small>${ID.slice(0, 8)}</small></summary>
+    <div class="body stack" style="padding-left:44px;padding-top:0"><p><span class="id">${ID}</span><span class="under small soft">${gone ? 'Claude Code has deleted what it held. It keeps a session for 30 days, unless you set another time.' : 'Claude Code keeps it until about 30 January.'}</span></p>
+    ${gone ? '' : `<p><a class="link" href="#session/ended">Everything it wrote and ran</a></p>${opening(paused)}`}</div></details>
+    <details class="part"><summary class="fold">${icon('go', 'turn')}${icon('clock')}<h2>Run details</h2><small>${gone ? 'Opus' : '$6.40 at API prices \u00b7 Opus \u00b7 2 subagents'}</small></summary>
+    <dl><dt>Ran</dt><dd>${gone ? 'Mon 23 Nov, 02:14 to 03:21' : `Thu 31 Dec, ${paused ? '02:14 to 02:41' : '04:05 to 04:14'}`}</dd><dt>Led by</dt><dd>Opus, high effort</dd></dl></details></section>`]
 }
 
 const wrote = (at, text) => `<div class="step wrote"><time>${at}</time>${icon('none')}<p>${text}</p></div>`
@@ -278,33 +280,36 @@ const LOG = () => [given('The task it was given', '# Worker brief\n\nYou are the
   agentRow('04:05', 'Review the saved searches API', 'Opus 5.6, high effort \u00b7 14 steps', '4 min'), agentRow('04:06', 'Test it on a phone\u2019s screen', 'Sonnet 5.6, medium effort \u00b7 9 steps', '2 min')]
 const END = () => [ran('04:12', 'Opened a PR', '3 s', block('Command', 'gh pr create --title "Save a search and open it again" --body-file notes.md') + block('What it printed', 'https://github.com/example/my-app/pull/12')),
   ran('04:13', 'Wrote its report', '1 s', '<p><a class="link" href="#details/ended">Read it on the task\u2019s screen</a></p>')]
-const LIVE = () => [only ? '' : `<div class="step"><time>04:09</time>${status(true, true)}<span>Running the tests<span class="under small soft mono">npm test -- --run saved-searches</span></span><span class="took">2 min</span></div>`]
+const open = (line, code, took, word) => only ? '' : `<details><summary class="step"><time>04:09</time>${word ? icon('dot', 'soft') : status(true, true)}<span>${line}${word ? ` <b class="soft">${word}</b>` : ''}<span class="under small soft mono">${code}</span></span><span class="took">${took}</span></summary><div class="inside">${block('Command', code)}<p class="small soft">${word ? 'It has no result: the worker was stopped.' : 'What it prints shows when it ends.'}</p></div></details>`
+const LIVE = () => [open('Running the tests', 'npm test -- --run saved-searches', '2 min')]
+const CUT = () => [open('Running the tests', 'npm test -- --run saved-searches', '', 'didn\u2019t finish')]
 
 function session() {
   const live = state === 'live' || state === 'behind'
   if (state === 'gone') return ['<div class="wide stack"><h1>This session is gone</h1><p>Claude Code deleted it. It keeps a session for 30 days, unless you set another time. The task\u2019s report and its PR are still there.</p><div class="row"><a class="key" href="#details/gone">Back to the task</a></div></div>']
-  if (state === 'strange') return [lead('Ended', 'green', 'Its session'), `<section class="panel wide body stack"><p>This page can\u2019t read it. Claude Code may have changed how it keeps its sessions. You can still open it in Claude Code.</p>${opening(false)}</section>`]
-  return [lead(live ? 'Running' : 'Ended', 'green', 'What it wrote and ran', `<p class="soft">Known kinds of keys and passwords are hidden. Others can still show, so look before you share this.</p>`,
-    `<div class="row"><button class="key" id="only" aria-pressed="${only}">Only what it wrote</button>${copy('Copy the command to open a copy', OPEN + (live ? ' --permission-mode plan' : ''))}</div>`),
-    `<section class="panel wide log" aria-label="Its steps, the oldest first">${live ? '<button class="gap link" style="width:100%">Show the 41 steps before these</button>' : ''}${LOG().slice(live ? 2 : 0).join('')}${(live ? LIVE() : END()).join('')}</section>`,
+  if (state === 'starting') return [lead('Running', 'green', 'What it wrote and ran', '<p class="soft">It is starting. Its first steps show here soon.</p>')]
+  if (state === 'strange') return [lead('Ended', 'green', 'Its session'), `<section class="panel wide body stack"><p>This page can\u2019t read it. Claude Code may have changed how it keeps its sessions. You can still open it in Claude Code.</p>${opening()}</section>`]
+  return [lead(live ? 'Running' : state === 'cut' ? 'Stopped' : 'Ended', state === 'cut' ? 'red' : 'green', 'What it wrote and ran', `<p class="soft">Known kinds of keys and passwords are hidden. Others can still show, so look before you share this.</p>`,
+    `<div class="row"><button class="key" id="only" aria-pressed="${only}">Only what it wrote</button>${copy('Copy the command to open a copy', OPEN)}</div>`),
+    `<section class="panel wide log" aria-label="Its steps, the oldest first">${live ? '<button class="gap link" style="width:100%">Show the 41 steps before these</button>' : ''}${LOG().slice(live ? 2 : 0).join('')}${(live ? LIVE() : state === 'cut' ? CUT() : END()).join('')}</section>`,
     state === 'behind' ? '<button class="act follow wide">3 new steps</button>' : '']
 }
-const agent = () => [lead('Ended', 'green', 'Review the saved searches API', '<p class="soft">A subagent of Saved searches. Known kinds of keys and passwords are hidden. Others can still show, so look before you share this.</p>'),
-  `<section class="panel wide log">${given('What it was asked', 'Review the change on this branch against its spec\u2026', '04:05', '1 KB')}${ran('04:06', 'Ran <span class="mono">git diff origin/main...HEAD</span>', '1 s', block('What it printed', ' src/search/store.ts | 14 ++++++---'))}${ran('04:07', 'Read src/search/api.ts', '1 s', block('What it got', 'export async function save(search) {\n  \u2026\n}'))}${wrote('04:09', 'One problem: a saved search with an empty name can\u2019t be opened from the menu. The rest fits the spec.')}</section>`]
+const agent = () => [lead(state === 'live' ? 'Running' : 'Ended', 'green', 'Review the saved searches API', '<p class="soft">A subagent of Saved searches. Known kinds of keys and passwords are hidden. Others can still show, so look before you share this.</p>'),
+  `<section class="panel wide log">${given('What it was asked', 'Review the change on this branch against its spec\u2026', '04:05', '1 KB')}${ran('04:06', 'Ran <span class="mono">git diff origin/main...HEAD</span>', '1 s', block('What it printed', ' src/search/store.ts | 14 ++++++---'))}${ran('04:07', 'Read src/search/api.ts', '1 s', block('What it got', 'export async function save(search) {\n  \u2026\n}'))}${state === 'live' ? open('Reading src/search/menu.ts', 'src/search/menu.ts', '10 s').replace('What it prints shows', 'What it gets shows').replace('Command', 'File') : wrote('04:09', 'One problem: a saved search with an empty name can\u2019t be opened from the menu. The rest fits the spec.')}</section>`]
 
 const TRAIL = {running: ['Deck', 'Queue', 'Saved searches'], details: ['Deck', 'Queue', 'Saved searches'], session: ['Deck', 'Queue', 'Saved searches', 'Session'], agent: ['Deck', 'Queue', 'Saved searches', 'Session', 'Review the saved searches API']}
 function side() {
   if (screen === 'running' || screen === 'details') return [tile('Needs you', 2, 'amber'), tile('Next', 3), tile('Room', '31% \u00b7 48%')].join('')
   const line = (href, name, note, here) => `<li><a class="line" href="${href}" ${here ? 'aria-current="page"' : ''}><span class="grow">${name}<span class="under small soft">${note}</span></span></a></li>`
   return `<section class="panel"><div class="head"><h2>In this session</h2></div><ul class="lines">${line(`#session/${screen === 'session' && state !== 'gone' ? state : 'ended'}`, 'The worker', 'Opus 5.6, high effort', screen === 'session')}${line('#agent/ended', 'Review the saved searches API', 'Opus 5.6, high effort', screen === 'agent')}${line('#agent/ended', 'Test it on a phone\u2019s screen', 'Sonnet 5.6, medium effort')}</ul></section>
-    <section class="panel"><div class="head"><h2>Other sessions of this task</h2></div><ul class="lines">${line('#session/gone', 'Mon 28 Dec, 01:10', 'Failed')}</ul></section>`
+    <section class="panel"><div class="head"><h2>Other sessions of this task</h2></div><ul class="lines">${line('#session/gone', 'Mon 23 Nov, 01:10', 'Failed')}</ul></section>`
 }
 function draw() {
   const b = (on, attrs, t) => `<button aria-pressed="${on}" ${attrs}>${t}</button>`
   $('bar').innerHTML = `<b>Mockup</b><span>${Object.entries(SCREENS).map(([k, v]) => b(k === screen, `data-go="${k}/${Object.keys(STATES[k])[0]}"`, v)).join('')}</span><span>${Object.entries(STATES[screen]).map(([k, v]) => b(k === state, `data-go="${screen}/${k}"`, v)).join('')}</span><span>${b(document.documentElement.dataset.theme === 'dark', 'data-theme-switch', 'Dark')}</span>`
-  $('now').textContent = screen === 'running' ? 'Working on Saved searches, for 29 min' : state === 'live' || state === 'behind' ? 'Working on Saved searches, for 6 min' : 'Next: Export as a file'
+  $('now').textContent = screen === 'running' ? 'Working on Saved searches, for 29 min' : ['live', 'behind', 'starting'].includes(state) ? 'Working on Saved searches, for 6 min' : 'Next: Export as a file'
   const t = TRAIL[screen]
-  $('trail').innerHTML = t.map((n, i) => (i ? icon('go') : '') + (i < t.length - 1 ? `<a href="#${i === 3 ? 'session/ended' : i === 2 ? 'details/ended' : ''}">${n}</a>` : `<span>${n}</span>`)).join('') + '<a class="close">Close <kbd>Esc</kbd></a>'
+  $('trail').innerHTML = t.map((n, i) => (i ? icon('go') : '') + (i < t.length - 1 ? `<a href="#${i === 3 ? (state === 'live' ? 'session/live' : 'session/ended') : i === 2 ? 'details/ended' : ''}">${n}</a>` : `<span>${n}</span>`)).join('') + '<a class="close">Close <kbd>Esc</kbd></a>'
   $('main').innerHTML = {running, details, session, agent}[screen]().join('')
   $('side').innerHTML = side()
 }
