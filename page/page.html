@@ -69,7 +69,10 @@ h1{font-size:26px;line-height:1.2;text-wrap:balance}
 .track{position:relative;height:22px;background:var(--ground)}
 .track i{position:absolute;top:0;bottom:0;width:1px;background:var(--rule)}
 .track .bar{width:auto;min-width:4px;border-radius:2px}
-.ticks{position:relative;height:18px;font-size:13px;color:var(--soft)}
+.times{position:absolute;top:0;padding:0 8px;font-size:13px;line-height:22px;white-space:nowrap;background:var(--ground)}
+.times.on{background:none;color:var(--sheet)}.times.light{color:var(--night)}
+.axis{min-height:40px;font-size:13px;color:var(--soft)}
+.ticks{position:relative;height:20px}
 .ticks span{position:absolute;transform:translateX(-50%)}
 .ticks span:first-child{transform:none}.ticks span:last-child{transform:translateX(-100%)}
 .task{gap:20px;border-top:1px solid var(--line);padding:20px 18px 24px}
@@ -80,16 +83,23 @@ h1{font-size:26px;line-height:1.2;text-wrap:balance}
 .glance button{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin:-11px -8px;padding:0 8px;border:0;border-radius:4px;background:none;text-decoration:underline;text-underline-offset:3px}
 .glance button:hover{background:var(--press)}
 .glance svg{width:18px;height:18px;color:var(--blue)}
-.report{columns:2;column-gap:40px}
-.report section{break-inside:avoid;padding-bottom:26px}
-.report h3{display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--rule);font-size:15px}
-.report h3 small{margin-left:auto;font-size:13px;font-weight:400;color:var(--soft)}
-.report li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;padding-top:10px;overflow-wrap:anywhere}
+.part{border-top:1px solid var(--line)}.part:last-child{border-bottom:1px solid var(--line)}
+.head{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px}
+.head h3{font-size:15px}
+.head small{margin-left:auto;font-size:14px;color:var(--soft);text-align:right}
+summary.head{cursor:pointer}summary.head:hover{background:var(--hover)}
+summary.head::-webkit-details-marker{display:none}
+.head .fold{width:16px;height:16px;color:var(--soft)}
+[open]>.head .fold{transform:rotate(180deg)}
+div.head small{margin-right:26px}
+.part ul,.part dl{max-width:78ch;padding:0 8px 18px}
+.part dl{padding-left:38px}
+.head small span{white-space:nowrap}
+.report li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;padding-top:8px;overflow-wrap:anywhere}
 .report li small{display:block;margin-top:2px;font-size:14px;color:var(--soft)}
 .report li svg{width:18px;height:18px;margin:2px 1px}
 .report li em{font-style:normal;font-weight:700}
 .good{color:var(--green)}.bad{color:var(--brick)}.care{color:var(--ochre)}.dim{color:var(--soft)}
-.ran summary{min-height:44px;padding:10px 0;font-size:14px;color:var(--soft);cursor:pointer}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14px}
 dt{color:var(--soft)}
@@ -171,7 +181,6 @@ form .tick span span{display:block}
 @media(max-width:860px){
   .wrap{padding-left:16px;padding-right:16px}
   .cols,.log{grid-template-columns:minmax(0,1fr)}
-  .report{columns:1}
   .nights{max-height:250px;overflow:auto}
   .room{order:9;margin:0 -8px}
   header .icon{margin-left:auto}
@@ -179,6 +188,7 @@ form .tick span span{display:block}
   .line,.kinds .line{grid-template-columns:24px minmax(0,1fr) minmax(0,64px)}.kinds .line{grid-template-columns:92px minmax(0,1fr) minmax(0,56px)}.unnumbered .line{grid-template-columns:minmax(0,1fr) minmax(0,64px)}
   .line .last{display:none}
   .span,.axis{grid-template-columns:minmax(0,130px) minmax(0,1fr)}
+  .times{padding:0 5px;font-size:12px}
   #panel{position:fixed;z-index:3;inset:auto 0 0;max-height:80dvh;border-radius:12px 12px 0 0}
   #panel.idle{display:none}
   #close{display:inline-flex}
@@ -264,27 +274,40 @@ function timeline(night) {
   const at = m => (m - from) / (steps * step) * 100
   const ticks = Array.from({length: steps + 1}, (_, i) => from + i * step)
   const lines = ticks.slice(1, -1).map(m => `left:${at(m)}%`)
-  return el('div', {className: 'sheet'}, night.tasks.map((t, i) => [
+  // When it ran, beside its bar where there is room, and otherwise on the bar. A narrow window has room for the start only.
+  const times = t => {
+    const [start, end] = [at(t.from), at(t.to)], text = clock(t.from) + (narrow.matches ? '' : ` to ${t.status === 'Running' ? 'now' : clock(t.to)}`)
+    const [className, style] = end < 72 ? ['', `left:${end}%`] : start > 28 ? ['', `right:${100 - start}%`] : [t.status === 'Done' ? 'on' : 'on light', `left:${start}%`]
+    return el('span', {className: `times ${className}`, style}, text)
+  }
+  return el('div', {className: 'sheet'},
+    el('div', {className: 'axis', ariaHidden: 'true'}, el('span', {}, 'When it ran'), el('div', {className: 'ticks'}, ticks.filter((_, i) => innerWidth > 860 || !i || i === steps).map(m => el('span', {style: `left:${at(m)}%`}, clock(m))))),
+    night.tasks.map((t, i) => [
     el('button', {className: 'span', id: `ran-${i}`, ariaExpanded: String(i === open), onclick: () => { open = i === open ? -1 : i; drawNights() }},
-      el('span', {}, el('b', {}, t.name), el('small', {}, t.status)),
-      el('span', {className: 'track', ariaHidden: 'true'}, lines.map(style => el('i', {style})),
-        el('i', {className: 'bar', style: `left:min(${at(t.from)}%, 100% - 4px);width:${at(t.to) - at(t.from)}%;background:var(${t.status === 'Done' ? '--blue' : COLOUR[t.status]})`}))),
-    i === open ? taskDetail(t) : null]),
-    el('div', {className: 'axis', ariaHidden: 'true'}, el('span'), el('div', {className: 'ticks'}, ticks.filter((_, i) => innerWidth > 860 || !i || i === steps).map(m => el('span', {style: `left:${at(m)}%`}, clock(m))))))
+      el('span', {}, el('b', {}, t.name), el('small', {}, `${t.status}, ${length(t.to - t.from)}`)),
+      el('span', {className: 'track'}, lines.map(style => el('i', {style})),
+        el('i', {className: 'bar', style: `left:min(${at(t.from)}%, 100% - 4px);width:${at(t.to) - at(t.from)}%;background:var(${t.status === 'Done' ? '--blue' : COLOUR[t.status]})`}), times(t))),
+    i === open ? taskDetail(t) : null]))
 }
 
 const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
 
-// One section of the report: an icon, a title, a count or note, and a line with its own icon for each item.
-const section = (what, title, note, items) => items.length ? el('section', {},
-  el('h3', {}, icon(what), title, note ? el('small', {}, note) : null), el('ul', {}, items)) : null
+// One section of the report: a line with an icon, a title and a note, which opens to show the rest.
+const folds = {}  // the ones opened or closed by hand, which stay so when the page draws itself again
+function section(t, what, title, note, inside, unfold = false) {
+  if (!inside.length) return note ? el('div', {className: 'part head'}, icon(what), el('h3', {}, title), el('small', {}, note)) : null
+  const key = `${t.from} ${t.name} ${what}`
+  return el('details', {className: 'part', open: folds[key] ?? unfold, ontoggle: e => { folds[key] = e.currentTarget.open }},
+    el('summary', {className: 'head', id: `part-${what}`}, icon(what), el('h3', {}, title), el('small', {}, note), icon('fold', 'fold')),
+    inside[0].tagName === 'LI' ? el('ul', {}, inside) : inside)
+}
 const point = (what, colour, text, more, word) => el('li', {}, icon(what, colour),
   el('div', {}, word ? el('em', {className: colour}, `${word}: `) : null, text, more ? el('small', {}, more) : null))
 
 const RESULTS = {failed: ['bad', 'Failed'], 'not run': ['care', 'Not run'], passed: ['good', ''], '': ['dim', '']}
-function checks(list) {
-  const order = Object.keys(RESULTS), counts = order.slice(0, 3).map(r => [list.filter(c => c.result === r).length, r]).filter(c => c[0])
-  return section('checks', 'Checks', counts.map(c => c.join(' ')).join(', '),
+function checks(t) {
+  const list = t.checks, order = Object.keys(RESULTS), counts = order.slice(0, 3).map(r => [list.filter(c => c.result === r).length, r]).filter(c => c[0])
+  return section(t, 'checks', 'Checks', counts.length ? counts.map(([n, r], i) => [i ? ', ' : '', el('span', {className: r === 'passed' ? '' : RESULTS[r][0]}, `${n} ${r}`)]) : list.length || '',
     [...list].sort((a, b) => order.indexOf(a.result) - order.indexOf(b.result)).map(c => {
       const line = point(c.result || 'dot', RESULTS[c.result][0], c.what, c.note, RESULTS[c.result][1])
       if (c.result === 'passed') line.lastChild.append(el('span', {className: 'sr'}, ' (passed)'))
@@ -313,16 +336,14 @@ function taskDetail(t) {
       ? el('button', {id: 'team-open', popoverTargetElement: $('team')}, icon(what), text)
       : el('span', {}, icon(what), text))),
     el('div', {className: 'report'},
-      section('question', 'It needs your answer', '', q.ask ? [point('question', 'care', q.ask, q.why), q.recommend ? point('dot', 'dim', `It recommends: ${q.recommend}`) : null].filter(Boolean) : []),
-      section('left', 'Left for you', '', t.left.map(l => point('todo', 'dim', l))),
-      section('changes', 'What changed', '', t.changes.map(c => point('dot', 'dim', c))),
-      checks(t.checks),
-      section('decisions', 'Decisions it made without you', '', t.decisions.length
-        ? t.decisions.map(d => point('dot', 'dim', d.what, [d.why, el('span', {style: 'display:block'}, `If you disagree${d.size ? `, a ${d.size} change` : ''}: ${d.if_you_disagree}`)]))
-        : t.reported ? [point('dot', 'dim', 'None reported.')] : []),
-      section('noticed', 'Noticed, not fixed', '', t.noticed.map(n => point('noticed', 'care', n)))),
-    el('details', {className: 'ran'}, el('summary', {}, 'Run details'),
-      facts([['Repo', t.repo], ['Ran', `${clock(t.from)} to ${clock(t.to)}`], ['Models', t.models], ['Branch', t.branch]])))
+      section(t, 'question', 'It needs your answer', '', q.ask ? [point('question', 'care', q.ask, q.why), q.recommend ? point('dot', 'dim', `It recommends: ${q.recommend}`) : null].filter(Boolean) : [], true),
+      section(t, 'left', 'Left for you', t.left.length || '', t.left.map(l => point('todo', 'dim', l)), true),
+      section(t, 'changes', 'What changed', t.changes.length || '', t.changes.map(c => point('dot', 'dim', c))),
+      checks(t),
+      section(t, 'decisions', 'Decisions it made without you', t.decisions.length || (t.reported ? 'None reported' : ''),
+        t.decisions.map(d => point('dot', 'dim', d.what, [d.why, el('span', {style: 'display:block'}, `If you disagree${d.size ? `, a ${d.size} change` : ''}: ${d.if_you_disagree}`)]))),
+      section(t, 'noticed', 'Noticed, not fixed', t.noticed.length || '', t.noticed.map(n => point('noticed', 'care', n))),
+      section(t, 'clock', 'Run details', '', [facts([['Repo', t.repo], ['Ran', `${clock(t.from)} to ${clock(t.to)}`], ['Models', t.models], ['Branch', t.branch]])])))
 }
 
 function drawNights() {
@@ -679,6 +700,7 @@ const ICONS = {
   left: '<circle cx="12" cy="7.5" r="4"/><path d="M4.5 21c0-4 3.3-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/>',
   noticed: '<path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.3v.01"/>',
   question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.9M12 16.7v.01"/>',
+  fold: '<path d="M5 9l7 7 7-7"/>',
   dot: '<path d="M12 12h.01" stroke-width="7"/>',
   todo: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   passed: '<path d="M4.5 12.5l5 5 10-11"/>',
