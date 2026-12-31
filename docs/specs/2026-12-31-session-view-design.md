@@ -52,18 +52,18 @@ subagent worked beside it.
 
 | What | When it is in the file |
 |---|---|
-| A step begins, also a long command | Within half a second after Claude has written its whole answer. Several steps in one answer arrive together |
+| A step begins, also a long command | Once Claude has written its whole answer: 0.1 to 3.5 seconds after the last step in it was written, in 12 answers. The first of several steps was up to 14 seconds old by then |
 | Claude thinks, or writes a long answer or file | Only when the answer is complete. Until then nothing shows, up to 3 minutes for one thought |
-| What a command prints | Only when it ends. Then within 0.3 seconds |
+| What a command prints | Only when it ends. Then within 0.3 seconds, in 25 results |
 | A step of a subagent | The same as for the worker, in the subagent's own file |
 | A subagent ends | At once: its last step is its report, `SubagentHandback` |
 
-So the live check can say what runs now, seconds after it began. It can't say how far a command is, or tell
+So the live check can say what runs now, some seconds after it began. It can't say how far a command is, or tell
 thinking from writing.
 
 **Quiet is normal.** Half of the steps took 2.3 seconds, but 22 of 757 took more than 2 minutes. The longest
-time with nothing new, in any file of a session, was over 5 minutes in 5 of 9 sessions and over 10 in one. In one more
-it was 9 hours, on a night when the Mac may have slept. So a fixed time can't tell stuck from busy.
+time with nothing new in any file of a session was over 5 minutes in 5 of the 9: 5 to 11 minutes in four of them, and 9 hours in
+one, on a night when the Mac may have slept. So a fixed time can't tell stuck from busy.
 
 ## Behaviour: the live check
 
