@@ -1,6 +1,7 @@
 // Adding and editing a task. Each form is made once and keeps what is typed in it until that is sent or discarded.
-import {came, editAt, go, here, taskAt} from './address.js'
-import {changed, checking, edited, load, queue, trouble} from './data.js'
+import {came, changesAt, decisionsAt, editAt, go, here, taskAt} from './address.js'
+import {changed, checking, edited, load, marks, queue, trouble} from './data.js'
+import {filled} from './decisions.js'
 import {draw} from './deck.js'
 import {$, el, link, post, reading, say, title, upper, wrong} from './dom.js'
 import {find, nextList, tiles} from './side.js'
@@ -10,7 +11,8 @@ const STARTS = {
   'Turn an idea into a spec': 'Research this idea and write a spec, with mockups if it has a screen. Don\u2019t build it.\n\nThe idea: ',
   'Review a PR': 'Review this PR and fix the real problems.'}
 
-let adding = null, editing = null  // the new task being written, and the one edit
+let adding = null, editing = null, filling = null  // the new task being written, the one edit, and the new task filled in with changes to a finished one
+let shown = null  // the one on the screen
 
 const read = (f, k) => f.field[k].type === 'checkbox' ? f.field[k].checked : f.field[k].value
 function write(f, k, value) {
@@ -22,9 +24,9 @@ function write(f, k, value) {
   }
 }
 // The fields that hold something typed or chosen here. A name counts once it isn't the suggested one.
-const touched = f => Object.keys(f?.base || {}).filter(k => k === 'name' ? f.named : read(f, k) !== f.base[k])
-export const typed = () => touched(adding).length + touched(editing).length > 0
-export const fields = () => adding ? {name: read(adding, 'name'), after: read(adding, 'after')} : {}
+const touched = f => Object.keys(f?.base || {}).filter(k => k === 'name' ? f.named && read(f, k) !== f.base[k] : read(f, k) !== f.base[k])
+export const typed = () => [adding, editing, filling].some(f => touched(f).length)
+export const fields = () => shown && !shown.id ? {name: read(shown, 'name'), after: read(shown, 'after')} : {}
 
 // Gives every field that wasn't touched here its value, and leaves the others.
 function fill(f, values) {
@@ -57,6 +59,7 @@ function offerStack(f) {
 
 function suggestName(f) {
   if (f.id || f.named) return
+  if (f.from) return write(f, 'name', f.base.name)
   const said = Object.values(STARTS).reduce((text, start) => text.replace(start.trim(), ''), read(f, 'task')).trim()
   const source = read(f, 'sources').trim().split('\n')[0], pr = source.match(/\/pull\/(\d+)/)
   const from = pr ? `review pr ${pr[1]}` : source.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()
@@ -78,8 +81,8 @@ function follow(f, name) {  // something was typed or chosen
   draw()
 }
 
-function make(id) {
-  const f = {id, base: null, named: false, sending: false}, at = k => `f-${k}`
+function make(id, from) {
+  const f = {id, from, base: null, named: false, sending: false}, at = k => `f-${k}`
   const field = (k, label, input, ...more) => el('div', {className: 'field'}, el('label', {htmlFor: at(k)}, label), more.length && k === 'task' ? more : null, input, k === 'task' ? null : more)
   const select = (k, props) => el('select', {id: at(k), name: k, ...props})
   f.waits = el('span', {className: 'small soft', id: 'h-after'})
@@ -96,8 +99,8 @@ function make(id) {
   }},
     f.news,
     id ? null : field('repo', 'Repo', select('repo', {required: true})),
-    field('task', 'What to do', el('textarea', {id: at('task'), name: 'task', rows: 5, required: true, dir: 'auto'}),
-      ...(id ? [] : [el('div', {className: 'row', role: 'group', ariaLabel: 'Start from'}, Object.entries(STARTS).map(([label, text], i) => el('button', {type: 'button', className: 'key', id: `start-${i}`, onclick: () => start(f, text)}, label)))])),
+    field('task', 'What to do', el('textarea', {id: at('task'), name: 'task', rows: from ? 15 : 5, required: true, dir: 'auto'}),
+      ...(id || from ? [] : [el('div', {className: 'row', role: 'group', ariaLabel: 'Start from'}, Object.entries(STARTS).map(([label, text], i) => el('button', {type: 'button', className: 'key', id: `start-${i}`, onclick: () => start(f, text)}, label)))])),
     field('sources', 'Sources', el('textarea', {id: at('sources'), name: 'sources', className: 'mono', rows: 2, 'aria-describedby': 'h-sources', spellcheck: false, dir: 'auto'}),
       el('span', {className: 'small soft', id: 'h-sources'}, 'Optional, one per line: a path from the repo\u2019s root, or a link.')),
     id ? null : field('name', 'Name', el('input', {id: at('name'), name: 'name', maxLength: 50, required: true, autocomplete: 'off'})),
@@ -107,6 +110,7 @@ function make(id) {
     f.problem,
     el('div', {className: 'row'}, f.send, el('button', {type: 'button', className: 'key', id: 'f-discard', onclick: () => {
       if (id) editing = null
+      else if (from) filling = null
       else adding = null
       go(came && came !== here ? came : '#')
     }}, 'Discard'), f.place))
@@ -116,17 +120,23 @@ function make(id) {
 
 // Gives a form what is known now, without touching what was typed in it.
 function renew(f) {
-  const q = queue.form, task = f.id && queue.edit[f.id], title = list => list.map(x => [x, upper(x)])
+  const q = queue.form, task = f.id && queue.edit[f.id], given = f.from && filled(f.from), title = list => list.map(x => [x, upper(x)])
   if (!f.id) choices(f, 'repo', q.repos.map(r => [r, r]))
   choices(f, 'after', [['', 'Nothing, run it when it\u2019s next'], ...q.earlier.filter(t => t.id !== f.id).map(t => [t.id, t.name])])
   choices(f, 'model', title(task && !q.models.includes(task.model) ? [...q.models, task.model] : q.models))
   choices(f, 'effort', title(q.efforts))
-  const {name, repo, stamp, ...values} = f.id ? task || {} : {stamp: JSON.stringify([q.repos[0], q.chosen, q.stack]), task: '', sources: '', after: '', stack: q.stack, model: q.chosen.model, effort: q.chosen.effort}
-  const anew = f.id ? task && (!f.base || !touched(f).length) : true
+  const {name, repo, stamp, changes, ...values} = f.id ? task || {} : {stamp: JSON.stringify(f.from ? given : [q.repos[0], q.chosen, q.stack]), task: '', sources: '', after: '', stack: q.stack, model: q.chosen.model, effort: q.chosen.effort, ...given}
+  const anew = f.id || f.from ? (task || given) && (!f.base || !touched(f).length) : true
   if (anew && stamp !== f.stamp) {
-    fill(f, f.id ? values : {repo: q.repos[0], name: '', ...values})
+    fill(f, f.id ? values : {repo: repo || q.repos[0], name: name || '', ...values})
     f.stamp = stamp
+    f.changes = changes
     suggestName(f)
+  }
+  if (f.from) {
+    f.news.hidden = stamp === f.stamp
+    if (!f.news.hidden && !f.news.firstChild) f.news.append(el('span', {className: 'grow'}, 'This is out of date: what you want changed, or its PR, is different since you began. What you typed is still here.'),
+      el('button', {type: 'button', className: 'key', id: 'f-anew', onclick: () => { filling = null; draw(); ($('f-task') || $('title'))?.focus() }}, 'Drop it and fill it in anew'))
   }
   if (f.id) {
     const other = !task ? 'This task can\u2019t be edited now: it runs, is paused, or is gone. What you typed is still here.'
@@ -156,7 +166,7 @@ async function submit(f) {
   let id = f.id
   f.problem.hidden = f.sending = true
   f.send.textContent = f.id ? 'Saving\u2026' : 'Adding\u2026'
-  const refused = await post(f.id ? '/edit' : '/add', {...Object.fromEntries(new FormData(f.form)), ...(f.id ? {id, stamp: f.stamp} : {})}, said => { f.id ? edited(id, said) : id = said })
+  const refused = await post(f.id ? '/edit' : '/add', {...Object.fromEntries(new FormData(f.form)), ...(f.id ? {id, stamp: f.stamp} : {}), ...(f.from ? {changes: f.changes} : {})}, said => { f.id ? edited(id, said) : id = said })
   f.sending = false
   f.send.textContent = label
   if (refused) {
@@ -169,6 +179,7 @@ async function submit(f) {
   if (sent === all()) {  // else more was typed since, which isn't sent
     if (f === editing) editing = null
     if (f === adding) adding = null
+    if (f === filling) filling = null
   }
   say(f.id ? 'Saved.' : 'Added to the queue.')
   changed()
@@ -176,9 +187,10 @@ async function submit(f) {
   else draw()
 }
 
-export function formScreen(id) {
+export function formScreen(id, from) {
+  shown = null
   const task = id && find(id)?.t, name = task?.name || queue?.edit[id]?.name || 'A task'
-  const trail = id ? [['Queue', '#queue'], [name, taskAt(id)], ['Edit', here]] : [['Add a task', '#add']]
+  const trail = id ? [['Queue', '#queue'], [name, taskAt(id)], ['Edit', here]] : [['Add a task', from ? here : '#add']]
   const screen = main => ({trail, main, side: [nextList(id), tiles()]})
   if (!queue) return screen(trouble ? wrong('The queue can\u2019t be read now, and a task can\u2019t be written without it.') : reading(id ? 'Edit a task' : 'Add a task', 'Checking GitHub\u2026'))
   if (id && editing && editing.id !== id && touched(editing).length) {
@@ -188,9 +200,18 @@ export function formScreen(id) {
   if (id && !queue.edit[id] && !(editing?.id === id && touched(editing).length)) {
     return screen(checking() ? reading('Edit a task', 'Checking GitHub\u2026') : wrong(trouble && !task ? 'The queue can\u2019t be read now, so this task can\u2019t be found.' : task ? 'This task can\u2019t be edited: it runs, is paused, or is done.' : 'That task isn\u2019t in the queue any more, so it can\u2019t be edited.', task ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
   }
+  if (from && filling && filling.from !== from && touched(filling).length) {
+    return screen(wrong('You are writing another task with changes, which isn\u2019t added yet. The page keeps one at a time.', link('other', changesAt(filling.from), {className: 'act'}, 'Go to that task'),
+      el('button', {className: 'key danger', id: 'drop-other', onclick: () => { filling = null; draw(); $('title')?.focus() }}, 'Discard it and write this one')))
+  }
+  if (from && !(filled(from) && queue.became?.[from]) && !(filling?.from === from && touched(filling).length)) {
+    return screen(!marks || checking() ? reading('Add a task', 'Reading what you want changed\u2026') : wrong('There is nothing to change here, or it is in a new task already.', link('back', decisionsAt(from), {className: 'key'}, 'See the decisions')))
+  }
   if (id && editing?.id !== id) editing = make(id)
-  if (!id) adding ??= make()
-  const f = id ? editing : adding
+  if (from && filling?.from !== from) filling = make(null, from)
+  if (!id && !from) adding ??= make()
+  const f = shown = id ? editing : from ? filling : adding
   renew(f)
-  return screen([title(id ? `Edit \u201c${name}\u201d` : 'Add a task', 'wide'), f.form])
+  const heading = title(id ? `Edit \u201c${name}\u201d` : 'Add a task', 'wide')
+  return screen([from ? el('div', {className: 'wide stack'}, heading, el('p', {className: 'soft'}, 'Filled in from what you want changed. Nothing is queued until you add it.')) : heading, f.form])
 }

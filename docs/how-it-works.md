@@ -92,6 +92,18 @@ points them at `main`: every five minutes while its switch is on, else when you 
 page says when to wait before merging the next one. Conflicts are left to you. To change something in a PR, queue a new task that
 links it.
 
+## Changing a decision
+
+A worker decides what its task left open. On a finished task, "Go through them" shows those decisions one by one:
+
+- **"Keep it"** goes on to the next open one. **"Do it the other way"** takes the other choice the worker named, and "Do it like this"
+  takes your own words. Reports from before this have no other choice to take.
+- **"What you want changed"** lists the changes. "Queue as a new task" fills in the form for a task that makes them, in the same PR while
+  that is open. Nothing is queued until you add it. If you remove that task, the changes are yours to send again.
+- **"Merge" asks first** while changes to that PR aren't in a task, or are in one that isn't done.
+
+A decision you leave open stays as it is.
+
 ## Merging from the page
 
 "Merge" uses the repo's default way to merge on GitHub, and only for the commit the page showed. Failed or
@@ -122,6 +134,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
 - The history is `local/ledger.jsonl`: one line per start, per result and per merge on the page.
+- What you said of each decision is in `local/decisions/`, one file per session. Nothing removes them.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
 
 ## The code
@@ -132,6 +145,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - **What it reads**: `taskfile.py`, `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next)
 - **PRs**: `stacking.py`, `merging.py`
+- **What you said of a worker's decisions**: `decisions.py`
 - **A run**: `worker.py`, `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 

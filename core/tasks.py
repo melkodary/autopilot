@@ -7,6 +7,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+import decisions
 import github
 import look
 import shell
@@ -241,4 +242,5 @@ def remove(name):
     file.rename(kept)
     if name in (names := store.load_order()):  # a later task may get this name
         store.save_order([n for n in names if n != name])
+    decisions.let_go(name)
     return {"removed": name, "kept_as": str(kept)}

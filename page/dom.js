@@ -34,6 +34,8 @@ const ICONS = {
   open: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5"/>',
   go: '<path d="M9 5l7 7-7 7"/>',
   branch: '<circle cx="7" cy="5.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="8" r="2.5"/><path d="M7 8v8M17 10.5c0 3.5-5 3-9.5 5.8"/>',
+  undecided: '<circle cx="12" cy="12" r="6"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
   dot: '<path d="M12 12h.01" stroke-width="7"/>',
   todo: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   passed: '<path d="M4.5 12.5l5 5 10-11"/>',

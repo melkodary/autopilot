@@ -5,9 +5,10 @@ import {dragging, moves} from './move.js'
 import {unsent} from './unsent.js'
 
 export let program = null, queue = null, usage = null, nights = null, settings = null
+export let marks = null  // what the owner thinks of each decision: {session: {number: its mark}}
 export let old = false  // the queue is the one from last time
 export let trouble = '', unread = ''  // why the queue, or the settings, can't be read
-let version = null, stale = true, loading = false, loads = 0
+let version = null, stale = true, loading = false, loads = 0, pressed = 0
 
 // Whether the queue that is being read may hold what the one shown here doesn't.
 export const checking = () => stale && !trouble
@@ -59,6 +60,20 @@ async function readSettings() {
   draw()
 }
 
+async function readMarks() {
+  const before = pressed
+  try {
+    const r = await fetch('/decisions'), read = r.ok ? await r.json() : null
+    if (read && before === pressed) marks = read  // else it may be from before the last press
+  } catch {}  // load() says so when the page is gone
+  draw()
+}
+export function marked(session, now) {
+  pressed++
+  marks = {...marks, [session]: now}
+  draw()
+}
+
 export async function load() {
   const before = moves, mine = ++loads
   loading = true
@@ -68,6 +83,7 @@ export async function load() {
     answer.catch(() => {})  // said below
     readUsage()
     readSettings()
+    readMarks()
     const [n] = await Promise.all([fetch('/nights'), look()])
     version ??= n.headers.get('X-Version')
     if (version !== n.headers.get('X-Version') && !unsent()) return location.reload()  // the page itself was updated

@@ -1,6 +1,7 @@
 // Draws the page: the top, the main part with what is open, and the side with everything else.
 import {aimed, here, taskAt, up, where} from './address.js'
 import {checking, countdown, look, old, program, queue, trouble, upNext, usage} from './data.js'
+import {cardScreen, changesScreen} from './decisions.js'
 import {$, el, icon, link, post, put, say, since, wrong} from './dom.js'
 import {formScreen} from './form.js'
 import {home} from './home.js'
@@ -16,7 +17,8 @@ export let trail = []  // where you are, below home: [name, address]
 export let lines = {all: [], at: -1}  // the addresses in the side's list, and which one is open
 
 const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : queueScreen(), nights: at => at.n ? ranScreen(at.id, at.n) : nightScreen(at.id),
-  room: () => roomScreen(), settings: () => settingsScreen(), add: () => formScreen(), edit: at => formScreen(at.id),
+  room: () => roomScreen(), settings: () => settingsScreen(), add: at => formScreen(null, at.id), edit: at => formScreen(at.id),
+  decisions: at => at.n ? cardScreen(at.id, at.n) : changesScreen(at.id),
   unknown: () => ({trail: [['Not found', here]], main: wrong('There is nothing at this address.'), side: [tiles('night'), nightsList()]})}
 
 export function draw() {
