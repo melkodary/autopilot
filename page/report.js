@@ -1,4 +1,4 @@
-// What a worker reported, the same in Nights and beside the queue.
+// What a worker reported, the same for a night and for the queue.
 import {el, icon} from './dom.js'
 
 export const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
@@ -7,17 +7,17 @@ export const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) =>
 const folds = {}  // the ones opened or closed by hand, which stay so when the page draws itself again
 
 export function section(t, what, title, note, inside, unfold = false) {
-  if (!inside.length) return note ? el('div', {className: 'part head'}, icon(what), el('h3', {}, title), el('small', {}, note)) : null
+  if (!inside.length) return note ? el('div', {className: 'part fold'}, icon(what), el('h2', {}, title), el('small', {}, note)) : null
   const key = `${t.id ?? t.from} ${t.name} ${what}`
   return el('details', {className: 'part', open: folds[key] ?? unfold, ontoggle: e => { folds[key] = e.currentTarget.open }},
-    el('summary', {className: 'head', id: `part-${what}${t.id ? `-${t.id}` : ''}`}, icon(what), el('h3', {}, title), el('small', {}, note), icon('fold', 'fold')),
+    el('summary', {className: 'fold', id: `part-${what}${t.id ? `-${t.id}` : ''}`}, icon('go', 'turn'), icon(what), el('h2', {}, title), el('small', {}, note)),
     inside[0].tagName === 'LI' ? el('ul', {}, inside) : inside)
 }
 
 export const point = (what, colour, text, more, word) => el('li', {}, icon(what, colour),
   el('div', {}, word ? el('em', {className: colour}, `${word}: `) : null, text, more ? el('small', {}, more) : null))
 
-const RESULTS = {failed: ['bad', 'Failed'], 'not run': ['care', 'Not run'], passed: ['good', ''], '': ['dim', '']}
+const RESULTS = {failed: ['red', 'Failed'], 'not run': ['amber', 'Not run'], passed: ['green', ''], '': ['soft', '']}
 
 function checks(t) {
   const list = t.checks, order = Object.keys(RESULTS), counts = order.slice(0, 3).map(r => [list.filter(c => c.result === r).length, r]).filter(c => c[0])
@@ -29,11 +29,11 @@ function checks(t) {
     }))
 }
 
-// What the worker reported, the same in Nights and beside the queue.
+// What the worker reported, the same for a night and for the queue.
 export const reported = t => [
-  section(t, 'left', 'Left for you', t.left.length || '', t.left.map(l => point('todo', 'dim', l)), true),
-  section(t, 'changes', 'What changed', t.changes.length || '', t.changes.map(c => point('dot', 'dim', c))),
+  section(t, 'left', 'Left for you', t.left.length || '', t.left.map(l => point('todo', 'soft', l)), true),
+  section(t, 'changes', 'What changed', t.changes.length || '', t.changes.map(c => point('dot', 'soft', c))),
   checks(t),
   section(t, 'decisions', 'Decisions it made without you', t.decisions.length || (t.reported ? 'None reported' : ''),
-    t.decisions.map(d => point('dot', 'dim', d.what, [d.why, el('span', {style: 'display:block'}, `If you disagree${d.size ? `, a ${d.size} change` : ''}: ${d.if_you_disagree}`)]))),
-  section(t, 'noticed', 'Noticed, not fixed', t.noticed.length || '', t.noticed.map(n => point('noticed', 'care', n)))]
+    t.decisions.map(d => point('dot', 'soft', d.what, [d.why, el('span', {style: 'display:block'}, `If you disagree${d.size ? `, a ${d.size} change` : ''}: ${d.if_you_disagree}`)]))),
+  section(t, 'noticed', 'Noticed, not fixed', t.noticed.length || '', t.noticed.map(n => point('noticed', 'amber', n)))]

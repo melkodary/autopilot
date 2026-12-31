@@ -1,12 +1,9 @@
 // Helpers that every part of the page uses.
 export const $ = id => document.getElementById(id)
 
-// Whether a form is open. What is typed there must stay.
-export const typing = () => $('add').open || $('settings').open
-
 export function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag)
-  for (const [k, v] of Object.entries(props)) k in e && k !== 'style' ? e[k] = v : e.setAttribute(k, v)
+  for (const [k, v] of Object.entries(props)) if (v !== null && v !== undefined) k in e && k !== 'style' ? e[k] = v : e.setAttribute(k, v)
   e.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== ''))
   return e
 }
@@ -32,6 +29,9 @@ const ICONS = {
   noticed: '<path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.3v.01"/>',
   question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.9M12 16.7v.01"/>',
   fold: '<path d="M5 9l7 7 7-7"/>',
+  retry: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4v5.5h-5.5"/>',
+  open: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5"/>',
+  go: '<path d="M9 5l7 7-7 7"/>',
   branch: '<circle cx="7" cy="5.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="8" r="2.5"/><path d="M7 8v8M17 10.5c0 3.5-5 3-9.5 5.8"/>',
   dot: '<path d="M12 12h.01" stroke-width="7"/>',
   todo: '<path d="M5 12h14M13 6l6 6-6 6"/>',
@@ -45,15 +45,13 @@ export function icon(what, className = '') {
   return t.content.firstChild
 }
 
-export const COLOUR = {Done: '--sky', Question: '--amber', 'Partly done': '--grey', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', 'Too fast': '--red', Paused: '--grey', Running: '--sky', Review: '--sky'}
+export const COLOUR = {Done: '--green', Question: '--amber', 'Partly done': '--soft', Failed: '--red', 'Hit a usage limit': '--red', Stopped: '--red', 'Too fast': '--red', Paused: '--soft', Running: '--green', Review: '--blue'}
 
 export const clock = m => new Date(m).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})
 
 export const date = m => new Date(m).toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'})
 
 export const length = ms => { const m = Math.round(ms / 6e4); return (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min' }
-
-export const narrow = matchMedia('(max-width:860px)')
 
 let quiet
 
@@ -67,9 +65,35 @@ export const upper = text => text && text[0].toUpperCase() + text.slice(1)
 
 export const STOPPED = 'The page isn\u2019t running any more. Start it again, then try once more.'
 
-export async function post(path, body) {  // why it was refused, or nothing
+export async function post(path, body, done = () => {}) {  // why it was refused, or nothing
   try {
-    const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
-    return r.ok ? '' : await r.text()
+    const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}), said = await r.text()
+    if (r.ok) done(said)
+    return r.ok ? '' : said
   } catch { return STOPPED }
 }
+
+// Shows these in a part of the page. What is the same as before stays, with its focus, its selection and what was typed.
+export function put(parent, ...kids) {
+  kids = kids.flat(Infinity).filter(Boolean)
+  kids.forEach((kid, i) => {
+    const old = parent.children[i]
+    if (old === kid || old?.isEqualNode(kid)) return
+    if (old && parent.children.length >= kids.length && !kids.includes(old)) old.replaceWith(kid)
+    else parent.insertBefore(kid, old || null)
+  })
+  while (parent.children.length > kids.length) parent.lastElementChild.remove()
+}
+
+// The pieces that every screen is made of.
+export const title = (text, className = '') => el('h1', {id: 'title', tabIndex: -1, className}, text)
+export const chip = (word, colour = COLOUR[word]) => el('span', {className: 'chip', style: `color:var(${colour || '--soft'})`}, word)
+export const link = (id, href, props, ...kids) => el('a', {id, href, ...props}, ...kids)
+export const panel = (className, ...kids) => el('section', {className: `panel ${className}`}, ...kids)
+export const head = (id, href, name, props, ...kids) => link(id, href, {className: 'head', ...props}, el('h2', {}, name), ...kids, icon('go'))
+export const several = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+// The one kind of screen for what can't be shown: what is wrong, and a way home.
+export const wrong = (what, ...more) => [el('div', {className: 'wide stack'}, title('This can\u2019t be shown'), el('p', {}, what),
+  el('div', {className: 'row'}, ...more, link('home', '#', {className: 'key'}, 'Back to the deck')))]
+export const reading = (what, note) => [el('div', {className: 'wide stack'}, title(what), el('p', {className: 'soft'}, note))]

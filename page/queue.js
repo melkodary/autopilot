@@ -1,0 +1,82 @@
+// The whole queue, in groups.
+import {checking, queue, trouble} from './data.js'
+import {taskAt} from './address.js'
+import {draw} from './deck.js'
+import {$, COLOUR, chip, date, el, icon, length, link, panel, put, reading, title, wrong} from './dom.js'
+import {drag, moveByKey} from './move.js'
+import {nightsList, rows, tiles} from './side.js'
+import {pauseButton, refusal} from './task.js'
+
+let repo = ''  // what the list is filtered by, with what is in the search field
+export const LIMIT = {next: 10, waiting: 6}, all = {}
+const words = el('input', {type: 'search', id: 'words', placeholder: 'Find a task', ariaLabel: 'Find a task', autocomplete: 'off', oninput: () => draw()})
+const repos = el('div', {className: 'row', role: 'group', ariaLabel: 'Show one repo'}), search = el('div', {className: 'wide row find'}, words, repos)
+const filtered = () => !!(repo || words.value)
+const match = t => (!repo || t.repo === repo) && t.name.toLowerCase().includes(words.value.trim().toLowerCase())
+const inLine = groups => [...groups.running, ...groups.paused, ...groups.next, ...groups.waiting]
+const cut = (kind, list) => LIMIT[kind] && !all[kind] && list.length > LIMIT[kind] + 2  // never hides just one or two
+
+// Makes sure that a group, or the task at this address, isn't hidden.
+export function reveal(kind, address) {
+  if (!queue) return
+  const groups = rows(queue)
+  if (kind && !groups[kind].some(match)) repo = words.value = ''
+  for (const [k, list] of Object.entries(groups)) if (list.filter(match).findIndex(t => taskAt(t.id) === address) >= LIMIT[k]) all[k] = true
+}
+
+export const blank = () => panel('wide', el('p', {className: 'soft body'}, 'Reading the queue and checking GitHub\u2026'),
+  el('ul', {className: 'lines blank', ariaHidden: 'true'}, [55, 40, 65, 48].map(wide => el('li', {className: 'line'}, el('i', {style: 'width:64px'}), el('i', {style: `width:${wide}%`})))))
+
+export function runningPanel() {
+  const t = queue.running
+  return t && panel('wide row running', chip(t.pausing ? 'Pausing' : 'Running', '--green'), link(`row-${t.id}`, taskAt(t.id), {className: 'big grow'}, t.name),
+    el('span', {className: 'mono small soft'}, `${length(Math.max(0, Date.now() - t.from))} \u00b7 ${t.repo}`), pauseButton(t), refusal(t.id))
+}
+
+const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
+const review = n => n.left.length ? 'Left for you' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
+const CELLS = {  // what stands before a task's name, under it and after it
+  needs: n => [el('span', {className: 'kind', style: `color:var(${COLOUR[n.kind]})`}, n.kind), n.ask, SHORT[n.kind] || review(n)],
+  next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), '', t.led], paused: t => [null, t.note], waiting: t => [null, t.note],
+  done: t => [null, '', `${t.how[0].toUpperCase()}${t.how.slice(1)}, ${date(t.at)}`]}
+
+function grip(t) {
+  const label = `Move ${t.name}: drag it, or use the up and down arrow keys`
+  return el('button', {className: 'icon grip', id: `move-${t.id}`, title: label, ariaLabel: label, onpointerdown: e => drag(t.id, e), onkeydown: e => moveByKey(t.id, e)}, icon('move'))
+}
+
+function group(kind, name, list, className = 'wide') {
+  if (!list.length) return null
+  const some = cut(kind, list) ? list.slice(0, LIMIT[kind]) : list, movable = kind === 'next' && queue.tonight.length > 1
+  return panel(className, el('div', {className: 'head'}, el('h2', {id: `group-${kind}`, tabIndex: -1}, name),
+      movable ? el('span', {className: 'small soft'}, filtered() ? 'clear the filter to reorder' : 'drag to reorder') : null, el('span', {className: `count ${kind === 'needs' ? 'amber' : ''}`}, list.length)),
+    el(kind === 'next' ? 'ol' : 'ul', {className: 'lines', id: kind === 'next' ? 'tonight' : null}, some.map(t => {
+      const [first, under, last] = CELLS[kind](t), handle = movable && !filtered() && t.ready
+      return el('li', {className: handle ? 'movable' : ''}, handle ? grip(t) : null, link(`row-${t.id}`, taskAt(t.id), {className: 'line', draggable: false},
+        first, el('span', {className: 'grow'}, el('b', {}, t.name), under ? el('span', {className: 'under small soft'}, under) : null),
+        el('span', {className: 'small soft repo'}, t.repo || 'Unknown repo'), last ? el('span', {className: 'small soft last'}, last) : null, icon('go')))
+    })),
+    some.length < list.length ? el('p', {className: 'more'}, el('button', {className: 'link', id: `all-${kind}`, onclick: () => {
+      all[kind] = true
+      draw()
+      $(`row-${list[some.length].id}`)?.focus()
+    }}, `Show ${list.length - some.length} more`)) : null)
+}
+
+export function queueScreen() {
+  const screen = main => ({trail: [['Queue', '#queue']], main, side: [tiles('running', 'needs', 'next'), nightsList()]})
+  if (!queue) return screen(checking() ? [title('The queue'), blank()] : wrong(trouble ? 'The queue can\u2019t be read now.' : 'There is no queue.'))
+  const groups = rows(queue), size = inLine(groups).length, everything = Object.values(groups).flat()
+  if (!everything.length) return screen(reading('The queue is empty', 'Add a task, or say \u201cqueue it\u201d about an idea or a spec in any of your repos.'))
+  search.hidden = size < 10 && !filtered()
+  put(repos, ['', ...queue.form.repos.filter(r => r === repo || everything.some(t => t.repo === r))].map(r => el('button', {className: 'key', id: `repo-${r}`, ariaPressed: String(r === repo), onclick: () => { repo = r; draw() }},
+    r ? `${r} ${inLine(groups).filter(t => t.repo === r).length}` : 'All repos')))
+  const found = Object.fromEntries(Object.entries(groups).map(([kind, list]) => [kind, list.filter(match)])), half = found.paused.length && found.waiting.length ? '' : 'wide'
+  const none = !Object.values(found).flat().length
+  return screen([title(size ? `${size} ${size === 1 ? 'task' : 'tasks'} in the queue` : 'No task is in line', 'wide'), search,
+    found.running.length ? runningPanel() : null,
+    group('needs', 'Needs you', found.needs, 'alert wide'),
+    group('next', 'Next', found.next) || (filtered() ? null : panel('wide', el('div', {className: 'head'}, el('h2', {id: 'group-next', tabIndex: -1}, 'Next')), el('p', {className: 'body'}, 'Nothing is ready to run.'))),
+    group('paused', 'Paused', found.paused, half), group('waiting', 'Waiting', found.waiting, half), group('done', 'Recently done', found.done),
+    none ? panel('wide body stack', el('p', {}, 'No task matches.'), el('div', {}, el('button', {className: 'key', id: 'clear', onclick: () => { repo = words.value = ''; draw(); words.focus() }}, 'Clear the filter'))) : null])
+}

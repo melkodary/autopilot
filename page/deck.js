@@ -1,0 +1,87 @@
+// Draws the page: the top, the main part with what is open, and the side with everything else.
+import {aimed, here, taskAt, up, where} from './address.js'
+import {checking, look, old, program, queue, trouble, usage} from './data.js'
+import {$, el, icon, length, link, post, put, say, wrong} from './dom.js'
+import {formScreen} from './form.js'
+import {home} from './home.js'
+import {dragging} from './move.js'
+import {nightScreen, ranScreen} from './nights.js'
+import {queueScreen} from './queue.js'
+import {roomScreen} from './room.js'
+import {settingsScreen} from './settings.js'
+import {nightsList, tiles} from './side.js'
+import {AWAY, taskScreen} from './task.js'
+
+export let trail = []  // where you are, below home: [name, address]
+export let lines = {all: [], at: -1}  // the addresses in the side's list, and which one is open
+
+const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : queueScreen(), nights: at => at.n ? ranScreen(at.id, at.n) : nightScreen(at.id),
+  room: () => roomScreen(), settings: () => settingsScreen(), add: () => formScreen(), edit: at => formScreen(at.id),
+  unknown: () => ({trail: [['Not found', here]], main: wrong('There is nothing at this address.'), side: [tiles(), nightsList()]})}
+
+export function draw() {
+  if (dragging) return  // the drop draws it
+  const focused = document.activeElement?.id, screen = SCREENS[where().screen](where())
+  trail = screen.trail || []
+  lines = screen.lines || {all: [], at: -1}
+  document.title = trail.length ? `${trail.at(-1)[0]} \u00b7 Autopilot` : 'Autopilot'
+  drawTop()
+  $('trail').hidden = !trail.length
+  put($('trail'), trail.length ? [link('trail-home', '#', {}, 'Deck'), trail.map(([name, href], i) => [icon('go'),
+    i < trail.length - 1 ? link(`trail-${i}`, href, {}, name) : el('span', {'aria-current': 'page'}, name)]),
+  link('close', up(), {className: 'close'}, 'Close ', el('kbd', {}, 'Esc'))] : [])
+  put($('notices'), notices())
+  put($('main'), screen.main)
+  put($('side'), screen.side)
+  // What had the focus was drawn again, or is gone.
+  if (focused && document.activeElement?.id !== focused) ($(focused) || $('title'))?.focus({preventScroll: true})
+  aimed()
+}
+
+// The one switch: whether autopilot starts tasks by itself. Each task has its own buttons to run or pause it.
+let switching = false
+const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switch', ariaChecked: String(!!program?.auto), ariaLabel: 'Autopilot', disabled: !program?.on,
+  title: program?.on ? 'Whether autopilot starts tasks by itself' : null, onclick: async () => {
+    if (switching) return
+    switching = true
+    const on = !program.auto, problem = await post('/auto', {on})
+    switching = false
+    say(problem || (on ? 'Autopilot is on.' : queue?.running ? 'Autopilot is off. The running task goes on.' : 'Autopilot is off.'))
+    look()
+    setTimeout(look, 6000)  // by then it has looked again too
+  }}, program?.auto ? 'On' : 'Off')
+
+// What autopilot does now, and what comes next.
+function state() {
+  const {running: r, paused, tonight} = queue || {paused: [], tonight: []}, {on, auto, kind, text = ''} = program || {}, next = paused.find(t => !t.by_owner) || tonight[0]
+  const task = t => link(`top-${t.id}`, taskAt(t.id), {}, t.name)
+  if (r) return [r.pausing ? 'Pausing ' : 'Working on ', task(r), r.pausing ? ' at its next step' : `, for ${length(Math.max(0, Date.now() - r.from))}`, !on || auto ? '' : '. Nothing starts after it']
+  if (!program) return ''
+  if (kind === 'running') return old || !queue ? 'Working on a task' : 'Starting a task'
+  if (!on) return 'Not set up to start tasks by itself. For that, run \u201cpython3 autopilot.py on\u201d'
+  if (kind === 'stopped') return `${text.replace('Stopped itself:', 'It switched itself off, because')}. Nothing starts by itself`
+  if (!auto) return 'Nothing starts by itself'
+  if (kind !== 'waiting' || !next) return text
+  return ['Next: ', task(next), AWAY.test(text) ? `, ${text.replace(AWAY, '')}` : `. ${text}`]
+}
+
+function drawTop() {
+  put($('switch'), toggle())
+  put($('now'), el('span', {}, state()), checking() ? el('span', {className: 'checking'}, 'Checking GitHub\u2026') : null)
+}
+
+const letting = new Set()  // the sessions that are being let go on
+function notices() {
+  const over = usage?.limits.find(l => l.warning && (l.key !== 'fable' || queue?.fable_next))?.warning
+  return [trouble ? el('p', {className: 'notice bad', role: 'alert'}, trouble) : null,
+    over && queue?.tonight.length ? el('p', {className: 'notice'}, over) : null,
+    (program?.stopped_sessions || []).map(s => el('div', {className: 'notice bad', role: 'status'},
+      el('span', {className: 'grow'}, el('b', {}, s.title), ` was stopped: ${s.used}.`),
+      el('button', {className: 'key', id: `let-go-${s.session}`, onclick: async () => {
+        if (letting.has(s.session)) return
+        letting.add(s.session)
+        say(await post('/let-go', {session: s.session}) || 'It can go on. Tell it to continue in that session.')
+        letting.delete(s.session)
+        look()
+      }}, 'Let it go on')))]
+}

@@ -4,76 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autopilot</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="/page.css">
 <script>document.documentElement.dataset.theme = localStorage.theme || ''</script>
 <!-- When autopilot was just updated, the server may not have these files until it has started again. -->
 <script type="module" src="/page.js" onerror="setInterval(() => fetch('/page.js').then(r => r.ok && location.reload()).catch(() => {}), 1000)"></script>
 </head>
 <body>
-<header>
-  <div class="wrap row top"><span class="brand">Autopilot</span>
-    <nav class="row" style="gap:20px"><button class="tab" id="tab-queue">Queue</button><button class="tab" id="tab-nights">Nights</button></nav>
-    <button class="room" id="meters" popovertarget="room" hidden></button>
-    <button class="act" id="add-task" disabled>Add a task</button>
-    <button class="icon" id="gear" title="Settings" aria-label="Settings"></button><button class="icon" id="theme"></button></div>
-  <div id="strip"></div>
-</header>
-<div id="room" popover></div>
-<div id="team" popover aria-label="Subagents"></div>
-<main>
-  <div class="wrap stack" id="stopped" style="gap:8px" role="status"></div>
-  <div id="queue">
-    <div class="wrap"><p class="warning" id="trouble" role="alert" hidden></p><p class="warning" id="warning" hidden></p>
-      <div class="find row" id="find" hidden><input type="search" id="words" placeholder="Find a task" aria-label="Find a task" autocomplete="off"><div class="row" id="repos" style="gap:8px" role="group" aria-label="Show one repo"></div></div></div>
-    <div class="wrap cols"><div class="stack" id="list"></div><section class="sheet stack" id="panel" aria-label="The chosen task" hidden></section></div>
-  </div>
-  <div class="wrap log" id="nights" hidden></div>
-</main>
-<div id="shade"></div>
+<header class="top"><div class="wrap"><a class="brand" id="brand" href="#">AUTOPILOT</a>
+  <span id="switch"></span><p class="now" id="now"></p>
+  <a class="act" id="add-task" href="#add">Add a task</a>
+  <span><a class="icon" id="gear" href="#settings" title="Settings" aria-label="Settings"></a><button class="icon" id="theme"></button></span></div></header>
+<nav class="wrap trail" id="trail" aria-label="Where you are" hidden></nav>
+<div class="wrap" id="notices"></div>
+<div class="wrap deck"><main id="main"></main><aside id="side" aria-label="Everything else, in brief"></aside></div>
 <p id="said" role="status"></p>
-<dialog id="add" aria-labelledby="add-title">
-  <form class="stack" id="form">
-    <h2 id="add-title">Add a task</h2>
-    <div class="field stack" data-new><label for="f-repo">Repo</label><select id="f-repo" name="repo" required></select></div>
-    <div class="field stack">
-      <label for="f-task">What to do</label>
-      <div class="starts row" data-new role="group" aria-label="Start from"></div>
-      <textarea id="f-task" name="task" rows="4" required dir="auto"></textarea>
-    </div>
-    <div class="field stack">
-      <label for="f-sources">Sources</label>
-      <textarea id="f-sources" name="sources" rows="2" aria-describedby="h-sources" spellcheck="false" dir="auto"></textarea>
-      <span class="small soft" id="h-sources">Optional, one per line: a path from the repo’s root, or a link.</span>
-    </div>
-    <div class="field stack" data-new><label for="f-name">Name</label><input id="f-name" name="name" maxlength="50" required autocomplete="off"></div>
-    <div class="field stack"><label for="f-after">Run after</label><select id="f-after" name="after" aria-describedby="h-after"></select>
-      <span class="small soft" id="h-after">It waits until that task is done and merged.</span>
-      <label class="tick" id="stack" hidden><input type="checkbox" name="stack" aria-describedby="h-stack"><span>Start before it is merged
-        <span class="small soft" id="h-stack">It starts from that task’s PR once it is done. If you then reject that PR, this work may be wasted.</span></span></label></div>
-    <div class="row" style="gap:20px">
-      <div class="field stack"><label for="f-model">Model</label><select id="f-model" name="model"></select></div>
-      <div class="field stack"><label for="f-effort">Effort</label><select id="f-effort" name="effort"></select></div>
-    </div>
-    <p class="small soft" id="f-note" hidden>A change gives the task a fresh start, also when it was stuck.</p>
-    <p class="problem" id="f-problem" role="alert" hidden></p>
-    <div class="row" style="gap:12px;align-items:center">
-      <button class="act" id="f-send">Add to the queue</button>
-      <button class="plain" type="button" id="f-close" style="margin:0">Close</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="settings" aria-labelledby="settings-title">
-  <form class="stack" id="tune" novalidate>
-    <h2 id="settings-title">Settings</h2>
-    <div class="stack" id="tunes" style="gap:26px"></div>
-    <p class="small soft">A task that runs now keeps the settings it started with.</p>
-    <p class="problem" id="t-problem" role="alert" hidden></p>
-    <div class="row" style="gap:12px;align-items:center">
-      <button class="act" id="t-send">Save settings</button>
-      <button class="plain" type="button" id="t-close" style="margin:0">Close</button>
-    </div>
-  </form>
-</dialog>
 </body>
 </html>
