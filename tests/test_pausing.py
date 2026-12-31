@@ -113,16 +113,29 @@ class Pausing(Pauses):
                 self.watchers[-1].kill()
                 self.watchers[-1].wait()
 
-    def test_usage_that_cannot_be_read_twice_pauses_it(self):
+    def test_usage_that_cannot_be_read_pauses_nothing_at_first(self):
         self.watch()
         self.wait_for("working")
         (self.home / "usage").write_text("Usage: plenty left")
-        self.ended("paused")
-        self.assertIn("can't be read", self.ledger()[0]["error"])
-        code = (f"import sys; sys.path[:0] = {PATHS}; import pausing; "
-                "p = pausing.Pause(pausing.store.load_config(), 's', False); p.check(); print(p.reason()); p.check(); print(p.reason())")
-        said = subprocess.check_output([sys.executable, "-c", code], env=self.env | {"AUTOPILOT_CHECK": "99"}, text=True)
-        self.assertEqual(said.splitlines(), ["None", "your usage can't be read"])  # not at the first
+        log = self.home / "usage.log"
+        self.until(lambda: log.exists() and log.read_text().count("try 3 of 3 failed") >= 2, "two readings fail")
+        self.assertTrue(self.alive())
+        self.assertIn("plenty left", log.read_text())
+        self.assertEqual(self.ledger(), [])
+        self.finish()
+        self.ended("done")
+
+    def test_usage_that_cannot_be_read_pauses_it_when_the_last_reading_is_old_or_near_a_mark(self):
+        (self.home / "usage").write_text("Usage: plenty left")
+        now = datetime.now().astimezone()
+        for five, age, why in ((5, 0, None), (74, 0, None), (75, 0, "can't"), (5, 31, "can't")):
+            with self.subTest(five=five, age=age):
+                at = (now - timedelta(minutes=age)).isoformat()
+                (self.home / "usage.json").write_text(json.dumps({"usage": {"five_hour": five, "weekly": 5}, "at": at}))
+                code = (f"import sys; sys.path[:0] = {PATHS}; import pausing; "
+                        "p = pausing.Pause(pausing.store.load_config(), 's', False); p.check(); print(p.full); p.check(); print(p.full)")
+                said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+                self.assertEqual(said.splitlines(), ["None", "your usage can't be read" if why else "None"])
 
     def test_a_paused_task_that_cannot_go_on_is_not_the_next(self):
         self.pause()
