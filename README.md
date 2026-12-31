@@ -70,7 +70,8 @@ page shows. Use one of the two, not both.
 | Pause the running task | Choose it on the page, then Pause. It stays paused until you run it again |
 | Let it go on after it stopped itself | The same switch, or `python3 autopilot.py go-on` |
 | Let your own session go on after it used too much too fast | "Let it go on" on the page, or `python3 autopilot.py let-go`. Then tell the session to continue |
-| Add a repo, or change a limit | `local/config.json` |
+| Change a limit, or a default for new tasks | The sliders icon on the page |
+| Add a repo | `local/config.json` |
 | See what a run cost and which subagents worked on it | Open its task under Nights. The cost is what the API would charge, not a bill. Both go when Claude Code deletes the session, after 30 days by default |
 | See the history | `local/ledger.jsonl`, one line per start and per result |
 
@@ -87,18 +88,20 @@ page shows. Use one of the two, not both.
 
 ## Good to know
 
+- The sliders icon on the page opens the settings: when tasks start, pause and stop, and what a new task gets.
+  They are kept in `local/config.json`, with a few more, such as `attempts`.
 - Switched on, a task starts once you haven't used Claude Code on this Mac for 30 minutes and your
-  usage is under the `stop_at` marks in `local/config.json`. The page says what it waits for. It reads
+  usage is under the marks in the settings. You can also let it start while you work. The page says what it waits for. It reads
   the times in Claude Code's transcripts, not what was said.
-- A running task pauses at 85% of the 5-hour limit or 90% of the weekly one (`pause_at` in
-  `local/config.json`), or when your usage can't be read, also one you ran yourself. One that autopilot
-  started also pauses when you are back and the last hour's rate would use up the 5-hour limit. It pauses at its next step, once the
+- A running task pauses at 85% of the 5-hour limit or 90% of the weekly one (both are
+  settings), or when your usage can't be read, also one you ran yourself. One that autopilot
+  started also pauses when you are back and the last hour's rate would use up the 5-hour limit, unless you switch that off. It pauses at its next step, once the
   agents and commands it started are done, so it can take ten minutes or more.
 - A paused task goes on by itself, in the same session and before new ones, once a task may start
   again, unless you paused it: then it waits until you run it. Until then you can only run or remove it. It isn't a failure, and the pause isn't part of
   `worker_hours`. If its session is lost, it starts again on its branch.
 - A session that uses $20 of tokens at API prices within 10 minutes is stopped, with its subagents
-  (`stop_at_dollars_per_10_minutes` in `local/config.json`). That is meant for a session that starts far too many
+  (also a setting). That is meant for a session that starts far too many
   agents, not for budgeting: many sessions that each stay under it are not stopped. It is looked at every 15
   seconds, and requests that are under way still finish.
   - A task's worker is ended, and the task waits until you try it again. What it committed stays.

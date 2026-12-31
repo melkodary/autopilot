@@ -221,6 +221,10 @@ class Base(unittest.TestCase):
             time.sleep(0.05)
         self.fail(f"process {pid} still runs")
 
+    def feature(self, **features):
+        self.config["features"] |= features
+        self.save_config()
+
     def limit(self, **limits):
         self.config["limits"] |= limits
         self.save_config()
@@ -1306,7 +1310,7 @@ class Page(Base):
     def test_it_starts_again_when_its_files_change(self):
         copy = self.dir / "copy"
         (copy / "page").mkdir(parents=True)
-        for name in ("autopilot.py", "always.py", "brake.py", "pausing.py", "stacking.py", "page/ui.py", "page/spent.py", "page/usage.py", "page/page.html"):
+        for name in ("autopilot.py", "always.py", "brake.py", "pausing.py", "settings.py", "stacking.py", "page/ui.py", "page/spent.py", "page/usage.py", "page/page.html"):
             (copy / name).write_text((ROOT / name).read_text())
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -1373,14 +1377,74 @@ class Page(Base):
         self.assertEqual(self.states()["t"], "ready")
         self.assertEqual(json.loads(get("/queue")[1])["needs"], [])  # not the answer from before
         form = {"repo": "two", "name": "new", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low"}
-        for path, body in (("/add", form), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form)):
+        for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form)):
             self.assertEqual(post(path, body, Origin="http://evil.example"), 403)
             self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
         self.assertEqual(set(self.states()), {"t"})
+        self.assertEqual((post("/settings", {"limits.worker_hours": 99}), post("/settings", {"limits.worker_hours": 3})), (409, 200))
+        self.assertEqual({s["key"]: s["value"] for s in json.loads(get("/settings")[1])}["limits.worker_hours"], 3)
         self.assertEqual(post("/add", form), 200)
         self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"t", "two-new"})
         self.assertEqual(post("/remove", {"task": "t"}), 200)
         self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"two-new"})
+
+
+class Settings(Base):
+    def save(self, **changes):
+        """What the page says when these are saved: limits__worker_hours=3."""
+        changes = {k.replace("__", "."): v for k, v in changes.items()}
+        return self.ui(f"ui.save_settings(json.loads({json.dumps(changes)!r}))")
+
+    def ui(self, code):
+        code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps({code}))"
+        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+
+    def kept(self):
+        return json.loads((self.home / "config.json").read_text())
+
+    def test_saving_changes_only_what_was_changed(self):
+        before = self.kept() | {"mine": "stays"}
+        (self.home / "config.json").write_text(json.dumps(before))
+        self.assertIsNone(self.save(limits__worker_hours=2.5, limits__unreviewed_per_repo=3, features__stack_by_default=True, orchestrator__model="sonnet"))
+        before["limits"] |= {"worker_hours": 2.5, "unreviewed_per_repo": 3}
+        before["features"]["stack_by_default"], before["orchestrator"]["model"] = True, "sonnet"
+        self.assertEqual(self.kept(), before)
+        self.assertEqual(self.add("t")["model"], "sonnet")
+
+    def test_a_value_that_makes_no_sense_is_refused_and_nothing_is_saved(self):
+        before = self.kept()
+        for changes, why in (({"limits__worker_hours": 0}, "from 0.5 to 24"), ({"limits__worker_hours": None}, "give a number"),
+                             ({"limits__worker_hours": True}, "give a number"), ({"limits__worker_hours": float("nan")}, "give a number"),
+                             ({"limits__owner_away_minutes": 7.5}, "whole number"), ({"limits__stop_at_dollars_per_10_minutes": 0}, "from 5"),
+                             ({"features__wait_until_away": "no"}, "on or off"), ({"orchestrator__model": "gpt"}, "there is no 'gpt'"),
+                             ({"root": "/"}, "no setting root"), ({"limits__attempts": 9}, "no setting limits.attempts"),
+                             ({"limits__pause_at_weekly_percent": 79}, "Pause at the same mark or a higher one"),
+                             ({"limits__stop_at_5_hour_percent": 86, "limits__worker_hours": 3}, "pause at 85% but start up to 86%")):
+            self.assertIn(why, self.save(**changes) or "", changes)
+        self.assertEqual(self.kept(), before)
+        self.assertIsNone(self.save(limits__stop_at_5_hour_percent=90, limits__pause_at_5_hour_percent=90))
+
+    def test_what_the_file_leaves_out_has_its_default(self):
+        """And the example says the same, so that it doesn't matter who wrote the file."""
+        example = {s["key"]: s["value"] for s in self.ui("ui.all_settings()")}
+        for part in ("features", "limits", "orchestrator"):
+            self.config.pop(part)
+        self.config["limits"] = {k: v for k, v in json.loads((ROOT / "config.example.json").read_text())["limits"].items() if f"limits.{k}" not in example}
+        self.save_config()
+        now = self.ui("ui.all_settings()")
+        self.assertEqual({s["key"]: s["value"] for s in now}, example)
+        self.assertEqual({s["key"]: s["default"] for s in now}, example)
+        self.assertEqual(self.add("t")["effort"], "high")
+
+    def test_stacking_by_default_is_for_the_same_repo_and_can_be_left_out(self):
+        self.add("a")
+        self.assertFalse(self.add("b", "--after", "a")["stack"])
+        self.assertIsNone(self.save(features__stack_by_default=True))
+        self.assertTrue(self.add("c", "--after", "a")["stack"])
+        self.assertFalse(self.add("d", "--after", "a", "--no-stack")["stack"])
+        self.assertFalse(self.add("e", "--after", "a", repo="two")["stack"])
+        self.assertFalse(self.add("f")["stack"])
+        self.assertTrue(self.ui("ui.queue()['form']['stack']"))
 
 
 class Watching(Base):
@@ -1482,6 +1546,24 @@ class Starting(Watching):
         self.says("you're working")
         self.stays(0)
         self.transcript("mine/a.jsonl", minutes=45, touched=1)  # changed since, but not by a request
+        self.ended("done")
+
+    def test_the_owner_can_let_tasks_start_while_they_work(self):
+        self.transcript("mine/a.jsonl")
+        self.use(5, five=60, hours=3)
+        hour = json.dumps({"usage": {}, "at": "2026-01-01T00:00:00+00:00", "hour": [[time.time() - 1800, 40]]})
+        (self.home / "usage.json").write_text(hour)
+        self.feature(wait_until_away=False)
+        self.watch()
+        self.says("at the last hour's rate")  # or it would start and pause in turns
+        self.stays(0)
+        self.feature(pause_when_back=False)
+        self.ended("done")
+
+    def test_a_shorter_time_away_is_enough(self):
+        self.transcript("mine/a.jsonl", minutes=10)
+        self.limit(owner_away_minutes=5)
+        self.watch()
         self.ended("done")
 
     def test_a_workers_requests_are_not_the_owners(self):
@@ -1708,7 +1790,7 @@ class Surviving(Watching):
     def test_it_ends_itself_only_when_its_files_can_be_read(self):
         copy = self.dir / "copy"
         (copy / "page").mkdir(parents=True)
-        for name in ("autopilot.py", "always.py", "brake.py", "pausing.py", "stacking.py", "page/usage.py"):
+        for name in ("autopilot.py", "always.py", "brake.py", "pausing.py", "settings.py", "stacking.py", "page/usage.py"):
             (copy / name).write_text((ROOT / name).read_text())
         shutil.copytree(ROOT / "agents", copy / "agents")
         (self.home / "queue/t.toml").unlink()
@@ -1897,6 +1979,18 @@ class Pausing(Pauses):
         self.stays(2)
         self.finish()
         self.ended("paused", "done")
+
+    def test_the_rate_never_pauses_it_when_that_is_switched_off(self):
+        self.feature(pause_when_back=False)
+        self.watch()
+        self.wait_for("working")
+        (self.home / "usage.json").write_text(json.dumps({"usage": {}, "at": "2026-01-01T00:00:00+00:00", "hour": [[time.time() - 1800, 40]]}))
+        self.use(5, five=60, hours=3)
+        self.transcript("mine/a.jsonl")
+        self.stays(1)
+        self.assertTrue(self.alive())
+        self.finish()
+        self.ended("done")
 
     def test_a_rate_needs_time_and_a_limit_that_was_not_reset(self):
         sys.path[:0] = [str(ROOT), str(ROOT / "page")]
@@ -2341,7 +2435,7 @@ class OnAndOff(Base):
         if not copy.exists():
             (copy / "page").mkdir(parents=True)
             (copy / ".git").mkdir()
-            for name in ("autopilot.py", "always.py", "brake.py", "pausing.py", "stacking.py", "page/usage.py"):
+            for name in ("autopilot.py", "always.py", "brake.py", "pausing.py", "settings.py", "stacking.py", "page/usage.py"):
                 (copy / name).write_text((ROOT / name).read_text())
         p = subprocess.run([sys.executable, copy / "autopilot.py", how], env=self.env | env, capture_output=True, text=True)
         return json.loads(p.stdout) if p.returncode == 0 else p.stderr.strip()

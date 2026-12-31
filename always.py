@@ -27,7 +27,6 @@ AGENTS = Path(os.environ.get("AUTOPILOT_AGENTS", Path.home() / "Library" / "Laun
 TRANSCRIPTS = brake.TRANSCRIPTS
 TICK = float(os.environ.get("AUTOPILOT_TICK", 5))  # seconds between looks at the queue's files
 STATUS, LOCK = ap.LOCAL / "watch.json", ap.LOCAL / "watch.lock"
-AWAY = 30  # minutes without a request before the owner counts as away
 FRESH, AGAIN, GITHUB = 60, 300, 300  # seconds: usage to start on, usage over a mark, merges on GitHub
 HOUR = 3600
 REQUEST = re.compile(rb'"type":\s*"(?:user|assistant)"')
@@ -82,7 +81,7 @@ def owner_active(minutes):
 class Watch:
     def __init__(self):
         self.child, self.started, self.found, self.seen = None, None, None, None
-        self.usage, self.usage_at, self.active_at, self.active, self.tried = None, 0, 0, None, 0
+        self.usage, self.usage_at, self.active_at, self.active, self.tried, self.gives_way = None, 0, 0, None, 0, False
         self.limited, self.looked, self.broken, self.caught_up = {}, 0, 0, 0
         self.said = read(STATUS) or {}
         self.files = {f: f.stat().st_mtime_ns for f in self.code()}
@@ -90,7 +89,7 @@ class Watch:
 
     @staticmethod
     def code():
-        return [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "pausing.py", ap.ROOT / "stacking.py", ap.ROOT / "page" / "usage.py"]
+        return [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "pausing.py", ap.ROOT / "settings.py", ap.ROOT / "stacking.py", ap.ROOT / "page" / "usage.py"]
 
     def updated(self):
         """Whether autopilot's own files changed, have settled, and can be read."""
@@ -145,7 +144,7 @@ class Watch:
         if time.time() - self.usage_at > wait:
             self.usage, self.usage_at = usage.live(datetime.now().astimezone()), time.time()
             if self.usage:
-                usage.save(self.usage)
+                self.hour = usage.save(self.usage)
         return self.usage
 
     def after_a_limit(self, config):
@@ -188,24 +187,29 @@ class Watch:
             return "waiting", "Waiting: the last task didn't start. It tries again in a minute"
         if (until := self.after_a_limit(config)) > time.time():
             return "waiting", f"Waiting: a task hit a usage limit. Starts again on {usage.on(datetime.fromtimestamp(until).astimezone())}"
-        away = config["limits"].get("owner_away_minutes", AWAY)
+        away = config["limits"]["owner_away_minutes"]
         try:
             if time.time() - self.active_at > min(15, 3 * TICK):
                 self.active, self.active_at = owner_active(away), time.time()
         except OSError as err:
-            self.active_at = 0
-            return "waiting", f"Waiting: can't tell whether you're working ({err.strerror or err})"
-        if self.active:
+            self.active, self.active_at = True, 0  # they may be
+            if config["features"]["wait_until_away"]:
+                return "waiting", f"Waiting: can't tell whether you're working ({err.strerror or err})"
+        if self.active and config["features"]["wait_until_away"]:
             return "waiting", f"Waiting: you're working. Starts when you've been away for {away} minutes"
         # A limit over its mark stays so until it resets, so there is no hurry before that.
         resets = [reset for _, reset in self.over(config, self.usage or {})]
-        wait = AGAIN if resets and all(r and r.timestamp() > time.time() for r in resets) else FRESH
+        wait = AGAIN if self.gives_way or resets and all(r and r.timestamp() > time.time() for r in resets) else FRESH
         found = self.read_usage(wait)
         if not found:
             return "waiting", "Waiting: can't read your usage. Check that Claude Code is signed in"
         if over := self.over(config, found):
             name, reset = max(over, key=lambda o: o[1].timestamp() if o[1] else 0)
             return "waiting", f"Waiting for the {name[0].lower() + name[1:]}, which " + (f"resets on {usage.on(reset)}" if reset else "is over its mark")
+        # It would pause for this soon after it started.
+        self.gives_way = bool(self.active and config["features"]["pause_when_back"] and usage.runs_out(found, self.hour))
+        if self.gives_way:
+            return "waiting", "Waiting: you're working, and at the last hour's rate the 5-hour limit would run out before it resets"
         fable = found.get("fable")
         skip = fable and fable[0] >= config["limits"]["stop_at_fable_weekly_percent"]
         if skip and all("fable" in t["model"] for t in ready):

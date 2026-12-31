@@ -3,7 +3,7 @@
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
-remove a task, pause the running one, and switch the program that starts them, nothing else.
+remove a task, pause the running one, switch the program that starts them, and change its settings, nothing else.
 """
 import argparse
 import hashlib
@@ -23,6 +23,7 @@ from pathlib import Path
 import always
 import autopilot as ap
 import brake
+import settings
 import stacking
 from spent import spent
 from usage import usage
@@ -219,7 +220,7 @@ def queue():
     # What a new task can wait for: one still in the queue, or one waiting for its merge.
     earlier = {t["id"]: t["repo"] for t in tasks if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
     form = {"repos": [r["name"] for r in config["repos"]], "efforts": ap.EFFORTS, "chosen": config["orchestrator"],
-            "models": list(dict.fromkeys([*ap.MODELS, config["orchestrator"]["model"]])),
+            "models": models(config), "stack": config["features"]["stack_by_default"],
             "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}", "repo": repo} for i, repo in earlier.items()]}
     edit = {t["id"]: {"name": name(t["id"], t["repo"]), "task": t["instruction"], "sources": "\n".join(t["sources"]),
                       "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
@@ -346,6 +347,25 @@ def pause(task_id, yes):
     return None
 
 
+def models(config):
+    return list(dict.fromkeys([*ap.MODELS, config["orchestrator"]["model"]]))
+
+
+def all_settings():
+    config = ap.load_config()
+    options = {"model": models(config), "effort": ap.EFFORTS}
+    return [{**s, "key": settings.key(s), "value": config[s["at"][0]][s["at"][1]], "options": options.get(s["at"][1])} for s in settings.SETTINGS]
+
+
+def save_settings(changes):
+    if why := settings.save(ap.LOCAL / "config.json", changes, {"model": models(ap.load_config()), "effort": ap.EFFORTS}):
+        return f"{why}."
+    answers["/queue"].forget()
+    if any(k.startswith("limits.stop_at_") for k in changes):  # it says where each limit stops
+        answers["/usage"].forget()
+    return None
+
+
 class Cached:
     """Keeps a slow answer for a while. One request works it out, the others wait for it."""
 
@@ -367,9 +387,9 @@ actions = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(ap.cmd_remove, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180),
-           "/program": Cached(always.program, 0)}
+           "/program": Cached(always.program, 0), "/settings": Cached(all_settings, 0)}
 
 
 class Page(BaseHTTPRequestHandler):
@@ -423,7 +443,7 @@ class Page(BaseHTTPRequestHandler):
 
 def version():
     """Changes whenever a file the page is made of does."""
-    files = [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "stacking.py", *sorted(Path(__file__).parent.glob("*.*"))]
+    files = [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "settings.py", ap.ROOT / "stacking.py", *sorted(Path(__file__).parent.glob("*.*"))]
     return "-".join(str(f.stat().st_mtime_ns) for f in files if f.suffix in (".py", ".html"))
 
 
@@ -435,7 +455,7 @@ def restart_on_change(started):
         try:
             now = version()
             if now != started and now == before:
-                for f in (ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "stacking.py", *Path(__file__).parent.glob("*.py")):
+                for f in (ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "settings.py", ap.ROOT / "stacking.py", *Path(__file__).parent.glob("*.py")):
                     compile(f.read_text(), str(f), "exec")  # a half-finished edit must not take the page down
                 print("The files changed, so the page is starting again.", flush=True)
                 os.execv(sys.executable, [sys.executable, str(ap.ROOT / "autopilot.py"), *sys.argv[1:]])

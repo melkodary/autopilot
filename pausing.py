@@ -16,14 +16,15 @@ import brake
 import usage
 
 CHECK = float(os.environ.get("AUTOPILOT_CHECK", 300))  # seconds between readings of the usage
-MARKS = (("five_hour", "5-hour limit", "pause_at_5_hour_percent", 85, "stop_at_5_hour_percent"),
-         ("weekly", "weekly limit", "pause_at_weekly_percent", 90, "stop_at_weekly_percent"))
+MARKS = (("five_hour", "5-hour limit", "pause_at_5_hour_percent", "stop_at_5_hour_percent"),
+         ("weekly", "weekly limit", "pause_at_weekly_percent", "stop_at_weekly_percent"))
 
 
 class Pause:
     def __init__(self, config, session, by_hand):
         self.limits, self.file, self.asked = config["limits"], ap.PAUSES / session, ap.asked(session)
-        self.by_hand = by_hand  # then the owner wants it to run while they work
+        # One run by hand is meant to run while the owner works.
+        self.gives_way = config["features"]["pause_when_back"] and not by_hand
         self.brake = brake.Worker(config, session)
         self.checked, self.unread = time.monotonic(), 0
         self.full = self.fast = None  # why usage says to pause: a mark, or the rate while the owner works
@@ -65,14 +66,14 @@ class Pause:
                 self.full = "your usage can't be read"
             return
         # Never under the mark for starting, or it would start and pause in turns.
-        over = [f"the {name} is {found[key][0]:g}% used" for key, name, pause, mark, start in MARKS
-                if found[key][0] >= max(self.limits.get(pause, mark), self.limits[start])]
+        over = [f"the {name} is {found[key][0]:g}% used" for key, name, pause, start in MARKS
+                if found[key][0] >= max(self.limits[pause], self.limits[start])]
         self.full = over[0] if over else None
-        if usage.runs_out(found, usage.save(found)) and not self.by_hand and self.owner_active():
+        if usage.runs_out(found, usage.save(found)) and self.gives_way and self.owner_active():
             self.fast = "you're working, and at the last hour's rate the 5-hour limit would run out before it resets"
 
     def owner_active(self):
         try:
-            return always.owner_active(self.limits.get("owner_away_minutes", always.AWAY))
+            return always.owner_active(self.limits["owner_away_minutes"])
         except OSError:  # it can't be told, so they may be
             return True

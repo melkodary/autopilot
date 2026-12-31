@@ -40,6 +40,8 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import settings
+
 ROOT = Path(__file__).resolve().parent
 LOCAL = Path(os.environ.get("AUTOPILOT_HOME", ROOT / "local"))  # the owner's own files
 LEDGER, QUEUE = LOCAL / "ledger.jsonl", LOCAL / "queue"
@@ -106,7 +108,7 @@ def load_config():
         sys.exit("No local/config.json yet: copy config.example.json to it and name your repos.")
     config = json.loads(path.read_text())
     config["root"] = os.path.expanduser(config["root"])
-    return config
+    return settings.fill(config)
 
 
 def run(*cmd, cwd=None):
@@ -755,11 +757,14 @@ def cmd_add(args):
     data = {"repo": args.repo, "task": args.task, "sources": sources, "queued": datetime.now().replace(microsecond=0)}
     if args.after:
         data["after"] = args.after
+        if args.stack is None:  # not said, so as the owner set it. Only a task in the same repo leaves a branch to start from
+            repos = {e["task"]: e["repo"] for e in events("claim")} | {t["id"]: t["repo"] for t in load_tasks(config)}
+            args.stack = config["features"]["stack_by_default"] and args.repo in {repos.get(a) for a in args.after}
         if args.stack:
             data["stack"] = True
     write_task(name, data | {"orchestrator": {"model": model, "effort": effort}})
     return {"queued": name, "file": str(QUEUE / f"{name}.toml"), "model": model, "effort": effort,
-            "waits_for_main": waits}
+            "stack": data.get("stack", False), "waits_for_main": waits}
 
 
 def cmd_edit(args):
@@ -1149,7 +1154,7 @@ def main():
     s.add_argument("--task", required=True, help="what to do, and what the PR should hold")
     s.add_argument("--source", action="append", default=[], help="where the work is described: a path from the repo's root, or a link")
     s.add_argument("--after", action="append", default=[], help="a task that must be merged first")
-    s.add_argument("--stack", action="store_true", help="don't wait for the merge: start from that task's open PR")
+    s.add_argument("--stack", action=argparse.BooleanOptionalAction, help="don't wait for the merge: start from that task's open PR. Left out, it is as set on the page")
     for name in ("model", "effort"):
         s.add_argument(f"--{name}")
     s = sub.add_parser("edit")
