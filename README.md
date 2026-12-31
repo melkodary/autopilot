@@ -1,7 +1,6 @@
 # <img src="page/icon.svg" alt="" width="64" align="middle"> Autopilot
 
-Works through the tasks you queued, one at a time, while you are away. Each task ends in one PR,
-and you merge everything.
+Works through the tasks you queued while you are away. Each one ends in a PR, and you merge everything.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.png">
@@ -20,16 +19,22 @@ flowchart LR
   you -- queue a change --> queue
 ```
 
-- **To queue something**, say "queue it", type `/queue`, or press "Add a task" on the page, which uses no agent.
-- **An approved spec** gets built. It can be in the repo's own format or from [spec-template.md](skills/queue/spec-template.md).
-- **An idea** comes back as a spec with mockups, and the answers the worker assumed. It is built only when you queue that too.
-- **A PR to review** gets its fixes pushed to its own branch.
-- **The worker** follows [this brief](agents/worker.md), and chooses its own agents.
+## Features
+
+- **Queue anything**: an approved spec to build, an idea to turn into a spec with mockups, or a PR to review and fix.
+  Say "queue it" in Claude Code, or add it on the page.
+- **Stays out of your way**: tasks start when you are away and your Claude usage is low, and pause before it runs out.
+  A paused task goes on later by itself.
+- **Stops runaway sessions**: one that uses far too much too fast is stopped, also your own if you want.
+- **Stacked PRs**: a task can start from the open PR of the one before it, and autopilot keeps the stack up to date.
+- **You decide what lands**: workers are kept from merging or pushing to `main`. This catches mistakes, but is not a sandbox.
+- **One page for it all**: reports, order, limits, and merging with one click.
+
+[How it works](docs/how-it-works.md) has the rules and limits behind these.
 
 ## A task file
 
-Each task is one file in `local/queue/`. It says what to do and where the work is described. How ideas and specs look, and where
-they live, is up to each repo. For example `local/queue/my-app-dark-mode.toml`:
+Each task is one file in `local/queue/`, such as `my-app-dark-mode.toml`. `/queue` and the page write it for you.
 
 ```toml
 repo = "my-app"
@@ -44,44 +49,14 @@ model = "opus"
 effort = "high"
 ```
 
-For an idea, the same with
-`task = "Research the 'saved searches' idea and write a spec with mockups. Don't build it."` and
-`sources = ["ideas.md"]`. For a review, `task = "Review this PR and fix the real problems."` and the
-PR's link in `sources`.
-
 ## Set up
 
-You need a Mac with Claude Code 2.1.349 or later, `gh` and Python 3.14 or later. Check
-`python3 --version`: the one that comes with macOS is too old.
+You need a Mac with Claude Code 2.1.349 or later, `gh`, and Python 3.14 or later (the one in macOS is too old).
 
-1. `mkdir -p local && cp config.example.json local/config.json`, then set the folder your repos are in
-   and name them. Git ignores `local/`.
+1. `mkdir -p local && cp config.example.json local/config.json`, then name your repos and their folder in it.
 2. Link the skills, from this folder: `mkdir -p ~/.claude/skills && ln -sfn "$PWD"/skills/* ~/.claude/skills/`
-3. `python3 autopilot.py on`. macOS then keeps autopilot and its page running, also after a restart.
-   `off` stops that, and lets a running task finish.
-4. `python3 autopilot.py hook on`, if autopilot may also stop your own sessions when they use far too much too
-   fast. It adds one hook to `~/.claude/settings.json`. `hook off` takes it out.
+3. `python3 autopilot.py on` keeps autopilot and its page running, also after a restart. `off` stops that.
+4. Optional: `python3 autopilot.py hook on` lets it stop your own runaway sessions too. It adds a hook to
+   `~/.claude/settings.json`, and `hook off` removes it.
 
-## Use
-
-Open the page with `python3 autopilot.py page`, at http://localhost:8787. You can do nearly everything there: add, change
-and reorder tasks, run or pause one, read the reports, merge, and change the limits. `python3 autopilot.py --help` lists the commands.
-
-`local/` holds your config, queue and history. Git ignores it, so back it up yourself. To add a repo, name it in
-`local/config.json`.
-
-[skills](skills) also has three skills that work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning
-written rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
-
-## Good to know
-
-- Workers can't merge or push to `main`: [guard.py](agents/guard.py) refuses it, for workers only.
-  It catches mistakes. It is not a sandbox.
-- Workers get none of your connectors (Drive, 1Password and so on). They can open public pages and what `gh` can reach.
-- Only one task runs at a time. By default it starts when you are away, and pauses before your usage runs out.
-- The Mac must be awake with its lid open. On power, a running task keeps it awake.
-- The page works on this Mac only, and loads its font from Google.
-- `~/.claude/skills` holds a link to each skill, so moving this folder means making those links again.
-
-[How it works](docs/how-it-works.md) says when a task starts, pauses and stops, what to do when one is stuck, and how
-stacked PRs and merging work.
+Then open http://localhost:8787. `python3 autopilot.py --help` lists the commands.

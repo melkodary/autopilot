@@ -3,6 +3,23 @@
 What it does by itself, and why a task may wait, pause or stop. The [README](../README.md) has the setup and the
 commands. The numbers here are the defaults. Most are settings: the sliders icon on the page changes them.
 
+## What to queue
+
+- **An approved spec** gets built. It can be in the repo's own format or from [spec-template.md](../skills/queue/spec-template.md).
+- **An idea** comes back as a spec with mockups, and the answers the worker assumed. It is built only when you queue that too.
+  For example `task = "Research the 'saved searches' idea and write a spec with mockups. Don't build it."` and `sources = ["ideas.md"]`.
+- **A PR to review** gets its fixes pushed to its own branch. For example `task = "Review this PR and fix the real problems."`,
+  with the PR's link in `sources`.
+
+How ideas and specs look, and where they live, is up to each repo.
+
+## The workers
+
+- Each follows [this brief](../agents/worker.md) in its own worktree and branch, and chooses its own agents.
+- They can't merge or push to `main`: [guard.py](../agents/guard.py) refuses it, for workers only. It catches mistakes. It is not a sandbox.
+- They get none of your connectors (Drive, 1Password and so on). They can open public pages and what `gh` can reach.
+- The Mac must be awake with its lid open. On power, a running task keeps it awake.
+
 ## When a task starts
 
 Only one task runs at a time. With the switch on, the next one starts once all of this holds:
@@ -84,6 +101,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 ## The page
 
+- It works on this Mac only, and loads its font from Google.
 - Every screen has its own address. Escape goes one level up, and left and right go to the one before and after
   it in the list at the side.
 - What you type or change stays until you send or discard it, but not when the tab is closed or reloaded.
@@ -93,8 +111,13 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
   orchestrator skill. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All but
   that reason go when Claude Code deletes the session, after 30 days by default.
 
-## What is kept
+## Your files
 
+- `local/` holds your config, queue and history. Git ignores it, so back it up yourself.
+- To add a repo, name it in `local/config.json`.
+- `~/.claude/skills` holds a link to each skill, so moving autopilot's folder means making those links again.
+- Besides `/queue`, three [skills](../skills) work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning written
+  rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
 - The history is `local/ledger.jsonl`: one line per start, per result and per merge on the page.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
