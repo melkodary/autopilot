@@ -39,6 +39,14 @@ class Page(Base):
         self.assertEqual([(n["name"], n["title"]) for n in queue["needs"]], [("T", "T")])
         self.assertEqual(len(queue["tonight"]), 1)
 
+    def test_what_ran_by_hand_shares_its_day(self):
+        for id, run in (("a", "2026-01-02"), ("b", "2026-01-02-by-hand")):
+            self.add(id)
+            self.work(run=run)
+        night, = self.ui("data.nights()")
+        self.assertEqual((night["id"], night["label"]), ("2026-01-02", "Fri 2 Jan"))
+        self.assertEqual([(t["task"], t["by_hand"]) for t in night["tasks"]], [("a", False), ("b", True)])
+
     def test_older_reports_have_the_same_sections(self):
         self.add("t")
         self.work()
@@ -214,7 +222,8 @@ class Page(Base):
         self.wait_for("working")  # it outlives the process that started it
         self.assertIn("C is still running", self.ui("actions.run_now('one-a')"))
         running = self.ui("[data.nights()[0], data.queue()]")
-        self.assertIn("by hand", running[0]["label"])
+        self.assertNotIn("by hand", running[0]["label"])
+        self.assertTrue(running[0]["tasks"][-1]["by_hand"])
         self.assertNotIn("one-c", running[1]["edit"])
         now = running[1]["running"]
         self.assertEqual((now["id"], now["name"], now["repo"], now["led"], now["task"]),

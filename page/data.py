@@ -47,11 +47,16 @@ def ms(moment):
 
 
 def day(run_id):
+    """What a run is listed under: what autopilot ran on a day, and what the owner started by hand, go together."""
+    return run_id.removesuffix(store.BY_HAND)
+
+
+def day_label(day_id):
     try:
-        d = datetime.strptime(run_id.removesuffix(store.BY_HAND), "%Y-%m-%d")
-        return f"{d:%a} {d.day} {d:%b}{', by hand' if run_id.endswith(store.BY_HAND) else ''}"
+        d = datetime.strptime(day_id, "%Y-%m-%d")
+        return f"{d:%a} {d.day} {d:%b}"
     except ValueError:
-        return run_id
+        return day_id
 
 
 def sections(result):
@@ -71,9 +76,9 @@ def nights():
     claims, ends = store.events("claim"), {e["run"]: e for e in store.events("end")}  # the old nightly runs left a closing note
     runs, now = store.runs(), store.running(config)
     out = []
-    for run_id in sorted({c["run"] for c in claims} | set(ends), reverse=True)[:14]:
+    for day_id in sorted({day(c["run"]) for c in claims} | set(ends), reverse=True)[:14]:
         tasks, last = [], {}  # a task that was paused and went on has a row for each part, and counts once
-        for c, r in (pair for pair in runs if pair[0]["run"] == run_id):
+        for c, r in (pair for pair in runs if day(pair[0]["run"]) == day_id):
             if r:
                 # When a worker was found left behind says nothing about when it stopped.
                 status, to = r["status"], when(c) + timedelta(minutes=10) if r.get("orphan") else when(r)
@@ -91,18 +96,18 @@ def nights():
                 "task": c["task"], "name": name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
                 "status": say.label(status), "built": report["built"] or problem, "split": report["split"],
                 "resumed": any(o["session"] == c["session"] and when(o) < when(c) for o in claims),
-                "reported": bool(r.get("report")), "pr": r.get("pr"),
+                "reported": bool(r.get("report")), "pr": r.get("pr"), "by_hand": c["run"].endswith(store.BY_HAND),
                 "lead": led(r) if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
                 **{k: report[k] for k in (*PARTS, "question")},
                 **spent(c["session"], when(c), went_on)})
-        end, counts = ends.get(run_id), Counter(last.values())
+        end, counts = ends.get(day_id), Counter(last.values())
         parts = [f"{number(n)} {say.headline(s)}" for s, n in sorted(counts.items(), key=lambda i: list(say.STATUSES).index(i[0]))]
         said = ", ".join(parts) or "nothing ran"
         ran = f"{number(len(last)).capitalize()} {'task' if len(last) == 1 else 'tasks'} ran. " if tasks else ""
         closing = end["why"] if end else ""
-        out.append({"id": run_id, "label": day(run_id), "headline": say.upper(said),
+        out.append({"id": day_id, "label": day_label(day_id), "headline": say.upper(said),
                     "summary": ran + closing, "tasks": tasks})
     return out
 
