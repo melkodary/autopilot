@@ -1,0 +1,31 @@
+// Where the page starts.
+import {load, look} from './data.js'
+import {$, icon} from './dom.js'
+import {dragging} from './move.js'
+import {drawView} from './view.js'
+
+// Dark or light: as the Mac is set, until the button says otherwise.
+const system = matchMedia('(prefers-color-scheme:dark)')
+
+function drawTheme() {
+  const other = (localStorage.theme || (system.matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark', b = $('theme')
+  document.documentElement.dataset.theme = localStorage.theme || ''
+  b.title = b.ariaLabel = `Switch to ${other} mode`
+  b.replaceChildren(icon(other))
+  b.onclick = () => {
+    // Back to what the Mac is set to: follow it again.
+    if (other === (system.matches ? 'dark' : 'light')) localStorage.removeItem('theme')
+    else localStorage.theme = other
+    drawTheme()
+  }
+}
+system.onchange = drawTheme
+addEventListener('storage', drawTheme)  // changed in another tab
+drawTheme()
+
+drawView()
+load()
+// So that what starts and ends shows by itself.
+setInterval(() => { if (!document.hidden) look() }, 10000)
+setInterval(() => { if (!document.hidden && !dragging && !$('add').open) load() }, 60000)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load() })

@@ -391,6 +391,14 @@ answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": 
            "/program": Cached(always.program, 0)}
 
 
+PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript"}
+
+
+def parts():
+    """{path: file} of what page.html loads. Nothing else in the folder is served."""
+    return {f"/{f.name}": f for f in Path(__file__).parent.iterdir() if f.suffix in PARTS_OF_PAGE}
+
+
 class Page(BaseHTTPRequestHandler):
     def reply(self, code, body, kind="application/json"):
         data = body if isinstance(body, bytes) else body.encode()
@@ -422,6 +430,8 @@ class Page(BaseHTTPRequestHandler):
         def make():
             if self.path == "/":
                 self.reply(200, (Path(__file__).parent / "page.html").read_bytes(), "text/html")
+            elif file := parts().get(self.path):
+                self.reply(200, file.read_bytes(), PARTS_OF_PAGE[file.suffix])
             elif self.path in answers:
                 self.reply(200, json.dumps(answers[self.path].get()))
             else:

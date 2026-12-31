@@ -1352,6 +1352,12 @@ class Page(Base):
             except urllib.error.HTTPError as err:
                 return err.code, ""
         self.assertIn("<title>Autopilot</title>", get("/")[1])
+        loaded = re.findall(r'"/(page\.\w+)"', get("/")[1])
+        self.assertEqual(set(loaded), {"page.css", "page.js"})
+        for path in loaded:
+            self.assertEqual(get(f"/{path}"), (200, (ROOT / "page" / path).read_text()))
+        for path in ("/ui.py", "/page.html", "/../store.py", "/page/page.js"):
+            self.assertEqual(get(path)[0], 404, path)
         self.assertEqual(len(json.loads(get("/queue")[1])["tonight"]), 1)
         self.assertEqual(get("/nights", Host="evil.example")[0], 403)
 
@@ -2508,6 +2514,15 @@ class Rules(unittest.TestCase):
                     [node.module] if isinstance(node, ast.ImportFrom) else []
                 self.assertLessEqual({m.partition(".")[0] for m in found}, allowed, name)
 
+    def test_the_scripts_of_the_page_find_each_other(self):
+        """A browser shows nothing at all when one name is missing."""
+        scripts = {f.name: f.read_text() for f in (ROOT / "page").glob("*.js")}
+        given = {name: {n for line in re.findall(r"^export (?:async function|function|const|let) (.*)", text, re.M)
+                        for n in re.findall(r"(?:^|, )([\w$]+)(?= = |\()", line)} for name, text in scripts.items()}
+        for name, text in scripts.items():
+            for wanted, where in re.findall(r"^import \{(.*)\} from '\./(.*)'$", text, re.M):
+                self.assertLessEqual(set(wanted.split(", ")), given[where], f"{name} from {where}")
+
     def test_the_page_knows_every_status(self):
         sys.path[:0] = [str(ROOT), str(ROOT / "page")]
         import say
@@ -2517,7 +2532,7 @@ class Rules(unittest.TestCase):
         self.assertIn("limited", given)
         given |= set(worker.REPORT["properties"]["status"]["enum"])
         self.assertLessEqual(given, set(say.STATUSES))
-        colours = re.search(r"const COLOUR = \{(.*?)\}", (ROOT / "page" / "page.html").read_text())[1]
+        colours = re.search(r"const COLOUR = \{(.*?)\}", (ROOT / "page" / "dom.js").read_text())[1]
         self.assertLessEqual({say.label(s) for s in say.STATUSES}, {a or b for a, b in re.findall(r"(?:'([^']+)'|(\w+)): '--", colours)})
 
 
