@@ -5,7 +5,7 @@ Claude Code deletes that after a while (30 days, unless the owner set another ti
 import json
 from datetime import datetime
 
-import always
+import owner
 
 PLAIN = ("general-purpose", "claude", "fork")  # kinds of agent that say nothing about the role
 known = {}
@@ -67,7 +67,7 @@ def spent(session, start, end):
     on after a pause, or None. The cost is empty until the worker ends, and the subagents are None if
     nothing is left to read."""
     try:
-        path = next(always.TRANSCRIPTS.glob(f"*/{session}.jsonl"), None)
+        path = next(owner.TRANSCRIPTS.glob(f"*/{session}.jsonl"), None)
         if not path:
             return {"cost": "", "agents": None}
         costs = cached(totals, path)

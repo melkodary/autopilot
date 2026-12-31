@@ -10,9 +10,9 @@ import sys
 import time
 from datetime import datetime
 
-import always
-import autopilot as ap
+import store
 import brake
+import owner
 import usage
 
 CHECK = float(os.environ.get("AUTOPILOT_CHECK", 300))  # seconds between readings of the usage
@@ -22,7 +22,7 @@ MARKS = (("five_hour", "5-hour limit", "pause_at_5_hour_percent", 85, "stop_at_5
 
 class Pause:
     def __init__(self, config, session, by_hand):
-        self.limits, self.file, self.asked = config["limits"], ap.PAUSES / session, ap.asked(session)
+        self.limits, self.file, self.asked = config["limits"], store.PAUSES / session, store.asked(session)
         self.by_hand = by_hand  # then the owner wants it to run while they work
         self.brake = brake.Worker(config, session)
         self.checked, self.unread = time.monotonic(), 0
@@ -55,7 +55,7 @@ class Pause:
         if time.monotonic() - self.checked >= CHECK:
             self.check()
             self.checked = time.monotonic()
-        return ap.BY_OWNER if self.asked.exists() else self.full or self.fast
+        return store.BY_OWNER if self.asked.exists() else self.full or self.fast
 
     def check(self):
         self.fast, found = None, usage.live(datetime.now().astimezone())
@@ -73,6 +73,6 @@ class Pause:
 
     def owner_active(self):
         try:
-            return always.owner_active(self.limits.get("owner_away_minutes", always.AWAY))
+            return owner.active(self.limits.get("owner_away_minutes", owner.AWAY))
         except OSError:  # it can't be told, so they may be
             return True

@@ -17,64 +17,22 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-import autopilot as ap
+import shell
+import store
+import tasks
+import worker
 import brake
+import owner
+import restart
 import stacking
 import usage
 
 NAMES = {"watch": "local.autopilot.watch", "page": "local.autopilot.page"}
 AGENTS = Path(os.environ.get("AUTOPILOT_AGENTS", Path.home() / "Library" / "LaunchAgents"))
-TRANSCRIPTS = brake.TRANSCRIPTS
 TICK = float(os.environ.get("AUTOPILOT_TICK", 5))  # seconds between looks at the queue's files
-STATUS, LOCK = ap.LOCAL / "watch.json", ap.LOCAL / "watch.lock"
-AWAY = 30  # minutes without a request before the owner counts as away
+STATUS, LOCK = store.LOCAL / "watch.json", store.LOCAL / "watch.lock"
 FRESH, AGAIN, GITHUB = 60, 300, 300  # seconds: usage to start on, usage over a mark, merges on GitHub
 HOUR = 3600
-REQUEST = re.compile(rb'"type":\s*"(?:user|assistant)"')
-TIME = re.compile(rb'"timestamp":\s*"([^"]+)"')
-
-
-# Is the owner working?
-
-def last_request(path):
-    """When this transcript's last request was. Reads only its times, never what was said."""
-    changed = path.stat().st_mtime
-    with path.open("rb") as f:
-        f.seek(max(0, path.stat().st_size - 1_000_000))
-        for line in reversed(f.read().splitlines()):
-            if REQUEST.search(line) and (found := TIME.findall(line)):
-                try:
-                    return min(changed, datetime.fromisoformat(found[-1].decode()).timestamp())
-                except ValueError:
-                    break
-    return changed  # it changed and doesn't say why, so it counts as work
-
-
-def owner_active(minutes):
-    """Whether the owner used Claude Code in the last minutes. Raises OSError if that can't be told."""
-    since, seen = time.time() - minutes * 60, False
-    workers = {c["session"] for c in ap.events("claim")}
-
-    def fail(err):
-        raise err
-    for folder, folders, files in os.walk(TRANSCRIPTS, onerror=fail):
-        for file in files:
-            if not file.endswith(".jsonl"):
-                continue
-            seen = True
-            path = Path(folder, file)
-            inside = path.relative_to(TRANSCRIPTS)
-            # A worker, its subagents, or a session started in a worker's worktree.
-            if workers & {inside.stem, *inside.parts} or "-worktrees-autopilot-" in inside.parts[0]:
-                continue
-            try:
-                if path.stat().st_mtime > since and last_request(path) > since:
-                    return True
-            except FileNotFoundError:
-                pass  # cleaned up meanwhile
-    if not seen:
-        raise FileNotFoundError("there are no transcripts")
-    return False
 
 
 # The program
@@ -85,29 +43,10 @@ class Watch:
         self.usage, self.usage_at, self.active_at, self.active, self.tried = None, 0, 0, None, 0
         self.limited, self.looked, self.broken, self.caught_up = {}, 0, 0, 0
         self.said = read(STATUS) or {}
-        self.files = {f: f.stat().st_mtime_ns for f in self.code()}
-        self.changed = None
-
-    @staticmethod
-    def code():
-        return [ap.ROOT / "autopilot.py", ap.ROOT / "always.py", ap.ROOT / "brake.py", ap.ROOT / "pausing.py", ap.ROOT / "stacking.py", ap.ROOT / "page" / "usage.py"]
-
-    def updated(self):
-        """Whether autopilot's own files changed, have settled, and can be read."""
-        try:
-            now = {f: f.stat().st_mtime_ns for f in self.code()}
-            settled, self.changed = now == self.changed, now
-            if now == self.files or not settled:
-                return False
-            for f in now:
-                compile(f.read_text(), str(f), "exec")
-            return True
-        except (OSError, SyntaxError, ValueError):
-            return False
 
     def say(self, kind, text):
         """For the page. Written only when it changes, and the notifications follow from it."""
-        results = ap.events("result")
+        results = store.events("result")
         if "results" in self.said:
             for r in results[self.said["results"]:]:
                 if r["status"] != "paused":  # it only waits
@@ -124,19 +63,19 @@ class Watch:
             if self.child.poll() is None:
                 return True
             # It ended without starting anything: don't try again at once.
-            self.tried = 0 if len(ap.events("claim")) > self.started else time.time()
+            self.tried = 0 if len(store.events("claim")) > self.started else time.time()
             self.child = None
-        lock = ap.take_lock(0)
+        lock = store.take_lock(0)
         if lock:
             lock.close()
         return not lock
 
     def look(self, config):
         """What is ready, in order. Asks GitHub only when a file changed, or after five minutes."""
-        files = sorted((str(p), p.stat().st_mtime_ns) for p in [*ap.QUEUE.glob("*.toml"), ap.ORDER, ap.LEDGER, ap.LOCAL / "config.json"] if p.exists())
+        files = sorted((str(p), p.stat().st_mtime_ns) for p in [*store.QUEUE.glob("*.toml"), store.ORDER, store.LEDGER, store.LOCAL / "config.json"] if p.exists())
         if files != self.seen or time.time() - self.looked > GITHUB:
-            ready = [t for t in ap.look(config) if ap.can_start(t)]
-            self.found = ap.plan(ready, ap.events("claim"), None)
+            ready = [t for t in tasks.look(config) if tasks.can_start(t)]
+            self.found = tasks.plan(ready, store.events("claim"), None)
             self.seen, self.looked = files, time.time()
         return self.found
 
@@ -150,8 +89,8 @@ class Watch:
 
     def after_a_limit(self, config):
         """Until when nothing starts because the last worker hit a usage limit, or 0."""
-        since = ap.lately()
-        results = [r for r in (ap.events("result") if since is None else since) if r["status"] not in ("stopped", "paused")]
+        since = store.lately()
+        results = [r for r in (store.events("result") if since is None else since) if r["status"] not in ("stopped", "paused")]
         if not results or results[-1]["status"] != "limited":
             return 0
         last = results[-1]
@@ -169,29 +108,29 @@ class Watch:
 
     def decide(self):
         """One look. Returns what to say, or the arguments to start a task with."""
-        config, controls = ap.load_config(), ap.controls()
+        config, controls = store.load_config(), store.controls()
         busy = self.busy()
         if not controls["held"] and time.time() - self.caught_up > GITHUB:  # also while a task runs, which takes hours
             stacking.catch_up(config)
             self.caught_up = time.time()
         if busy:
             return "running", ""
-        ap.tidy_up(config)
+        worker.tidy_up(config)
         if controls["held"]:
             return "held", "Switched off by you"
-        if why := ap.stopped_itself():
+        if why := store.stopped_itself():
             return "stopped", f"Stopped itself: {why}"
         ready = self.look(config)
         if not ready:
-            return "idle", "Nothing is ready to start" if any(ap.QUEUE.glob("*.toml")) else "Nothing to do"
+            return "idle", "Nothing is ready to start" if any(store.QUEUE.glob("*.toml")) else "Nothing to do"
         if time.time() - self.tried < 60:
             return "waiting", "Waiting: the last task didn't start. It tries again in a minute"
         if (until := self.after_a_limit(config)) > time.time():
             return "waiting", f"Waiting: a task hit a usage limit. Starts again on {usage.on(datetime.fromtimestamp(until).astimezone())}"
-        away = config["limits"].get("owner_away_minutes", AWAY)
+        away = config["limits"].get("owner_away_minutes", owner.AWAY)
         try:
             if time.time() - self.active_at > min(15, 3 * TICK):
-                self.active, self.active_at = owner_active(away), time.time()
+                self.active, self.active_at = owner.active(away), time.time()
         except OSError as err:
             self.active_at = 0
             return "waiting", f"Waiting: can't tell whether you're working ({err.strerror or err})"
@@ -214,9 +153,9 @@ class Watch:
 
     def start(self, extra):
         """In a session of its own, so that it goes on when this program ends."""
-        self.started = len(ap.events("claim"))
-        with (ap.LOCAL / "work.log").open("w") as log:
-            self.child = subprocess.Popen([sys.executable, str(ap.ROOT / "autopilot.py"), "work", "--run", f"{datetime.now():%Y-%m-%d}", *extra],
+        self.started = len(store.events("claim"))
+        with (store.LOCAL / "work.log").open("w") as log:
+            self.child = subprocess.Popen([sys.executable, str(store.ROOT / "autopilot.py"), "work", "--run", f"{datetime.now():%Y-%m-%d}", *extra],
                                           start_new_session=True, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
 
     def step(self):
@@ -239,9 +178,9 @@ class Watch:
 def watch(args):
     lock = LOCK.open("a")
     fcntl.flock(lock, fcntl.LOCK_EX)  # a second one waits here for the first to end
-    program = Watch()
+    program, changes = Watch(), restart.Changes()
     threading.Thread(target=brake.keep_looking, args=(notify,), daemon=True).start()
-    while not program.updated() or program.busy():
+    while not changes.ready() or program.busy():
         program.step()
         time.sleep(TICK)
     print("The files changed, so this ends. macOS starts it again.", flush=True)
@@ -262,8 +201,8 @@ def watching():
 
 def program():
     """What the page says about it."""
-    on, controls, said = (AGENTS / f"{NAMES['watch']}.plist").exists(), ap.controls(), read(STATUS) or {}
-    alive, why = watching(), ap.stopped_itself()
+    on, controls, said = (AGENTS / f"{NAMES['watch']}.plist").exists(), store.controls(), read(STATUS) or {}
+    alive, why = watching(), store.stopped_itself()
     if not alive:
         kind, text = ("off", "Not running, though it is switched on. macOS should start it again within a minute") if on else ("off", "Not switched on")
     elif said.get("kind") == "running":
@@ -315,7 +254,7 @@ def notify(title, text):
 
 def launchctl(*args):
     try:
-        return ap.run("launchctl", *args)
+        return shell.run("launchctl", *args)
     except OSError:  # not a Mac
         return 127, ""
 
@@ -332,22 +271,22 @@ def unload(name):
 
 
 def on(args):
-    ap.load_config()  # says what to do if there is none
-    if (ap.ROOT / ".git").is_file():
+    store.load_config()  # says what to do if there is none
+    if (store.ROOT / ".git").is_file():
         sys.exit("this is a worktree, which may be removed. Switch it on from the main checkout")
     if missing := [c for c in ("claude", "gh", "git") if not shutil.which(c)]:
         sys.exit(f"{missing[0]} isn't on your PATH, and tasks need it")
     kept = {k: os.environ[k] for k in ("PATH", "AUTOPILOT_HOME", "AUTOPILOT_CLAUDE") if k in os.environ}
     AGENTS.mkdir(parents=True, exist_ok=True)
-    if ap.lately() is None:
-        ap.append({"type": "on"})
+    if store.lately() is None:
+        store.append({"type": "on"})
     for name, label in NAMES.items():
         unload(name)
         plist = AGENTS / f"{label}.plist"
         plist.write_bytes(plistlib.dumps({
-            "Label": label, "ProgramArguments": [sys.executable, str(ap.ROOT / "autopilot.py"), name], "EnvironmentVariables": kept,
-            "WorkingDirectory": str(ap.ROOT), "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 10,
-            "StandardOutPath": str(ap.LOCAL / f"{name}.log"), "StandardErrorPath": str(ap.LOCAL / f"{name}.log")}))
+            "Label": label, "ProgramArguments": [sys.executable, str(store.ROOT / "autopilot.py"), name], "EnvironmentVariables": kept,
+            "WorkingDirectory": str(store.ROOT), "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 10,
+            "StandardOutPath": str(store.LOCAL / f"{name}.log"), "StandardErrorPath": str(store.LOCAL / f"{name}.log")}))
         code, _ = launchctl("bootstrap", f"gui/{os.getuid()}", str(plist))
         if code:
             off(args)
@@ -360,12 +299,12 @@ def off(args):
     for name, label in NAMES.items():
         unload(name)
         (AGENTS / f"{label}.plist").unlink(missing_ok=True)
-    if ap.lately() is not None:
-        ap.append({"type": "off"})
+    if store.lately() is not None:
+        store.append({"type": "off"})
     STATUS.unlink(missing_ok=True)  # or the next `on` would tell of every result in between
-    held = ap.controls()["held"]
-    ap.set_controls(held=False)  # or the next `on` would start nothing
-    now, waits = ap.running(ap.load_config()), [t for t in ap.paused() if (ap.QUEUE / f"{t}.toml").exists()]
+    held = store.controls()["held"]
+    store.set_controls(held=False)  # or the next `on` would start nothing
+    now, waits = store.running(store.load_config()), [t for t in store.paused() if (store.QUEUE / f"{t}.toml").exists()]
     said = f"{now['task']} is still running, and ends or pauses by itself." if now else "Nothing is running."
     return {"on": False, "now": said + (f" Still paused: {', '.join(waits)}." if waits else "")} | (
         {"switch": "It was switched off on the page. That is cleared too, so the next `on` starts tasks again."} if held else {})
@@ -375,6 +314,6 @@ def off(args):
 
 def switch(auto):
     """Whether it starts tasks by itself. The one that runs goes on either way."""
-    ap.set_controls(held=not auto)
-    if auto and ap.stopped_itself():
-        ap.cmd_go_on(None)
+    store.set_controls(held=not auto)
+    if auto and store.stopped_itself():
+        store.go_on()

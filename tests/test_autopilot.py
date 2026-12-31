@@ -184,6 +184,14 @@ class Base(unittest.TestCase):
         for name in ("one", "two"):
             self.repo(name)
 
+    def copy(self):
+        """Autopilot's own files, to change them or to run them from somewhere else."""
+        copy = self.dir / "copy"
+        shutil.copytree(ROOT / "page", copy / "page", ignore=shutil.ignore_patterns("__pycache__"))
+        for file in ROOT.glob("*.py"):
+            shutil.copy(file, copy)
+        return copy
+
     def repo(self, name):
         path = self.root / name
         (path / "docs").mkdir(parents=True)
@@ -226,7 +234,7 @@ class Base(unittest.TestCase):
         self.save_config()
 
     def start(self, *args, grace=10, **env):
-        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot; autopilot.GRACE = {grace}; autopilot.main()"
+        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, worker; worker.GRACE = {grace}; autopilot.main()"
         return subprocess.Popen([sys.executable, "-c", code, *args], env=self.env | env, cwd=self.root / "one",
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
@@ -386,14 +394,14 @@ class ByTheOwner(Base):
 
     def test_a_task_edited_while_it_is_being_picked_runs_as_edited(self):
         self.add("t")
-        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot as ap
-pick, file = ap.cmd_next, ap.QUEUE / "t.toml"
+        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, store, tasks
+pick, file = tasks.cmd_next, store.QUEUE / "t.toml"
 def slow(args):
     found = pick(args)
     file.write_text(file.read_text().replace("Build it.", "Build less."))
     return found
-ap.cmd_next = slow
-ap.main()"""
+tasks.cmd_next = slow
+autopilot.main()"""
         subprocess.check_output([sys.executable, "-c", code, "work", "--run", "n"], env=self.env, cwd=self.root / "one", text=True)
         self.assertIn("Build less.", (self.home / "brief").read_text())
         self.assertEqual(len(self.ledger("claim")), 1)
@@ -575,8 +583,8 @@ class Stopping(Base):
         self.assertEqual([json.loads(l)["type"] for l in lines if l != '{"type": "cla'], ["claim", "result"] * 2)
 
     def test_a_command_that_hangs_is_ended_with_what_it_started(self):
-        code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot; autopilot.PATIENCE = 0.5; "
-                f"print(autopilot.run('sh', '-c', 'sleep 62 & echo $! > {self.home}/shell; wait')[0])")
+        code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import shell; shell.PATIENCE = 0.5; "
+                f"print(shell.run('sh', '-c', 'sleep 62 & echo $! > {self.home}/shell; wait')[0])")
         self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True, timeout=20).strip(), "124")
         self.assertGone(int((self.home / "shell").read_text()))
 
@@ -589,15 +597,15 @@ class Stopping(Base):
 
     def test_a_task_removed_while_it_is_being_picked_does_not_run(self):
         self.add("u", source="docs/b.md")
-        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot as ap
-pick = ap.cmd_next
+        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, store, tasks
+pick = tasks.cmd_next
 def slow(args):
     found = pick(args)
     if found["next"]["id"] == "t":
-        (ap.QUEUE / "t.toml").unlink()
+        (store.QUEUE / "t.toml").unlink()
     return found
-ap.cmd_next = slow
-ap.main()"""
+tasks.cmd_next = slow
+autopilot.main()"""
         out = subprocess.check_output([sys.executable, "-c", code, "work", "--run", "n"], env=self.env, cwd=self.root / "one", text=True)
         self.assertEqual(json.loads(out)["task"], "u")
         self.assertEqual([c["task"] for c in self.ledger("claim")], ["u"])
@@ -776,7 +784,7 @@ class Stacking(Base):
         return subprocess.run(["git", *args], cwd=self.dir / "one.git", capture_output=True, text=True).stdout.strip()
 
     def catch_up(self, says=""):
-        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, stacking; stacking.catch_up(autopilot.load_config())"
+        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import stacking, store; stacking.catch_up(store.load_config())"
         p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
         self.assertEqual(p.returncode, 0)
         self.assertIn(says, p.stderr)
@@ -851,10 +859,10 @@ class StackStarting(Stacking):
         self.build("a")
         self.open["a"][1] = "MERGED"
         self.sync()
-        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot as ap
-calls, gh = [], ap.gh
-ap.gh = lambda *args: calls.append(1) or (gh(*args) if len(calls) == 1 else (1, ""))
-ap.look(ap.load_config())"""
+        code = f"""import sys; sys.path.insert(0, {str(ROOT)!r}); import shell, store, tasks
+calls, gh = [], shell.gh
+shell.gh = lambda *args: calls.append(1) or (gh(*args) if len(calls) == 1 else (1, ""))
+tasks.look(store.load_config())"""
         p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
         self.assertEqual(p.stderr, "")
 
@@ -1300,10 +1308,7 @@ class Page(Base):
             self.assertIsNone(usage.reset_time(text, now), text)
 
     def test_it_starts_again_when_its_files_change(self):
-        copy = self.dir / "copy"
-        (copy / "page").mkdir(parents=True)
-        for name in ("autopilot.py", "always.py", "brake.py", "pausing.py", "stacking.py", "page/ui.py", "page/spent.py", "page/usage.py", "page/page.html"):
-            (copy / name).write_text((ROOT / name).read_text())
+        copy = self.copy()
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -1420,8 +1425,8 @@ class Watching(Base):
         os.utime(path, (changed, changed))
 
     def watch(self, **env):
-        code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import autopilot, always; "
-                "autopilot.GRACE = 2; always.FRESH = always.AGAIN = 0.3; autopilot.main()")
+        code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import autopilot, always, worker; "
+                "worker.GRACE = 2; always.FRESH = always.AGAIN = 0.3; autopilot.main()")
         p = subprocess.Popen([sys.executable, "-c", code, "watch"], env=self.env | {"AUTOPILOT_TICK": "0.1"} | env,
                              start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.watchers.append(p)
@@ -1553,8 +1558,8 @@ class Holding(Watching):
         self.ended("done", "done")
 
     def test_a_mistake_in_the_script_is_a_failure_and_not_a_stop(self):
-        code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot; "
-                "autopilot.launch = lambda *a: b'\\xff'.decode(); autopilot.main()")
+        code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot, worker; "
+                "worker.launch = lambda *a: b'\\xff'.decode(); autopilot.main()")
         subprocess.run([sys.executable, "-c", code, "work", "--run", "n"], env=self.env, capture_output=True)
         self.assertEqual([r["status"] for r in self.ledger()], ["failed"])
 
@@ -1608,8 +1613,8 @@ class Holding(Watching):
         self.stays(3)
 
     def test_after_a_usage_limit_it_waits_for_the_reset_that_usage_shows(self):
-        code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always; from datetime import *; "
-                "always.ap.append({'type': 'result', 'status': 'limited', 'session': 's'}); w = always.Watch(); config = always.ap.load_config(); "
+        code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always, store; from datetime import *; "
+                "store.append({'type': 'result', 'status': 'limited', 'session': 's'}); w = always.Watch(); config = store.load_config(); "
                 "soon, late = (datetime.now(timezone.utc) + timedelta(hours=h) for h in (3, 50)); "
                 "w.read_usage = lambda wait: {'five_hour': (99, soon), 'weekly': (95, late), 'fable': (1, None)}; "
                 "assert w.after_a_limit(config) == late.timestamp()")
@@ -1702,10 +1707,7 @@ class Surviving(Watching):
         self.ended("stopped", "stopped", "done")
 
     def test_it_ends_itself_only_when_its_files_can_be_read(self):
-        copy = self.dir / "copy"
-        (copy / "page").mkdir(parents=True)
-        for name in ("autopilot.py", "always.py", "brake.py", "pausing.py", "stacking.py", "page/usage.py"):
-            (copy / name).write_text((ROOT / name).read_text())
+        copy = self.copy()
         shutil.copytree(ROOT / "agents", copy / "agents")
         (self.home / "queue/t.toml").unlink()
 
@@ -1810,7 +1812,7 @@ class Pausing(Pauses):
         self.finish()
         self.ended("paused", "done")
         ledger = (self.home / "ledger.jsonl").read_text()
-        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import autopilot as ap; print([r['status'] for c, r in ap.runs()], ap.left_behind())"
+        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import store; print([r['status'] for c, r in store.runs()], store.left_behind())"
         self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "['paused', 'done'] []", ledger)
         first, again = self.ledger("claim")
         self.assertEqual((first["session"], first["branch"]), (again["session"], again["branch"]))
@@ -1867,7 +1869,7 @@ class Pausing(Pauses):
         self.ended("paused")
         self.assertIn("can't be read", self.ledger()[0]["error"])
         code = (f"import sys; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import pausing; "
-                "p = pausing.Pause(pausing.ap.load_config(), 's', False); p.check(); print(p.reason()); p.check(); print(p.reason())")
+                "p = pausing.Pause(pausing.store.load_config(), 's', False); p.check(); print(p.reason()); p.check(); print(p.reason())")
         said = subprocess.check_output([sys.executable, "-c", code], env=self.env | {"AUTOPILOT_CHECK": "99"}, text=True)
         self.assertEqual(said.splitlines(), ["None", "your usage can't be read"])  # not at the first
 
@@ -1906,8 +1908,8 @@ class Pausing(Pauses):
         self.assertFalse(out((60, 40), (0, 50)))
         self.assertFalse(out((5, 20), (0, 50)))
         self.assertFalse(out((60, 20), (0, 50), hours=1))
-        kept, usage.ap.LOCAL = usage.ap.LOCAL, self.home
-        self.addCleanup(setattr, usage.ap, "LOCAL", kept)
+        kept, usage.store.LOCAL = usage.store.LOCAL, self.home
+        self.addCleanup(setattr, usage.store, "LOCAL", kept)
         for used, readings in ((70, 1), (75, 2), (4, 1), (6, 2)):  # a new window starts afresh
             self.assertEqual(len(usage.save({"five_hour": (used, None), "weekly": (5, None)})), readings)
 
@@ -2121,7 +2123,7 @@ class GoingOn(Pauses):
         def stopped(*statuses):
             log = [{"type": "on", "at": "2026-01-01T00:00:00+00:00"}, *({"type": "result", "status": s, "session": s, "task": "t"} for s in statuses)]
             (self.home / "ledger.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log))
-            return self.ui("ui.ap.stopped_itself()")
+            return self.ui("ui.store.stopped_itself()")
         self.assertIsNone(stopped("paused", "paused", "paused"))
         self.assertIsNone(stopped("failed", "paused"))
         self.assertIn("failed", stopped("failed", "paused", "failed"))
@@ -2154,7 +2156,7 @@ class Braking(Watching):
         return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip()
 
     def used(self, session):
-        return json.loads(self.python("m = brake.Meter(); m.look(brake.TRANSCRIPTS.glob('**/*.jsonl')); "
+        return json.loads(self.python("m = brake.Meter(); m.look(brake.owner.TRANSCRIPTS.glob('**/*.jsonl')); "
                                       f"print(json.dumps(m.used({session!r})))"))
 
     def connect(self):
@@ -2191,7 +2193,7 @@ class Braking(Watching):
             f.write((json.dumps({"type": "user", "timestamp": "2026-01-01T00:00:00Z", "x": "y" * 1000}) + "\n") * 3000)
         self.spend("p/s.jsonl", 2)
         self.spend("p/s.jsonl", 1, more="{}\n" * 700_000)  # nothing in the last part says when it was
-        said = self.python("p = brake.TRANSCRIPTS / 'p/s.jsonl'; m = brake.Meter(); m.look([p]); a = m.used('s'); n = m.read_to[p]; "
+        said = self.python("p = brake.owner.TRANSCRIPTS / 'p/s.jsonl'; m = brake.Meter(); m.look([p]); a = m.used('s'); n = m.read_to[p]; "
                            "f = p.open('a'); f.write('{\"type\": '); f.flush(); m.look([p]); print(a, m.used('s'), n == m.read_to[p])")
         self.assertEqual(said, "(3.0, 0) (3.0, 0) True")
 
@@ -2332,10 +2334,8 @@ class OnAndOff(Base):
         """Runs it from a copy with a .git folder, because it refuses to run from a worktree."""
         copy = self.dir / "copy"
         if not copy.exists():
-            (copy / "page").mkdir(parents=True)
+            self.copy()
             (copy / ".git").mkdir()
-            for name in ("autopilot.py", "always.py", "brake.py", "pausing.py", "stacking.py", "page/usage.py"):
-                (copy / name).write_text((ROOT / name).read_text())
         p = subprocess.run([sys.executable, copy / "autopilot.py", how], env=self.env | env, capture_output=True, text=True)
         return json.loads(p.stdout) if p.returncode == 0 else p.stderr.strip()
 
@@ -2362,8 +2362,8 @@ class OnAndOff(Base):
         self.assertEqual(self.ui_program(), [False, True])
 
     def ui_program(self):
-        code = (f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always; "
-                "print(json.dumps([always.program()['on'], always.ap.lately() is None]))")
+        code = (f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import always, store; "
+                "print(json.dumps([always.program()['on'], store.lately() is None]))")
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def test_on_leaves_nothing_behind_when_it_cannot_work(self):
@@ -2510,12 +2510,12 @@ class Rules(unittest.TestCase):
 
     def test_the_page_knows_every_status(self):
         sys.path[:0] = [str(ROOT), str(ROOT / "page")]
-        import autopilot
         import ui
-        lines = re.findall(r"^\s+status = (.*)$", (ROOT / "autopilot.py").read_text(), re.M)
+        import worker
+        lines = re.findall(r"^\s+status = (.*)$", (ROOT / "worker.py").read_text(), re.M)
         given = {s for line in lines for s in re.findall(r'(?<!\[)"(\w+)"', line)}
         self.assertIn("limited", given)
-        given |= set(autopilot.REPORT["properties"]["status"]["enum"])
+        given |= set(worker.REPORT["properties"]["status"]["enum"])
         self.assertLessEqual(given, set(ui.STATUS))
         self.assertEqual(set(ui.STATUS), set(ui.SAY))
         colours = re.search(r"const COLOUR = \{(.*?)\}", (ROOT / "page" / "page.html").read_text())[1]

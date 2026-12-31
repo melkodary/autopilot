@@ -6,7 +6,8 @@ import subprocess
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-import autopilot as ap
+import shell
+import store
 
 # key, name on the page, its limit in config.json, its name in `claude /usage`, what waits when it is over
 LIMITS = (("five_hour", "5-hour limit", "stop_at_5_hour_percent", "Current session", "Nothing starts"),
@@ -50,7 +51,7 @@ def parse(text, now):
 
 def live(now):
     try:
-        p = subprocess.run([*ap.claude(), "/usage", "--strict-mcp-config", "--no-session-persistence"], env=ap.clean_env(),
+        p = subprocess.run([*shell.claude(), "/usage", "--strict-mcp-config", "--no-session-persistence"], env=shell.clean_env(),
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
         return parse(json.loads(p.stdout)["result"], now)
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
@@ -61,15 +62,15 @@ def save(found):
     """Keeps a reading, for when the page can't read it, and the last hour's, for `runs_out`."""
     now, five = datetime.now().astimezone(), found["five_hour"][0]
     try:
-        hour = json.loads((ap.LOCAL / "usage.json").read_text()).get("hour", [])
+        hour = json.loads((store.LOCAL / "usage.json").read_text()).get("hour", [])
     except (OSError, ValueError):
         hour = []
     if hour and five < hour[-1][1]:  # the limit was reset meanwhile
         hour = []
     hour = [[at, used] for at, used in hour if at > now.timestamp() - 3600] + [[now.timestamp(), five]]
-    draft = ap.LOCAL / f"usage.{os.getpid()}.new"  # `watch` and a worker's script may both be at it
+    draft = store.LOCAL / f"usage.{os.getpid()}.new"  # `watch` and a worker's script may both be at it
     draft.write_text(json.dumps({"usage": {k: v for k, (v, _) in found.items()}, "at": now.isoformat(timespec="seconds"), "hour": hour}))
-    draft.replace(ap.LOCAL / "usage.json")
+    draft.replace(store.LOCAL / "usage.json")
     return hour
 
 
@@ -87,13 +88,13 @@ def runs_out(found, hour):
 def last_saved():
     """The newest reading that `watch` or a worker's script left, or None."""
     try:
-        return json.loads((ap.LOCAL / "usage.json").read_text())
+        return json.loads((store.LOCAL / "usage.json").read_text())
     except (OSError, ValueError):
         return None
 
 
 def usage():
-    config, now = ap.load_config(), datetime.now().astimezone()
+    config, now = store.load_config(), datetime.now().astimezone()
     found, saved = live(now), None
     if not found:
         saved = last_saved()
