@@ -1,0 +1,94 @@
+# How autopilot works
+
+What it does by itself, and why a task may wait, pause or stop. The [README](../README.md) has the setup and the
+commands. The numbers here are the defaults. Most are settings: the sliders icon on the page changes them.
+
+## When a task starts
+
+Only one task runs at a time. With the switch on, the next one starts once all of this holds:
+
+- **You are away**: you haven't used Claude Code on this Mac for 30 minutes. It reads the times in Claude Code's
+  transcripts, not what was said. You can also let tasks start while you work.
+- **Your usage is under the marks for starting**: 70% of the 5-hour limit and 80% of the weekly one. Tasks led by
+  Fable also wait at 80% of the weekly Fable limit. That mark is only in `local/config.json`, as
+  `stop_at_fable_weekly_percent`.
+- **Its sources are on `main`**, on GitHub if the repo has a remote. This is about files. A link never makes a task wait.
+- **The tasks in its `after` are done and merged**, or it may [start from their open PR](#stacked-prs).
+- **Fewer than two results in its repo wait for your review.** Without a PR, a branch counts as merged once
+  `main` has its changes, also after a squash. If one keeps counting as waiting, delete the branch.
+
+The page says what it waits for.
+
+**Order.** Paused tasks go on first. Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
+it finishes the repos it began that day, then goes to the one left longest.
+
+**"Run now"** ignores the switch, whether you are away, the marks for starting and the results that wait for your review. It doesn't ignore
+the marks for pausing, or what the task waits for.
+
+## Pausing
+
+A running task pauses when:
+
+- your usage reaches 85% of the 5-hour limit or 90% of the weekly one, or can't be read. This also holds for a task you ran yourself.
+- you are back, and at the last hour's rate the 5-hour limit would run out before it resets. This holds only for a task
+  that autopilot started, and you can switch it off.
+- you press Pause.
+
+It pauses at its next step, once the agents and commands it started are done, so it can take ten minutes or more.
+
+A paused task goes on by itself, in the same session, once a task may start again. One that you paused waits
+until you run it. Until then you can only run or remove it. A pause isn't a failure, and doesn't count towards the
+longest a task may work. If the session is lost, the task starts again on its branch.
+
+## Stopping what uses too much too fast
+
+A session that uses $20 of tokens at API prices within 10 minutes is stopped, with its subagents. This is
+meant for a session that starts far too many agents, not for budgeting: many sessions that each stay under
+it are not stopped. It looks every 15 seconds, and requests that are under way still finish.
+
+- **A task's worker** is ended, and the task waits until you try it again. What it committed stays.
+- **Your own session**, in the app or a terminal on this Mac, ends at its next step and waits for you. That needs autopilot
+  and its hook switched on. Without the hook you only get a notification. One that you leave is forgotten after a week.
+
+## When something goes wrong
+
+- **A task fails twice**: it waits for you. `attempts` in `local/config.json` sets how often it may try. Hitting
+  a usage limit, stopping the run or pausing it doesn't count as a failure.
+- **Two failures in a row, or three usage limits in a row**: autopilot stops starting tasks, and tells you.
+- **A fresh start**: "Try again" or editing the task gives it one. Changing what is in its sources, such as its spec, doesn't.
+- **A partly done task** doesn't release the tasks that wait for it. Take it out of their `after` if what it
+  built is enough.
+
+## Stacked PRs
+
+With "Start before it is merged" (`stack`), a task starts from the open PR of the task before it, in the same
+repo, once that is done. Its own PR goes into that PR's branch, so it shows only its own changes. A stack
+counts as one result waiting for your review, and is at most three PRs high.
+
+Merge from the bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it and
+points them at `main`: every five minutes while its switch is on, else when you run a task yourself. The
+page says when to wait before merging the next one. Conflicts are left to you.
+
+## Merging from the page
+
+"Merge" uses the repo's default way to merge on GitHub, and only for the commit the page showed. Failed or
+running checks are a warning, so set a rule on GitHub if they must block.
+
+Then `main` is pulled in your checkout. That only moves it forward: your own edits and the branch you are on stay. If it
+can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
+
+## The page
+
+- Every screen has its own address. Escape goes one level up, and left and right go to the one before and after
+  it in the list at the side.
+- What you type or change stays until you send or discard it, but not when the tab is closed or reloaded.
+- It reads your usage from `claude /usage`, and shows what the last run saved when it can't.
+- It starts again by itself when its files change.
+- Run details show the cost, the subagents, why the work was split that way, and whether the worker loaded the
+  orchestrator skill. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All but
+  that reason go when Claude Code deletes the session, after 30 days by default.
+
+## What is kept
+
+- Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
+- Worktrees stay in the repo's `.claude/worktrees` until you remove them.
