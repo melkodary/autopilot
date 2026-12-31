@@ -674,7 +674,7 @@ class PullRequests(Base):
         code = f"import sys, json; sys.path[:0] = [{str(ROOT)!r}, {str(ROOT / 'page')!r}]; import ui; print(json.dumps(ui.queue()['needs']))"
         needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
         self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
-        self.assertEqual((needs[0]["text"], needs[0]["strong"], needs[0]["after"]), ("x", "Left for you:", "two findings"))
+        self.assertEqual((needs[0]["text"], needs[0]["left"]), ("x", ["two findings"]))
 
     def test_the_page_lists_what_was_merged_or_closed_lately(self):
         other = self.URL.replace("7", "8")
@@ -1113,13 +1113,14 @@ class Page(Base):
         self.work()
         result, = self.ledger()
         result["report"] = {"status": "done", "branch": "b", "pr": "", "built": "x", "checks": "Tests passed.\n\nLint: not run.",
-                            "decisions": [{"what": "w", "if_you_disagree": "i"}], "left": "Deploy it.", "question": result["report"]["question"]}
+                            "decisions": [{"what": "w", "if_you_disagree": "i"}], "left": "Deploy it to app.example. Then look at it.", "question": result["report"]["question"]}
         with (self.home / "ledger.jsonl").open("a") as f:
             f.write(json.dumps(result) + "\n")
         task = self.ui("ui.nights()")[0]["tasks"][0]
         self.assertEqual([c["what"] for c in task["checks"]], ["Tests passed.", "Lint: not run."])
-        self.assertEqual((task["left"], task["changes"], task["noticed"]), (["Deploy it."], [], []))
-        self.assertEqual(self.ui("ui.queue()")["needs"][0]["text"], "Left for you: Deploy it.")
+        self.assertEqual((task["left"], task["changes"], task["noticed"]), (["Deploy it to app.example.", "Then look at it."], [], []))
+        card = self.ui("ui.queue()")["needs"][0]
+        self.assertEqual([card[k] for k in ("text", "left", "checks", "decisions")], ["x", *(task[k] for k in ("left", "checks", "decisions"))])
 
     def test_a_task_shows_its_cost_and_its_subagents(self):
         """A worker that was paused: each part shows what was spent and started in it."""

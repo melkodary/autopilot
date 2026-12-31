@@ -83,6 +83,7 @@ h1{font-size:26px;line-height:1.2;text-wrap:balance}
 .glance button{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin:-11px -8px;padding:0 8px;border:0;border-radius:4px;background:none;text-decoration:underline;text-underline-offset:3px}
 .glance button:hover{background:var(--press)}
 .glance svg{width:18px;height:18px;color:var(--blue)}
+#panel .notes{margin-top:-8px}#panel .report:empty{display:none}
 .part{border-top:1px solid var(--line)}.part:last-child{border-bottom:1px solid var(--line)}
 .head{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px}
 .head h3{font-size:15px}
@@ -296,9 +297,9 @@ const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('d
 const folds = {}  // the ones opened or closed by hand, which stay so when the page draws itself again
 function section(t, what, title, note, inside, unfold = false) {
   if (!inside.length) return note ? el('div', {className: 'part head'}, icon(what), el('h3', {}, title), el('small', {}, note)) : null
-  const key = `${t.from} ${t.name} ${what}`
+  const key = `${t.id ?? t.from} ${t.name} ${what}`
   return el('details', {className: 'part', open: folds[key] ?? unfold, ontoggle: e => { folds[key] = e.currentTarget.open }},
-    el('summary', {className: 'head', id: `part-${what}`}, icon(what), el('h3', {}, title), el('small', {}, note), icon('fold', 'fold')),
+    el('summary', {className: 'head', id: `part-${what}${t.id ? `-${t.id}` : ''}`}, icon(what), el('h3', {}, title), el('small', {}, note), icon('fold', 'fold')),
     inside[0].tagName === 'LI' ? el('ul', {}, inside) : inside)
 }
 const point = (what, colour, text, more, word) => el('li', {}, icon(what, colour),
@@ -314,6 +315,15 @@ function checks(t) {
       return line
     }))
 }
+
+// What the worker reported, the same in Nights and beside the queue.
+const reported = t => [
+  section(t, 'left', 'Left for you', t.left.length || '', t.left.map(l => point('todo', 'dim', l)), true),
+  section(t, 'changes', 'What changed', t.changes.length || '', t.changes.map(c => point('dot', 'dim', c))),
+  checks(t),
+  section(t, 'decisions', 'Decisions it made without you', t.decisions.length || (t.reported ? 'None reported' : ''),
+    t.decisions.map(d => point('dot', 'dim', d.what, [d.why, el('span', {style: 'display:block'}, `If you disagree${d.size ? `, a ${d.size} change` : ''}: ${d.if_you_disagree}`)]))),
+  section(t, 'noticed', 'Noticed, not fixed', t.noticed.length || '', t.noticed.map(n => point('noticed', 'care', n)))]
 
 // The subagents of the open report, in a box below the button that names how many there were.
 function drawTeam() {
@@ -337,12 +347,7 @@ function taskDetail(t) {
       : el('span', {}, icon(what), text))),
     el('div', {className: 'report'},
       section(t, 'question', 'It needs your answer', '', q.ask ? [point('question', 'care', q.ask, q.why), q.recommend ? point('dot', 'dim', `It recommends: ${q.recommend}`) : null].filter(Boolean) : [], true),
-      section(t, 'left', 'Left for you', t.left.length || '', t.left.map(l => point('todo', 'dim', l)), true),
-      section(t, 'changes', 'What changed', t.changes.length || '', t.changes.map(c => point('dot', 'dim', c))),
-      checks(t),
-      section(t, 'decisions', 'Decisions it made without you', t.decisions.length || (t.reported ? 'None reported' : ''),
-        t.decisions.map(d => point('dot', 'dim', d.what, [d.why, el('span', {style: 'display:block'}, `If you disagree${d.size ? `, a ${d.size} change` : ''}: ${d.if_you_disagree}`)]))),
-      section(t, 'noticed', 'Noticed, not fixed', t.noticed.length || '', t.noticed.map(n => point('noticed', 'care', n))),
+      reported(t),
       section(t, 'clock', 'Run details', '', [facts([['Repo', t.repo], ['Ran', `${clock(t.from)} to ${clock(t.to)}`], ['Models', t.models], ['Branch', t.branch]])])))
 }
 
@@ -526,14 +531,15 @@ const prLink = t => t.pr ? el('a', {className: 'act', id: `pr-${t.id}`, href: t.
 const PANELS = {
   needs: n => [el('div', {className: 'row', style: 'align-items:center;gap:6px 12px'},
       el('span', {className: 'tag', style: `background:var(${COLOUR[n.kind]})`}, n.kind), el('span', {className: 'small soft'}, n.repo)),
-    n.text ? el('p', {}, n.text) : null, n.strong ? el('p', {}, el('strong', {}, n.strong + ' '), n.after) : null,
-    n.hint ? el('p', {className: 'small soft'}, n.hint) : null,
+    n.text ? el('p', {}, n.text) : null,
+    n.recommend || n.hint ? el('ul', {className: 'report notes'}, n.recommend ? point('question', 'care', n.recommend, '', 'It recommends') : null, n.hint ? point(n.pr ? 'branch' : 'todo', 'dim', n.hint) : null) : null,
     el('div', {className: 'buttons row'}, prLink(n), n.stuck ? [
       queue.edit[n.id] ? button('edit', n, 'Edit the task', () => openForm(n.id), 'act') : null,
       el('button', {className: 'act quiet', id: `retry-${n.id}`, onclick: e => act('/retry', n.id, e.currentTarget)}, 'Try again'),
-      el('button', {className: 'act quiet', id: `open-${n.id}`, onclick: e => act('/open', n.id, e.currentTarget)}, 'Open its files')] : null)],
+      el('button', {className: 'act quiet', id: `open-${n.id}`, onclick: e => act('/open', n.id, e.currentTarget)}, 'Open its files')] : null),
+    el('div', {className: 'report'}, reported(n))],
   done: t => [t.built ? el('p', {}, t.built) : null, facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]]),
-    t.pr ? el('div', {className: 'buttons row'}, prLink(t)) : null],
+    t.pr ? el('div', {className: 'buttons row'}, prLink(t)) : null, el('div', {className: 'report'}, reported(t))],
   running: t => [...taskText(t, `Started at ${clock(t.from)}, ${length(Math.max(0, Date.now() - t.from))} ago`), el('p', {className: 'small soft'}, t.pausing ? 'It pauses at its next step. Agents it started finish first.' : 'It can\u2019t be changed or stopped from here while it runs.' + (canHold() ? ' \u201cPause autopilot\u201d pauses it too.' : ''))],
   paused: t => [...taskText(t, t.note, goesOn()), el('p', {className: 'small soft'}, 'It can\u2019t be changed while it is paused. Removing it gives up the session, and leaves its branch.'), tools(t)],
   next: t => [...taskText(t, `Number ${queue.tonight.indexOf(t) + 1} ${queue.runs_at ? 'on the next run' : 'in line'}`), tools(t)],
@@ -701,6 +707,7 @@ const ICONS = {
   noticed: '<path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.3v.01"/>',
   question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.9M12 16.7v.01"/>',
   fold: '<path d="M5 9l7 7 7-7"/>',
+  branch: '<circle cx="7" cy="5.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="8" r="2.5"/><path d="M7 8v8M17 10.5c0 3.5-5 3-9.5 5.8"/>',
   dot: '<path d="M12 12h.01" stroke-width="7"/>',
   todo: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   passed: '<path d="M4.5 12.5l5 5 10-11"/>',
@@ -810,8 +817,9 @@ function drawQueue() {
     return b
   }
   const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left'}
+  const review = n => n.left.length ? 'Left for you' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
   const cells = {
-    needs: n => [el('span', {className: 'tag', style: `background:var(${COLOUR[n.kind]});justify-self:start`}, n.kind), n.name, SHORT[n.kind] || n.strong.replace(':', '')],
+    needs: n => [el('span', {className: 'tag', style: `background:var(${COLOUR[n.kind]});justify-self:start`}, n.kind), n.name, SHORT[n.kind] || review(n)],
     paused: t => [null, t.name, t.note], next: t => [el('span', {className: 'more'}, q.tonight.indexOf(t) + 1), t.name, t.led], waiting: t => [null, t.name, t.ready ? 'On a later run' : t.note], done: t => [null, t.name, `${t.how[0].toUpperCase()}${t.how.slice(1)}, ${date(t.at)}`]}
   const group = (kind, title, className, note) => {
     const list = groups[kind].filter(match), limit = LIMIT[kind]
