@@ -1,6 +1,6 @@
 # The page as a flight deck
 
-**Status:** approved on 31 December 2026, not built. Open the
+**Status:** built on 31 December 2026, after it was approved the same day. Open the
 [mockups](mockups/2026-12-31-flight-deck.html) in a browser. The yellow bar switches between the
 nine screens, four states of the home screen, and dark and light. The mockup is the reference for
 the look, and this spec for the behaviour.
@@ -153,3 +153,17 @@ nights the side lists, and whether the top shows the time.
 ## Needs
 
 Nothing.
+
+## Decided while building
+
+Riskiest first.
+
+1. **One edit at a time.** Opening the edit of a second task while the first holds something unsaved
+   shows a choice: go to that edit, or discard it. The spec keeps one edit and never loses it silently.
+2. **A task that changed on disk while it was edited** gets a button that keeps the fields you
+   changed and takes the rest from the new file. Without it, saving would be refused for good.
+3. **`/add` answers with the new task's id**, so the page can open it. The server may add a number to
+   a name that is taken, so the page can't work it out.
+4. **Escape does nothing in a field either**, as left and right don't. In a search field it clears it.
+5. **The new task's place** in line is the last one, and the form says "about": the server decides.
+6. **`#add` and `#edit` keep the Next tile**, since the table leaves it out on the queue addresses only.

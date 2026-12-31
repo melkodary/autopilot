@@ -42,8 +42,9 @@ function arrive() {
   if (here !== '#queue') aim = null
   if (aim) reveal(aim)
   else if (closing && here === '#queue') reveal(null, from)
-  draw()
-  if (aim) return aimed()
+  const group = aim
+  draw()  // goes to the group, if it is there
+  if (group) return aim && $('title')?.focus()
   const links = [...document.querySelectorAll('#main a, #side a')], last = opened[here] && $(opened[here])
   const row = closing && (last?.getAttribute('href') === from ? last : links.find(a => a.getAttribute('href') === from) || last)
   scrollTo(0, closing ? scrolls[here] || 0 : 0);

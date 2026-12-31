@@ -35,7 +35,8 @@ class Page(Base):
         self.assertEqual(p.returncode, 0, p.stderr)
         nights, queue = json.loads(p.stdout)
         self.assertEqual((nights[0]["headline"], nights[0]["summary"]), ("One finished, one stopped early", "Two tasks ran. Done."))
-        self.assertEqual([n["title"] for n in queue["needs"]], ["T"])
+        self.assertEqual(nights[0]["id"], "n")
+        self.assertEqual([(n["name"], n["title"]) for n in queue["needs"]], [("T", "T")])
         self.assertEqual(len(queue["tonight"]), 1)
 
     def test_older_reports_have_the_same_sections(self):
@@ -51,6 +52,16 @@ class Page(Base):
         self.assertEqual((task["left"], task["changes"], task["noticed"]), (["Deploy it to app.example.", "Then look at it."], [], []))
         card = self.ui("ui.queue()")["needs"][0]
         self.assertEqual([card[k] for k in ("text", "left", "checks", "decisions")], ["x", *(task[k] for k in ("left", "checks", "decisions"))])
+
+    def test_a_question_comes_with_the_name_of_its_task(self):
+        self.add("one-t")
+        self.work("blocked")
+        result, = self.ledger()
+        result["report"]["question"] = {"ask": "Which one?", "why": "y", "recommend": "r"}
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write(json.dumps(result) + "\n")
+        card, = self.ui("ui.queue()['needs']")
+        self.assertEqual((card["name"], card["title"]), ("T", "Which one?"))
 
     def test_a_task_shows_its_cost_and_its_subagents(self):
         """A worker that was paused: each part shows what was spent and started in it."""
@@ -307,9 +318,11 @@ class Page(Base):
                                              {"Content-Type": "application/json"} | headers)
             try:
                 with urllib.request.urlopen(request) as r:
+                    said.append(r.read().decode())
                     return r.status
             except urllib.error.HTTPError as err:
                 return err.code
+        said = []
         self.assertEqual(retry("nope"), 409)
         self.work("blocked")
         self.assertEqual(retry("t", Origin="http://evil.example"), 403)
@@ -325,6 +338,7 @@ class Page(Base):
         self.assertEqual((post("/settings", {"limits.worker_hours": 99}), post("/settings", {"limits.worker_hours": 3})), (409, 200))
         self.assertEqual({s["key"]: s["value"] for s in json.loads(get("/settings")[1])}["limits.worker_hours"], 3)
         self.assertEqual(post("/add", form), 200)
+        self.assertEqual(said[-1], "two-new")  # for the page to open it
         self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"t", "two-new"})
         self.assertEqual(post("/remove", {"task": "t"}), 200)
         self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"two-new"})
