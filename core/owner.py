@@ -33,7 +33,8 @@ def active(minutes):
     workers = {c["session"] for c in store.events("claim")}
 
     def fail(err):
-        raise err
+        if not isinstance(err, FileNotFoundError):  # else cleaned up meanwhile
+            raise err
     for folder, _, files in os.walk(TRANSCRIPTS, onerror=fail):
         for file in files:
             if not file.endswith(".jsonl"):

@@ -57,7 +57,7 @@ const spinning = (t, label) => el('button', {className: 'act', id: `run-${t.id}`
 const editLink = (t, label, className) => queue.edit[t.id] ? link(`edit-${t.id}`, editAt(t.id), {className}, icon('edit'), label) : null
 
 // When a paused task goes on: what the program waits for now.
-const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?.auto ? {running: 'After the task that runs now'}[program.kind] || (!countdown() ? upper(program.text) : upNext()?.id === t.id ? upper(countdown()) : `After \u201c${upNext()?.name}\u201d`)
+const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?.auto ? {running: 'After the task that runs now'}[program.kind] || (!countdown() ? upper(program.text) : upNext()?.id === t.id ? upper(countdown()) : t.waits ? null : `After \u201c${upNext()?.name}\u201d`)
   : program?.on ? 'When you press \u201cRun now\u201d, or switch autopilot on' : 'When you press \u201cRun now\u201d'
 
 const tools = t => el('div', {className: 'row'},

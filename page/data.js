@@ -13,7 +13,7 @@ let version = null, stale = true, loading = false, loads = 0
 export const checking = () => stale && !trouble
 
 // What starts next by itself: paused tasks go on first.
-export const upNext = () => queue && (queue.paused.find(t => !t.by_owner) || queue.tonight[0])
+export const upNext = () => queue && (queue.paused.find(t => !t.by_owner && !t.waits) || queue.tonight[0])
 // While the next task waits only for you to be away: how long that still takes, in whole minutes. Else nothing.
 export const countdown = () => program?.starts ? `in ${length(Math.max(1, Math.ceil((program.starts - Date.now()) / 6e4)) * 6e4)}` : ''
 
