@@ -1,0 +1,72 @@
+// The "Merge" button of a task whose PR waits for review, and what became of it.
+import {ask, here, taskAt} from './address.js'
+import {changed, queue} from './data.js'
+import {draw} from './deck.js'
+import {el, post, say} from './dom.js'
+
+const AGAIN = 50000  // the page draws itself every minute, and then reads the PR again
+const HOW = {squash: 'It is squashed into one commit on GitHub.', merge: 'It gets a merge commit on GitHub.', rebase: 'Its commits are put on top of main on GitHub.'}
+const prs = {}, reading = new Set(), merging = new Set()  // {task: what GitHub said of its PR, and when}
+const seen = {}  // the commit it was at when the screen opened: a later one is not what the owner looked at
+const refused = {}, merged = {}  // why it wasn't merged, and [colour, text] for one that just was
+
+export function forgetPrs() { for (const kept of [prs, seen, refused, merged]) for (const id of Object.keys(kept)) delete kept[id] }
+
+async function read(id) {
+  if (reading.has(id)) return
+  reading.add(id)
+  let said
+  try {
+    const r = await fetch(`/pr?task=${encodeURIComponent(id)}`)
+    said = r.ok ? await r.json() : null
+  } catch {}
+  reading.delete(id)
+  prs[id] = {at: Date.now(), ...said || {can: false, again: true, tone: 'amber', text: 'The PR can\u2019t be read now.'}}
+  if (said?.can && (seen[id] ??= said.head) !== said.head) prs[id] = {at: Date.now(), can: false, again: true, tone: 'amber', text: 'Something was pushed to it since you opened this. Look at it again first.'}
+  if (here === taskAt(id)) draw()
+}
+
+async function merge(t) {
+  const pr = prs[t.id]
+  if (!pr?.can || merging.has(t.id)) return
+  if (!ask(`Merge \u201c${t.name}\u201d (#${pr.number}) into main?\n\n${pr.text}\n\n${HOW[pr.how]} Then main is pulled in your ${t.repo} checkout.`)) return
+  merging.add(t.id)
+  delete refused[t.id]
+  draw()
+  let left = ''
+  const problem = await post('/merge', {task: t.id, head: pr.head, failed: pr.failed}, said => { left = said })
+  merging.delete(t.id)
+  const open = here === taskAt(t.id)
+  if (problem) {
+    if (open) refused[t.id] = problem
+    else say(`${t.name}: ${problem}`)
+    delete prs[t.id]  // drawing it reads the PR again
+    delete seen[t.id]
+    changed()
+    return draw()
+  }
+  const text = left ? `Merged, but main was not pulled: ${left}` : 'Merged, and main is up to date in your checkout.'
+  if (open) merged[t.id] = [left ? 'amber' : 'green', text]
+  say(open && left ? '' : open ? text : `${t.name}: ${text}`)
+  // Shown as merged at once: reading the queue again takes seconds.
+  if (queue.needs.some(n => n.task === t.id)) {
+    queue.needs = queue.needs.filter(n => n.task !== t.id)
+    queue.recent.unshift({...t, built: t.text, how: 'merged', at: Date.now()})
+  }
+  changed()
+  draw()
+}
+
+const line = (colour, text, role) => text ? el('p', {className: `small ${colour}`, role}, text) : null
+
+// The buttons, and under them what GitHub says of the PR.
+export function mergeParts(t, openPr) {
+  const pr = prs[t.id], busy = merging.has(t.id)
+  if (!busy && (!pr || Date.now() - pr.at > AGAIN)) read(t.id)
+  return [el('div', {className: 'row'},
+    busy || pr?.can ? el('button', {className: 'act', id: `merge-${t.id}`, ariaDisabled: busy ? 'true' : null, onclick: () => merge(t)}, busy ? 'Merging\u2026' : 'Merge')
+      : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, openPr),
+  line('red', refused[t.id], 'alert'),
+  busy ? line('soft', 'Merging it, then pulling main.') : pr ? line(pr.tone, pr.text) : line('soft', 'Checking the PR\u2026')]
+}
+export const mergedNote = id => merged[id] ? line(merged[id][0], merged[id][1], 'status') : null

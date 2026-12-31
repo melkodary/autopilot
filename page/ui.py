@@ -3,7 +3,7 @@
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
-remove a task, pause the running one, switch the program that starts them, and change its settings, nothing else.
+remove a task, merge its PR, pause the running one, switch the program that starts them, and change its settings, nothing else.
 """
 import hashlib
 import json
@@ -18,6 +18,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import always
 import github
@@ -26,6 +27,7 @@ import taskfile
 import tasks
 import brake
 import look
+import merging
 import restart
 import say
 import settings
@@ -185,7 +187,8 @@ def cards(config, queued):
         elif ended or r["task"] in stuck:
             card = {"task": r["task"], "repo": r["repo"], "name": title, "title": title, "pr": r.get("pr"), **told}
             needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
-    recent = sorted(reversed(recent), key=lambda r: -r["at"])  # of two in the same second, the later one first
+    merged = {e["task"]: ms(when(e)) for e in store.events("merge")}  # on this page: it may have finished long before
+    recent = sorted(reversed(recent), key=lambda r: -max(r["at"], merged.get(r["id"], 0)))  # of two in the same second, the later one first
     kinds = ("Too fast", "Question", "Review", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     return needs, recent[:RECENT]
@@ -306,9 +309,9 @@ def change(command, **args):
 
 
 def add_task(form):
-    """Puts the new task's id into the form as `added`, for the page to open it."""
+    """Puts the new task's id into the form as its `answer`, for the page to open it."""
     def add(**task):
-        form["added"] = tasks.add(**task)["queued"]
+        form["answer"] = tasks.add(**task)["queued"]
     repo, id = form["repo"], tasks.slug(form["name"])
     if id and not id.startswith(f"{tasks.slug(repo)}-"):
         id = f"{repo}-{id}"
@@ -348,6 +351,17 @@ def run_now(task_id):
             said.seek(0)
             why = (said.read().strip().splitlines() or ["It stopped without saying why"])[-1]
             return f"{say.upper(why)}."
+    return None
+
+
+def merge(sent):
+    """Merges the task's PR. Its answer is why main was not pulled after it, or nothing."""
+    try:
+        sent["answer"] = merging.merge(store.load_config(), sent["task"], sent["head"], bool(sent["failed"]))
+    except store.Refused as err:
+        return str(err)
+    finally:
+        answers["/queue"].forget()
     return None
 
 
@@ -412,12 +426,12 @@ actions = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180),
            "/program": Cached(always.program, 0), "/settings": Cached(all_settings, 0)}
 
 
-PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript"}
+PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
 
 
 def parts():
@@ -460,6 +474,8 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, file.read_bytes(), PARTS_OF_PAGE[file.suffix])
             elif self.path in answers:
                 self.reply(200, json.dumps(answers[self.path].get()))
+            elif (asked := urlsplit(self.path)).path == "/pr":
+                self.reply(200, json.dumps(merging.about(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
             else:
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)
@@ -468,9 +484,11 @@ class Page(BaseHTTPRequestHandler):
         def make():
             if self.path not in actions or self.headers.get("Content-Type") != "application/json":
                 return self.reply(404, "Not found", "text/plain")
+            if self.path == "/merge" and not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
+                return self.reply(403, "Only the page can merge", "text/plain")
             sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             problem = actions[self.path](sent)
-            self.reply(409 if problem else 200, problem or sent.get("added", "Done"), "text/plain")
+            self.reply(409 if problem else 200, problem or sent.get("answer", "Done"), "text/plain")
         self.answer(make)
 
     def log_request(self, *args):

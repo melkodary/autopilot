@@ -3,6 +3,7 @@ import {ask, editAt, go, here, nightAt, taskAt} from './address.js'
 import {changed, checking, nights, program, queue, trouble} from './data.js'
 import {draw} from './deck.js'
 import {chip, clock, date, el, icon, length, link, panel, post, reading, say, title, upper, wrong} from './dom.js'
+import {forgetPrs, mergedNote, mergeParts} from './merge.js'
 import {move} from './move.js'
 import {facts, reported} from './report.js'
 import {find, taskLines, tasksList, tiles} from './side.js'
@@ -11,7 +12,10 @@ const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again whe
   '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
 const busy = new Set(), refused = {}  // the tasks something is being done with, and why something was refused
 
-export function forgetRefusals() { for (const id of Object.keys(refused)) delete refused[id] }
+export function forgetRefusals() {
+  for (const id of Object.keys(refused)) delete refused[id]
+  forgetPrs()
+}
 export const refusal = id => refused[id] ? el('p', {className: 'small red refusal', role: 'alert'}, refused[id]) : null
 
 async function act(path, id, on) {
@@ -41,7 +45,7 @@ function runNow(t) {
 const button = (what, t, label, onclick, className = 'key') => el('button', {className, id: `${what}-${t.id}`, ariaDisabled: busy.has(t.id) ? 'true' : null, onclick}, icon(what), label)
 export const pauseButton = t => t.asked ? button('pause', t, 'Don\u2019t pause', () => act('/pause', t.id, false)) : button('pause', t, t.pausing ? 'Keep it paused' : 'Pause', () => act('/pause', t.id, true))
 const editLink = (t, label, className) => queue.edit[t.id] ? link(`edit-${t.id}`, editAt(t.id), {className}, icon('edit'), label) : null
-const prLink = t => t.pr ? el('a', {className: 'act', id: `pr-${t.id}`, href: t.pr, target: '_blank', rel: 'noreferrer'}, 'Open the PR') : null
+const prLink = (t, className = 'act') => t.pr ? el('a', {className, id: `pr-${t.id}`, href: t.pr, target: '_blank', rel: 'noreferrer'}, 'Open the PR') : null
 
 export const AWAY = /^Waiting: you're working\. Starts /
 // When a paused task goes on: what the program waits for now.
@@ -70,7 +74,7 @@ const report = t => {
 const SCREENS = {
   needs: n => [lead(n, n.kind), panel('alert wide body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'big'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
-    el('div', {className: 'row'}, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id))] : null, refusal(n.id)),
+    n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id))] : null, refusal(n.id)),
     note(n.hint)), report(n)],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', '--green', said(t), el('div', {className: 'row'}, pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.')),
@@ -81,7 +85,7 @@ const SCREENS = {
     return [lead(t, `Next \u00b7 number ${n}`, '--soft', said(t), tools(t), note(oneAtATime(t))), about(t, `Number ${n} in line`)]
   },
   waiting: t => [lead(t, 'Waiting', '--soft', said(t), tools(t)), about(t, t.note)],
-  done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? '--soft' : '--green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t)) : null),
+  done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? '--soft' : '--green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t)) : null, mergedNote(t.id)),
     panel('wide body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(t)]}
 
 export function taskScreen(id) {

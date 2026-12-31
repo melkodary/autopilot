@@ -1,0 +1,168 @@
+"""Merges a finished task's PR when the owner presses "Merge" on the page, and then pulls main in their checkout.
+
+Only the page calls this. There is no command for it, because a worker could run that.
+"""
+import json
+import threading
+import time
+from pathlib import Path
+
+import github
+import shell
+import stacking
+import store
+
+SEEN = "number,url,state,isDraft,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup"
+PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
+ORIGIN = "refs/remotes/origin/main"
+SAME = "Nothing in your checkout changed."
+one_at_a_time = threading.Lock()  # two in the same checkout would get in each other's way
+
+
+def ask(repo, *args):
+    code, out = shell.gh(repo, *args)
+    try:
+        return json.loads(out) if code == 0 else None
+    except ValueError:
+        return None
+
+
+def checks(rollup):
+    """(passed, running or failed, what to say about them)"""
+    latest = {}  # a check that ran again is listed twice
+    for c in sorted(rollup or [], key=lambda c: c.get("startedAt") or ""):
+        latest[c.get("workflowName"), c.get("name") or c.get("context")] = c
+    ended = {}
+    for (_, name), c in latest.items():
+        ended.setdefault(name, []).append(c.get("state") or (c.get("conclusion") if c.get("status") == "COMPLETED" else "PENDING"))
+    all = [(name, how) for name, hows in ended.items() for how in hows]
+    running = [name for name, how in all if how in ("PENDING", "EXPECTED")]
+    failed = [name for name, how in all if how not in ("PENDING", "EXPECTED", *PASSED)]
+    of = f"of {len(all)} check{'s' if len(all) > 1 else ''}"
+    if failed:
+        return "failed", f"{len(failed)} {of} failed: {', '.join(failed)}." + (f" {len(running)} still running." if running else "")
+    if running:
+        return "running", f"{len(running)} {of} {'is' if len(running) == 1 else 'are'} still running."
+    if not all:
+        return "none", "No checks ran on it."
+    return "passed", "Its one check passed." if len(all) == 1 else f"All {len(all)} checks passed."
+
+
+def about(config, task):
+    """What the page shows of this task's PR: {can, text, tone}, and `again` if it may be different in a moment.
+    If it can be merged, also its number and head, how it is merged, and whether a check failed."""
+    def no(text, tone="amber", **more):
+        return {"can": False, "text": text, "tone": tone, **more}
+    result = store.last_results().get(task)
+    if not result or result["status"] != "done" or not github.PR_URL.fullmatch(result.get("pr") or ""):
+        return no("This task has no finished PR to merge.")
+    now, links = stacking.at_work(config)
+    if now and (now["task"] == task or result["pr"] in links):
+        return no(f"The task {now['task']} is working on this PR now. Wait until it has ended.")
+    repo = Path(config["root"]) / result["repo"]
+    home = ask(repo, "repo", "view", "--json", "nameWithOwner,viewerDefaultMergeMethod")
+    for wait in (1, 1, 2, 0):
+        pr = home and ask(repo, "pr", "view", result["pr"], "--json", SEEN)
+        if not pr or pr["state"] != "OPEN" or "UNKNOWN" not in (pr["mergeable"], pr["mergeStateStatus"]):
+            break
+        time.sleep(wait)  # GitHub works it out only once somebody asks
+    if not pr:
+        return no("GitHub can\u2019t be read now.", again=True)
+    if not pr["url"].lower().startswith(f"https://github.com/{home['nameWithOwner']}/pull/".lower()):
+        return no("This PR isn\u2019t in the GitHub repo of your checkout, so it can\u2019t be merged here.")
+    if pr["state"] != "OPEN":
+        return no(f"It is {pr['state'].lower()} already.", "soft")
+    if pr["baseRefName"] != "main":  # of a stacked one, the page already says which to merge first
+        return no("" if result.get("base") else f"It goes into {pr['baseRefName']}, not into main.", "soft")
+    how, text = checks(pr["statusCheckRollup"])
+    state = pr["mergeStateStatus"]
+    if pr["isDraft"] or state == "DRAFT":
+        return no("It is still a draft. Mark it as ready on GitHub first.")
+    if pr["mergeable"] == "CONFLICTING" or state == "DIRTY":
+        return no("It conflicts with main. Queue a task that links this PR to solve it.")
+    if "UNKNOWN" in (pr["mergeable"], state):
+        return no("GitHub is still working out whether it can be merged.", again=True)
+    if state == "BEHIND":
+        return no("A rule of the repo wants it brought up to date with main first. Do that on GitHub.")
+    if state == "BLOCKED":
+        return no(f"A rule of the repo on GitHub blocks it. {text}", again=True)
+    if state == "UNSTABLE" and how in ("none", "passed"):  # two runs with one name look like one that ran again
+        how, text = "failed", "GitHub says that a check failed or is still running."
+    return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed",
+            "number": pr["number"], "head": pr["headRefOid"], "how": home["viewerDefaultMergeMethod"].lower(), "repo": home["nameWithOwner"]}
+
+
+def merge(config, task, head, failed):
+    """Merges the commit that the page showed. `failed` is whether it showed a failed check too.
+    Returns why main could not be pulled after it, or "". Raises Refused if it wasn't merged."""
+    with one_at_a_time:
+        pr = about(config, task)
+        if not pr["can"]:
+            raise store.Refused(f"Not merged. {pr['text'] or 'It goes into another PR, so merge that one first.'}")
+        if pr["head"] != head:
+            raise store.Refused("Not merged: something was pushed to it since this page read it. Look at it again first.")
+        if pr["failed"] and not failed:
+            raise store.Refused(f"Not merged, because of what changed since this page read it: {pr['text']}")
+        result = store.last_results()[task]
+        repo = Path(config["root"]) / result["repo"]
+        _, out = shell.gh(repo, "api", "-X", "PUT", f"repos/{pr['repo']}/pulls/{pr['number']}/merge", "-f", f"merge_method={pr['how']}", "-f", f"sha={head}")
+        try:
+            said = json.loads(out)
+        except ValueError:
+            said = {}
+        commit = said.get("sha") if said.get("merged") else None
+        if not commit:  # the answer may have been lost on the way
+            refused = str(said.get("status", "")).startswith("4")
+            for wait in (0,) if refused else (0, 2, 3):
+                time.sleep(wait)
+                now = github.pr_view(repo, result["pr"])
+                if now and now["state"] == "merged":
+                    break
+            else:
+                raise store.Refused(f"Not merged. GitHub says: {said['message']}" if refused and said.get("message") else
+                                    "GitHub didn\u2019t answer clearly, so it may be merged or not. Open the PR to see.")
+            commit = now["commit"]
+        store.append({"type": "merge", "task": task, "repo": result["repo"], "session": result["session"], "pr": result["pr"]})
+        try:
+            return pull(repo, commit)
+        except Exception as err:  # it is merged, whatever goes wrong here
+            return f"{type(err).__name__}: {err}."
+
+
+def pull(repo, commit):
+    """Moves the checkout's main forward to GitHub's, which has this commit by now. Returns why it could not, or "".
+    It never stashes, resets, switches branches or makes a commit."""
+    def git(*args):
+        return shell.git(repo, *args)
+
+    def within(one, other):
+        return git("merge-base", "--is-ancestor", one, other)[0] == 0
+    for wait in (1, 2, 0):
+        fetched = git("fetch", "--quiet", "origin", f"+refs/heads/main:{ORIGIN}")[0] == 0
+        if fetched and (not commit or within(commit, ORIGIN)):
+            break
+        time.sleep(wait)
+    else:
+        return f"your origin doesn\u2019t have the merge on its main. {SAME}" if fetched else f"it can\u2019t be fetched from GitHub now. {SAME}"
+    there = git("rev-parse", "--verify", "--quiet", "refs/heads/main")[0] == 0
+    if there and within(ORIGIN, "refs/heads/main"):
+        return ""
+    if there and not within("refs/heads/main", ORIGIN):
+        return f"your main has commits that aren\u2019t on GitHub. {SAME}"
+    if git("symbolic-ref", "--quiet", "HEAD")[1] != "refs/heads/main":
+        if "branch refs/heads/main" in git("worktree", "list", "--porcelain")[1].splitlines():
+            return f"main is open in another worktree. {SAME}"
+        return "" if git("fetch", "--quiet", ".", f"{ORIGIN}:refs/heads/main")[0] == 0 else "git refused to move it."
+    # What the owner set for their own merges must not stash their edits, or write over a file that git ignores.
+    git("merge", "--quiet", "--ff-only", "--no-squash", "--no-autostash", "--no-overwrite-ignore", ORIGIN)
+    if within(ORIGIN, "refs/heads/main"):
+        return ""
+    files = in_the_way(repo)
+    return f"your own changes in {', '.join(files[:3])}{' and more' if len(files) > 3 else ''} are in the way. {SAME}" if files else "git refused to move it."
+
+
+def in_the_way(repo):
+    """The files that main changes and the owner has changed too, or has where main adds one."""
+    def names(*args):
+        return {n for n in shell.git(repo, "diff", "--name-only", "--no-renames", "-z", *args)[1].split("\0") if n}
+    return sorted(names("HEAD") & names("HEAD", ORIGIN) | {n for n in names("--diff-filter=A", "HEAD", ORIGIN) if (repo / n).exists()})
