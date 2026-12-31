@@ -71,7 +71,10 @@ export const typedWords = () => Object.values(cards).some(c => {
   const {mark, want} = markOf(c.session, c.n)  // in a new task it can't be sent any more, and what was only put back is no news
   return mark !== 'task' && c.field.value.trim() && c.field.value !== c.back || mark === 'change' && c.editing && c.editor.value !== want
 })
-export function forgetRefused() { for (const c of Object.values(cards)) c.refused = '' }
+export function forgetRefused() {
+  for (const c of Object.values(cards)) c.refused = ''
+  for (const id of Object.keys(unsent)) delete unsent[id]
+}
 let busy = false
 
 // Returns whether it was done.

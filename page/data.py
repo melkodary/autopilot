@@ -109,7 +109,7 @@ def nights():
                 "task": c["task"], "name": follow_up_name(c["task"], c["repo"], follows) if follows else name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
                 "round": c.get("round"), "changed": told_of(follows, r) if follows else "",
                 "status": say.label(status), "built": report["built"] or problem, "split": report["split"],
-                "resumed": any(o["session"] == c["session"] and when(o) < when(c) for o in claims),
+                "resumed": any((o["session"], o.get("round")) == (c["session"], c.get("round")) and when(o) < when(c) for o in claims),
                 "reported": bool(r.get("report")), "pr": r.get("pr"), "by_hand": c["run"].endswith(store.BY_HAND),
                 "lead": led(r) if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
@@ -179,7 +179,7 @@ def stacked(repo, result):
         text += " It conflicts with what changed there since. Queue a task that links this PR to solve it."
     elif how == "failed":
         text += f" Autopilot could not update it: {said['onto']}."
-    elif how == "updated":
+    elif how == "updated" and when(said) >= when(result):  # a follow-up reports on what it found
         text += " Autopilot has merged what changed there into it since, so the reported checks are from before that."
     return text
 

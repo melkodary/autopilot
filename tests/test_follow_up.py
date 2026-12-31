@@ -123,6 +123,7 @@ class Sending(Following):
         self.answers({4: "Now 4"}, [decision("Newest")], left=())  # and says nothing of 1
         self.follow()
         cost(10)
+        self.assertFalse(any(t["resumed"] for t in self.ui("data.nights()")[0]["tasks"]))
         self.assertIn("Decision 4: New\nThe owner wants: Newer", self.calls()[-1]["said"])
         self.assertNotIn("Third", self.calls()[-1]["said"])
         found = self.last()["report"]["decisions"]
@@ -237,8 +238,11 @@ class Ending(Following):
         self.assertEqual((need["sent"]["failed"], need["sent"]["error"], need["text"]), (True, "Boom", "x"))
         self.assertEqual(self.marks(), {"1": "change", "3": "change"})
         self.assertEqual(self.ui("data.nights()[0]['headline']"), "One finished, one follow-up failed")
+        self.use(5, five=87)
+        self.assertIn("87% used", self.send(now=True))
+        self.assertEqual(self.ui("data.queue()['needs']")[0]["sent"]["error"], "Boom")  # still known
         self.assertIsNone(self.send())  # try again
-        self.assertEqual(self.follow()["round"], 2)
+        self.assertEqual(self.follow()["round"], 3)
 
     def test_a_failed_one_can_be_taken_back(self):
         self.send()
@@ -494,11 +498,14 @@ class StackedChanges(Base):
         self.prs(prs)
         for name, sent in (("decide", {"number": 1, "mark": "change", "want": "x"}), ("send", {"asked": {"1": "x"}, "now": False})):
             self.assertIsNone(ui(f"actions.{name}({sent | {'task': 'b', 'session': b['session']}!r})"))
-        ran = self.work()
-        self.assertEqual((ran["session"], ran["base"]), (b["session"], b["base"]))
+        self.work("error:You've hit your session limit")
         env = {k: v for k, v in self.env.items()} | {"AUTOPILOT_HOME": str(self.home)}
         name, number = low.split("/")[4::2]
         subprocess.run(["gh", "api", "-X", "PUT", f"repos/o/{name}/pulls/{number}/merge", "-f", "merge_method=squash", "-f", f"sha={a['head']}"], env=env, check=True, capture_output=True)
+        ui("stacking.catch_up(store.load_config())")
+        self.assertEqual(json.loads((self.home / "prs.json").read_text())[high], prs[high])  # not between what it commits and pushes
+        ran = self.work()
+        self.assertEqual((ran["session"], ran["base"]), (b["session"], b["base"]))
         ui("stacking.catch_up(store.load_config())")
         self.assertEqual(json.loads((self.home / "prs.json").read_text())[high][2], "main")
         self.assertEqual(self.ledger("stack")[-1]["how"], "updated")

@@ -33,7 +33,9 @@ async function act(path, id, on) {
   } else if (path !== '/open') {
     say(path === '/pause' ? DONE[path](on) : DONE[path])
     const read = changed(path === '/remove' ? id : null)
-    if (path === '/run') await read  // until then its button would look as if it can be pressed again
+    if (path === '/take-back') busy.add(id)
+    if (path === '/run' || path === '/take-back') await read  // until then its button would look as if it can be pressed again
+    busy.delete(id)
     if (path === '/remove' && here === taskAt(id)) return go('#queue')
   }
   draw()

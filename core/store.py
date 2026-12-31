@@ -138,15 +138,18 @@ def whole(before, e, wanted):
 
 def follow_ups():
     """{task: the changes that were last sent to its session}. With `over`, how that ended: "made", "failed", "back" if the owner
-    took them back, or None. `began` is when its first run did, and `last` its latest result."""
+    took them back, or None. `began` is when its first run did, and `last` its latest result. If they were taken back before they
+    began, what is known of an earlier try that failed still holds."""
     found = {}
     for e in events():
         f = found.get(e.get("task"))
         if e["type"] == "changes":
-            found[e["task"]] = e | {"over": None, "began": None, "last": None}
+            found[e["task"]] = e | {"over": None, "began": None, "last": None, "before": f if f and f["over"] == "failed" else None}
         elif f and f["over"] != "back" and (e.get("round"), e.get("session")) == (f["round"], f["session"]):
             if e["type"] == "changes_back":
                 f["over"] = "back"
+                if not f["began"] and f["before"]:
+                    found[e["task"]] = f["before"]
             elif e["type"] == "claim":
                 f["began"] = f["began"] or e["at"]
             elif e["type"] == "result":

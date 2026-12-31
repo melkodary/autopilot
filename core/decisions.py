@@ -107,7 +107,7 @@ def hand_over(task, session, asked, add):
         new = add()
         for d in found:
             d["task"] = new
-        if (sent := store.follow_ups().get(task)) and sent["over"] in (None, "failed"):  # its session couldn't make them
+        while (sent := store.follow_ups().get(task)) and sent["over"] in (None, "failed"):  # its session couldn't make them
             back(sent)
 
 

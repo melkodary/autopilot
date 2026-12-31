@@ -4,6 +4,7 @@ The owner has read your report and gone through the decisions you made. They wan
 this session: the same worktree, the same branch and the same PR, not a new one. The limits in your brief still hold, and
 nobody will answer questions now either.
 
+- **Only the changes at the end count.** If you got other ones before and didn't finish them, the owner took them back.
 - **Fetch first**, and bring in what the PR's branch got meanwhile, such as a merge of the PR below it.
 - **Change what the owner asks for and what follows from it, nothing else.** Bring the tests, the docs and the PR's
   description in line with it.

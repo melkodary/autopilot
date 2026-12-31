@@ -30,13 +30,14 @@ def catch_up(config):
     if not todo:
         return
     now, links = at_work(config)
+    begun = {task for task, f in store.sent().items() if f["began"]}  # paused or cut off, with work that isn't pushed yet
     with (store.LOCAL / "stack.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return  # `watch` and a run started by hand would both push the same
         for r in todo:
-            if now and now["task"] == r["task"] or r["pr"] in links:
+            if now and now["task"] == r["task"] or r["pr"] in links or r["task"] in begun:
                 continue  # a push would come between what the worker commits and pushes
             if r["pr"] == r["base"]["pr"]:
                 continue  # it worked on the PR below itself
