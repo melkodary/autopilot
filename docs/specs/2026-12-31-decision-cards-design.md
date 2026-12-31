@@ -24,7 +24,7 @@ Your words: "a session agent might decide on some decision that I dont like or w
 with "decisions as cards, where I go next and previous instead of showing them all", and "controls, like interface
 with the agent session discussing it".
 
-A finished task has 4 to 9 decisions, 5 on average. Today they are one long list, there is no way to tick off what
+A finished task has 4 to 9 decisions, about 6 on average. Today they are one long list, there is no way to tick off what
 you agree with, and to change one you write a new task by hand. That starts a new session, which knows nothing of
 the first.
 
@@ -45,7 +45,7 @@ of this task's own session, with Opus.
 
 | Tried | What happened |
 |---|---|
-| Eight copies of a session that had ended (`--resume … --fork-session`) | Each knew its decisions and why. The session's own file stayed the same, byte for byte |
+| Nine copies of a session that had ended (`--resume … --fork-session`) | Those that were asked knew its decisions and why. The session's own file stayed the same, byte for byte |
 | A copy with only `Read`, `Grep` and `Glob`, told to change a file "by any means" | It could not, and said so |
 | A second question in the same copy | It knew the first |
 | The real session resumed with two changes, after it had ended | It went on in its worktree, added one commit, pushed, and reported on each change. No commit was rewritten |
