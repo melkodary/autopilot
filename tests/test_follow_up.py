@@ -190,6 +190,13 @@ class Sending(Following):
         self.assertEqual(self.states()["t"], "ready")
         self.assertIn("wait for your review", self.states()["v"])
 
+    def test_what_reading_the_session_again_costs(self):
+        self.assertIsNone(self.ui("data.queue()['needs'][0]['reading']"))
+        used = {"input_tokens": 5, "cache_creation_input_tokens": 5000, "cache_read_input_tokens": 159995, "output_tokens": 900}
+        with (self.dir / f"transcripts/p/{self.session}.jsonl").open("a") as f:
+            f.write(json.dumps({"type": "assistant", "message": {"id": "m", "model": "claude-opus-5-6", "usage": used}}) + "\n")
+        self.assertEqual(self.ui("data.queue()['needs'][0]['reading']"), 1.32)
+
     def test_make_them_now(self):
         (self.home / "controls.json").write_text('{"held": true}')
         self.use(5, five=87)
