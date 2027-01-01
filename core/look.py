@@ -7,7 +7,6 @@ from pathlib import Path
 import follow_up
 import github
 import groups
-import say
 import shell
 import store
 import taskfile
