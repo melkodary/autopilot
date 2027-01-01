@@ -2,7 +2,6 @@
 import json
 import re
 import threading
-import time
 from concurrent.futures import Future
 from contextlib import contextmanager
 
@@ -14,38 +13,40 @@ AT_ONCE = 8  # questions to GitHub at the same time
 # {the link of a merged PR: what GitHub said of it}. That stays as it is, so nobody has to ask again. It is kept on disk
 # because a PR that can't be read counts as open: after a restart, a bad connection would bring all of them back.
 MERGED = store.LOCAL / "merged.json"
-SEEN = store.LOCAL / "seen.json"  # {the link of another PR: what GitHub last said of it, and when}. Only for the page to show
+SEEN = store.LOCAL / "seen.json"  # {the link of a PR: what GitHub last said of it}. Only for the page to show
+FOUND = store.LOCAL / "found.json"  # {repo: {branch: the link of its PR}}, where the result doesn't name it. Only for that too
+GIT = store.LOCAL / "git.json"  # what git answered when the page last worked out the queue, so that it can show that without git
 writing = threading.Lock()
 here = threading.local()  # the reading that this thread is in
 
 
 @contextmanager
-def reading(saved=False, last=False):
+def reading(shown=False, saved=False):
     """Until this ends, each PR and each main is asked about only once, and what ask_ahead() named is asked at the same
     time. Only for looking: what changes meanwhile doesn't show. One inside another is part of it.
 
-    Two ways are only for showing, never for what starts or pushes something. With `saved`, nothing is asked over the
-    network: it all comes from what is on this Mac. With `last`, a PR that can't be read is as it was last seen."""
+    `shown` is only for showing, never for what starts or pushes something. Then GitHub is asked nothing: each PR is as it
+    was last seen, and one that nobody looked at yet counts as open. With `saved` too, what git answered last time is used
+    again, because on a busy Mac each program takes seconds to start."""
     if getattr(here, "asked", None) is not None:
         yield
         return
-    here.asked, here.room, here.saved, here.last, here.unread = {}, threading.Semaphore(AT_ONCE), saved, last, set()
+    here.asked, here.room, here.shown = {}, threading.Semaphore(AT_ONCE), shown
+    shell.here.known, shell.here.heard = (store.read_json(GIT) or {}) if saved else None, {} if shown and not saved else None
     try:
         yield
+        if shown and not saved:
+            keep(GIT, shell.here.heard)
     finally:
+        shell.here.known = shell.here.heard = None
         for answer in here.asked.values():
             answer.cancel()  # unless it is on its way already
         here.asked = here.room = None
-        here.saved = here.last = False
+        here.shown = False
 
 
 def from_disk():
-    return getattr(here, "saved", False)
-
-
-def unread():
-    """The links of the PRs that could not be read in this reading."""
-    return here.unread
+    return getattr(here, "shown", False)
 
 
 def begin(ask, repo, *args):
@@ -103,10 +104,22 @@ def ask_main(repo):
 
 
 def find_pr(repo, branch):
-    if from_disk():
-        return None
     code, url = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "url", "-q", ".[0].url")
     return url if code == 0 and url else None
+
+
+def unnamed_pr(repo, branch):
+    """The link of the PR of a result that doesn't name one."""
+    found = store.read_json(FOUND) or {}
+    kept = found.get(repo.name, {}).get(branch)
+    if from_disk():
+        return kept
+    pr = find_pr(repo, branch)
+    if pr and pr != kept:
+        with writing:
+            found = store.read_json(FOUND) or {}
+            keep(FOUND, found | {repo.name: found.get(repo.name, {}) | {branch: pr}})
+    return pr
 
 
 def is_on(repo, ref, commit):
@@ -124,11 +137,14 @@ def pr_view(repo, pr):
         return view
     if from_disk():
         return seen().get(pr)
-    view = once(ask_pr, repo, pr)
-    if not view and getattr(here, "last", False):
-        here.unread.add(pr)
-        return seen().get(pr)
-    return view
+    return once(ask_pr, repo, pr)
+
+
+def keep(path, what):
+    try:
+        store.write_whole(path, json.dumps(what, indent=1) + "\n")
+    except OSError:  # such as a full disk
+        pass
 
 
 def known():
@@ -140,15 +156,10 @@ def seen():
 
 
 def remember(pr, view):
-    over = view["state"] == "merged" and view["commit"]
-    try:
-        with writing:  # two programs at the same time may lose one, which is then asked about again
-            if over:
-                store.write_whole(MERGED, json.dumps(known() | {pr: view}, indent=1) + "\n")
-            others = {k: v for k, v in seen().items() if k != pr} | ({} if over else {pr: view | {"seen": int(time.time() * 1000)}})
-            store.write_whole(SEEN, json.dumps(others, indent=1) + "\n")
-    except OSError:  # such as a full disk
-        pass
+    with writing:  # two programs at the same time may lose one, which is then as it was until it is asked about again
+        if view["state"] == "merged" and view["commit"]:
+            keep(MERGED, known() | {pr: view})
+        keep(SEEN, seen() | {pr: view})
 
 
 def ask_pr(repo, pr):
@@ -185,7 +196,7 @@ def review_state(repo, ref, event):
     if event.get("only_report"):  # there is nothing to merge
         return "merged"
     branch = event.get("branch")
-    pr = event.get("pr") or (find_pr(repo, branch) if branch and ref == "origin/main" else None)
+    pr = event.get("pr") or (unnamed_pr(repo, branch) if branch and ref == "origin/main" else None)
     if pr and event.get("base"):
         state = (ground(repo, event) or (None, {"state": "open"}))[1]["state"]
         if state != "stranded":

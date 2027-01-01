@@ -221,6 +221,7 @@ class Groups(Base):
         code = f"decisions.decide({name!r}, {result['session']!r}, 1, 'change', 'Oldest'); decisions.send({name!r}, {result['session']!r}, {{'1': 'Oldest'}})"
         subprocess.run([sys.executable, "-c", f"import sys; sys.path[:0] = {PATHS}; import decisions; {code}"], env=self.env, check=True)
         (self.home / "report.json").unlink()
+        self.assertTrue(self.ui(f"data.check({name!r})")["read"])  # as when it is opened on the page
         self.assertEqual(self.call("run", name)["task"], name)
 
     def test_the_default_model_says_nothing_about_a_group(self):

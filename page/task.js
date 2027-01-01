@@ -1,6 +1,6 @@
 // A task from the queue, and what can be done with it.
 import {ask, editAt, go, here, nightAt, taskAt} from './address.js'
-import {changed, checking, countdown, nights, program, queue, trouble, upNext} from './data.js'
+import {asking, changed, checking, countdown, nights, program, queue, trouble, unasked, upNext} from './data.js'
 import {draw} from './deck.js'
 import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
@@ -86,8 +86,9 @@ const inside = t => !t.group ? null : [t.warnings?.length ? panel('alert wide bo
 const about = (t, state, next) => panel('wide body', facts([['State', state], ['Goes on', next], ['Type', typeName(t.type)], ['Repo', t.repo], ['Led by', t.led],
   ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
   ['Sources', t.sources?.length ? t.sources.map((s, i) => el('div', {className: 'mono'}, /^https?:/.test(s) ? outside(`source-${i}`, s, 'link', s) : s)) : null]]))
+const id = t => t.id ?? t.task
 const lead = (t, word, tone, ...more) => el('div', {className: 'wide stack'},
-  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led, typeName(t.type)].filter(Boolean).join(' \u00b7 ')), checking() ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : null),
+  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led, typeName(t.type)].filter(Boolean).join(' \u00b7 ')), asking === id(t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : unasked === id(t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
   title(t.name), ...more)
 const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : null
 // The runs of this task that the nights still hold, the latest first.
@@ -127,7 +128,7 @@ export function taskScreen(id) {
     const all = taskLines().map(l => taskAt(l.t.id))
     return {trail: [queueLevel, [found.t.name, taskAt(id)]], main: found.t.changes && queue.sent[id] ? SCREENS.sent(queue.sent[id]) : SCREENS[found.kind](found.t), side, lines: {all, at: all.indexOf(taskAt(id))}}
   }
-  if (checking()) return {trail: [queueLevel, ['A task', taskAt(id)]], main: reading('Looking for this task', 'Checking GitHub\u2026'), side}
+  if (checking()) return {trail: [queueLevel, ['A task', taskAt(id)]], main: reading('Looking for this task', 'Reading the queue\u2026'), side}
   const latest = nights?.[0]
   return {trail: [queueLevel, ['Not found', taskAt(id)]], side, main: trouble ? wrong('The queue can\u2019t be read now, so this task can\u2019t be found.')
     : wrong('That task isn\u2019t in the queue any more. It was removed, or finished a while ago.', latest ? link('latest', nightAt(latest), {className: 'key'}, 'See the latest night') : null)}
