@@ -1,6 +1,6 @@
 // The settings.
 import {came, go, here} from './address.js'
-import {load, settings, unread} from './data.js'
+import {load, settings, settled, unread} from './data.js'
 import {el, head, panel, post, reading, say, several, title, upper, wrong} from './dom.js'
 import {marksPanel} from './room.js'
 
@@ -64,6 +64,7 @@ async function save(event) {
   if (refused) return problem.scrollIntoView({block: 'center'})
   for (const [s, value] of sent) s.value = value  // what was changed since then is still a change
   say('Settings saved.')
+  settled(Object.fromEntries(sent.map(([s, value]) => [s.key, value])))
   leave()
   load()
 }
@@ -78,6 +79,14 @@ export function settingsScreen() {
       groups.replaceChildren(...[...new Set(tunes.map(s => s.group))].map(g => panel('', head(g, el('span', {className: 'soft push'}, several(tunes.filter(s => s.group === g).length, 'setting'))), tunes.filter(s => s.group === g).map(drawSetting))))
       differs()
     }
+  } else if (settings && given !== JSON.stringify(settings)) {  // one was saved elsewhere, and what is changed here stays
+    given = JSON.stringify(settings)
+    for (const s of tunes) {
+      const {value} = settings.find(x => x.key === s.key), same = s.read() === s.value
+      s.value = value
+      if (same && s.read() !== value) s.write(value)
+    }
+    differs()
   }
   return screen([el('div', {className: 'stack'}, title('Settings'), el('p', {className: 'soft'}, 'A task that runs now keeps the settings it started with.')), form])
 }

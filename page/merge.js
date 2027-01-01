@@ -5,6 +5,7 @@ import {notMade} from './decisions.js'
 import {draw} from './deck.js'
 import {el, icon, post, say} from './dom.js'
 import {alongside, beside, question, starting} from './task.js'
+import {unfoldedHere} from './unfold.js'
 
 const AGAIN = 50000  // the page draws itself every minute, and then reads the PR again
 const HOW = {squash: 'It is squashed into one commit on GitHub.', merge: 'It gets a merge commit on GitHub.', rebase: 'Its commits are put on top of main on GitHub.'}
@@ -12,7 +13,7 @@ const prs = {}, reading = new Set(), merging = new Set()  // {task: what GitHub 
 const seen = {}  // the commit it was at when the screen opened: a later one is not what the owner looked at
 const refused = {}, merged = {}  // why it wasn't merged, and [colour, text] for one that just was
 
-const shown = id => here === taskAt(id) || here === decisionsAt(id)  // whether its button is on the screen
+const own = id => here === taskAt(id) || here === decisionsAt(id), shown = id => own(id) || unfoldedHere(id)  // whether its button is on the screen
 
 export function forgetPrs() { for (const kept of [prs, seen, refused, merged]) for (const id of Object.keys(kept)) delete kept[id] }
 
@@ -52,7 +53,7 @@ async function merge(t) {
   }
   const text = left ? `Merged, but main was not pulled: ${left}` : 'Merged, and main is up to date in your checkout.'
   if (open) merged[t.id] = [left ? 'amber' : 'green', text]
-  say(open && left ? '' : open ? text : `${t.name}: ${text}`)
+  say(own(t.id) ? left ? '' : text : `${t.name}: ${text}`)  // an unfolded row goes to another group, or out of sight
   // Shown as merged at once: reading the queue again takes seconds.
   if (queue.needs.some(n => n.task === t.id)) {
     queue.needs = queue.needs.filter(n => n.task !== t.id)

@@ -66,7 +66,8 @@ class Demo(Base):
         self.add("one-dark", task="Add a dark mode that follows the system.", type="build")
         self.finish("one-dark", 1, built="Every screen has a dark mode, and a button to switch it.",
                     changes=["The colours follow the system's setting.", "A button in the header switches them."],
-                    checks=[{"what": "Unit tests", "result": "passed", "note": ""}, {"what": "On a real phone", "result": "not run", "note": "There is none here."}],
+                    checks=[{"what": "Unit tests", "result": "passed", "note": ""}, {"what": "On a real phone", "result": "not run", "note": "There is none here."},
+                            {"what": "Contrast of the charts", "result": "failed", "note": "One line is too light."}],
                     decisions=[{"what": "Follow the system until the button is used.", "why": "It is what people expect.", "other_way": "Always start light",
                                 "size": "small", "if_you_disagree": "One line in the header."},
                                {"what": "Keep the charts as they are.", "why": "Their colours work on both.", "other_way": "Give the charts colours of their own",
@@ -167,9 +168,9 @@ class Browser:
         os.write(self.out, json.dumps({"id": self.count, "method": method, "params": params} | ({"sessionId": session} if session else {})).encode() + b"\0")
         return self.count
 
-    def ask(self, method, session=None, **params):
+    def ask(self, method, session=None, patience=PATIENCE, **params):
         sent = self.send(method, session, **params)
-        end = time.monotonic() + PATIENCE
+        end = time.monotonic() + patience
         while said := self.read(end - time.monotonic()):
             if said.get("id") == sent:
                 if "error" in said:
@@ -214,7 +215,9 @@ class Browser:
         tab = self.ask("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
 
         def run(code):
-            said = self.ask("Runtime.evaluate", tab, expression=code, returnByValue=True)
+            said = self.ask("Runtime.evaluate", tab, expression=code, returnByValue=True, awaitPromise=True, patience=60)
+            if found := said.get("exceptionDetails"):
+                self.wrong.append(found.get("exception", {}).get("description") or found["text"])
             return said["result"].get("value")
         for domain in ("Page", "Runtime", "Network"):
             self.ask(f"{domain}.enable", tab)
@@ -224,7 +227,7 @@ class Browser:
             self.wrong.append(problem)
         self.settle(loading)
         if js:
-            run(f"const $ = id => document.getElementById(id); (async () => {{ {js}\n }})(); 0")
+            run(f"const $ = id => document.getElementById(id); (async () => {{ {js}\n }})()")
             self.settle(loading)
         if out := run(STICKS_OUT):
             self.wrong.append(f"sticks out of the screen: {', '.join(out)}")

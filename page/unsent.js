@@ -2,8 +2,9 @@
 import {typedWords} from './decisions.js'
 import {typed} from './form.js'
 import {typedAnswers} from './merge.js'
+import {typedMarks} from './quick.js'
 import {changes} from './settings.js'
 
-const unsent = () => typed() || typedWords() || typedAnswers() || changes().length > 0
+const unsent = () => typed() || typedWords() || typedAnswers() || typedMarks() || changes().length > 0
 
 addEventListener('beforeunload', e => { if (unsent()) e.preventDefault() })
