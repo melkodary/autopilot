@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from base import ROOT
-from shots import Demo, Merged, Stacked, build
+from shots import Adopted, Demo, Merged, Stacked, build
 
 TSC = ROOT / "page/node_modules/.bin/tsc"
 ANSWERS = {"/queue": "Queue", "/queue-saved": "Queue", "/nights": "Night[]", "/program": "Program", "/usage": "Usage", "/settings": "Setting[]",
@@ -46,7 +46,8 @@ def answers(demo):
         while found["/stats"][1]["reading"]:  # a thread reads, and the first answer doesn't wait for it
             time.sleep(.2)
             found["/stats"] = "Stats", read("/stats")
-        found |= {path: (kind, read(path)) for path, kind in asked_for(found["/nights"][1]).items()}
+        asked = asked_for(found["/nights"][1]) | {f"/pr?task={quote(t['id'])}&pr={quote(p['pr'])}": "Pr" for t in found["/queue"][1]["adopted"] for p in t["prs"]}
+        found |= {path: (kind, read(path)) for path, kind in asked.items()}
         return [(path, kind, said) for path, (kind, said) in found.items()]
     finally:
         demo.doCleanups()
@@ -61,7 +62,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that it cleans up
     build()
     with ThreadPoolExecutor() as both:
-        found = [a for of_one in both.map(answers, (Braked(), Merged(), Stacked())) for a in of_one]
+        found = [a for of_one in both.map(answers, (Braked(), Merged(), Stacked(), Adopted())) for a in of_one]
     with tempfile.TemporaryDirectory() as folder:
         # Written out as values: then TypeScript also refuses a field that the type doesn't have.
         names = ", ".join(sorted({kind.removesuffix("[]") for _, kind, _ in found}))

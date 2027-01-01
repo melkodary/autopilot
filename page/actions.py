@@ -6,6 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import adopted
 import always
 import asking
 import auto_merge
@@ -196,9 +197,14 @@ def follow_up(sent, how, **what):
 
 
 def merge(sent):
-    """Merges the task's PR. Its answer is why main was not pulled after it, or nothing."""
+    """Merges the task's PR, or with a `pr` that one of an adopted session. Its answer is why main was not pulled after it, or nothing."""
     try:
-        made = together.merge(store.load_config(), sent["task"], sent["head"], bool(sent["failed"]), sent.get("how"))
+        config = store.load_config()
+        try:
+            given = adopted.as_result(config, sent["task"], sent["pr"]) if "pr" in sent else None
+        except store.Refused as err:
+            return f"Not merged: {err}."
+        made = together.merge(config, sent["task"], sent["head"], bool(sent["failed"]), sent.get("how"), given=given)
         if made.get("pending"):
             return made["text"]
         sent["answer"] = made["left"]
@@ -248,6 +254,13 @@ def build_idea(sent):
     return change(add)
 
 
+def adopt(sent):
+    """Makes a task of one of the owner's own sessions. Its answer is the task."""
+    def make():
+        sent["answer"] = adopted.adopt(sent["session"])
+    return change(make)
+
+
 def press(button, *args):
     """One of the buttons that change what may run."""
     button(*args)
@@ -282,4 +295,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: merge_by_itself(sent["task"], bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: merge_by_itself(sent["task"], bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/adopt": adopt, "/put-away": lambda sent: change(adopted.put_away, task=sent["task"]), "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

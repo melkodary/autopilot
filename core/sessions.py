@@ -2,7 +2,8 @@
 
 `watch` asks Claude Code for them every 30 seconds and keeps what it says in `local/sessions.json`, and the page reads that:
 {"at": when, "sessions": [{"id", "name", "state", "since", "cwd", "repo"}], "others": how many are open elsewhere,
-"unread": how many couldn't be read, "failed": why the last look failed, if it did}. After a failed one the rest is from the last
+"unread": how many couldn't be read, "missing": {the ID of an adopted one that isn't open: since when}, "adopts": whether this `watch`
+knows of adopted sessions, "failed": why the last look failed, if it did}. After a failed one the rest is from the last
 good one. Of the sessions elsewhere only the number is kept.
 """
 import json
@@ -14,12 +15,14 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import history
 import shell
 import store
 
 KEPT = store.LOCAL / "sessions.json"
 CHECK = float(os.environ.get("AUTOPILOT_SESSIONS", 30))  # seconds between looks
 PATIENCE = 20  # seconds the command gets
+OLD = 120  # seconds: after that nobody knows what the sessions do. The page has the same
 OWN = "autopilot: "  # how the name of each session begins that autopilot starts itself
 USAGE = f"{OWN}usage"  # the one that only reads the usage, and is gone in seconds
 ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I)
@@ -46,6 +49,15 @@ def look():
 
 def kept():
     return store.read_json(KEPT) or {}
+
+
+def is_old(kept):
+    return time.time() - kept.get("at", 0) > OLD
+
+
+def is_sure(kept):
+    """Whether a session that isn't in this list isn't open."""
+    return not is_old(kept) and not kept.get("failed") and not kept.get("unread")
 
 
 def read():
@@ -102,7 +114,16 @@ def sort_out(listed):
             continue
         found.append({"id": id, "name": name, "state": state(entry), "cwd": cwd, "repo": repo,
                       "since": int(since) if type(since) in (int, float) and 0 < since < 1e14 else None})
-    return {"at": time.time(), "sessions": found, "others": others, "unread": unread}
+    there = {e["sessionId"] for e in listed if isinstance(e, dict) and isinstance(e.get("sessionId"), str)}
+    return {"at": time.time(), "sessions": found, "others": others, "unread": unread, "missing": missing(there, set(repos.values()), unread), "adopts": True}
+
+
+def missing(there, repos, unread):
+    """Since when each adopted session isn't open. `there` are the IDs of all that are. Of a repo whose sessions aren't listed now nothing is
+    known, and the one that couldn't be read may be any of them."""
+    before = kept().get("missing") or {}
+    gone = [a["session"] for a in history.adopted().values() if a["repo"] in repos and a["session"] not in there]
+    return {s: before.get(s, time.time()) for s in gone if s in before or not unread}
 
 
 def on_disk(folder):

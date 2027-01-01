@@ -31,7 +31,7 @@ flowchart LR
 - **Stacked PRs**: a task can start from the open PR of the one before it, and autopilot keeps the stack up to date.
 - **You decide what lands**: you merge, except for a task that you switched to "Merge by itself" on the page. That one merges once CI passes, if its PR is still as the worker left it. Workers are kept from merging or pushing to `main`. This catches mistakes, but is not a sandbox.
 - **No spec is forgotten**: one list of every spec and research file on `main` that nobody built yet, in all your repos.
-- **One page for it all**: reports, order, limits, and merging with one click. See what a worker does now and everything it wrote and ran, and open a copy of its session. Your own open sessions are listed there too.
+- **One page for it all**: reports, order, limits, and merging with one click. See what a worker does now and everything it wrote and ran, and open a copy of its session. Your own open sessions are listed there too, and you can adopt one to follow its cost and merge its PRs.
 
 [How it works](docs/how-it-works.md) has the rules and limits behind these.
 

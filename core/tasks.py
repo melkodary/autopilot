@@ -100,12 +100,15 @@ def slug(name):
 
 
 def known_tasks():
-    claims = store.events("claim")
+    claims = store.events("claim", adopted=True)  # an adopted session has its name for good too
     # A task of a group has no claim of its own, and its name must not be given again.
     return {p.stem for p in store.QUEUE.glob("*.toml")} | {e["task"] for e in claims} | {n for e in claims for n in e.get("group", {})}
 
 
 def check_after(config, names):
+    own = {e["task"] for e in store.events("claim", adopted=True) if e.get("origin") == "adopted"}
+    if yours := next((n for n in names if n in own), None):
+        raise store.Refused(f"{yours} is a session of yours that you adopted, and no task can run after that")
     if unknown := set(names) - known_tasks():
         raise store.Refused(f"no known task to run after: {', '.join(sorted(unknown))}")
     grouped = {c["task"]: list(c["group"]) for c in store.events("claim") if "group" in c}

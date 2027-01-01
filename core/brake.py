@@ -21,6 +21,7 @@ from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
+import meter
 import owner
 import say
 import history
@@ -31,109 +32,14 @@ SETTINGS = Path(os.environ.get("AUTOPILOT_SETTINGS", Path.home() / ".claude" / "
 STOPPED = Path(os.path.abspath(store.LOCAL / "stopped"))  # a file here, named after a session, ends it. It says why.
 ALLOWED = store.LOCAL / "allowed"  # a file here, named after a session: what it used before that doesn't count
 CHECK = float(os.environ.get("AUTOPILOT_BRAKE", 15))  # seconds between looks
-WINDOW, LIMIT = 600, 20  # seconds, and dollars in that time unless config.json says otherwise
+WINDOW, LIMIT = meter.WINDOW, 20  # seconds, and dollars in that time unless config.json says otherwise
 KEPT = 7 * 24 * 3600  # seconds until a stopped session that the owner left is forgotten
-# Dollars per million tokens: input, written to the cache for 5 minutes, for an hour, read from it, output.
-# From platform.claude.com/docs/en/about-claude/pricing. The first name that fits counts, and a model that
-# isn't here counts as the dearest.
-DEAREST = (10, 12.5, 20, 1, 50)
-PRICES = (("fable-5-2", (8, 10, 16, .2, 40)), ("fable-5-1", (10, 12.5, 20, .25, 50)), ("fable", DEAREST),
-          ("opus-5-5", (4, 5, 8, .2, 20)), ("opus-5-6", (4, 5, 8, .2, 20)), ("opus", (5, 6.25, 10, .5, 25)),
-          ("sonnet-5-5", (2, 2.5, 4, .1, 10)), ("sonnet-5-6", (2, 2.5, 4, .1, 10)), ("sonnet-5", (2, 2.5, 4, .2, 10)), ("sonnet", (3, 3.75, 6, .3, 15)),
-          ("haiku-5", (.5, .625, 1, .05, 2.5)), ("haiku", (1, 1.25, 2, .1, 5)))
-SHORT, SHORT_PRICES = 100_000, {"haiku-5": (.1, .125, .2, .01, .5)}  # a prompt of up to so many tokens, all it read from the cache included
-
-
-def cost(message):
-    used, model = message["usage"], message.get("model") or ""
-    name, price = next(((name, p) for name, p in PRICES if name in model), ("", DEAREST))
-    hour = (used.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0
-    tokens = (used.get("input_tokens") or 0, (used.get("cache_creation_input_tokens") or 0) - hour, hour,
-              used.get("cache_read_input_tokens") or 0, used.get("output_tokens") or 0)
-    if sum(tokens[:4]) <= SHORT:
-        price = SHORT_PRICES.get(name, price)
-    return sum(t * p for t, p in zip(tokens, price, strict=True)) / 1e6 * (2 if used.get("speed") == "fast" else 1)
-
-
-def session_of(path):
-    """A subagent's transcript is in a folder named after its session."""
-    inside = path.relative_to(owner.TRANSCRIPTS).parts
-    return inside[1] if len(inside) > 2 else path.stem
+cost, session_of, Meter = meter.cost, meter.session_of, meter.Meter  # adopted.py counts with them too
 
 
 def transcripts():
     """Every session's and every subagent's."""
     return (Path(folder, file) for folder, _, files in os.walk(owner.TRANSCRIPTS) for file in files if file.endswith(".jsonl"))
-
-
-class Meter:
-    """Adds up what sessions used lately. Reads only what is new in a transcript, and nothing that was said."""
-
-    def __init__(self, window=WINDOW):
-        """It keeps what was used in the last `window` seconds. The brake itself never looks further back than WINDOW."""
-        self.window, self.reader, self.requests = window, transcript.Reader(), {}  # {request: (when, cost, session, path)}
-
-    def read(self, path, since):
-        def begin(size):  # new here: only its end can be from lately
-            back = 1 << 20
-            while back < size and self.begins(path, size - back) > since:
-                back *= 4
-            return max(0, size - back)
-        for line in self.reader.new(path, begin)[0]:
-            self.seen(line, path)
-            if b'"usage"' not in line or b'"assistant"' not in line:
-                continue
-            try:
-                entry = json.loads(line)
-                message, when = entry["message"], datetime.fromisoformat(entry["timestamp"]).timestamp()
-                if entry["type"] != "assistant" or when < since:
-                    continue
-                # A request has a line for each part of its answer, and a fork copies those of the first session.
-                old = self.requests.get(message["id"], (when, 0, session_of(path), path))
-                self.requests[message["id"]] = (old[0], max(old[1], cost(message)), *old[2:])
-            except (ValueError, KeyError, TypeError, AttributeError):
-                pass  # cut off, or not a request
-
-    def seen(self, line, path):
-        """Every new line, for a meter that notes more of it."""
-
-    @staticmethod
-    def begins(path, at):
-        """The time of the first line after this place that has one, or now: then it has to look further back."""
-        with path.open("rb") as f:
-            f.seek(at)
-            f.readline()
-            for line in f:
-                try:
-                    return datetime.fromisoformat(json.loads(line)["timestamp"]).timestamp()
-                except (ValueError, KeyError, TypeError):
-                    pass
-        return time.time()
-
-    def look(self, paths):
-        since, lately = time.time() - self.window, []
-        for path in paths:
-            try:
-                stat = path.stat()
-                if stat.st_mtime > since:
-                    lately.append((getattr(stat, "st_birthtime", stat.st_mtime), path))
-            except OSError:
-                pass  # cleaned up meanwhile
-        for _, path in sorted(lately):  # the oldest first, or a fork would be charged for what it copied
-            try:
-                self.read(path, since)
-            except OSError:
-                pass
-        self.requests = {i: r for i, r in self.requests.items() if r[0] >= since}
-
-    def used(self, session, since=0, until=math.inf):
-        """(dollars, how many subagents) of all that it keeps, or from `since` to `until`."""
-        mine = [r for r in self.requests.values() if r[2] == session and since <= r[0] <= until]
-        return sum(r[1] for r in mine), len({r[3] for r in mine if r[3].stem != session})
-
-    def helped(self, session, since=0, until=math.inf):
-        """The dollars of those that its subagents used."""
-        return sum(r[1] for r in self.requests.values() if r[2] == session and since <= r[0] <= until and r[3].stem != session)
 
 
 def limit(config):

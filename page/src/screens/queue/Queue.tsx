@@ -8,6 +8,7 @@ import {useNextDrag} from '../../hooks/useNextDrag'
 import {$, closing, taskAt} from '../../lib/place'
 import {HOW_TO_ADD, ago, date, several} from '../../lib/text'
 import {Count, Panel, Reading, Title, Wrong} from '../../parts/Basics'
+import {AdoptedRow} from '../../parts/Adopted'
 import {BrakePanel} from '../../parts/Brake'
 import {Label} from '../../parts/Chip'
 import {Front} from '../../parts/Front'
@@ -28,7 +29,7 @@ import s from './Queue.module.css'
 const LIMIT: Partial<Record<Kind, number>> = {next: 10, waiting: 6, ready: 6}
 const ALL: Kind[] = ['running', 'needs', 'next', 'paused', 'waiting', 'ready', 'done']
 
-const matches = (t: Task, repo: string, words: string) => (!repo || t.repo === repo) && t.name.toLowerCase().includes(words.trim().toLowerCase())
+const matches = (t: {name: string, repo: string}, repo: string, words: string) => (!repo || t.repo === repo) && t.name.toLowerCase().includes(words.trim().toLowerCase())
 const inLine = (groups: Rows) => [...groups.running, ...groups.paused, ...groups.next, ...groups.waiting]
 
 /** Makes sure that a group, or the task at this address, isn't hidden. */
@@ -79,7 +80,8 @@ function Group({kind, name, tasks, filtered}: {kind: Exclude<Kind, 'running'>, n
 
 function Groups({queue}: {queue: Answer}) {
   const repo = list.use('repo'), words = list.use('words'), filtered = !!(repo || words), groups = rows(queue), line = inLine(groups), everything = placed(groups, ALL).map(({t}) => t as Task), match = (t: Task) => matches(t, repo, words)
-  if (!everything.length) return <Reading what="The queue is empty">{HOW_TO_ADD}</Reading>
+  const own = queue.adopted ?? [], ownFound = own.filter(t => matches(t, repo, words)), all = [...everything, ...own]
+  if (!all.length) return <Reading what="The queue is empty">{HOW_TO_ADD}</Reading>
   const small = line.length < 10 && !filtered, needs = groups.needs.length, found = (kind: Kind) => (groups[kind] as Task[]).filter(match)
   const group = (kind: Exclude<Kind, 'running'>, name: string) => found(kind).length ? <Group key={kind} kind={kind} name={name} tasks={found(kind)} filtered={filtered} /> : null
   function clear() {
@@ -88,14 +90,17 @@ function Groups({queue}: {queue: Answer}) {
   }
   return <>
     <div className={`row ${s.find}`}><Title className="grow">Queue</Title><input type="search" id="words" placeholder="Find a task" aria-label="Find a task" autoComplete="off" hidden={small} value={words} onChange={e => list.set({words: e.target.value})} /></div>
-    <div className="row" role="group" aria-label="Show one repo" hidden={small}>{['', ...queue.form.repos.filter(r => r === repo || everything.some(t => t.repo === r))].map(r =>
+    <div className="row" role="group" aria-label="Show one repo" hidden={small}>{['', ...queue.form.repos.filter(r => r === repo || all.some(t => t.repo === r))].map(r =>
       <button key={r} className="key pill" id={`repo-${r}`} aria-pressed={r === repo} onClick={() => list.set({repo: r})}>{r ? <>{r}<span className="mono">{line.filter(t => t.repo === r).length}</span></> : 'All repos'}</button>)}</div>
     <p className="soft">{line.length ? `${several(line.length, 'task')} in line` : 'No task is in line'}{needs ? `, and ${needs} ${needs === 1 ? 'needs' : 'need'} you.` : '.'}</p>
     <RunningPanel list={groups.running.filter(match)} />
     {group('needs', 'Needs you')}
     {group('next', 'Next') ?? (filtered ? null : <Panel><div className="head"><h2 id="group-next" tabIndex={-1}>Next</h2><span className="push"><GroupButton /></span></div><p className="body">Nothing is ready to run.</p></Panel>)}
-    {group('paused', 'Paused')}{group('waiting', 'Waiting')}{group('ready', 'Ready to spec or build')}{group('done', 'Recently done')}
-    {everything.some(match) ? null : <Panel className="body stack"><p>No task matches.</p><div><button className="key" id="clear" onClick={clear}>Clear the filter</button></div></Panel>}
+    {group('paused', 'Paused')}{group('waiting', 'Waiting')}
+    {ownFound.length ? <Panel className="group"><div className="head"><h2 id="group-adopted" tabIndex={-1}>Adopted</h2><Count>{ownFound.length}</Count><span className="push soft">Your own sessions. They are never in line</span></div>
+      <ul className="lines">{ownFound.map(t => <AdoptedRow key={t.id} id={t.id} t={t} name={t.name} repo={t.repo} session={t.session} />)}</ul></Panel> : null}
+    {group('ready', 'Ready to spec or build')}{group('done', 'Recently done')}
+    {everything.some(match) || ownFound.length ? null : <Panel className="body stack"><p>No task matches.</p><div><button className="key" id="clear" onClick={clear}>Clear the filter</button></div></Panel>}
     <GroupBar /></>
 }
 

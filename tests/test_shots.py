@@ -763,8 +763,8 @@ window.fetch = async (path, ...rest) => path === '/api/nights' && nights ? new R
 const says = async change => { now = change; await fresh(); return text('#main .notice') }
 await until(() => rows().length === 7 && $(`task-of-${said.sessions.find(s => s.task === 'one-dark').id}`), 'the rows')
 need(places.endsWith('7'), `the menu says ${places}`)
-need(rows().join('\\n') === ['Waits for you|Look at the dark mode <img src=x onerror=alert(1)>|oneopen 1 h|Yours', 'Waits for you|Fix the rounding of prices|oneopen 2 h|Yours', 'Working|Search|twoopen 25 min|Autopilot task',
-  'Idle|Dark|oneopen 20 min|Autopilot task', 'Idle|Export the orders as CSV|oneopen 5 h|Yours', 'Open|blog-3f|twoopen 2 d|Yours', 'Idle|4c3a75c8-d9cd-43fe-a95a-57d2037a2510|twoopen 2 d|Yours'].join('\\n'), rows().join('\\n'))
+need(rows().join('\\n') === ['Waits for you|Look at the dark mode <img src=x onerror=alert(1)>|oneopen 1 h|Yours|Adopt', 'Waits for you|Fix the rounding of prices|oneopen 2 h|Yours|Adopt', 'Working|Search|twoopen 25 min|Autopilot task',
+  'Idle|Dark|oneopen 20 min|Autopilot task', 'Idle|Export the orders as CSV|oneopen 5 h|Yours|Adopt', 'Open|blog-3f|twoopen 2 d|Yours|Adopt', 'Idle|4c3a75c8-d9cd-43fe-a95a-57d2037a2510|twoopen 2 d|Yours|Adopt'].join('\\n'), rows().join('\\n'))
 need(!document.querySelector('#main img') && text('.foot-note').startsWith('4 others are open outside your repos. Only open'), text('.foot-note'))
 need([...document.querySelectorAll('.open-session a')].map(a => a.getAttribute('href')).join() === '/queue/two-search,/queue/one-dark', 'the tasks are not linked')
 // The focus and the place stay when it is read again.
@@ -789,11 +789,78 @@ for (const [change, notice] of [[{at}, was], [{at, failed: 'error: unknown optio
   [{at: null, sessions: []}, never], [{at: null, sessions: [], failed: 'error: unknown option'}, `${never} ${broken}`], [{at: null, sessions: [], watching: false}, `${never} ${off}`]]) {
   need(await says(change) === notice, text('#main .notice'))
   need(!document.querySelector('.open-session .kind') && !text('.open-session .last') && text('#menu-sessions') === 'Sessions', 'the states, the times or the number are still there')
-  need(rows().length === (change.at ? 7 : 0), 'the rows')
+  need(rows().length === (change.at ? 7 : 0) && !document.querySelector('[id^=adopt-]'), 'the rows, or a button to adopt one')
 }
 await says({at: Date.now() - 18e5})
 need(/^This is how it was (on .* )?at \\d\\d:\\d\\d\\.$/.test(text('#main .notice')), text('#main .notice'))
-need(await says({sessions: [], others: 0}) === '' && text('#main .panel .body') === 'No session is open in your repos.' && text('.foot-note').startsWith('Only open') && text('#menu-sessions').endsWith('0'), 'none open')"""
+need(await says({sessions: [], others: 0}) === '' && text('#main .panel .body') === 'No session is open in your repos.' && text('.foot-note').startsWith('Only open') && text('#menu-sessions').endsWith('0'), 'none open')
+await says({adopts: false})
+need(rows().length === 7 && !document.querySelector('[id^=adopt-]'), 'a button while an older program runs')
+await says({sessions: [{...said.sessions[0], in_task: true}]})
+need(!document.querySelector('[id^=adopt-]') && rows()[0].includes('in the folder of an autopilot task, so it can\u2019t be adopted.'), rows()[0])"""
+
+# Adopted sessions: adopting one, its row, merging one of its PRs and putting it away.
+ADOPTED = TOOLS + """const real = window.fetch, facts = task => [...document.querySelectorAll(`[id="row-${task}"] .facts-line span`)].map(f => f.textContent).join('|'), csv = 'one-export-the-orders-as-csv', prices = 'one-fix-the-rounding-of-prices'
+await until(() => facts(csv), 'the rows')
+need(facts(csv) === 'orders-csv|2 subagents|about $14.20|PR 41 open' && facts(prices) === 'round-tax|no subagents|about $31.40|3 PRs, 2 open', `${facts(csv)} ${facts(prices)}`)
+// By keyboard: a button is a button, so the focus is what counts.
+const mine = [...document.querySelectorAll('[id^=adopt-]')].find(b => b.ariaLabel === 'Adopt blog-3f')
+mine.focus()
+mine.click()
+await until(() => $('row-two-blog-3f') && facts('two-blog-3f'), 'it is adopted')
+await until(() => document.activeElement.id === 'row-two-blog-3f', 'the focus is on its row')
+need($('row-two-blog-3f').ariaExpanded === 'true' && text('[id="row-two-blog-3f"]').endsWith('Adopted') && $('front-two-blog-3f').textContent.includes('No PR yet'), text('[id="front-two-blog-3f"]'))
+need(!$('front-two-blog-3f').querySelector('[id^=merge-]'), 'there is something to merge')
+// What is unfolded, the focus and the place stay.
+$(`row-${prices}`).click()
+await until(() => $(`merge-${prices}/o/one/pull/38`) && $(`merge-${prices}/o/one/pull/37`), 'two to merge')
+need(!$(`merge-${prices}/o/one/pull/36`) && !$('front-two-blog-3f'), 'the merged one, or another row is still open')
+document.body.style.minHeight = '3000px'
+$(`merge-${prices}/o/one/pull/37`).focus()
+scrollTo(0, 120)
+await fresh()
+need(document.activeElement.id === `merge-${prices}/o/one/pull/37` && scrollY === 120 && $(`front-${prices}`), 'the focus, the place or the row is gone')
+let asked = ''
+window.confirm = said => (asked = said, true)
+$(`merge-${prices}/o/one/pull/37`).click()
+await until(() => facts(prices).endsWith('3 PRs, 1 open'), 'one is merged')
+need(asked.startsWith('Merge PR 37 of') && $(`merge-${prices}/o/one/pull/38`), asked)
+await until(() => $(`front-${prices}`).textContent.includes('main is up to date'), 'it says so')
+// While it works, the question says so. Without its repo in the config, the button is grey.
+let lost = false
+window.fetch = async (path, ...rest) => {
+  const got = await real(path, ...rest)
+  if (path === '/api/sessions') { const all = await got.json(); return new Response(JSON.stringify({...all, sessions: all.sessions.map(s => s.adopted === prices ? {...s, state: 'Working'} : s)})) }
+  if (!lost || path !== '/api/queue') return got
+  const q = await got.json()
+  return new Response(JSON.stringify({...q, adopted: q.adopted.map(t => ({...t, can: t.can.map(c => c.what === 'merge' ? {...c, can: 'lost', why: 'The repo one is not there.'} : c)}))}))
+}
+await fresh()
+await until(() => text(`[id="row-${prices}"] .kind`) === 'Working', 'it works')
+window.confirm = said => (asked = said, false)
+$(`merge-${prices}/o/one/pull/38`).click()
+need(asked.startsWith('Its session is still working.'), asked)
+lost = true
+await fresh()
+await until(() => text(`[id="front-${prices}"]`).includes('The repo one is not there.') && $(`merge-${prices}/o/one/pull/38`)?.ariaDisabled === 'true', 'the grey button')
+window.fetch = real
+await fresh()
+visit(`/queue/${prices}`)
+await until(() => text('#title') === 'Fix the rounding of prices' && $(`merge-${prices}/o/one/pull/38`), 'its own screen')
+need(!document.querySelector('#main [id^=conflict], #main [id^=go-]'), 'something that it can not do')
+const number = text('#menu-queue')
+visit('/queue')
+await until(() => $('group-adopted') && $(`row-${csv}`), 'the group')
+need(text('#group-adopted') === 'Adopted' && $(`row-${csv}`).closest('.panel').querySelectorAll('li.open-session').length === 4 && text('#menu-queue') === number, 'the group')
+if (!$(`front-${csv}`)) $(`row-${csv}`).click()
+await until(() => $(`out-${csv}`), 'its buttons')
+$(`out-${csv}`).click()
+await until(() => !$(`row-${csv}`), 'it is put away')
+visit(`/queue/${csv}`)
+await until(() => text('#main').includes('isn\u2019t in the queue any more'), 'it is gone')
+visit('/nights')
+await until(() => text('.own-night').includes('MergedTidy the print styles'), 'it is in the night')
+need(text('.own-night .facts-line') === 'no subagentsabout $6.30PR 29', text('.own-night'))"""
 
 
 # The graph of the brake: what is pointed at, the focus and the open table stay when new numbers come.
@@ -1019,6 +1086,10 @@ class Shots(unittest.TestCase):
 
     def test_the_open_sessions(self):
         self.try_out("/sessions", SESSIONS)
+
+    def test_sessions_that_were_adopted(self):
+        code, said, count = self.shoot("--adopted", "/sessions", "--look", "dark", "--js", ADOPTED)
+        self.assertEqual((code, count), (0, 1), said)
 
     def test_it_says_what_is_wrong(self):
         with tempfile.TemporaryDirectory() as folder:

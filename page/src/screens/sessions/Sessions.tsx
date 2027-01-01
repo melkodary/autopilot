@@ -3,13 +3,14 @@ import {sessionsOld, useChecking, useNights, useQueue, useSessions} from '../../
 import type {OpenSession, Sessions as Answer} from '../../api/server'
 import {nightAt, taskAt} from '../../lib/place'
 import {age, clock, date, several} from '../../lib/text'
-import {Count, Head, Panel, Title, To} from '../../parts/Basics'
+import {adopt} from '../../api/actions'
+import {AdoptedRow, TONE} from '../../parts/Adopted'
+import {Button, Count, Head, Panel, Refusal, Title, To} from '../../parts/Basics'
 import {RoomPanel} from '../../parts/Room'
 import {Screen} from '../../parts/Screen'
+import {doing} from '../../state'
 import {find} from '../../tasks'
 import css from './Sessions.module.css'
-
-const TONE: Record<string, string> = {Working: 'green live', 'Waits for you': 'amber', Idle: 'soft', Open: 'soft'}
 
 /** Where its task is: in the queue, else its latest run in the nights. Nothing if it is in neither. */
 function useWhereIs() {
@@ -31,10 +32,18 @@ function Whose({s}: {s: OpenSession}) {
   return to ? <To id={`task-of-${s.id}`} to={to} className="chip green">Autopilot task</To> : <span className="chip green">Autopilot task</span>
 }
 
-const Line = ({s, old}: {s: OpenSession, old: boolean}) => <li className="line open-session">{old ? null : <span className={`kind ${TONE[s.state]}`}>{s.state}</span>}
-  <span className="grow"><b className={s.name ? '' : 'mono'} dir="auto">{s.name || s.id || `A session in ${s.folder}`}</b></span>
+const nameOf = (s: OpenSession) => s.name || s.id || `A session in ${s.folder}`
+
+/** One that the owner can adopt has the button for it. `adopts` is whether any can be now. */
+function Line({s, old, adopts}: {s: OpenSession, old: boolean, adopts: boolean}) {
+  const own = adopts && !s.task, busy = !!doing.use('busy')[s.id ?? ''], refused = doing.use('refused')[s.id ?? '']
+  return <li className="line open-session">{old ? null : <span className={`kind ${TONE[s.state]}`}>{s.state}</span>}
+  <span className="grow"><b className={s.name ? '' : 'mono'} dir="auto">{nameOf(s)}</b>
+    {own && s.in_task ? <span className="under small soft">It is in the folder of an autopilot task, so it can’t be adopted.</span> : null}<Refusal text={refused} /></span>
   <span className="meta"><span className="mono repo">{s.repo}</span><span className="mono last">{old || !s.since ? '' : `open ${age(s.since)}`}</span></span>
-  <span className="whose"><Whose s={s} /></span></li>
+  <span className="whose"><Whose s={s} /></span>
+  {own && s.id && !s.in_task ? <Button className="key" id={`adopt-${s.id}`} off={busy} aria-label={`Adopt ${nameOf(s)}`} onClick={() => adopt(s)}>{busy ? 'Adopting…' : 'Adopt'}</Button> : null}</li>
+}
 
 /** Why the list is old, and from when it is. */
 function Notice({of: {at, failed, watching}}: {of: Answer}) {
@@ -44,8 +53,14 @@ function Notice({of: {at, failed, watching}}: {of: Answer}) {
   return <div className={`notice ${watching && failed ? 'bad' : ''}`} role="status"><span className="grow">{text.filter(Boolean).join(' ')}</span></div>
 }
 
-const List = ({of: {sessions: all, others, unread}, old}: {of: Answer, old: boolean}) => <Panel className={css.sessions}><Head name="Open sessions"><Count>{all.length}</Count></Head>
-  {all.length ? <ul className="lines">{all.map((s, i) => <Line key={s.id || i} s={s} old={old} />)}</ul> : <p className="body">No session {old ? 'was' : 'is'} open in your repos.</p>}
+/** An adopted one: what is known of it is in the queue. */
+function Own({s, old}: {s: OpenSession, old: boolean}) {
+  const t = useQueue()?.adopted?.find(t => t.id === s.adopted)
+  return <AdoptedRow id={s.adopted!} t={t} name={nameOf(s)} mono={!s.name} repo={s.repo} session={s.id!} last={old || !s.since ? '' : `open ${age(s.since)}`} />
+}
+
+const List = ({of: {sessions: all, others, unread, adopts}, old}: {of: Answer, old: boolean}) => <Panel className={css.sessions}><Head name="Open sessions"><Count>{all.length}</Count></Head>
+  {all.length ? <ul className="lines">{all.map((s, i) => s.adopted ? <Own key={s.id || i} s={s} old={old} /> : <Line key={s.id || i} s={s} old={old} adopts={!old && !!adopts} />)}</ul> : <p className="body">No session {old ? 'was' : 'is'} open in your repos.</p>}
   <p className="foot-note small soft">{[others ? `${several(others, 'other is', 'others are')} open outside your repos.` : '', unread ? `${several(unread, 'session')} couldn’t be read.` : '',
     'Only open sessions are listed. One that you close goes from this list.'].filter(Boolean).join(' ')}</p></Panel>
 

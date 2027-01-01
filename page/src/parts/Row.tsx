@@ -7,7 +7,7 @@ import {forget, unfold, view} from '../state'
 import {KindTag} from './Chip'
 import {Icon} from './Icon'
 
-function toggle(id: string) {
+export function toggle(id: string) {
   const top = () => $(`row-${id}`)?.getBoundingClientRect().top ?? 0, before = top()
   flushSync(() => {
     unfold(view.get('unfolded') === id ? null : id)
