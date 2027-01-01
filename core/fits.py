@@ -29,7 +29,13 @@ def has_commits(repo, result):
     branch = result["branch"]
     if shell.git(repo, "rev-parse", "--verify", "--quiet", branch)[0]:
         return False  # no such branch
-    start = result["base"]["head"] if result.get("base") else github.main_ref(repo)
+    if result.get("base"):
+        start = result["base"]["head"]
+    else:
+        try:
+            start = github.main_ref(repo)
+        except RuntimeError:
+            start = "origin/main"  # as last fetched, which the branch started from
     code, count = shell.git(repo, "rev-list", "--count", f"{start}..{branch}")
     return bool(code) or count != "0"
 

@@ -200,7 +200,8 @@ def cards(config, queued):
              for t in queued if t["state"].kind in look.STUCK}
     for r in (stuck | store.last_results()).values():
         report = sections(r)
-        told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch"), "type": r.get("task_type", "")}
+        told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch"), "type": r.get("task_type", ""),
+                "only_report": bool(r.get("only_report"))}
         title = name(r["task"], r["repo"])
         only_report = r.get("only_report") and r["status"] == "done"  # nothing to merge, and no need to ask anyone
         ended = r["status"] == "done" and ("merged" if only_report else outcome(root, refs, r))

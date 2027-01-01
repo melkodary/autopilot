@@ -4,7 +4,7 @@ import {changed, checking, countdown, nights, program, queue, trouble, upNext} f
 import {draw} from './deck.js'
 import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
-import {forgetPrs, mergedNote, mergeParts} from './merge.js'
+import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
 import {move, sentFirst} from './move.js'
 import {details, facts, prLink, report, reported} from './report.js'
 import {find, taskLines, tasksList, tiles} from './side.js'
@@ -97,10 +97,7 @@ const SCREENS = {
     n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, n.sent ? el('p', {className: 'small red'}, failed(n)) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
     n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id))] : null, refusal(n.id)),
-    n.misfit ? el('p', {className: 'small amber'}, `${n.misfit} Look at that before you merge.`) : null,
-    // Only a merge approves it. The page offers nothing after that yet.
-    n.kind === 'Review' && (n.type === 'research' || n.type === 'spec') ? note('Merging it means that you approve it.') : null,
-    note(n.hint)), report(reported(n), ran(n.id))],
+    n.kind === 'Review' && n.pr ? null : typeLines(n), note(n.hint)), report(reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.')),
   about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`), report(ran(t.id))],

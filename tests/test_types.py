@@ -213,6 +213,21 @@ class Types(Base):
         self.assertNotIn("plain", [c["task"] for c in queue["needs"]])
         self.assertIn("no report", self.ui("actions.leave('a')"))
 
+    def test_a_report_is_still_to_read_when_main_cant_be_fetched(self):
+        self.remote("one")
+        self.add("t")
+        code = f"import sys; sys.path[:0] = {PATHS}; import fits, github, pathlib\n" \
+               "def gone(repo): raise RuntimeError('git fetch failed')\n" \
+               "github.main_ref = gone\n" \
+               f"repo = pathlib.Path({str(self.root / 'one')!r})\n" \
+               "print(fits.look(repo, {'type': 'custom'}, {'pr': None, 'branch': 'main'}))"
+        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "{'only_report': True}")
+
+    def test_a_spec_cant_lose_the_sources_its_text_points_at(self):
+        self.add("s", type="spec", source="docs/a.md", task="")
+        self.assertIn("empty", self.call("edit", "s", "--source", ""))
+        self.assertIn("docs/a.md", self.file("s"))
+
     def test_a_custom_task_with_commits_and_no_pr_waits_for_review(self):
         self.add("t")
         self.assertNotIn("only_report", self.work())

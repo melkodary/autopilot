@@ -197,13 +197,16 @@ def edit(name, type=None, task=None, sources=None, after=None, stack=None, model
     kind, now_sources = data.get("type"), data.get("sources", [])
     if problem := taskfile.type_problem(kind, now_sources):
         raise store.Refused(problem)
-    written = taskfile.written_text(kind, now_sources)
+    written, had_written = taskfile.written_text(kind, now_sources), taskfile.written_text(old_type, old_sources)
     if task is not None and task.strip() != data["task"].strip():
         if not (text := task if task.strip() else written):
             raise store.Refused("the task is empty: say what to do")
         data["task"] = text
-    elif kind != old_type and written and data["task"].strip() == taskfile.written_text(old_type, old_sources):
-        data["task"] = written  # it was written for the old type
+    elif had_written and data["task"].strip() == had_written:
+        if written:
+            data["task"] = written  # it was written for the old type
+        elif kind == "spec":
+            raise store.Refused("the task is empty: say what to do")  # it only pointed at the sources
     if after is not None:
         had, after = data.get("after", []), [a for a in after if a]
         check_after(set(after) - set(had))
