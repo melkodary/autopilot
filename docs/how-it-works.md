@@ -258,6 +258,9 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - It works on this Mac only, for your own user, and loads its two fonts from Google.
 - Every screen has its own address. Escape goes one level up, and left and right go to the one before and after
   it in the list at the side.
+- A build that is queued, running or paused shows its “Phases”: the table of agents in its spec on `main`, in [the form of
+  write-spec](../skills/write-spec/SKILL.md#the-agents), with the model and effort of each. It only shows the plan: the
+  lead may divide the work otherwise. A build in a group shows none.
 - "View mockup" on a task opens the `.html` files that its PR adds or changes under a `mockups/` folder, also after the merge.
   They come from git or GitHub, and nothing is checked out. A mockup runs in a sandbox: it can't use the page's buttons
   or read its data. It also can't store anything, ask with the browser's own dialogs, or load files that lie beside it.
@@ -328,7 +331,7 @@ Claude Code keeps only for how long.
 
 - **What the rest builds on**: `store.py` (what is kept in `local/`), `history.py` (what the ledger says
   of each run, task and follow-up), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
-- **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `transcript.py` (Claude Code's files of a session), `usage.py` (your plan), `sessions.py` (what is open now)
+- **What it reads**: `taskfile.py` (also the types and their rules), `plan.py` (the agents a spec names), `github.py`, `owner.py` (whether you are working), `transcript.py` (Claude Code's files of a session), `usage.py` (your plan), `sessions.py` (what is open now)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`

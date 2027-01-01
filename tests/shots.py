@@ -59,6 +59,20 @@ MOCKUP = """<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <header>NAME</header><p id=p></p><script>document.getElementById('p').textContent = 'It is ' + innerWidth + ' pixels wide.'</script>"""
 
 
+KEYS = """# Shortcut keys
+
+**Status:** built.
+
+## The agents
+
+| Phase | Work | Model | Effort | Why |
+|---|---|---|---|---|
+| 1: keys for search | Lead and build | `sonnet` | `medium` | It follows a pattern |
+| 2: a list of the keys | Build: the panel that lists them | `fable` | `high` | To show the warning |
+| All of it | Review: a key pressed while typing in a field | `opus` | `medium` | Easy to miss |
+"""
+
+
 class Demo(Base):
     """A queue with a task in most of the states there are."""
     brake = None  # one of BRAKES, or sessions used nothing
@@ -74,6 +88,7 @@ class Demo(Base):
         resets = datetime.now(timezone.utc) + timedelta(hours=3)
         at = f"resets {resets:%b} {resets.day} at {resets:%I%p} (UTC)".replace("AM", "am").replace("PM", "pm")
         (self.home / "usage").write_text(f"Current session: 24% used · {at}\nCurrent week (all models): 41% used · {at}\nCurrent week (Fable): 12% used · {at}\n")
+        self.write("one", {"docs/specs/keys.md": KEYS}, 0)
         self.remote("one")
         for days, (path, title, text) in {
                 12: ("specs/2026-12-01-lists-design.md", "Reading list", "**Status:** approved, not built. Save an article to a list from any page,\nand see the list on the profile."),
@@ -101,7 +116,7 @@ class Demo(Base):
         self.limit(attempts=1)
         self.add("two-flaky", repo="two", task="Find out why the tests fail now and then.", type="research")
         self.call("run", "two-flaky", FAKE="empty")
-        self.add("one-keys", "--model", "sonnet", "--effort", "medium", task="Add shortcut keys for search and for going back.", type="build")
+        self.add("one-keys", "--model", "sonnet", "--effort", "medium", task="Add shortcut keys for search and for going back.", type="build", source="docs/specs/keys.md")
         self.add("two-offline", "--after", "one-dark", repo="two", task="Show the last data without a connection.", type="spec")
         for id, task in (("two-blog", "Write a page for the blog."), ("two-empty", "Say something useful on empty screens.")):
             self.add(id, repo="two", task=task)

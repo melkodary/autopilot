@@ -32,8 +32,12 @@ interface Finished extends Report {
   only_report: boolean, group?: true | Member[], sent?: ChangesSent, came?: {text: string, at: number, conflict: boolean}, answer?: string, reading?: number | null
 }
 
+// The table of agents in the spec of a build. `says` is why there are no phases.
+export interface Phase { number: number | null, name: string, agents: {work: string, on: string, wrong: boolean}[] }
+export interface Plan { phases: Phase[], says: string }
+
 // A task as it was written. Nothing of this is there if its file can't be read.
-interface Written { type?: string, led?: string, task?: string, sources?: string[], after?: string[], stack?: boolean }
+interface Written { type?: string, led?: string, task?: string, sources?: string[], after?: string[], stack?: boolean, plan?: Plan | null }
 export interface Member extends Named, Written {}
 interface OfGroup { own_lead?: boolean, queued?: string, group?: Member[], warnings?: string[] }
 interface Basics { repo: string, name: string, changes: number, conflict: boolean }
