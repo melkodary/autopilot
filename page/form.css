@@ -24,7 +24,8 @@ fieldset p{margin-top:8px}
 @media(prefers-reduced-motion:reduce){.tick::after{transition:none}}
 .choice{display:flex;align-items:flex-start;gap:12px;font-weight:400;cursor:pointer}.choice .small{display:block}.choice>span{font-weight:500}.choice .small{font-weight:400}
 details.when>.fold{font-weight:600}
-details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
+details.when>.fold .grow{flex:none}
+details.when>.fold .said{flex:1;min-width:0;color:var(--soft);font-weight:400;text-align:right}
 .when .inside{display:flex;flex-direction:column;gap:18px;padding:4px 20px 20px 44px}
 .setting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:60px;padding:10px 16px;border-top:1px solid var(--line)}
 .setting>div:first-child{flex:1 1 240px;min-width:0}
