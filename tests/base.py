@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PATIENCE = 60  # seconds until a test gives up. CI and a busy Mac can take many times longer than usual
+PATIENCE = 50  # seconds until a test gives up. Below the minute that `watch` waits after a failed start, or a test would sit that out
 PATHS = [str(ROOT), str(ROOT / "core"), str(ROOT / "page")]
 
 CLAUDE = r'''#!/usr/bin/env python3

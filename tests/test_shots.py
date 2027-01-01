@@ -589,7 +589,7 @@ $('leave-one-menu').click()
 await until(() => $('part-passed-over'), 'it is left')
 $('part-passed-over').click()
 $(`back-${menu}`).click()
-await until(() => $(`row-${menu}`) && $('queue-next-one-menu')?.ariaDisabled !== 'true', 'it is back')
+await until(() => $(`row-${menu}`) && $('queue-next-one-menu') && $('queue-next-one-menu').ariaDisabled !== 'true', 'it is back')
 $('queue-next-one-menu').click()
 await until(() => $(`way-${menu}`), 'it is queued')
 need(/^Build this spec\\. I approved it by merging it\\.\\n\\nThe owner approved this draft on \\d+ \\w+ \\d{4}/.test((await tasks())['one-menu-build'].task), (await tasks())['one-menu-build'].task)"""
