@@ -2,7 +2,7 @@
 
 **Status:** approved by the owner on 1 January 2027 and built the same day, with the five assumptions as written: see
 [Decided while building](#decided-while-building). Open the [mockup](mockups/2027-01-01-sessions.html) in a
-browser: "Step 1" in its yellow bar is this spec, and "Step 2" is [adopting a session](2027-01-01-adopt-design.md), which is
+browser: "Step 1" in its yellow bar is this spec, and "Step 2" is [adopting a session](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-adopt-design.md), which was
 built after this one. All sessions in it are invented. Where the two differ, this spec is right.
 
 In the owner's words: "is it possible to also somehow track in autopilot tasks or sessions that are launched here and not

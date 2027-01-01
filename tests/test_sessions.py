@@ -12,7 +12,9 @@ def id_of(n):
     return f"00000000-0000-4000-8000-{n:012}"
 
 
-class Sessions(Watching):
+class Listed(Watching):
+    """With a list of open sessions that a test makes up."""
+
     def setUp(self):
         super().setUp()
         self.env["AUTOPILOT_SESSIONS"] = "0.2"
@@ -41,6 +43,8 @@ class Sessions(Watching):
     def kept(self):
         return json.loads((self.home / "sessions.json").read_text())
 
+
+class Sessions(Listed):
     def test_only_those_in_the_repos_are_listed_and_the_others_are_counted(self):
         for name in ("one/.claude/worktrees/x", "one-more", "two/deep"):
             (self.root / name).mkdir(parents=True)
@@ -141,7 +145,7 @@ class Sessions(Watching):
         self.assertEqual(([s["name"] for s in said["sessions"]], said["failed"]), (["B"], None))
 
     def test_one_that_was_never_read(self):
-        self.assertEqual(self.page(), {"at": None, "sessions": [], "others": 0, "unread": 0, "failed": None, "watching": False})
+        self.assertEqual(self.page(), {"at": None, "sessions": [], "others": 0, "unread": 0, "failed": None, "watching": False, "adopts": False, "closed": []})
         (self.home / "agents-error").write_text("no")
         said = self.look()
         self.assertEqual((said["at"], said["sessions"], said["failed"]), (None, [], "no"))

@@ -130,6 +130,9 @@ so there is one place that knows how a session looks.
 At `#stats`, called "Statistics", which is in the menu and has the brake's panel already. Your own sessions are in that panel, and stay out of
 the figures below.
 
+**[Adopted sessions](../how-it-works.md#adopting-one-of-your-own-sessions)** are in none of them either. One line under the figures says "Not counted: 3 adopted sessions, about $31". A session that was adopted twice counts once.
+`store.events()` leaves their lines out unless it is asked with `adopted=True`.
+
 **Under the brake's panel** you choose the time, the repo and the kind of task. All panels below follow: the choices don't change the brake's. The kinds appear once
 tasks have a type, and older tasks are then only in "All kinds".
 
