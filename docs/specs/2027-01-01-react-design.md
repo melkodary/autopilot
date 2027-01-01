@@ -22,8 +22,7 @@ people and agents know, and a changed field of an answer is an error before it i
 | 3: simple screens | Build: `screens/` for the overview, ideas, nights, sessions and settings | `sonnet` | `medium` | They mostly read and show, and the queue screen gives the pattern for each |
 | All of it | Review: which behaviour of the old page is missing, and can an update leave no page? | `opus` | `high` | About 4,000 lines are written anew. What was lost shows only to someone who reads old and new side by side |
 
-**The first run ends after phase 2**, with a draft PR that must not be merged. The owner tries it and decides. The same session then builds phases 3 to 5 in the same PR: see
-[where it stops](#where-it-stops).
+**One run builds all five phases**, in order, with phases 3 and 4 at the same time. It doesn't stop in between to ask.
 
 ## Assumed, for you to check
 
@@ -140,18 +139,8 @@ and its buttons, the pieces of a report, the ticks for a group, and the quick co
 - Leaving the page with something unsent asks first.
 - `dangerouslySetInnerHTML` is used nowhere. Names and texts come from tasks and PRs.
 
-#### Where it stops
-
-The other addresses say "Not moved yet". Push, open the PR **as a draft**, and report `done`:
-
-- **The first decision in the report** is "Stopped after the queue screen, so that you can try it". Its `other_way` is "Build phases 3, 4 and 5 of docs/specs/2027-01-01-react-design.md in this PR, then
-  mark it as ready". The owner sends that from the page, and it is as large as it says: build all of it then.
-- **In `left`**: how to try the queue with `shots.py --dev`, from which folder. In `noticed`: what was harder than in the old page.
-- **The tests of screens that aren't moved fail**, and so does CI. The report names them. `Rules`, the types and the tests of the queue pass.
-- What was built is reviewed in this run too, and the rest in the next one.
-- The spec stays, and its status says "Phases 3, 4 and 5 are not built".
-
-If the owner doesn't want to go on, they close the PR, and `main` never had any of it.
+**Phase 3 starts only once this one is committed**, and the types and the tests of the queue pass. Until the other screens are moved, their addresses say "Not moved yet", and their
+tests fail.
 
 ### 3. The simple screens
 
@@ -249,7 +238,7 @@ On 1 January 2027, with Node 25.8 on an Apple silicon Mac, and a small page with
 - A complete move, with a router and React's usual way to read data. Not React beside the old page.
 - React's own way for dragging, and the styles split up.
 - It is built where it runs, at the start and after an update. CI builds it too. Nothing built is committed, and a failed build leaves the last good one in place.
-- The queue screen comes first and is a real first step. No comparison of the two is measured.
+- The queue screen comes first, as the pattern for the others, and the run goes on from there without a stop. No comparison of the two is measured.
 
 ## Agent may decide
 
