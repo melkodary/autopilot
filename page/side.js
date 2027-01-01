@@ -25,8 +25,8 @@ export function member(id) {
   return n < 0 ? null : {...found, m: {...all[n], repo: found.t.repo}, n}
 }
 
-const line = (id, href, on, ...kids) => el('li', {}, link(id, href, {className: 'line', 'aria-current': on ? 'true' : null}, ...kids))
-const list = (name, more, ...lines) => panel('', head(name, more), el('ul', {className: 'lines'}, lines))
+export const line = (id, href, on, ...kids) => el('li', {}, link(id, href, {className: 'line', 'aria-current': on ? 'true' : null}, ...kids))
+export const list = (name, more, ...lines) => panel('', head(name, more), el('ul', {className: 'lines'}, lines))
 
 // What was merged, closed or put away lately.
 export function donePanel() {

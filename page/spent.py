@@ -1,7 +1,7 @@
 """What a worker cost and which subagents it started, read from what Claude Code keeps of its session.
 
-Claude Code deletes that after a while (30 days, unless the owner set another time). Then nothing is known. What a worker does now is in
-session.py.
+Claude Code deletes that after a while (30 days, unless the owner set another time). Then nothing is known. What a worker does now, and
+everything it wrote and ran, is in session.py.
 """
 import json
 from datetime import datetime

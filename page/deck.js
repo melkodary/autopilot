@@ -14,6 +14,7 @@ import {nightScreen, ranScreen} from './nights.js'
 import {addedInForm, inForm, stepName} from './onward.js'
 import {queueScreen} from './queue.js'
 import {roomScreen} from './room.js'
+import {sessionScreen} from './session.js'
 import {settingsScreen} from './settings.js'
 import {nightsList} from './side.js'
 import {taskScreen} from './task.js'
@@ -28,6 +29,7 @@ const fromNext = id => ({at: nextAt(id), give: () => inForm(id), says: `Filled i
 const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : queueScreen(), nights: at => at.n ? ranScreen(at.id, at.n) : nightScreen(at.id),
   ideas: () => ideasScreen(), room: () => roomScreen(), settings: () => settingsScreen(), add: at => formScreen(null, at.id && fromChanges(at)), next: at => formScreen(null, fromNext(at.id)), edit: at => formScreen(at.id),
   decisions: at => at.n ? cardScreen(at.id, at.n) : changesScreen(at.id),
+  session: at => sessionScreen(at.id, at.n),
   mockup: at => mockupScreen(at.id, at.n, at.of),
   unknown: () => ({trail: [['Not found', here]], main: wrong('There is nothing at this address.'), side: [nightsList()]})}
 
