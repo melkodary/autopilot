@@ -252,17 +252,20 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 - **Of your own sessions** it reads times, token counts, their name and their folder, to tell whether you are
   away and to stop one that uses too much. Never what was said.
-- **Of a worker's session** the page also shows what it does now and its last steps, commands included, while you have that
-  task open. It reads this from Claude Code's own file each time, keeps no copy and sends it nowhere.
+- **Of a worker's session** the page also shows what it wrote and ran, when you open that task. It reads this from Claude Code's own file each time, keeps no copy and sends it nowhere.
 - **Known kinds of keys are hidden** there. Others can still show, so look before you share your screen.
 - **Claude Code deletes a session** after 30 days by default. Then it is gone here too. `cleanupPeriodDays` in your Claude
   settings changes that, for all your sessions.
 
-Every task that ran has a "Session" panel with the session's ID and a command that opens a copy of it in Claude Code. The copy
+Every task that ran has a "Session" panel with the session's ID, the way to everything it wrote and ran, and a command that opens a copy of it in Claude Code. The copy
 starts in plan mode. Don't open the session of a paused task itself: autopilot couldn't go on with it.
 
 "Now", on a running task, lags a few seconds behind. It can't tell thinking from writing, or how far a command is, and a long
 command is quiet. So it says how long nothing new has come, and leaves it to you what that means.
+
+"Everything it wrote and ran" has each text in full and a line for each step, which unfolds to what was asked and what came back: the
+first 40 lines, and up to 200 KB when you ask for the rest. Subagents have a view of their own. What it thought isn't there, because
+Claude Code keeps only for how long.
 
 ## Your files
 

@@ -2,11 +2,11 @@
 """The autopilot page, on this Mac only: python3 autopilot.py page
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
-keeps of the workers' sessions: also what one does now, while you look at its task. It can add, edit, reorder, run, open, retry and
+keeps of the workers' sessions: also what one does now and everything it wrote and ran, while you look at that. It can add, edit, reorder, run, open, retry and
 remove a task, group tasks, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, queue what comes after research or a spec, list those on main that nobody built and queue or hide one, put away a report you read or that next step, pause one that runs,
 switch the program that starts them, and change its settings, nothing else.
 
-data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py what a worker does now, and actions.py is what its buttons do. This file only serves them.
+data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py and inside.py what a worker does and did, and actions.py is what its buttons do. This file only serves them.
 """
 import json
 import os
@@ -35,6 +35,10 @@ PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript", ".svg": "image/sv
 def parts():
     """{path: file} of what page.html loads. Nothing else in the folder is served."""
     return {f"/{f.name}": f for f in Path(__file__).parent.iterdir() if f.suffix in PARTS_OF_PAGE}
+
+
+def counted(text, otherwise=0):
+    return int(text) if text.isascii() and text.isdigit() and len(text) < 16 else otherwise
 
 
 class Page(BaseHTTPRequestHandler):
@@ -96,7 +100,12 @@ class Page(BaseHTTPRequestHandler):
             elif asked.path == "/check":
                 self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
             elif asked.path == "/live":
-                self.reply(*self.live(parse_qs(asked.query).get("session", [""])[0]))
+                self.reply(*self.of_session(lambda: session.live(parse_qs(asked.query).get("session", [""])[0])))
+            elif asked.path in ("/session", "/step"):
+                id, agent, after, n, whole = (parse_qs(asked.query).get(k, [""])[0] for k in ("id", "agent", "after", "n", "all"))
+                # The words of these differ from "Not found", which the server from before an update says.
+                self.reply(*self.of_session(lambda: session.whole(id, agent, counted(after)) if asked.path == "/session" else session.step(id, agent, counted(n, -1), whole == "1"),
+                                            "No worker has this session or subagent"))
             elif asked.path in ("/mockups", "/mockup"):
                 task, number, blob = (parse_qs(asked.query).get(k, [""])[0] for k in ("task", "pr", "blob"))
                 if asked.path == "/mockups":
@@ -112,16 +121,16 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)
 
-    def live(self, id):
-        """What a worker does now, for the page alone. An error says nothing more: it could hold a part of what was read."""
+    def of_session(self, find, none="Not found"):
+        """What a worker does or did, for the page alone. An error says nothing more: it could hold a part of what was read."""
         if self.headers.get("Sec-Fetch-Site") != "same-origin":  # another program's page on localhost counts as another website
             return 403, "Not allowed", "text/plain"
         try:
-            found = session.live(id)
+            found = find()
         except Exception as err:
             self.log_error("can't read a session: %s", type(err).__name__)
             return 500, "This session can\u2019t be read now", "text/plain"
-        return (200, json.dumps(found)) if found else (404, "Not found", "text/plain")
+        return (200, json.dumps(found)) if found else (404, none, "text/plain")
 
     def do_POST(self):
         def make():

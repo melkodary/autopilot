@@ -1,8 +1,9 @@
 // What the running worker does now. It asks every 5 seconds while this is on the screen, and changes only the words that differ, so that
 // what is selected stays. None of it is kept in the browser.
-import {chip, clock, count, el, head, panel} from './dom.js'
+import {sessionAt} from './address.js'
+import {chip, clock, count, el, head, icon, link, panel} from './dom.js'
 
-const ASK = 5000
+export const ASK = 5000
 
 // A length of time, to the second while it is short.
 export function lasted(ms) {
@@ -11,7 +12,7 @@ export function lasted(ms) {
 }
 const sofar = from => `for ${lasted(Date.now() - from)}`
 
-function words(e, text) {
+export function words(e, text) {
   if (e.textContent !== text) e.textContent = text
   if (e.hidden !== !text) e.hidden = !text
 }
@@ -28,6 +29,7 @@ function rows(list, items, make, fill) {
   })
 }
 
+export const SECRETS = 'Known kinds of keys are hidden. Others can still show.'
 const QUIET = 'A long command or a long answer is quiet too, so this can be fine. What a command prints shows when it ends.'
 const UNREAD = 'What it does now can\u2019t be read. Claude Code may have changed how it keeps its sessions. The task goes on as usual.'
 
@@ -40,7 +42,7 @@ class Now {
     this.busy = el('div', {}, head('Subagents at work', n), agents)
     this.past = el('div', {}, head('Its last five steps'), steps)
     this.at = panel('now-panel', head('Now', quiet), el('div', {className: 'body stack'}, el('p', {className: 'doing'}, line, long), code, more, note), this.busy, this.past,
-      el('p', {className: 'secrets small soft'}, 'Known kinds of keys are hidden. Others can still show.'))
+      el('div', {className: 'secrets row'}, link('now-whole', sessionAt(session), {className: 'key'}, 'Everything it wrote and ran', icon('go')), el('p', {className: 'grow small soft'}, SECRETS)))
     this.at.ariaLabel = 'What it does now'
     this.at.id = 'now-panel'
     this.at.dataset.session = session  // so that it never looks like the panel of another one

@@ -1,4 +1,5 @@
 // What a worker reported, the same for a night and for the queue.
+import {sessionAt} from './address.js'
 import {progress} from './decisions.js'
 import {draw} from './deck.js'
 import {clock, count, date, el, head, icon, keep, outside, panel, link, say, several} from './dom.js'
@@ -96,9 +97,10 @@ export const runPanels = (t, day) => !t ? [] : [
     ['Led by', t.lead], ['Branch', t.branch && el('span', {className: 'mono'}, t.branch)], ['Changes', t.changed]]))),
   t.agents?.length ? panel('', head('Subagents', count(t.agents.length)), el('ul', {className: 'body stack'}, t.agents.map(a => el('li', {}, a.role, a.on ? el('small', {}, a.on) : null)))) : null]
 
-// The sessions of these runs, each one once: how to open a copy of it, and until when it is there. The first is open, the others are folded.
-const copied = text => navigator.clipboard.writeText(text).then(() => say('Copied. Paste it in a terminal.'), () => say('It couldn\u2019t be copied. Select the command and copy it yourself.'))
+// The sessions of these runs, each one once: the way to all of it, how to open a copy, and until when it is there. The first is open, the others are folded.
+export const copied = text => navigator.clipboard.writeText(text).then(() => say('Copied. Paste it in a terminal.'), () => say('It couldn\u2019t be copied. Select the command and copy it yourself.'))
 const opening = t => el('div', {className: 'body stack'}, el('p', {className: 'mono'}, t.session),
+  t.command ? link(`whole-${t.session}`, sessionAt(t.session), {className: 'key'}, 'Everything it wrote and ran', icon('go')) : null,
   !t.command ? el('p', {className: 'small soft'}, 'Claude Code has deleted it. What it reported and its work are still there.') : [
     el('button', {className: 'key', id: `copy-${t.session}`, onclick: () => copied(t.command)}, 'Copy the command to open a copy'),
     el('pre', {className: 'code', tabIndex: 0, ariaLabel: 'The command'}, t.command),

@@ -151,6 +151,25 @@ dt{color:var(--soft)}dd small,li small{display:block;font-size:12px;color:var(--
 .step .took{white-space:nowrap}
 .secrets{padding:12px 16px}
 
+/* A whole session: a line for each step, which unfolds, and its texts in full. */
+.log>*{border-top:1px solid var(--line)}.log>:first-child{border-top:0}
+.log.only>:not(.wrote){display:none}
+.entry,.entry>summary{display:flex;align-items:center;gap:12px}
+.entry,.entry>summary{min-height:44px;padding:4px 16px}
+details.entry{display:block;min-height:0;padding:0}
+.entry>summary{cursor:pointer;list-style:none}
+.entry>summary:hover,a.entry:hover{background:var(--raised)}
+.entry>summary:focus-visible,a.entry:focus-visible,.earlier:focus-visible{outline-offset:-2px}
+.entry svg{color:var(--soft)}[open]>summary>.turn{rotate:90deg}
+.entry time{flex:none;width:44px}.entry .took{flex:none;text-align:right}
+.entry .blank{flex:none;width:16px}
+.wrote{display:block;padding:12px 16px 12px 88px}.wrote .text{margin-top:2px;max-width:78ch}
+.inside{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0 16px 14px 44px}.inside .code{align-self:stretch}
+.still{padding:10px 16px;background:var(--raised);text-align:center}
+.earlier{display:block;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--line);border-radius:9px 9px 0 0;background:none;color:var(--soft);font-weight:500}.earlier:hover{background:var(--raised)}
+/* It floats over the end of the window, and takes no room. */
+.newer{position:sticky;z-index:1;bottom:64px;display:flex;justify-content:center;height:0}.newer .act{flex:none;box-shadow:0 6px 24px var(--shadow)}
+
 /* How a task is: a word in the state's colour. And what type it is, in the type's own colour. */
 .chip,.kind,.tag{flex:none;display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:var(--raised);font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;overflow-wrap:normal}
 .live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
@@ -355,6 +374,7 @@ label.line{font-weight:400;cursor:pointer}label.line:hover{background:var(--rais
   h1{font-size:22px}
   .lead,.running{padding:14px}
   .running .held{flex-wrap:wrap;padding-right:0}.running button.line{flex-basis:100%}.running .held>.key{margin:0 16px 12px 44px}
+  #copy-command{margin-left:0}.wrote{padding-left:16px}.inside{padding-left:16px}.entry,.entry>summary{gap:10px;padding-left:12px;padding-right:12px}
   .step:has(.who){flex-wrap:wrap}.step .who{flex-basis:100%}
   .card{padding:14px 14px 16px}.card h1{font-size:20px}
   #members .held{flex-wrap:wrap}#members .line{flex-basis:calc(100% - 44px)}#members .line>.grow{flex-basis:170px}#members .key{margin:0 0 10px 68px}
