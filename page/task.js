@@ -2,13 +2,13 @@
 import {ask, editAt, go, here, nightAt, taskAt} from './address.js'
 import {asking, changed, checking, countdown, nights, program, queue, running, trouble, unasked, upNext} from './data.js'
 import {draw} from './deck.js'
-import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
+import {chip, clock, count, date, el, head, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
 import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
 import {move, sentFirst} from './move.js'
-import {details, facts, prLink, report, reported} from './report.js'
-import {find, taskLines, tasksList, tiles} from './side.js'
-import {tag, typeName} from './types.js'
+import {details, facts, prLink, report, reported, runPanels} from './report.js'
+import {find, taskLines, tasksList} from './side.js'
+import {tag} from './types.js'
 
 const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.', '/run': 'It is running now.',
   '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under \u201cRecently done\u201d now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
@@ -78,24 +78,25 @@ const tools = t => el('div', {className: 'row'},
 const oneAtATime = t => running(queue).length && (t.ready || queue.paused.some(p => p.id === t.id)) ? `You can run it once \u201c${running(queue)[0].name}\u201d has ended or is paused. Only one task runs at a time.` : ''
 const note = text => text ? el('p', {className: 'small soft'}, text) : null
 // A group's tasks in order, and what to know before it runs.
-const inside = t => !t.group ? null : [t.warnings?.length ? panel('alert wide body stack', t.warnings.map(w => el('p', {className: 'small'}, w))) : null,
-  panel('wide', el('div', {className: 'head'}, el('h2', {}, 'In this order'), el('span', {className: 'count'}, t.group.length)),
+const inside = t => !t.group ? null : [t.warnings?.length ? panel('alert body stack', t.warnings.map(w => el('p', {className: 'small'}, w))) : null,
+  panel('', head('In this order', count(t.group.length)),
     el('ol', {className: 'lines'}, t.group.map((m, i) => el('li', {}, el('div', {className: 'line'}, el('span', {className: 'n'}, i + 1),
-      el('span', {className: 'grow'}, el('b', {}, m.name), tag(m.type, 'after'), el('span', {className: 'under small soft', dir: 'auto'}, m.task)), el('span', {className: 'small soft'}, m.led))))))]
+      el('span', {className: 'grow'}, el('span', {className: 'name'}, el('b', {}, m.name), tag(m.type)), el('span', {className: 'under small soft', dir: 'auto'}, m.task)), el('span', {className: 'mono soft'}, m.led))))))]
 
-const about = (t, state, next) => panel('wide body', facts([['State', state], ['Goes on', next], ['Type', typeName(t.type)], ['Repo', t.repo], ['Led by', t.led],
+const about = (t, state, next) => panel('body', facts([['State', state], ['Goes on', next], ['Repo', t.repo], ['Led by', t.led],
   ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
   ['Sources', t.sources?.length ? t.sources.map((s, i) => el('div', {className: 'mono'}, /^https?:/.test(s) ? outside(`source-${i}`, s, 'link', s) : s)) : null]]))
 const id = t => t.id ?? t.task
 // Whether this is what was opened: by a group's address, or by that of one of its tasks.
 const opened = (asked, t) => asked === id(t) || !!asked && queue.inside?.[asked] === id(t)
-const lead = (t, word, tone, ...more) => el('div', {className: 'wide stack'},
-  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led, typeName(t.type)].filter(Boolean).join(' \u00b7 ')), opened(asking, t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : opened(unasked, t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
+const lead = (t, word, tone, ...more) => panel('lead stack',
+  el('div', {className: 'row'}, chip(word, tone), tag(t.type), el('span', {className: 'mono soft'}, [t.repo, t.led].filter(Boolean).join(' \u00b7 ')), opened(asking, t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : opened(unasked, t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
   title(t.name), ...more)
 const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : null
 // The runs of this task that the nights still hold, the latest first.
+const runs = id => (nights || []).flatMap(n => n.tasks).filter(t => t.task === id || t.tasks_of?.includes(id)).sort((a, b) => b.from - a.from)
 function ran(id) {
-  const all = (nights || []).flatMap(n => n.tasks).filter(t => t.task === id || t.tasks_of?.includes(id)).sort((a, b) => b.from - a.from)
+  const all = runs(id)
   return all.map(t => all.length > 1 ? details({...t, id: t.from}, `Run of ${date(t.from)}, ${clock(t.from)}`, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed]) : details(t))
 }
 
@@ -105,7 +106,7 @@ const SCREENS = {
     const s = sentParts(t)
     return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key')), note(s.foot)), report(reported(t), ran(t.id))]
   },
-  needs: n => [lead(n, n.kind), panel('alert wide body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'big'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
+  needs: n => [lead(n, n.kind), panel('alert body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'mid'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
     n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, n.sent ? el('p', {className: 'small red'}, failed(n)) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
     n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id)), n.group ? breakUp(n) : null] : null, refusal(n.id)),
@@ -120,12 +121,12 @@ const SCREENS = {
   },
   waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t)), inside(t), about(t, t.note), report(ran(t.id))],
   done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? 'soft' : 'green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t)) : null, mergedNote(t.id)),
-    panel('wide body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(reported(t), ran(t.id))]}
+    panel('body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(reported(t), ran(t.id))]}
 
 export function taskScreen(id) {
   // A task that is in a group, or was done in one, is on its group's screen.
   if (!find(id) && queue?.inside?.[id] && find(queue.inside[id])) id = queue.inside[id]
-  const found = find(id), queueLevel = ['Queue', '#queue'], side = [queue ? tasksList(id) : null, tiles('running', 'needs', 'next')]
+  const found = find(id), queueLevel = ['Queue', '#queue'], side = [runPanels(runs(id)[0], true), queue ? tasksList(id) : null]
   if (found) {
     const all = taskLines().map(l => taskAt(l.t.id))
     return {trail: [queueLevel, [found.t.name, taskAt(id)]], main: found.t.changes && queue.sent[id] ? SCREENS.sent(queue.sent[id]) : SCREENS[found.kind](found.t), side, lines: {all, at: all.indexOf(taskAt(id))}}

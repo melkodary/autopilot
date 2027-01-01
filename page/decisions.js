@@ -5,7 +5,7 @@ import {draw} from './deck.js'
 import {chip, clock, el, icon, link, panel, post, put, reading, say, several, since, title, wrong} from './dom.js'
 import {mergedNote, mergeParts} from './merge.js'
 import {prLink} from './report.js'
-import {rows, tiles} from './side.js'
+import {rows} from './side.js'
 import {pauseButton, refusal, sentButtons} from './task.js'
 
 const MARKS = {kept: ['Kept', 'green', 'passed'], change: ['To change', 'amber', 'edit'], changed: ['Changed', 'blue', 'passed'], task: ['In a new task', 'blue', 'go'], open: ['Open', 'soft', 'undecided'], not: ['Not changed', 'red', 'failed']}
@@ -129,7 +129,7 @@ function make(t, n) {
   c.talk = el('div', {className: 'talk body stack'}, el('h2', {className: 'label'}, 'Say how you want it'), c.said, c.field,
     el('div', {className: 'row'}, el('button', {className: 'key', id: 'own', onclick: () => own(c)}, 'Do it like this')))
   c.top = el('div', {className: 'card stack'})
-  c.article = el('article', {className: 'panel wide'})
+  c.article = el('article', {className: 'panel'})
   return c
 }
 
@@ -157,7 +157,7 @@ function buttons(c, m, t) {
 
 // What both screens need: the finished task, or the screen that says why there is none.
 function chosen(id) {
-  const t = finished(id), crumbs = [['Queue', '#queue'], [t?.name || 'A task', taskAt(id)], ['Decisions', decisionsAt(id)]], other = main => ({other: {trail: crumbs, main, side: [tiles()]}})
+  const t = finished(id), crumbs = [['Queue', '#queue'], [t?.name || 'A task', taskAt(id)], ['Decisions', decisionsAt(id)]], other = main => ({other: {trail: crumbs, main, side: []}})
   if (t?.cards) return marks ? {t, crumbs, lines: [decisionsAt(id), ...t.decisions.map((_, i) => decisionsAt(id, i + 1)), decisionsAt(id)]} : other(reading('Decisions', 'Reading what you said of them\u2026'))
   if (!t && (checking() || !nights && !trouble)) return other(reading('Decisions', 'Reading the queue\u2026'))
   return other(wrong(t ? 'Only a finished task that reported decisions has cards for them.' : 'That task isn\u2019t here any more, or isn\u2019t finished.', t ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
@@ -167,7 +167,7 @@ const fresh = (t, n) => t.decisions[n - 1].new && markOf(t.cards, n).mark === 'o
 
 function list(t, at) {
   const change = those(t, 'change').length, current = on => on ? 'true' : null
-  return [panel('', el('div', {className: 'head'}, el('h2', {}, 'Decisions'), el('span', {className: 'small soft'}, `${those(t, ...OPEN).length} open`)), el('ul', {className: 'lines'},
+  return [panel('', el('div', {className: 'head'}, el('h2', {}, 'Decisions'), el('span', {className: 'soft push'}, `${those(t, ...OPEN).length} open`)), el('ul', {className: 'lines'},
     t.decisions.map((d, i) => {
       const [word, tone, what] = MARKS[markOf(t.cards, i + 1).mark]
       return el('li', {}, link(`side-d-${i + 1}`, decisionsAt(t.id, i + 1), {className: 'line', 'aria-current': current(i + 1 === at)}, el('span', {className: `mark ${tone}`}, icon(what), el('span', {className: 'sr'}, word)), el('span', {className: 'grow one-line'}, d.what), fresh(t, i + 1) ? el('span', {className: 'small blue'}, 'New') : null))
@@ -188,7 +188,7 @@ export function cardScreen(id, number) {
   put(c.article, c.top, locked ? null : c.talk,
     el('div', {className: 'ends'}, link('previous', lines[n - 1], {className: 'key'}, icon('back'), 'Previous'), link('next', lines[n + 1], {className: 'key'}, 'Next', icon('go'))))
   return {trail: [...crumbs, [`Decision ${n}`, here]], side, lines: {all: lines, at: n}, main: [
-    el('nav', {className: 'wide strip', ariaLabel: 'All decisions'}, t.decisions.map((x, i) => {
+    el('nav', {className: 'strip', ariaLabel: 'All decisions'}, t.decisions.map((x, i) => {
       const {mark} = markOf(t.cards, i + 1)
       return link(`strip-${i + 1}`, lines[i + 1], {title: x.what, 'aria-current': i + 1 === n ? 'true' : null}, el('i', {className: mark}), el('span', {className: 'sr'}, `Decision ${i + 1}: ${MARKS[mark][0]}`))
     })), c.article]}
@@ -196,7 +196,7 @@ export function cardScreen(id, number) {
 
 const change = (t, c) => el('li', {}, el('span', {className: 'mono small soft'}, c.n), el('span', {className: 'grow'}, el('b', {className: 'text', dir: 'auto'}, c.want), el('span', {className: 'under small soft'}, `Instead of: ${c.d.what}`)),
   link(`change-${c.n}`, decisionsAt(t.id, c.n), {className: 'link', ariaLabel: `Open decision ${c.n}`}, 'Open'))
-const changes = (t, name, tone, list, ...foot) => panel('wide', el('div', {className: 'head'}, el('h2', {}, name), el('span', {className: `count ${tone}`}, list.length)),
+const changes = (t, name, tone, list, ...foot) => panel('', el('div', {className: 'head'}, el('h2', {}, name), el('span', {className: `count ${tone}`}, list.length)),
   el('ul', {className: 'lines send'}, list.map(c => change(t, c))), el('div', {className: 'body stack'}, foot))
 
 let sending = ''  // the task whose changes are being sent, until the queue shows it
@@ -259,14 +259,14 @@ export function changesScreen(id) {
   const screen = (...main) => ({trail: crumbs, side: list(t), lines: {all: lines, at: lines.length - 1}, main})
   if (held(t)) {
     const s = sentParts(t)
-    return screen(el('div', {className: 'wide stack'}, s.state === 'Next' ? null : el('div', {className: 'row'}, chip(s.state, s.state === 'Running' ? 'green' : 'soft')), title(s.name), el('p', {className: 'soft'}, s.text)),
+    return screen(el('div', {className: 'stack'}, s.state === 'Next' ? null : el('div', {className: 'row'}, chip(s.state, s.state === 'Running' ? 'green' : 'soft')), title(s.name), el('p', {className: 'soft'}, s.text)),
       changes(t, 'Changes', 'amber', left, el('div', {className: 'row'}, s.tools), s.foot ? soft(s.foot) : null))
   }
-  if (!left.length && !sent.length) return screen(el('div', {className: 'wide stack'}, title('Nothing to change'), el('p', {className: 'soft'}, still || (t.decisions.length === 1 ? 'You kept its one decision.' : those(t, 'changed').length ? 'You have been through all decisions.' : `You kept all ${t.decisions.length} decisions.`)), mergedNote(id)),
-    t.kind === 'Review' && t.pr ? panel('alert wide body stack', mergeParts(t, prLink(t, 'key')), t.hint ? soft(t.hint) : null) : t.pr ? el('div', {className: 'wide row'}, prLink(t, 'key')) : null)
+  if (!left.length && !sent.length) return screen(el('div', {className: 'stack'}, title('Nothing to change'), el('p', {className: 'soft'}, still || (t.decisions.length === 1 ? 'You kept its one decision.' : those(t, 'changed').length ? 'You have been through all decisions.' : `You kept all ${t.decisions.length} decisions.`)), mergedNote(id)),
+    t.kind === 'Review' && t.pr ? panel('alert body stack', mergeParts(t, prLink(t, 'key')), t.hint ? soft(t.hint) : null) : t.pr ? el('div', {className: 'row'}, prLink(t, 'key')) : null)
   const news = [...new Set(sent.map(c => c.task.id))].map(id => sent.filter(c => c.task.id === id))
   return screen(
-    el('div', {className: 'wide stack'}, title(left.length ? t.sent?.failed ? 'Your changes were not made' : 'What you want changed' : `Your changes are in ${news.length === 1 ? 'a new task' : 'new tasks'}`), t.sent?.failed && left.length ? el('p', {}, failed(t), ' The report you read is from before.') : null,
+    el('div', {className: 'stack'}, title(left.length ? t.sent?.failed ? 'Your changes were not made' : 'What you want changed' : `Your changes are in ${news.length === 1 ? 'a new task' : 'new tasks'}`), t.sent?.failed && left.length ? el('p', {}, failed(t), ' The report you read is from before.') : null,
       left.length ? el('p', {className: 'soft'}, canSend(t) ? `All of it goes to the session that made this, which adds it to the same ${t.pr ? 'PR' : 'branch'}.` : place(t)[0]) : null),
     left.length ? changes(t, 'Changes', 'amber', left, still ? soft(still) : null,
       canSend(t) ? sendParts(t) : [el('div', {className: 'row'}, link('queue-changes', changesAt(id), {className: 'act'}, 'Queue as a new task')), soft('You can read and change the task before you add it.')]) : null,

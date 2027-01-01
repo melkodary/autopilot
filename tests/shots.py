@@ -3,12 +3,12 @@
 
   python3 tests/shots.py                                  the main screens
   python3 tests/shots.py '#queue' '#queue/one-dark'       these screens
-  python3 tests/shots.py '#queue' --js "$('gear').click()"  after this ran on the page. It may use `await`, and
+  python3 tests/shots.py '#queue' --js "$('theme').click()" after this ran on the page. It may use `await`, and
                                                           the page's own questions are answered with yes
   python3 tests/shots.py --file docs/specs/mockups/x.html a file instead of the page, such as a mockup
   python3 tests/shots.py --stay                           no screenshots: only serve the page, to click around in it
 
-Each screen is taken whole, in dark and light and as on a phone. --look takes only some of these. It also says what went
+Each screen is taken whole, in dark and light, and as on a tablet and a phone. --look takes only some of these. It also says what went
 wrong on the page and what sticks out of the screen, and then ends with 1.
 
 Everything is in a temporary folder, with the stand-ins of the tests, so nothing reaches the real queue or Claude.
@@ -33,7 +33,7 @@ from pathlib import Path
 from base import Base
 
 SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
-LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "phone": (375, 812, "dark")}
+LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 QUIET, PATIENCE = 0.4, 20  # seconds without a request until a screen counts as loaded, and until it is given up
 # Chrome gets its commands through 3 and sends its answers through 4.
 PIPED = "import os, sys; os.dup2(int(sys.argv[1]), 3); os.dup2(int(sys.argv[2]), 4); os.execv(sys.argv[3], sys.argv[3:])"

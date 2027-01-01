@@ -23,7 +23,7 @@ system.onchange = drawTheme
 addEventListener('storage', drawTheme)  // changed in another tab
 drawTheme()
 
-$('gear').append(icon('settings'))
+$('add-task').prepend(icon('add'))
 draw()
 load()
 let last = ''
