@@ -246,6 +246,34 @@ class Switch(AutoMerge):
         self.assertEqual([e.get("auto_merge") for e in (self.ledger("claim")[-1], self.ledger()[-1])], [True, True])
         self.assertTrue(self.ui("data.nights()[0]['tasks']")[-1]["auto_merge"])
 
+    def test_it_can_be_turned_off_while_it_runs_or_is_paused(self):
+        self.limit(unreviewed_per_repo=9)
+        for how in ("runs", "paused"):
+            with self.subTest(how):
+                task, off = f"one-{how}", f"actions.ACTIONS['/dont-merge']({ {'task': f'one-{how}'}!r})"
+                self.added(name=how, auto_merge=True)
+                (self.home / "working").unlink(missing_ok=True)
+                ran = self.start("run", task, FAKE="wait")
+                self.addCleanup(ran.communicate)
+                self.addCleanup(ran.terminate)
+                self.wait_for("working")
+                if how == "paused":
+                    self.assertIsNone(self.ui(f"actions.ACTIONS['/pause']({ {'task': task, 'on': True}!r})"))
+                    ran.terminate()
+                    ran.wait()
+                self.assertTrue(self.ui(f"data.queue()[{how!r}][0]['auto_merge']"))
+                self.assertIsNone(self.ui(off))
+                self.assertFalse(self.ui(f"data.queue()[{how!r}][0]['auto_merge']"))
+                self.assertIn("doesn't merge by itself", self.ui(off))
+                if how == "runs":
+                    (self.home / "finish").touch()
+                    ran.wait()
+                    (self.home / "finish").unlink()
+                else:
+                    self.call("run", task, FAKE="done")
+                done = self.ui(f"(lambda r: [r['status'], r['auto_merge'], auto_merge.has_it(r | {{'pr': 'x'}})])(history.last_results()[{task!r}])")
+                self.assertEqual(done, ["done", True, False])
+
     def test_a_worker_cannot_give_it_to_its_own_task(self):
         self.added()
         file = self.home / "queue" / "one-new.toml"

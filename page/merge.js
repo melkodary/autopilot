@@ -5,7 +5,7 @@ import {notMade} from './decisions.js'
 import {itsNext} from './onward.js'
 import {draw} from './deck.js'
 import {el, icon, post, say, upper} from './dom.js'
-import {act, alongside, beside, question, refusal, starting} from './task.js'
+import {alongside, beside, byHand, question, refusal, starting} from './task.js'
 import {unfoldedHere} from './unfold.js'
 /** @import {Pr, Task} from './server.js' */
 
@@ -82,10 +82,7 @@ const byItself = pr => pr.auto === 'failed' ? el('p', {}, el('b', {className: 'a
   : pr.auto === 'now' ? el('p', {}, el('b', {className: 'amber'}, 'Doesn\u2019t merge by itself now: '), pr.text || 'It goes into another PR.')
     : pr.auto ? el('p', {}, program?.auto ? 'Merges by itself once CI passes.' : 'It would merge by itself, but autopilot is switched off.') : null
 /** @param {Task} t @param {Pr} pr */
-const notByItself = (t, pr) => pr?.auto ? el('button', {className: 'key', id: `dont-${t.id}`, onclick: async () => {
-  if (await act('/dont-merge', t.id)) delete prs[t.id]?.auto
-  draw()
-}}, 'Don\u2019t merge by itself') : null
+const notByItself = (t, pr) => pr?.auto ? byHand(t, () => { delete prs[t.id]?.auto; draw() }) : null
 
 const solving = new Set()  // the tasks whose conflicts are being sent to their sessions, until the queue shows them
 const words = {}  // {task: what the owner typed about a conflict that was left to them}

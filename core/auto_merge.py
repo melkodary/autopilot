@@ -43,10 +43,12 @@ def is_on(task, said=None):
 
 
 def mark(tasks):
-    """Notes on each of these whether its switch is on. One in a group keeps its line, but the group has no switch."""
-    said = lines()
+    """Notes on each of these whether its switch is on. One in a group keeps its line, but the group has no switch. One that
+    is paused, or that changes were sent to, goes on as it began."""
+    said, last = lines(), history.last_results()
     for t in tasks:
-        t["auto_merge"] = not t.get("in_group") and is_on(t, said)
+        began = t.get("paused") or t.get("round") and last[t["id"]]
+        t["auto_merge"] = stays(began, said) if began else not t.get("in_group") and is_on(t, said)
     return tasks
 
 
@@ -64,11 +66,12 @@ def turn(name, data, on):
 
 
 def turn_off(name):
-    """For a finished task. Off counts whatever its file says."""
-    result = history.last_results().get(name)
-    if not result or not stays(result, lines()):
+    """For a task that runs, is paused or is finished. Off counts whatever its file says, also for a run that began with it on."""
+    said, result = lines(), history.last_results().get(name)
+    begun = next((c for c in history.left_behind() if c["task"] == name), None) or history.paused().get(name)
+    if not any(e and stays(e, said) for e in (begun, result)):
         raise store.Refused("that task doesn't merge by itself")
-    if is_over(result):
+    if not begun and is_over(result):
         raise store.Refused("its PR is merged or closed already")
     store.append({"type": "auto_merge", "task": name, "on": False, "of": ""})
 

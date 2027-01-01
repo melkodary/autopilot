@@ -42,7 +42,7 @@ Riskiest first.
   pause, a follow-up, and `tidy` for a run that was killed keep what the earlier line had. A worker that edits its task file
   can only turn it off. One that writes the ledger itself is not stopped: this guards against mistakes, as the rule on
   merging does, and is not a sandbox.
-- For a finished task that has not merged, "Don't merge by itself" writes the line with `"on": false`, which always counts.
+- For a task that runs, is paused or is finished and has not merged, "Don't merge by itself" writes the line with `"on": false`, which always counts.
 - A group's form has no switch, and a group has no tag. Its tasks keep their lines, and have the switch again when the
   group is broken up.
 
@@ -103,6 +103,7 @@ With the tests' stand-ins for `gh` and Claude, in `tests/test_auto_merge.py`.
 - [ ] No CI checks, or only a skipped one: merged.
 - [ ] A check that runs, or a result 4 minutes old: not merged, and merged by a later look.
 - [ ] A failed check, a conflict, a draft, a rule against it, a PR not into `main`: no merge, and the page says which.
+- [ ] Turned off while it runs or is paused: no merge after it.
 - [ ] `partial`: no merge.
 - [ ] Switch of the page off, or autopilot stopped itself: no merge.
 - [ ] A task without `auto_merge`, with everything else clean: no merge.

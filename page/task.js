@@ -20,7 +20,7 @@ import {unfoldedHere} from './unfold.js'
 /** @import {Task} from './server.js' */
 
 const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.',
-  '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under \u201cRecently done\u201d now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/dont-merge': 'It waits for you to merge it.', '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
+  '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under \u201cRecently done\u201d now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/dont-merge': 'It will wait for you to merge it.', '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
 const busy = new Set(), refused = {}  // the tasks something is being done with, and why something was refused
 export const starting = new Map()  // the tasks that "Run now" was pressed on, until the queue shows them as running
 
@@ -97,6 +97,9 @@ export const pauseButton = t => {
   const label = t.asked ? 'Don\u2019t pause' : t.pausing ? 'Keep it paused' : 'Pause'
   return button('pause', t, label, () => act('/pause', t.id, !t.asked), 'key', `${label}: ${t.name}`)
 }
+// Turns off that it merges by itself. Before a task runs, its form does that.
+/** @param {Task} t @param {() => void} [then] */
+export const byHand = (t, then) => t.auto_merge ? el('button', {className: 'key', id: `dont-${t.id}`, ariaDisabled: busy.has(t.id) ? 'true' : null, onclick: async () => { if (await act('/dont-merge', t.id)) then?.() }}, 'Don\u2019t merge by itself') : null
 /** @param {Task} t */
 const runButton = (t, label = 'Run now', className = 'act') => starting.has(t.id) ? spinning(t, 'Starting\u2026')
   : el('button', {className, id: `run-${t.id}`, ariaDisabled: busy.has(t.id) ? 'true' : null, onclick: () => runNow(t)}, icon('run'), label)
@@ -123,7 +126,7 @@ const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?
 const tools = (t, ...links) => el('div', {className: 'row'}, t.group ? links : null,
   t.able || starting.has(t.id) ? runButton(t, 'Run now', t.group && links.length ? 'key' : 'act') : null, editLink(t, 'Edit', 'key'),
   t.ready && queue.tonight.findIndex(x => x.id === t.id) > sentFirst() ? button('top', t, 'Move to the top', () => move(t.id, 0)) : null,
-  t.group ? breakUp(t) : button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), t.group ? null : links, refusal(t.id))
+  t.group ? breakUp(t) : button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), t.group ? null : links, queue.paused.some(p => p.id === t.id) ? byHand(t) : null, refusal(t.id))
 // What runs now, next to which this one can.
 /** @param {Task} t */
 export const beside = (t, can = 'You can run this one') => {
@@ -190,7 +193,7 @@ const needed = (n, ...links) => [n.ask ? [el('p', {className: 'label amber'}, 'I
 /** @param {Task} t @param {boolean} [pausing] @param {any[]} links */
 const sentOn = (t, pausing, ...links) => {  // `pausing` is whether its Pause is beside it already
   const s = sentParts(t)
-  return [el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, pausing ? null : s.tools, prLink(t, 'key'), mockupButton(t), links), note(s.foot)]
+  return [el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, pausing ? null : s.tools, prLink(t, 'key'), mockupButton(t), byHand(t), links), note(s.foot)]
 }
 /** @param {Task} t */
 const gone = t => note(`It can\u2019t be changed while it is paused. ${t.group ? 'Breaking it up' : 'Removing it'} gives up the session, and leaves its branch.`)
@@ -223,7 +226,7 @@ const SCREENS = {
     return [lead(t, state, state === 'Running' ? 'green' : 'soft', sentOn(t, false), brakeMeter(running().find(r => r.id === id(t)))), report(t, reported(t), ran(t.id))]
   },
   needs: n => [lead(n, n.kind, undefined, Array.isArray(n.group) ? said(n, n.task_text) : null), panel('alert body stack', needed(n)), Array.isArray(n.group) ? [itsTasks(n, false, false, true), comesBack(n)] : null, report(n, reported(n), ran(n.id))],
-  running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)), brakeMeter(t),
+  running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), byHand(t), refusal(t.id)), brakeMeter(t),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.' + goOn(t))),
   livePanel(t), inside(t, true), phases(t), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
   paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(beside(t)), gone(t)), inside(t, true), phases(t), about(t, t.note, goesOn(t)), report(t, ran(t.id))],

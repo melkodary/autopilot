@@ -262,7 +262,7 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
 - **What the worker reports doesn't hold it back**, such as a check it didn't run or something it left for you.
 - **Only while autopilot is switched on**, and not after it stopped itself.
 - **Only the page switches it on**, for one task at a time. A new text, type or source switches it off, and "Don't merge by itself" does
-  that for a task that is done. Groups don't have it, nor do research and specs: merging one of those says that you approved it.
+  that for a task that runs, is paused or is done. Groups don't have it, nor do research and specs: merging one of those says that you approved it.
 - You get a notification, and the task says "Merged by itself". Then `main` is pulled as after "Merge".
 
 ## The page
