@@ -131,6 +131,7 @@ const ideasQuery = {queryKey: ['ideas'], queryFn: ({signal}: {signal: AbortSigna
   refetchInterval: ({state}: {state: {data?: Ideas, error: unknown}}) => state.data?.reading && !state.error ? 2 * SECOND : MINUTE}
 /** The specs and research on main. */
 export const useIdeas = () => { useClock(); return useQuery(ideasQuery).data ?? null }
+export const readIdeas = () => client.refetchQueries({queryKey: ['ideas']})
 /** Why they can't be read, or nothing. */
 export const useNoIdeas = () => { const {error} = useQuery(ideasQuery); return error ? error instanceof Refused ? error.message : STOPPED : '' }
 

@@ -1,0 +1,12 @@
+/* A setting and its field. Their names are global, as the tests look for them. */
+.form :global(.setting){display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:60px;padding:10px 16px;border-top:1px solid var(--line)}
+.form :global(.setting>div:first-child){flex:1 1 240px;min-width:0}
+.form :global(.setting .small){font-size:12px}
+.form :global(.setting .value){display:flex;align-items:center;gap:8px;min-width:170px}
+.form :global(.setting input[type=number]){width:80px;font:13px var(--mono);text-align:right}
+.form :global(.setting select){width:150px}
+.form :global(.setting .link){display:block;min-height:28px}
+.form :global(.changed){box-shadow:inset 2px 0 var(--amber)}
+@media(max-width:700px){
+  .form :global(.setting .value){min-width:0}
+}

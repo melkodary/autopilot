@@ -3,7 +3,7 @@
   main .line{flex-wrap:wrap;row-gap:0}
   main .decided-line{flex-wrap:nowrap}
   .meta{order:1;flex-basis:100%;flex-wrap:wrap;gap:0 12px;padding-bottom:4px}
-  .meta .last,.short .last{width:auto;text-align:left}
+  .meta .last{width:auto;text-align:left}
   button.line .meta{padding-left:28px}
 }
 /* Under about 900 px the menu is a row under the top. Under about 700 px the side goes below the main part. */
@@ -25,10 +25,6 @@
   .running .held{flex-wrap:wrap;padding-right:0}.running button.line{flex-basis:100%}.running .held>.key{margin:0 16px 12px 44px}
   #copy-command{margin-left:0}.wrote{padding-left:16px}.inside{padding-left:16px}.entry,.entry>summary{gap:10px;padding-left:12px;padding-right:12px}
   .step:has(.who){flex-wrap:wrap}.step .who{flex-basis:100%}
-  .card{padding:14px 14px 16px}.card h1{font-size:20px}
   #members .held{flex-wrap:wrap}#members .line{flex-basis:calc(100% - 44px)}#members .line>.grow{flex-basis:170px}#members .key{margin:0 0 10px 68px}
-  .ran{flex-wrap:wrap}.ran .when{order:1;flex-basis:100%}
-  .setting .value{min-width:0}
-  .open-session .whose,.open-session .meta .last{width:auto}
   .when .inside{padding-left:16px}
 }

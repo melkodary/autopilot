@@ -36,7 +36,6 @@ aside .line{min-height:40px;gap:10px}
 .n{flex:none;min-width:18px;font:12px var(--mono);color:var(--soft)}
 .meta{flex:none;display:flex;align-items:center;gap:12px;color:var(--soft)}
 .meta .last{width:140px;text-align:right}.meta .last:empty{display:none}
-.short .last{width:84px}
 .movable{background:var(--panel)}
 /* The phases of a task, and the agents that work on each. */
 .phase{padding:14px 16px}

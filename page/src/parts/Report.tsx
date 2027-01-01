@@ -46,7 +46,7 @@ function decisions(t: Decided): Part | null {
 
 const WORDS: Record<string, string> = {Done: 'green', Question: 'amber', 'Partly done': 'soft', 'Back in line': 'soft'}
 const Commit = ({pr, sha}: {pr: string | null, sha: string}) => pr ? <Outside id={`commit-${sha}`} to={`${pr}/commits/${sha}`} className="link mono">{sha.slice(0, 7)}</Outside> : <span className="mono">{sha.slice(0, 7)}</span>
-const SectionFold = ({t, s}: {t: Decided, s: Section}) => <Fold of={`${t.id}-${s.id}`} name={s.name} what="dot" title={s.name}
+const SectionFold = ({t, s, of}: {t: Decided, s: Section, of: string | number}) => <Fold of={`${of}-${s.id}`} name={s.name} what="dot" title={s.name}
   note={<>{typeName(s.type) ? <span className="soft">{typeName(s.type)} · </span> : null}<span className={WORDS[s.word] || 'red'}>{s.word}</span></>}>
   {s.built ? <p>{s.built}</p> : null}
   {s.unmarked ? <p className="small amber">It says it is done, but no commit on the branch is marked as this task’s.</p> : null}
@@ -64,11 +64,11 @@ function conflicts({conflicts: list}: Decided) {
     ...yours.length ? [<Point key="wait" what="dot" tone="soft" text="Nothing was merged or pushed yet. That waits for what you decide." />] : []])
 }
 
-/** What the worker reported. */
-export const reported = (t: Decided): (Part | null)[] => [
+/** What the worker reported. `of` tells its folded tasks apart from those of another run. */
+export const reported = (t: Decided, of: string | number = t.id): (Part | null)[] => [
   conflicts(t),
   ofPoints('left', 'Left for you', t.left.length, t.left.map((l, i) => <Point key={i} what="todo" tone="soft" text={l} />)),
-  t.sections?.length ? {what: 'tasks', name: 'Tasks', count: t.sections.length, inside: t.sections.map(s => <SectionFold key={s.id} t={t} s={s} />)} : null,
+  t.sections?.length ? {what: 'tasks', name: 'Tasks', count: t.sections.length, inside: t.sections.map(s => <SectionFold key={s.id} t={t} s={s} of={of} />)} : null,
   !('group' in t && t.group) && 'next' in t && offered(t).length ? null : decisions(t),  // else the offer has them
   ofPoints('changes', 'What changed', t.changes.length, t.changes.map((c, i) => <Point key={i} what="dot" tone="soft" text={c} />)),
   checks(t),

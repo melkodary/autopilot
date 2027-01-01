@@ -1,0 +1,5 @@
+/* The short lists of the overview. */
+.short :global(.last){width:84px}
+@media(max-width:1100px){
+  .short :global(.last){width:auto;text-align:left}
+}
