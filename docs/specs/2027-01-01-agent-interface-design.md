@@ -1,6 +1,6 @@
 # One interface to the agent, with Claude Code behind it
 
-**Status:** draft of 1 January 2027, not approved and not built.
+**Status:** approved by the owner on 2 January 2027, with the assumptions as written. Not built yet.
 
 Others may want to run autopilot through an AI gateway, or later with another provider. Autopilot never calls a model: it starts
 an agent's command line (`claude -p`) and relies on its sessions, hooks and files. What it knows of those is spread over a
@@ -30,7 +30,7 @@ Riskiest first.
 |---|---|---|---|
 | 1 | A worker whose use can't be read for 10 minutes is stopped and counts as failed. In the conversation it was to be paused | A paused one goes on by itself, and would run another 10 minutes without a brake, again and again. Two failures in a row already stop autopilot and tell you | It pauses until you run it again. The next tasks still start, each for 10 minutes |
 | 2 | "I have no plan" is a setting, and isn't noticed by itself | Claude Code gives the same answer without a plan as when it is signed out ([tried](#what-was-tried)). Guessing would drop your limits whenever you are signed out | Nothing else tells the two apart today |
-| 3 | The screens that show what a worker wrote and ran go on reading Claude Code's files directly | They are over 700 lines about one format. A second agent first has to show what it keeps at all | A much larger change, designed for a format nobody has seen yet |
+| 3 | The screens that show what a worker wrote and ran go on reading Claude Code's files directly | They are over 600 lines about one format. A second agent first has to show what it keeps at all | A much larger change, designed for a format nobody has seen yet |
 | 4 | Claude Code goes on making the worktree of a new task | It may do more than `git worktree add`, such as copying files that git ignores. Doing it ourselves could change what workers find | Autopilot makes each worktree, as it does for stacked tasks. Then that has to be compared first |
 | 5 | Your own sessions get no such check. The brake passes them over if their use can't be read, as now | The format is the same, so a worker finds out soon | `watch` needs a rule for which quiet session is a fault |
 
@@ -66,6 +66,8 @@ Riskiest first.
 - **One that isn't five numbers above 0 is passed over**, and the built-in ones decide. A slip there must not switch the brake off.
 - A model that no name fits counts as the dearest, as now.
 - They also hold for what the page says a question or a follow-up costs to begin (`follow_up.reading`).
+- `SHORT_PRICES` is used only when the built-in table gave the price. It must not replace one of the owner's.
+- `brake.Meter`, `costs.py` and `page/spent.py` take the `prices` from `store.load_config()`.
 
 ## How it is built
 
@@ -76,19 +78,25 @@ Do it in this order, with a commit for each, so that the review can look at the 
 **`core/agent.py`** has the interface, and nothing about Claude:
 
 - `Request`: `id, session, subagent, at, model, input, cache_write, cache_write_long, cache_read, output, fast, cost`. `subagent` is empty for the main
-  session. `cost` is in dollars if the agent says it, else `None`. `cache_write` is without `cache_write_long`.
+  session. `cost` is in dollars if the agent says it, else `None`. `cache_write` is without `cache_write_long`, so the ledger's `write` is the two
+  added, and its `write_1h` is `cache_write_long`.
+- `Total`: `cost, least, models`. What the agent itself said a session had cost, up to some moment. `least` is true if that leaves out a model.
+  `models` is `{model: {"cost", "in", "write", "write_1h", "read", "out"}}`, by the names that the ledger uses.
+- `File`: `began, told, requests, odd`, what one file of a session says, as `costs.File` does now. `told` is a list of `(when, Total)`, `requests` a list of
+  `Request`, one for each line that has one, and `odd` the times of the answers whose tokens can't be read.
+- `Subagent`: `about, file`, as `costs.Agent` is now.
 - `Result`: `report, models, cost, error, paused, lost, gone, limited, resets`. `resets` is when the limit in the error resets, or `None`. The four before it are
-  true or false, and several can be true at once. `lost` is any answer of a resumed worker that isn't JSON. `gone` is only the text "No conversation found".
+  true or false, and several can be true at once. `lost` is an answer of a resumed worker that isn't JSON, or one whose `stop_reason` is `tool_deferred_unavailable`, which is JSON. `gone` is only the text "No conversation found".
 - `Agent`, an abstract class. What is **required** is abstract, so an agent without it can't be made:
 
 | Method | Gives | Today in |
 |---|---|---|
 | `work(job)`, `ask(job)` | the command for a worker, and for a question about a decision | `worker.launch`, `asking.run` |
-| `env()` | the environment for it | `shell.clean_env` |
+| `env(worker=False)` | the environment for it. For a worker also the hour that agents in the background get | `shell.clean_env`, and `WAIT` in `worker.launch` |
 | `result(out, err, code, resumes)` | a `Result` | `worker.launch`, `asking.run`, `USAGE_LIMIT`, `GONE`, and `reset_time` in `asking.in_words` |
 | `guard(session)` | what blocks merges and pushes to `main`, and pauses. `work` has to use it | `worker.worker_settings` |
 | `runs(command, session)` | whether this line of `ps` is that worker | `worker.stop_session` |
-| `reader()` | an object whose `new(since, session=None)` gives the `Request`s that are new since its last call, of one session or of all | `brake.Meter.read`, `begins`, `look`, `session_of` |
+| `reader()` | an object whose `new(since, session=None)` gives the `Request`s that are new since its last call, of one session or of all. Its `names` is `{session: (title, folder)}`, as far as the lines it read said | `brake.Meter.read`, `begins`, `look`, `session_of`, `transcripts`, `named`, and `peaks.Month.seen` |
 
 - What is **optional** has a default that says nothing is known. For `last_active` that is raising `OSError`, which counts as "they may be working". `None`
   would mean that the owner is away, and tasks would start while they work:
@@ -97,13 +105,14 @@ Do it in this order, with a commit for each, so that the review can look at the 
 |---|---|---|
 | `usage(now)` | `(limits, None)` or `(None, why not)` | `usage.read`, `parse`, `reset_time` |
 | `last_active(since, workers)` | when the owner last used it | `owner.active`, `last_request` |
-| `remembers(session)`, `last_request(session)`, `title(session)` | whether it still has the session, its last `Request`, and its name | `follow_up.remembered`, `reading`, `brake.Others.title` |
+| `remembers(session)`, `last_request(session)`, `title(session)` | whether it still has the session, its last `Request`, and `(title, folder)` | `follow_up.remembered`, `reading`, `brake.Titles` |
+| `recorded(session, subagents=True)` | `(File, [Subagent])`, the oldest first, or `None` if it has no such session. Without `subagents` the list is empty | `costs.read`, `request`, `about`, `files` |
 | `open_sessions()` | `(list, None)` or `(None, why not)` | `sessions.read` |
 | `connected()`, `connect(yes)` | the hook that stops the owner's own sessions | `brake.py`, with `command` and `others` |
 | `knows(model)`, `MODELS`, `EFFORTS`, `PROGRAM` | what can be chosen, and the command that has to be on the `PATH` | `taskfile.py`, `always.on` |
 
-- `of(name="claude")` gives the agent, and imports its module only then.
-- `core/costs.py` has a class `Agent` of its own, which is a subagent. Rename that one to `Subagent`.
+- `of(name="claude")` gives the agent, and imports its module only then. It keeps one instance for each name, as what `title` and `recorded` read is
+  kept in it. Without that, each request of the page would read large files again.
 
 **`core/claude.py`** has `class Claude(Agent)`, which takes over the code named above, with its comments. `TRANSCRIPTS` moves from `owner.py` to
 `transcript.py`, which stays the one place that knows where the files are. `transcript.py` and `claude.py` import neither `brake`, `worker`, `usage`, `owner`
@@ -116,16 +125,36 @@ nor `sessions`. For that, a few names move too:
   `usage.usage` unpack it.
 - `USAGE` and `OWN`, the names of autopilot's own sessions, go from `sessions.py` to `agent.py`.
 
+**Also to move or to change**, or the new `Rules` test fails or a screen breaks:
+
+- `shell.claude()` goes to `claude.py`, as it names `AUTOPILOT_CLAUDE`.
+- `costs.save` asks `recorded()` for each session instead of looking through `TRANSCRIPTS`. `line_of` and `told_alone` take the session, not a path.
+- `page/data.py` reads `sessions.OWN`, which is then in `agent.py`.
+- `brake.connect` in `autopilot.py` and `brake.connected` in `page/climbs.py` become the agent's.
+
 **What stays where it is:**
 
 - `worker.py`: starting the process, the loop that watches it, the time limit, stopping it with what it started, and the ledger.
 - `brake.py`: `PRICES`, `cost(request, prices)`, the 10 minutes, adding up, and what to do then. `Meter` only takes `Request`s. A cost that
-  the agent gives counts before the prices.
+  the agent gives counts before the prices. `called()`, which words a session's name, stays too.
+- `costs.py`: `part`, `more`, `line_of`, `told_alone` and saving to the ledger, which keeps its format. It prices each `Request` with `brake.cost`, and
+  only then keeps the dearest line of each, as `later()` does. `Request`, `File` and `Agent` go from it to `agent.py`, the last as `Subagent`.
 - `usage.py`: the marks, the rate, and what is saved. `sessions.py`: sorting the list out.
 - `agents/guard.py` and `agents/stopped.py`: not touched.
 
+**What reads the files through the brake or `costs.py`** goes through the agent too:
+
+- `page/peaks.py`: `Month` goes. It is a `Meter` with a window of 30 days, and the names come from `meter.reader.names`. A kept name still counts for more
+  than the folder's. `highest()` counts subagents by `Request.subagent`, not by file.
+- `page/climbs.py`: `meter.look()` without a list of files, and `agent.title()` for `brake.Titles`, which moves to `claude.py` with `named`.
+- `page/spent.py`: `agent.recorded()` for `costs.files` and `transcript.of`. Keeping what was read of a file until its size changes moves into `claude.py`.
+- `Meter.look(session=None)` asks its reader. `Meter.used` and `helped` tell subagents apart by `Request.subagent`.
+
 **Rules that are easy to lose in the move:**
 
+- `reader.names` is read from a session's own file only, not from those of its subagents, which have a folder too.
+- `last_request` takes the last answer with its use, also one of `<synthetic>`, as `follow_up.reading` does. `reader` and `recorded` go on as their code does today.
+- `worker.tidy` copies a fixed list of the claim's keys into its result. `agent` is one of them.
 - A request has a line for each part of its answer. The dearest counts, and its time and session are those of the first line that was seen.
 - Of several files, the oldest is read first, or a fork would pay for what it copied.
 - A `lost` follow-up whose text also names a usage limit ends as `limited`, as in `how_it_ended`.
@@ -145,12 +174,16 @@ in `decisions.py`, `asking.py`, `page/cards.py` and `page/nights.py`. They go on
   (`decide`, `after_a_limit`), `pausing.Pause.check`, `asking.full`, `asking.in_words`, `worker.work` and `usage.usage`.
 - No reading because it is off isn't a failed one: nothing is logged, and `unread` stays 0.
 - `usage.usage()` gives `{"live": false, "limits": [], "saved": null, "plan": false}`, and `"plan": true` otherwise. `page/src/screens/room/Room.tsx` shows the sentence only if `plan` is `false`:
-  `useUsage` in `page/src/api/queries.ts` makes up an answer without it when the request is refused. What the screen says of the amber and red marks then goes, also in `may()`.
+  `useUsage` in `page/src/api/queries.ts` makes up an answer without it when the request is refused.
+  The panels in `page/src/parts/Room.tsx` would call empty limits "Usage unknown": `missing()` there looks at `plan === false` first. `Usage` in
+  `page/src/api/server.ts` gets `plan?: boolean`. What the screen says of the amber and red marks then goes, also in `may()`.
 - `save_settings` in `page/actions.py` forgets the kept `/usage` also when this setting changes. Today it does so only for `limits.stop_at_…`.
 
 ### 3. The brake that can't see
 
 - `brake.Worker` remembers whether it read a request with tokens that is no older than this run. It asks this also when reading failed.
+  It notes when this run began by itself, when it is made. Its `since` won't do: it is 0 for a new task and one that goes on, and for a
+  follow-up it can be from before a pause. `Meter` keeps for each request whether it had tokens, as its cost alone doesn't tell.
 - The 10 minutes are `BLIND = float(os.environ.get("AUTOPILOT_BLIND", 600))`, by `time.monotonic()`, so that a sleeping Mac doesn't count.
   It is three times that if the run got no message, which is when it goes on at a step (`kind.message()` is empty).
 - `worker.launch` has to tell it from a `Runaway`, as its result is `failed`.
@@ -170,11 +203,12 @@ The move:
 - [ ] Given the stand-in for Claude, when a new task, a stacked one, one about a fork's PR, a paused one and a question run, then the arguments are the
   same as on `main` before this, apart from session IDs and folders. Write the expected lists out in the test, taken from `main`.
 - [ ] Given a class that has all required methods but `guard`, or all but `reader`, when it is made, then Python refuses with a `TypeError`.
-- [ ] `Rules` has a new test: `TRANSCRIPTS`, `AUTOPILOT_CLAUDE`, `structured_output`, `tool_deferred`, `--resume` and `/usage"` are in no file of `core/` but
+- [ ] `Rules` has a new test: `TRANSCRIPTS`, `CLAUDE_CODE_`, `"cost-state"`, `AUTOPILOT_CLAUDE`, `structured_output`, `tool_deferred`, `--resume` and `/usage"` are in no file of `core/` but
   `claude.py` and `transcript.py`. `always.on` may name `AUTOPILOT_CLAUDE`, which it passes on. It fails on `main` as it is now.
 - [ ] Given a ledger whose lines have no `agent`, when the owner sends changes to a finished task, then its session goes on.
 - [ ] Given a copy that answers a question and ends with other text than JSON, such as "Segmentation fault", then no new copy is made, and the page shows that text.
-- [ ] The tests in `tests/test_brake.py` and `tests/test_page.py` expect the same numbers and times as before. Only how they call the code may change.
+- [ ] The tests in `tests/test_brake.py`, `test_page.py`, `test_costs.py`, `test_peaks.py` and `test_climbs.py` expect the same numbers, names and times as
+  before. Only how they call the code may change.
 
 Without a plan:
 
@@ -196,11 +230,12 @@ The brake:
 ```
 python3 tests/test_autopilot.py Braking Pausing PausingByHand GoingOn Starting Holding Surviving OnAndOff Answers Unanswered Copies
 python3 tests/test_autopilot.py Running AnUpdate Sending Ending Hindered Sessions Session Settings Guard GuardPauses Page
+python3 tests/test_autopilot.py Saving Reading Peaks Climbing
 python3 tests/test_autopilot.py Rules
 python3 tests/shots.py --help
 ```
 
-Then look at "Room to run" and the settings with `shots.py`, and try the guard live as `AGENTS.md` says. CI runs all tests on the PR.
+Then look at "Room to run", the settings, the brake and Statistics with `shots.py`, and try the guard live as `AGENTS.md` says. CI runs all tests on the PR.
 
 ## What was tried
 
@@ -218,7 +253,7 @@ No real gateway was tried.
 ## Out of scope
 
 - A second agent, a setting to choose one, and a list of what an agent can do. With one agent, nothing would use them.
-- What `page/session.py`, `page/inside.py` and `page/spent.py` read, and the command on the page that opens a copy of a session. They only follow `TRANSCRIPTS` and `SETTINGS`.
+- What `page/session.py` and `page/inside.py` read, and the command on the page that opens a copy of a session. They only follow `TRANSCRIPTS` and `SETTINGS`.
 - Measuring the use at a gateway, or with OpenTelemetry.
 - Other words on the page that name Claude.
 
