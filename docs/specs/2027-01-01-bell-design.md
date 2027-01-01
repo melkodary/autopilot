@@ -14,7 +14,7 @@ Riskiest first. The last column says what changes if you disagree.
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
 | 1 | Opening the list marks everything in it as seen. Nothing is marked row by row | You asked for "since I last looked", and that is one mark. What needs you stays under "Needs you" anyway | A row is read once its task is opened, and the list needs "Mark all as read" |
-| 2 | A task has one row: how its latest run ended. A task that runs again has none until that ends | A task can pause many times in a night. Each pause as a row would bury the result | Every ending has its own row, and the count is of endings |
+| 2 | A task has one row: how its latest run ended, also when that run made changes you sent. A task that runs again has none until that ends | A task can pause many times in a night. Each pause as a row would bury the result | Every ending has its own row, and the count is of endings |
 | 3 | A pause counts as new, unless you pressed Pause yourself | You named it. The Mac's notification leaves pauses out, because the task only waits | Pauses are in the list, but not in the count |
 | 4 | Starts, merges and other presses of yours have no row | What runs now is at the top of the page, and the rest you did yourself | Each gets a row that is never counted |
 | 5 | What was seen is kept in `local/`, not in the browser | It then holds in every tab and browser on this Mac | `localStorage`, and a second browser counts everything again |
@@ -73,18 +73,24 @@ the same one.
 | Row | The line under it | Opens |
 |---|---|---|
 | **A task**, with its status as the page names it: Done, Partly done, Question, Failed, Too fast, Hit a usage limit, Stopped, Paused | What the Mac's notification says: the question, what was built, or what went wrong. For a pause: why | The task |
-| **A group**, named "Offline mode, and 2 more". It says Question if one of its tasks has one | "2 done, 1 question" | The group |
-| **Changes you sent**, named "Dark mode: 2 changes" | "1 changed, 1 not changed", or what went wrong | The task they were for |
+| **A group**, named "Offline mode, and 2 more". It says Question if one of its tasks has one | "2 done, 1 question". Without a report: what went wrong, or why it paused | The first of its tasks with a question, else the group |
+| **Changes you sent**, named "Dark mode: 2 changes". It says Done if there is a report, else its status | "1 changed, 1 not changed", or what went wrong, or why it paused | The task they were for |
 | **Autopilot**, Stopped itself | "Two tasks in a row failed." While that still holds, also "Nothing starts until you switch it on." | The night of the last result before it stopped |
 | **One of your sessions**, Stopped, Still going or Using a lot | "Your session." and what it used. For Still going and Using a lot, also what the notification says to do | The notice that has "Let it go on", if the session is still stopped. Else the row is only text |
 
 - **A task's row goes** when the task runs again, and the next ending brings a new one. So the count can go
   down by itself. A pause by you hides the row in the same way.
+- **The same task** means the same task id. Changes you sent run under the id of their task, so their row takes
+  the place of the task's own. A group has an id of its own. When it starts, the earlier rows of the tasks in
+  it go too. One that runs alone after that has its own row again, beside the group's.
+- **Colours** are the page's for each status. Stopped itself, Still going and Using a lot are red, as Stopped is.
+- **A run that was cut off**, such as by a restart of the Mac, gets its row once autopilot finds it. Its time is
+  when that was.
 - **A session has one row**, for the last thing that happened to it. Autopilot has one for each time it
   stopped itself.
 - **A row says what happened, not how it is now.** A question that you answered still says Question. Its
   task's screen says how it is now.
-- **Where a task's row goes:** to `#queue/<task>` if the page still has the task there, which is where you
+- **Where the row of a task, a group or changes goes:** to `#queue/<task>` if the page still has the task there, which is where you
   can answer, review and merge. Else to that run on its night, `#nights/<night>/<n>`. That is needed: the
   queue shows only the last five merged or closed tasks, and the address of an older one says "That task
   isn't in the queue any more".
@@ -96,11 +102,14 @@ the same one.
   them. A row is new if its line comes after that.
 - Opening the list sends how far the list that is shown goes, not "everything until now". What ended in
   between stays new. The number never goes down, so a tab that was open for long can't undo another one.
-- If the file isn't there, the page writes it with how long the ledger is now. If the ledger is shorter than
-  the number, because you put back an old copy, the same happens.
+- If the file isn't there, the page's server writes it with how long the ledger is now, when it starts. So the
+  night after the update counts, also if you don't open the page before it.
+- If the ledger is shorter than the number, because you put back an old copy, the number becomes the ledger's
+  length. A number that a tab sends is never taken as more than that either.
 - **A new line in the ledger**, written by `watch` each time it notifies you of a session: type `brake`, the
-  session, its title, whether it was stopped, goes on or uses a lot, and what it used. The brake comes
-  first: the line is written after the session is stopped, and a line that can't be written stops nothing.
+  session, its title, whether it was stopped, goes on or uses a lot, and what it used. The brake and
+  the notification come first. A line that can't be written is only logged, and the other sessions are still
+  looked at.
 - A session that was stopped before this is built gets no row. Its notice still shows.
 
 ### Between the page and the server
@@ -119,9 +128,11 @@ the same one.
       count and the list has all ten under "Earlier".
 - [ ] Given you looked, when one task ends as done and another with a question, then the count is 2 within ten
       seconds. When you press the bell, then both are under "New", the latest first, and the count is gone,
-      also in another tab. When you open it again, then both are under "Earlier".
+      and within ten seconds in another tab. When you open it again, then both are under "Earlier".
 - [ ] Given a task that paused for a usage limit, then it has a row Paused. When it goes on, then it has none.
       When it is done, then it has one, Done. A task that you paused has none.
+- [ ] Given a group of two tasks that both ended with a question, then it has one row, Question, and pressing it
+      opens the first of them, where it can be answered.
 - [ ] Given two tasks that failed in a row with autopilot on, then there are three rows, with "Stopped
       itself" first, and it opens their night. After you switch autopilot on, its row no longer says that
       nothing starts.
@@ -135,8 +146,8 @@ the same one.
       it is under "New".
 
 **Verify with:** `python3 tests/test_autopilot.py` with the names of the new tests, then
-`python3 tests/shots.py '' '#queue' --js "$('bell').click()"`, if `bell` is the button's id. Then the full
-run in CI.
+`python3 tests/shots.py '' '#queue' --js '$("bell").click()'`, if `bell` is the button's id. The made-up home
+of that script needs a `bell.json` with a low number, or nothing in it is new. Then the full run in CI.
 
 ## Out of scope
 

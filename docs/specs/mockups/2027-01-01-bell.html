@@ -94,7 +94,7 @@ const TONE = {Done: 'green', Question: 'amber', Failed: 'red', Stopped: 'red', '
 // [what happened, to what, when, one line on it, where a press goes ('' is nowhere)]
 const EARLIER = [
   ['Done', 'Reading list', 'Thu 02:14', 'Readers can keep a list of articles for later, and sort it.', 'its task, which is merged by now'],
-  ['Done', 'Dark mode: 2 changes', 'Wed 23:51', '1 changed, 1 not changed', 'the task those changes were for'],
+  ['Done', 'Search page: 2 changes', 'Wed 23:51', '1 changed, 1 not changed', 'the task those changes were for'],
   ['Done', 'Cleaner footer', 'Tue 04:30', 'The footer has three links instead of eleven.', 'that run on its night, because the queue no longer lists the task']]
 const SESSION = ['Stopped', 'Checkout ideas', '02:20', 'Your session. It used $31 of tokens at API prices within 10 minutes, with 24 subagents.', 'the notice at the top of the page, with “Let it go on”']
 const STATES = {
@@ -102,7 +102,7 @@ const STATES = {
     says: 'Next: Export as PDF. Waiting for the 5-hour limit, which resets on Fri 1 Jan, 07:10', stopped: true, used: '86%',
     fresh: [['Paused', 'Export as PDF', '05:48', 'Paused, because the 5-hour limit is 85% used.', 'its task'],
       ['Question', 'Newsletter signup', '04:03', 'Should the signup form ask for a name, or only for an email address?', 'its task, where you answer'], SESSION,
-      ['Question', 'Offline mode, and 2 more', '01:36', '2 done, 1 question', 'the group'],
+      ['Question', 'Offline mode, and 2 more', '01:36', '2 done, 1 question', 'the task in it that has the question, where you answer'],
       ['Done', 'Dark mode', '00:12', 'The page follows the Mac’s dark setting, and a button switches it.', 'its task, where you review the PR']], old: EARLIER},
   itself: {name: 'It stopped itself', about: 'Autopilot’s own stop is a row too. It opens the night, which shows the tasks that failed.',
     says: 'It switched itself off, because two tasks in a row failed. Nothing starts by itself', off: true,
@@ -110,7 +110,7 @@ const STATES = {
       ['Failed', 'Faster images', '03:31', 'the worker gave no report', 'its task'], ['Failed', 'Blog search', '02:02', 'stopped after 4 hours', 'its task']], old: EARLIER},
   none: {name: 'Nothing new', about: 'You looked already. The bell has no count, and the list still has what came earlier.', says: 'Nothing to do', fresh: [], old: EARLIER},
   many: {name: 'After a holiday', about: 'The list scrolls inside itself. Everything new is in it, also when there are more than twenty.', says: 'Nothing to do',
-    fresh: Array.from({length: 24}, (_, i) => [i % 7 === 3 ? 'Question' : i % 5 === 4 ? 'Failed' : 'Done', `Task number ${24 - i}`, `${28 - Math.floor(i / 3)} Dec 0${5 - i % 3}:1${i % 6}`, i % 7 === 3 ? 'Which of the two should it be?' : 'What it built, or what went wrong, in the worker’s own words.', 'its task, or its night']), old: []},
+    fresh: Array.from({length: 24}, (_, i) => [i % 7 === 3 ? 'Question' : i % 5 === 4 ? 'Failed' : 'Done', `Task number ${24 - i}`, `${24 - Math.floor(i / 4)} Dec 0${5 - i % 4}:1${i % 6}`, i % 7 === 3 ? 'Which of the two should it be?' : 'What it built, or what went wrong, in the worker’s own words.', 'its task, or its night']), old: []},
   first: {name: 'The first day', about: 'No task has ended yet.', says: 'Nothing to do', fresh: [], old: []},
   broken: {name: 'Can’t be read', about: 'The count stays what it was when it was last read.', says: 'Nothing to do', fresh: EARLIER.slice(0, 2), old: [], broken: true}}
 
@@ -180,6 +180,7 @@ addEventListener('click', e => {
   if (e.target.closest('.a a')) e.preventDefault()
   if (open && !e.target.closest('#drop, .pick')) toggle(false, false)
 })
+addEventListener('focusout', e => { if (open && e.target.closest('#bell') && e.relatedTarget && !e.relatedTarget.closest('#bell, .pick')) toggle(false, false) })
 addEventListener('keydown', e => { if (e.key === 'Escape' && open) { e.preventDefault(); toggle(false) } })
 draw()
 </script>
