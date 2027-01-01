@@ -1,4 +1,5 @@
 // The whole queue, in groups.
+import {brakePanel} from './brake.js'
 import {checking, countdown, nights, program, queue, running, trouble, upNext} from './data.js'
 import {taskAt} from './address.js'
 import {draw} from './deck.js'
@@ -104,7 +105,7 @@ function group(kind, name, list) {
 }
 
 export function queueScreen() {
-  const screen = main => ({trail: [['Queue', '#queue']], main, side: [choosing() ? aboutGroups() : quickPanel(), roomPanel()]})
+  const screen = main => ({trail: [['Queue', '#queue']], main, side: [choosing() ? aboutGroups() : quickPanel(), roomPanel(), brakePanel()]})
   if (!queue) return screen(checking() ? [title('Queue'), blank()] : wrong(trouble ? 'The queue can\u2019t be read now.' : 'There is no queue.'))
   const groups = rows(queue), size = inLine(groups).length, everything = Object.values(groups).flat()
   if (!everything.length) return screen(reading('The queue is empty', HOW_TO_ADD))

@@ -1,4 +1,5 @@
 // The overview: what runs, what needs you and what is next.
+import {brakePanel} from './brake.js'
 import {queue, trouble} from './data.js'
 import {HOW_TO_ADD, ago, count, el, head, icon, label, link, panel, several, title} from './dom.js'
 import {lateOnes} from './ideas.js'
@@ -37,5 +38,5 @@ function next({next: list, paused, waiting, ready, ...rest}) {
 export function home() {
   const q = queue && rows(queue)
   return {main: [title('Overview', 'sr'), ...(q ? [runningPanel(q.running, true), needs(q.needs), next(q)] : trouble ? [] : [blank()])],
-    side: [quickPanel(), roomPanel(), donePanel()]}
+    side: [quickPanel(), roomPanel(), brakePanel(), donePanel()]}
 }

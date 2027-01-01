@@ -68,7 +68,7 @@ export interface Night { id: string, label: string, headline: string, summary: s
 
 export interface Program {
   on: boolean, kind: string, text: string, starts: number | null, running: string[] | null, auto: boolean
-  stopped_sessions: {session: string, title: string, used: string}[]
+  stopped_sessions: {session: string, title: string, used: string, why: string, at: number, dollars?: number, agents?: number, helped?: number}[]
 }
 
 export interface Usage {

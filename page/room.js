@@ -1,4 +1,5 @@
 // How much of your Claude plan is used, and where tasks stop starting and pause.
+import {brakeBars, brakeDoes} from './brake.js'
 import {countdown, program, queue, running, settings, upNext, usage} from './data.js'
 import {el, head, icon, link, panel, title} from './dom.js'
 import {markField, markProblem} from './quick.js'
@@ -26,6 +27,8 @@ export const roomPanel = () => limits('Room to run', link('room-open', '#room', 
 // Beside the settings: each limit with its marks, as they are saved.
 export const marksPanel = () => limits('Where the marks are now', null, marks)
 
+export const allSettings = () => panel('', link('marks', '#settings', {className: 'line soft'}, el('span', {className: 'grow'}, 'All settings'), icon('go')))
+
 // Whether a task may start now, and if not, what holds it. Green only while the next one counts down or a task runs.
 function may() {
   if (!program || !usage) return null
@@ -51,7 +54,7 @@ export function roomScreen() {
   const now = may()
   return {trail: [['Room to run', '#room']],
     side: [now ? panel('body stack', el('p', {className: 'row'}, el('span', {className: `dot ${now[0]}`}), el('b', {style: 'font-weight:600'}, now[1])), now[2] ? el('p', {className: 'soft'}, now[2]) : null) : null,
-      panel('', link('marks', '#settings', {className: 'line soft'}, el('span', {className: 'grow'}, 'All settings'), icon('go')))],
+      brakeDoes(), allSettings()],
     main: [
       el('div', {className: 'stack'}, title('Room to run'), el('p', {className: 'soft'}, 'How much of your Claude plan is used. No new task starts past the ', el('span', {className: 'amber'}, 'amber'), ' mark, and a running task pauses at the ', el('span', {className: 'red'}, 'red'), ' one.'),
         last() ? el('p', {}, last()) : null),
@@ -61,5 +64,6 @@ export function roomScreen() {
         meter(l, 'thick'),
         el('div', {className: 'row marks'}, markField(START[l.key], 'Start below', '') || el('span', {className: 'soft'}, el('i', {className: 'mark-of'}), `Starts below ${l.stop}%`),
           markField(PAUSE[l.key], 'Pause at', 'pause') || (PAUSE[l.key] ? null : el('span', {className: 'small soft'}, 'A running task is not paused for this limit.'))),
-        markProblem(START[l.key]), markProblem(PAUSE[l.key])))]}
+        markProblem(START[l.key]), markProblem(PAUSE[l.key]))),
+      brakeBars()]}
 }
