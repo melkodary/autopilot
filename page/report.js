@@ -112,7 +112,13 @@ export function liveReport(t, ...parts) {
   lasting ??= panel('report', el('div'), el('div'))
   const at = lasting.lastElementChild
   for (const [k, v] of Object.entries(pane)) at.setAttribute(k === 'className' ? 'class' : k, v)
-  put(at, open.inside)
+  // A list of facts changes row by row, so that the time that goes by doesn't take a selection in another row.
+  const inside = [open.inside].flat(), list = at.firstElementChild
+  if (list?.tagName === 'DL' && inside[0]?.tagName === 'DL') {
+    put(list, [...inside[0].children])
+    inside[0] = list
+  }
+  put(at, inside)
   put(lasting, strip, at)
   return lasting
 }

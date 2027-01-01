@@ -177,7 +177,7 @@ function tabs(t) {
   const list = facts([['Started', `${date(t.from)}, ${clock(t.from)}, ${since(t.from)} ago${now?.by_hand ? ', by hand' : ''}`], ['Runs next to', by.length ? by : null],
     ...runList(run).filter(([name]) => name !== 'Ran'), ...written(t)])
   const live = livePanel(t)
-  return liveReport(t, live && part('now', 'Now', '', [live]), part('details', 'Details', earlier.length ? earlier.length + 1 : '', [list, ...earlier.map(folded)]))
+  return liveReport(t, live && part('now', 'Now', '', [live]), part('details', 'Details', '', [list, ...earlier.map(folded)]))
 }
 
 // What a task needs the owner for, and what can be done about it. `links` go beside its buttons.

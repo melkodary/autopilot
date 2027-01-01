@@ -207,6 +207,12 @@ need(['Started', 'Repo', 'Led by', 'Branch', 'Sources'].every(n => names().inclu
 need(new Set(names()).size === names().length && !names().includes('Ran') && !names().includes('State'), `something is said twice: ${names()}`)
 await fresh()
 need(text('[aria-selected=true]') === 'Details', 'the chosen tab did not stay')
+const branch = [...document.querySelectorAll('#tab-panel dd')].find(d => d.textContent.startsWith('worktree-')), real = Date.now, said = text('#tab-panel dd')
+getSelection().selectAllChildren(branch)
+Date.now = () => real() + 61000
+await import('/deck.js').then(d => d.draw())
+Date.now = real
+need(text('#tab-panel dd') !== said && getSelection().toString() === branch.textContent, 'the time that goes by takes the selection')
 const asked = () => performance.getEntriesByType('resource').filter(r => r.name.includes('/live?')).length, before = asked()
 await new Promise(done => setTimeout(done, 5500))
 need(asked() === before, 'it asks what the task does while that is not on the screen')

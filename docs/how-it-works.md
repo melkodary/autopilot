@@ -266,7 +266,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - It reads your usage from `claude /usage`, and shows what the last run saved when it can't.
 - It starts again by itself when its Python files change, once the requests it is answering are done, or after a minute.
   Until you refresh, an open tab keeps the old version and says that there is a new one.
-- Run details, on a night's task and on the same task in the queue, show the cost, the subagents and why the work was split that way. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All
+- Run details, on a night's task and on the same task in the queue ("Details" while it runs), show the cost, the subagents and why the work was split that way. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All
   of it stays when Claude Code deletes the session, because autopilot saves the numbers when a run ends. "About" means that autopilot
   counted the cost itself, as for a run that was killed, and "At least" that Claude Code didn't know every price. The page keeps the
   latest 14 nights, so a task that last ran before them shows none.
