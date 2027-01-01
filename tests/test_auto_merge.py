@@ -212,6 +212,22 @@ class MergesByItself(AutoMerge):
         self.rewrite(lambda e: e | {"pr": other} if e["type"] == "result" else e)
         self.held("not the PR of this task")
 
+    def test_a_worker_that_ended_on_the_branch_of_somebody_else_is_held(self):
+        """It only looked at their PR, which is then the PR of the branch its worktree is on, at the same commit."""
+        other = "https://github.com/o/one/pull/2"
+        self.git("one", "push", "-q", "origin", f"{self.branch}:refs/heads/theirs")
+        self.prs({PR: [self.branch, "OPEN"], other: ["theirs", "OPEN"]})
+        self.rewrite(lambda e: e | {"pr": other, "branch": "theirs"} if e["type"] == "result" else e)
+        self.held("another branch than")
+
+    def test_an_earlier_attempt_s_branch_counts_as_its_own(self):
+        line = next(e for e in self.ledger("claim") if e["task"] == "t")
+        self.ui(f"store.append({line | {'branch': 'worktree-later', 'run': 'later'}!r})")
+        line = self.ledger()[-1]
+        self.ui(f"store.append({line!r})")
+        self.ages(6)
+        self.assertEqual(len(self.look()), 1)
+
     def test_a_fork_with_the_same_branch_name_is_held(self):
         fork = "https://github.com/o/one/pull/9"
         self.prs({fork: [self.branch, "OPEN"]})
@@ -319,6 +335,9 @@ class Switch(AutoMerge):
         ran = self.work(PR=other)
         self.assertEqual((ran["task"], ran["branch"], ran["pr"]), ("one-new", "mine", mine))
         self.ages(6)
+        self.assertEqual(self.look(), [])  # its worktree is on "mine", but autopilot didn't make that branch
+        self.assertIn("another branch than", self.ui("auto_merge.about(store.load_config(), 'one-new')")["why"])
+        self.rewrite(lambda e: e | {"branch": "mine"} if e["type"] == "claim" and e["task"] == "one-new" else e)
         self.assertEqual([t for t, _ in self.look()], ["one-new was merged by itself"])
         prs = json.loads((self.home / "prs.json").read_text())
         self.assertEqual((prs[mine][1], prs[other][1]), ("MERGED", "OPEN"))

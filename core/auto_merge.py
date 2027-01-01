@@ -1,7 +1,8 @@
 """A task that merges by itself: its switch, and the look that merges its PR once CI is through.
 
 What merges is the PR of the task's own branch, while that is still at the commit the task ended on. The worker's report has no
-say in it: worker.py takes the branch of such a task from its worktree, and its PR from GitHub.
+say in it: worker.py takes the branch of such a task from its worktree, and its PR from GitHub. A worker can switch its worktree
+to the branch of somebody else, so only a branch that autopilot made for the task counts.
 
 The switch is a line in the ledger, {"type": "auto_merge", "task", "on", "of"}, and not a field of the task file, which a worker could
 write. `of` says which text it was switched on for, so a changed task has it off. Only the page switches it on. The claim of a run
@@ -106,6 +107,8 @@ def needs_you(config, result, pr):
         return "You sent something to its session after it was done."
     if not pr["can"]:
         return None
+    if result["branch"] not in {c["branch"] for c in store.events("claim") if c["task"] == result["task"]}:
+        return "It ended on another branch than the one autopilot made for it."
     found = github.find_pr(Path(config["root"]) / result["repo"], result["branch"])  # none from a fork
     if not found:
         return "No PR of this task\u2019s own branch was found on GitHub."
