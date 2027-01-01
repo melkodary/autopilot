@@ -8,7 +8,12 @@ import {changes} from './settings.js'
 const sent = {}, problems = {}, typed = {}  // what is on its way for each setting, why a field's was refused, and what is typed in a field
 let sending = Promise.resolve()
 
-export function forgetProblems() { for (const id of Object.keys(problems)) delete problems[id] }
+const forget = () => { for (const id of Object.keys(problems)) delete problems[id] }
+// Going to another screen also leaves the field that is typed in. Not every browser says so.
+export function leaveFields() {
+  forget()
+  for (const id of Object.keys(typed)) setTimeout(() => commit(id.slice('mark-'.length)))
+}
 export const typedMarks = () => Object.keys(typed).length > 0
 
 // The setting as it is now, with what is on its way or only changed on the settings screen.
@@ -19,14 +24,17 @@ export function now(key) {
 
 // One after the other, as whether one is refused may depend on the one before it.
 function save(key, value, field) {
-  const mine = sent[key] = {value}, at = here
+  const mine = sent[key] = {value}, at = field ? '#room' : here
   delete problems[field]
   draw()
   sending = sending.then(async () => {
     const problem = await post('/settings', {[key]: value})
     if (sent[key] === mine) delete sent[key]
-    if (!problem) settled({[key]: value})
-    else if (field && here === at) problems[field] = problem
+    if (!problem) {
+      settled({[key]: value})
+      forget()  // a mark may have been refused for what the other one was
+    }
+    if (problem && field && here === at) problems[field] = problem
     if (!problem || !field || here !== at) say(problem ? `Not saved. ${problem}` : 'Saved.')
     draw()
     if (!problem) load()
@@ -49,22 +57,25 @@ function control(key, name) {
 export const quickPanel = () => settings && panel('quick', head('Quick controls', link('all-settings', '#settings', {className: 'push'}, 'All settings')),
   el('ul', {className: 'lines'}, QUICK.map(([key, name]) => control(key, name))))
 
+function commit(key) {
+  const id = `mark-${key}`
+  if (!(id in typed)) return
+  const text = typed[id].trim(), value = text === '' || isNaN(text) ? null : +text
+  delete typed[id]
+  if (value !== now(key)?.value) return save(key, value, id)
+  delete problems[id]
+  draw()
+}
+
 // A mark on the card of a limit. It is sent when it is left, or with Enter.
 export function markField(key, name, className) {
   const s = now(key), id = `mark-${key}`
   if (!s) return null
-  function send(e) {
-    const text = e.target.value.trim(), value = text === '' || isNaN(text) ? null : +text
-    if (!(id in typed)) return
-    delete typed[id]
-    if (value === s.value) return draw()
-    save(key, value, id)
-  }
   return el('label', {className: 'mark-field'}, el('i', {className: `mark-of ${className}`}), el('span', {className: 'soft'}, name),
     el('input', {id, type: 'text', inputMode: 'numeric', autocomplete: 'off', className: 'mono', disabled: s.unsaved, defaultValue: s.value ?? '', value: typed[id] ?? s.value ?? '', 'aria-describedby': problems[id] ? `${id}-problem` : null,
-      oninput: e => { typed[id] = e.target.value }, onkeydown: e => { if (e.key === 'Enter') send(e) },
+      oninput: e => { typed[id] = e.target.value }, onkeydown: e => { if (e.key === 'Enter') commit(key) },
       // Drawing the page again takes the focus from it for a moment. That isn't leaving it.
-      onblur: e => setTimeout(() => { if (document.activeElement?.id !== id) send(e) })}), el('span', {className: 'soft'}, '%'),
+      onblur: () => setTimeout(() => { if (document.activeElement?.id !== id) commit(key) })}), el('span', {className: 'soft'}, '%'),
     s.unsaved ? el('span', {className: 'small amber'}, UNSAVED) : null)
 }
 export const markProblem = key => problems[`mark-${key}`] ? el('p', {className: 'small red', role: 'alert', id: `mark-${key}-problem`}, problems[`mark-${key}`]) : null

@@ -17,9 +17,9 @@ const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again whe
 const busy = new Set(), refused = {}  // the tasks something is being done with, and why something was refused
 export const starting = new Map()  // the tasks that "Run now" was pressed on, until the queue shows them as running
 
-export function forgetRefusals() {
+export function forgetRefusals(leaving = true) {
   for (const id of Object.keys(refused)) delete refused[id]
-  forgetPrs()
+  forgetPrs(leaving)
 }
 export const refusal = id => refused[id] ? el('p', {className: 'small red refusal', role: 'alert'}, refused[id]) : null
 
@@ -128,7 +128,7 @@ const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : n
 const runs = id => (nights || []).flatMap(n => n.tasks).filter(t => t.task === id || t.tasks_of?.includes(id)).sort((a, b) => b.from - a.from)
 function ran(id) {
   const all = runs(id)
-  return details(all.length > 1 ? all.map(t => fold({...t, id: t.from}, 'clock', `Run of ${date(t.from)}, ${clock(t.from)}`, spent(t), [runFacts(t, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed])])) : all.map(t => runFacts(t)), all.length)
+  return details(all.length > 1 ? all.map(t => fold({...t, id: t.from}, 'clock', `Run of ${date(t.from)}, ${clock(t.from)}`, spent(t), [runFacts(t, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed])])) : all.map(t => runFacts(t, ['Changes', t.changed])), all.length)
 }
 
 // What a task needs the owner for, and what can be done about it. `links` go beside its buttons.
@@ -138,9 +138,9 @@ const needed = (n, ...links) => [n.ask ? [el('p', {className: 'label amber'}, 'I
   n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key'), mockupButton(n), links) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), mockupButton(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id)), n.group ? breakUp(n) : null] : null, links, refusal(n.id)),
   n.kind === 'Review' && n.pr ? null : typeLines(n), note(n.hint)]
 // Changes to it were sent: what becomes of them.
-const sentOn = (t, ...links) => {
+const sentOn = (t, pausing, ...links) => {  // `pausing` is whether its Pause is beside it already
   const s = sentParts(t)
-  return [el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key'), mockupButton(t), links), note(s.foot)]
+  return [el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, pausing ? null : s.tools, prLink(t, 'key'), mockupButton(t), links), note(s.foot)]
 }
 const gone = t => note(`It can\u2019t be changed while it is paused. ${t.group ? 'Breaking it up' : 'Removing it'} gives up the session, and leaves its branch.`)
 
@@ -156,14 +156,14 @@ const FRONTS = {
   done: (t, open) => [t.built ? el('p', {}, t.built) : null, el('div', {className: 'row'}, prLink(t, 'key'), mockupButton(t), open), mergedNote(t.id)]}
 export function front(kind, t) {
   const open = link(`go-${t.id}`, taskAt(t.id), {className: 'key', ariaLabel: `Open ${t.name}`}, 'Open', icon('go')), sent = t.changes && queue.sent[t.id]
-  return kind !== 'running' && sent ? sentOn(sent, open) : FRONTS[kind](t, open)
+  return sent ? sentOn(sent, kind === 'running', open) : FRONTS[kind](t, open)
 }
 
 const SCREENS = {
   // Changes to it were sent: it is done, and its report is the one from before.
   sent: t => {
     const {state} = sentParts(t)
-    return [lead(t, state, state === 'Running' ? 'green' : 'soft', sentOn(t)), report(t, reported(t), ran(t.id))]
+    return [lead(t, state, state === 'Running' ? 'green' : 'soft', sentOn(t, false)), report(t, reported(t), ran(t.id))]
   },
   needs: n => [lead(n, n.kind), panel('alert body stack', needed(n)), report(n, reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),

@@ -13,7 +13,7 @@ export const unfoldedHere = id => !!$(`front-${id}`)
 function toggle(id) {
   const top = () => $(`row-${id}`)?.getBoundingClientRect().top, before = top()
   unfolded = keep('unfolded', unfolded === id ? null : id)
-  forgetRefusals()  // also what GitHub said of a PR: it is looked at anew
+  forgetRefusals(false)  // also what GitHub said of a PR: it is looked at anew
   draw()
   scrollBy(0, top() - before)  // the one that folded above it took room away
 }

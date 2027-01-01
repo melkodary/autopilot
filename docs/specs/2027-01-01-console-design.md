@@ -123,7 +123,7 @@ Everything the page does today, in the new look and the new parts. No address ch
       table says.
 - [x] Given 375 px, 800 px and 1440 px windows, then no screen scrolls sideways, in dark and in light,
       and every text has a contrast of at least 4.5 to 1.
-- [x] After phase 1, each of these works as before, by mouse and by keyboard only: the switch, pausing
+- [ ] After phase 1, each of these works as before, by mouse and by keyboard only: the switch, pausing
       and taking a pause back, adding and editing a task, reordering by dragging and by the arrow keys,
       the search and the repo buttons, "Let it go on", the theme button, merging, and the decisions.
 - [x] Phase 2: given the overview, when you click a task that needs you, then its question shows under

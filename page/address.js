@@ -4,7 +4,7 @@ import {$} from './dom.js'
 import {forgetRefused} from './decisions.js'
 import {draw, lines, trail} from './deck.js'
 import {forgetRefusals} from './task.js'
-import {forgetProblems} from './quick.js'
+import {leaveFields} from './quick.js'
 import {reveal} from './queue.js'
 import {checking} from './data.js'
 import {forgetMockups} from './mockups.js'
@@ -50,7 +50,7 @@ function arrive() {
   history.replaceState({seen: true}, '')
   forgetRefusals()
   forgetRefused()
-  forgetProblems()
+  leaveFields()
   forgetMockups()
   if (here !== '#queue') aim = null
   if (aim) reveal(aim)
@@ -99,7 +99,7 @@ addEventListener('click', e => {
   draw()
 })
 addEventListener('keydown', e => {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dragging || asking || e.target.closest?.('input, textarea, select')) return
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dragging || asking || e.target.closest?.('input:not(.quick input), textarea, select')) return
   const to = e.key === 'Escape' ? here !== '#' && !e.repeat && up() : lines.at < 0 ? null : lines.all[lines.at + ({ArrowLeft: -1, ArrowRight: 1}[e.key] ?? NaN)]
   if (!to) return
   e.preventDefault()

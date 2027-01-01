@@ -15,7 +15,7 @@ const refused = {}, merged = {}  // why it wasn't merged, and [colour, text] for
 
 const own = id => here === taskAt(id) || here === decisionsAt(id), shown = id => own(id) || unfoldedHere(id)  // whether its button is on the screen
 
-export function forgetPrs() { for (const kept of [prs, seen, refused, merged]) for (const id of Object.keys(kept)) delete kept[id] }
+export function forgetPrs(leaving) { for (const kept of [prs, seen, refused, leaving ? merged : {}]) for (const id of Object.keys(kept)) delete kept[id] }
 
 async function read(id) {
   if (reading.has(id)) return
@@ -118,4 +118,6 @@ export function mergeParts(t, ...links) {
   line('red', refused[t.id], 'alert'),
   busy ? line('soft', 'Merging it, then pulling main.') : pr ? line(pr.tone, pr.text) : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
 }
+// The ones merged from the overview whose main was not pulled: their rows are gone from there.
+export const notPulled = () => here === '#' ? Object.entries(merged).filter(([, m]) => m[0] === 'amber').map(([id, m]) => `${queue.recent.find(t => t.id === id)?.name || 'A task'}: ${m[1]}`) : []
 export const mergedNote = id => merged[id] ? line(merged[id][0], merged[id][1], 'status') : null

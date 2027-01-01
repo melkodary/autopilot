@@ -314,6 +314,7 @@ details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
   .full .top{display:none}.full .trail,.shown{padding-left:14px;padding-right:14px}
   h1{font-size:22px}
   .lead,.running{padding:14px}
+  .running .held{flex-wrap:wrap;padding-right:0}.running button.line{flex-basis:100%}.running .held>.key{margin:0 16px 12px 44px}
   .card{padding:14px 14px 16px}.card h1{font-size:20px}
   .ran{flex-wrap:wrap}.ran .when{order:1;flex-basis:100%}
   .setting .value{min-width:0}
