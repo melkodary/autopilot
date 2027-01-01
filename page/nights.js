@@ -4,6 +4,7 @@ import {nights, trouble} from './data.js'
 import {HOW_TO_ADD, chip, clock, count, el, head, icon, label, length, link, panel, reading, several, title, wrong} from './dom.js'
 import {details, ends, point, prLink, report, reported, runPanels, section} from './report.js'
 import {roomPanel} from './room.js'
+import {isLit, shape, summary} from './shape.js'
 import {nightsList, ranList} from './side.js'
 import {tag} from './types.js'
 
@@ -27,8 +28,9 @@ export function nightScreen(id) {
   if (other) return other
   return {trail: [[night.label, nightAt(night)]], side, lines: {all: nights.map(n => nightAt(n)), at}, main: [
     el('div', {className: 'stack'}, el('p', {className: 'mono small soft'}, night.label, night.tasks.length ? ` \u00b7 ${span(night)}` : ''), title(night.headline),
-      el('p', {className: 'soft'}, night.summary, night.tasks.length ? ` ${sums(night)}.` : '')),
-    night.tasks.length ? panel('', head('What ran', count(night.tasks.length)), el('ol', {className: 'lines'}, night.tasks.map((t, i) => el('li', {}, link(`ran-${i + 1}`, nightAt(night, i + 1), {className: 'line ran'},
+      summary(night, night.tasks.length ? `${night.summary} ${sums(night)}.` : night.summary)),
+    shape(night),
+    night.tasks.length ? panel('', head('What ran', count(night.tasks.length)), el('ol', {className: 'lines'}, night.tasks.map((t, i) => el('li', {}, link(`ran-${i + 1}`, nightAt(night, i + 1), {className: `line ran${isLit(night, i) ? ' on' : ''}`, 'data-ran': nightAt(night, i + 1)},
       el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, el('span', {className: 'name'}, el('b', {}, t.name), tag(t.type)), el('span', {className: 'one-line small soft'}, t.question.ask || t.built)),
       el('span', {className: 'mono soft when'}, `${clock(t.from)} \u00b7 ${length(t.to - t.from)}`), label(t.status), icon('go')))))) : null]}
 }

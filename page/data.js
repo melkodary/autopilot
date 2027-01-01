@@ -67,11 +67,11 @@ async function readSettings() {
   draw()
 }
 
-async function readMarks() {
+export async function readMarks(session) {  // of all, or only of this one
   const before = pressed
   try {
-    const r = await read('/decisions'), kept = r.ok ? await r.json() : null
-    if (kept && before === pressed) marks = kept  // else it may be from before the last press
+    const r = await read(session ? `/decisions?session=${encodeURIComponent(session)}` : '/decisions'), kept = r.ok ? await r.json() : null
+    if (kept && before === pressed) marks = session ? {...marks, ...kept} : kept  // else it may be from before the last press
   } catch {}  // load() says so when the page is gone
   draw()
 }

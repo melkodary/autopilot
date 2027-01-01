@@ -114,7 +114,11 @@ def cards(config, queued):
     recent = sorted(reversed(recent), key=lambda r: -max(r["at"], later.get(r["id"], 0)))  # of two in the same second, the later one first
     kinds = ("Too fast", "Question", "Review", "To read", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
-    return needs, recent[:RECENT], became, sent
+    recent = recent[:RECENT]
+    for t in [*needs, *recent, *sent.values()]:
+        if t.get("cards"):  # whether its session can be asked, and what reading it again costs
+            t |= {"forgotten": not follow_up.remembered(t["cards"]), "reading": follow_up.reading(t["cards"])}
+    return needs, recent, became, sent
 
 
 def about_sent(follows):
@@ -129,14 +133,14 @@ def hindered(kind, text):
 
 
 def can_go_on(repo, result):
-    """Whether the changes can go to the session of this open result: why not, or what reading it again costs."""
+    """Whether the changes can go to the session of this open result: why not, or None."""
     try:
         why = follow_up.hindrance(repo, result)
     except OSError:  # its repo is gone
         why = None
     if not why and not (store.FINISHED / f"{result['task']}.toml").exists():
         why = "file", "its task file isn't with the finished ones any more"
-    return {"hindered": hindered(*why) if why else None, "reading": follow_up.reading(result["session"])}
+    return {"hindered": hindered(*why) if why else None}
 
 
 def need(kind, r, report, repo):
