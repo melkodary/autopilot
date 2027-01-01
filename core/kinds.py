@@ -19,16 +19,43 @@ class Lost(str):
     """Why a paused session can't go on."""
 
 
-def brief(task):
-    agents = store.ROOT / "agents"
-    # One without a type gets the rules of "custom", which are those all tasks had.
-    rules = (agents / "types" / f"{task.get('type') or 'custom'}.md").read_text().strip()
-    lines = [(agents / "worker.md").read_text().replace("{type}", rules), "# This task", "", task["instruction"]]
+def what_to_do(task):
+    lines = [task["instruction"]] if task["instruction"] else []
     if task["sources"]:
         lines += ["", "Its sources:", *(f"- `{s}`" for s in task["sources"])]
+    return lines
+
+
+def rules_of(types):
+    """What the brief says of these types, each one once. One without a type gets the rules of "custom", which are
+    those all tasks had."""
+    names = dict.fromkeys(t or "custom" for t in types)
+    return "\n\n".join((store.ROOT / "agents" / "types" / f"{name}.md").read_text().strip() for name in names)
+
+
+def brief(task):
+    group = task.get("group")
+    rules = rules_of(m.get("type") for m in group) if group else rules_of([task.get("type")])
+    lines = [(store.ROOT / "agents" / "worker.md").read_text().replace("{type}", rules)]
+    if group:
+        lines += [(store.ROOT / "agents" / "group.md").read_text(), "# This group", ""]
+        if task["instruction"]:
+            lines += ["For all of them:", "", task["instruction"]]
+        for n, member in enumerate(group, 1):
+            lines += ["", f"## {n}. `{member['id']}` (model: {member['model']}, effort: {member['effort']})", "",
+                      f"Its type: {member.get('type') or 'custom'}.", "", *what_to_do(member)]
+    else:
+        lines += ["# This task", "", *what_to_do(task)]
     if task["earlier"]:
         lines += ["", "Earlier attempts left work on these branches, newest first: "
                   + ", ".join(f"`{b}`" for b in task["earlier"])]
+    for branch, names in (task.get("own") or {}).items():
+        lines += ["", f"`{branch}` holds earlier work of {', '.join(f'`{n}`' for n in names)}."]
+    for branch, names in (task.get("committed") or {}).items():
+        if names:
+            lines += ["", f"`{branch}` has commits of {', '.join(f'`{n}`' for n in names)}. Check them, and go on with the rest."]
+    for branch in task.get("shared") or []:
+        lines += ["", f"`{branch}` is of a group of tasks. Only its commits that end with the line `Autopilot-Task: {task['id']}` are this task's."]
     if base := task["base"]:
         lines += ["", f"This task is stacked on another PR that is not merged yet: {base['pr']}. Your worktree already "
                   f"starts from its branch, `{base['branch']}`, and not from `main`. So:",

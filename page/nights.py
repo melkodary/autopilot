@@ -6,7 +6,7 @@ import decisions
 import history
 import say
 import store
-from common import PARTS, basics, led, ms, sections, when
+from common import PARTS, basics, group_sections, led, ms, sections, title, when
 from spent import spent
 
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
@@ -47,15 +47,29 @@ def nights():
                 status, to = "failed", when(c) + timedelta(minutes=10)
             if follows and r and r.get("report"):  # its report is about the PR, and its task was done before
                 status = "done"
-            last[c["session"], c.get("round")] = status
+            grouped = list(c["group"]) if "group" in c and not follows else []
+            each = {}  # of a group: how each task ended, without one that went back in line
+            for member in grouped:
+                section = ((r or {}).get("report") or {}).get("tasks", {}).get(member)
+                if not section or not section.get("back"):
+                    each[member] = section["status"] if section else status
+                else:  # also what an earlier, paused part of the run said of it
+                    last.pop((c["session"], c.get("round"), member), None)
+            for member, ended in (each or {"": status}).items():
+                last[c["session"], c.get("round"), member] = ended
             r, newest = r or {}, latest.get(c["task"])
             # Of the run that reported last, the decisions have those from before it too.
             shown = newest if r and newest and (r["session"], r.get("round")) == (newest["session"], newest.get("round")) and r.get("report") else None
             report = sections(shown or r)
             error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
             problem = say.upper(error) or ("Still working." if status == "running" else "It stopped without leaving a result.")
+            part = spent(c["session"], when(c), run.went_on and datetime.fromisoformat(run.went_on))
+            if grouped and part["cost"]:
+                part["cost"] += f" for {len(grouped)} tasks"
             tasks.append({
-                "task": c["task"], **basics(c["task"], c["repo"], follows), "type": c.get("task_type", ""), "from": ms(when(c)), "to": ms(to),
+                "task": c["task"], **basics(c["task"], c["repo"], follows, title(c)), "type": c.get("task_type", ""), "from": ms(when(c)), "to": ms(to),
+                **({"tasks_of": grouped, "each": {m: say.label(each[m]) if m in each else "" for m in grouped},
+                    "sections": group_sections(c, shown or r)} if grouped else {}),
                 "round": c.get("round"), "changed": told_of(follows, r) if follows else "",
                 "status": say.label(status), "built": report["built"] or problem, "split": report["split"],
                 "resumed": run.resumed,
@@ -64,13 +78,14 @@ def nights():
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
                 "cards": decisions.cards_of(shown) if shown else None,
-                **{k: report[k] for k in (*PARTS, "question")},  # its `changes` are what it reported, not how many were sent
-                **spent(c["session"], when(c), run.went_on and datetime.fromisoformat(run.went_on))})
-        end, counts = ends.get(day_id), Counter((bool(follow), s) for (_, follow), s in last.items())
+                # Its `changes` are what it reported, not how many were sent. Each task of a group has its own.
+                **{k: report[k] for k in (*PARTS, "question")}, **({"changes": []} if grouped else {}),
+                **part})
+        end, counts = ends.get(day_id), Counter((bool(follow), s) for (_, follow, _), s in last.items())
         parts = [f"{number(n)} {('follow-up ' if n == 1 else 'follow-ups ') * follow}{say.headline(s)}"
                  for (follow, s), n in sorted(counts.items(), key=lambda i: (i[0][0], list(say.STATUSES).index(i[0][1])))]
         said = ", ".join(parts) or "nothing ran"
-        own = sum(not follow for _, follow in last)
+        own = sum(not follow for _, follow, _ in last)
         kinds = [f"{number(n)} {what if n == 1 else what + 's'}" for n, what in ((own, "task"), (len(last) - own, "follow-up")) if n]
         ran = f"{say.upper(' and '.join(kinds))} ran. " if tasks else ""
         closing = end["why"] if end else ""

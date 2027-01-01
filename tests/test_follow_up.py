@@ -441,7 +441,7 @@ class Hindered(Following):
         base = {"task": "b", "session": "b", "branch": "b", "pr": PR + "0", "head": "h"}
         ledger.write_text("".join(json.dumps(e | ({"base": base} if e["type"] == "result" else {})) + "\n" for e in map(json.loads, ledger.read_text().splitlines())))
         self.prs({PR: [self.branch, "MERGED", "b"], PR + "0": ["b", "OPEN"]})
-        self.assertEqual(self.ui("data.queue()['needs'][0]['hindered']['kind']"), "merged")
+        self.assertEqual(self.ui("[data.check('t'), data.queue()['needs'][0]['hindered']['kind']][1]"), "merged")
 
     def test_without_github_it_goes_on_its_branch(self):
         (self.home / "report.json").write_text(json.dumps({"decisions": [decision("What 1")]}))

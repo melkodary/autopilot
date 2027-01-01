@@ -9,26 +9,20 @@ import look
 import say
 import stacking
 import store
-from common import PARTS, ms, name, sections, when
+from common import PARTS, group_sections, ms, name, sections, title, when
 
 RECENT = 5
-settled = {}
 
 
 def outcome(root, refs, result):
-    """merged | open | closed, for a finished result. A merged or closed one is asked about only once."""
-    if result["session"] in settled:
-        return settled[result["session"]]
+    """merged | open | closed, for a finished result."""
     repo = result["repo"]
     if (not result.get("pr") or result.get("base")) and repo not in refs:
         try:
             refs[repo] = github.main_ref(root / repo)
         except (RuntimeError, OSError):
             return "open"  # can't tell now, so keep showing it
-    state = github.review_state(root / repo, refs.get(repo), result)
-    if state != "open" and not github.from_disk():  # a closed one may have been opened again since
-        settled[result["session"]] = state
-    return state
+    return github.review_state(root / repo, refs.get(repo), result)
 
 
 def stacked(repo, result):
@@ -37,7 +31,7 @@ def stacked(repo, result):
         return ""
     pr, where, said = github.pr_view(repo, result["pr"]), github.ground(repo, result["base"]), stacking.latest(result)
     if not pr or not where:
-        return f"Built on {name(result['base']['task'], result['repo'])}. GitHub can't be read now, so check that one before you merge."
+        return f"Built on {name(result['base']['task'], result['repo'])}. Nobody has looked at it on GitHub yet, so check that one before you merge."
     now, below = where
     title = name(now["task"], result["repo"])
     if pr["state"] == "merged":
@@ -74,14 +68,20 @@ def cards(config, queued):
     states_of = {t["id"]: t for t in queued}
     left = {e["session"] for e in store.events("leave")}  # the reports the owner has read and put away
     stuck = {t["id"]: {"task": t["id"], "task_type": t.get("type", ""), "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
+             | ({"group": {m["id"]: "" for m in t["members"]}} if "members" in t else {})
              for t in queued if t["state"].kind in look.STUCK}
     for r in (stuck | history.last_results()).values():
         report = sections(r)
         told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch"), "type": r.get("task_type", ""),
                 "only_report": bool(r.get("only_report"))}
-        title = name(r["task"], r["repo"])
+        if "group" in r:
+            told |= {"group": True, "sections": group_sections(r, r), "changes": []}  # each task has its own
+        called_it = title(r)
         only_report = r.get("only_report") and r["status"] == "done"  # nothing to merge, and no need to ask anyone
         ended = r["status"] == "done" and ("merged" if only_report else outcome(root, refs, r))
+        if ended and r.get("of"):  # it is in its group's row
+            became[r["task"]] = ended
+            continue
         if ended:
             became[r["task"]] = ended
             told["cards"] = decisions.cards_of(r)
@@ -92,16 +92,16 @@ def cards(config, queued):
                 told["came"] = {"text": say.came(r["came"]), "at": ms(when(r))}
             if follows and not follows["over"]:
                 t = states_of.get(r["task"], {})
-                sent[r["task"]] = {"id": r["task"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "built": report["built"], **told,
+                sent[r["task"]] = {"id": r["task"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "built": report["built"], **told,
                                    "hindered": hindered(t.get("hindered"), t["state"].text) if t.get("hindered") else None}
                 continue
         unread = only_report and r["session"] not in left
         if ended in ("merged", "closed") and not unread:
             left_work = r.get("pr") or r.get("branch")
-            recent.append({"id": r["task"], "built": report["built"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
+            recent.append({"id": r["task"], "built": report["built"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
                            "how": "done" if only_report else "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended or r["task"] in stuck:
-            card = {"task": r["task"], "repo": r["repo"], "name": title, "title": title, "pr": r.get("pr"), **told}
+            card = {"task": r["task"], "repo": r["repo"], "name": called_it, "title": called_it, "pr": r.get("pr"), **told}
             if unread:
                 needs.append(card | {"kind": "To read", "text": report["built"]})
                 continue

@@ -29,7 +29,12 @@ def at_work(config):
 def catch_up(config):
     """Brings what changed below into each open PR that is stacked. Lowest first, so it goes all the way up."""
     root = Path(config["root"])
-    todo = [r for r in history.last_results().values() if r.get("base") and r.get("pr") and r["status"] in ("done", "partial") and r["session"] not in over]
+    todo, seen = [], set()
+    for r in history.last_results().values():  # the tasks of a group share a PR, which is updated once
+        if r.get("base") and r.get("pr") and r["status"] in ("done", "partial") and r["session"] not in over and r["pr"] not in seen \
+                and r["pr"] != r["base"]["pr"]:  # else it worked on the PR below itself
+            todo.append(r)
+            seen.add(r["pr"])
     if not todo:
         return
     busy = at_work(config)
@@ -40,10 +45,8 @@ def catch_up(config):
         except BlockingIOError:
             return  # `watch` and a run started by hand would both push the same
         for r in todo:
-            if r["task"] in busy or any(r["pr"] in links for links in busy.values()) or r["task"] in begun:
+            if r["task"] in busy or any(r["pr"] in links for links in busy.values()) or r["task"] in begun or r.get("of") in begun:
                 continue  # a push would come between what the worker commits and pushes
-            if r["pr"] == r["base"]["pr"]:
-                continue  # it worked on the PR below itself
             try:
                 one(root / r["repo"], r)
             except Exception as err:  # it is tried again later, and must not keep tasks from starting

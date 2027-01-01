@@ -12,6 +12,7 @@ from pathlib import Path
 import decisions
 import fits
 import github
+import groups
 import history
 import kinds
 import pausing
@@ -74,6 +75,17 @@ REPORT = fields(
                     recommend=text("your recommendation and its reason")))
 
 
+def report_of(names):
+    """What the worker of a group hands back: what is for the whole run, and a section for each task, by name."""
+    of = REPORT["properties"]
+    section = fields(status=of["status"], built=of["built"], changes=of["changes"],
+                     commits=listed("the commits of this task, each by its full hash", text("one hash")),
+                     file=of["file"], phases=of["phases"], decisions=of["decisions"], left=of["left"], question=of["question"],
+                     branch=text("only for work that was left out of the PR but kept: the branch it is on. Else empty"))
+    return fields(branch=of["branch"], pr=of["pr"], checks=of["checks"], split=of["split"], noticed=of["noticed"],
+                  tasks=fields(**dict.fromkeys(names, section)))
+
+
 def tidy_up(config):
     """Stops workers whose script is gone, and writes down that they stopped. Returns their claims."""
     if not history.left_behind() or not (lock := store.take_lock(0)):
@@ -88,7 +100,7 @@ def tidy_up(config):
                 file.unlink(missing_ok=True)
             cwd = Path(config["root"]) / claim["repo"]
             branch = own_branch(cwd, claim["branch"], None)
-            result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round") if k in claim},
+            result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types") if k in claim},
                     **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
                        else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
                     "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
@@ -187,7 +199,9 @@ def launch(kind, hours, pause):
     if why := kind.get_ready():
         return None, [], why
     task = kind.task
-    cmd = [*shell.claude(), "--json-schema", json.dumps(REPORT),
+    # Changes that were sent to a finished session are reported on the whole PR, whatever was in it.
+    form = report_of([m["id"] for m in task["group"]]) if task["group"] and not kind.round else REPORT
+    cmd = [*shell.claude(), "--json-schema", json.dumps(form),
            "--model", task["model"], "--effort", task["effort"],
            "--resume" if kind.resumes else "--session-id", kind.session, "--name", f"autopilot: {task['id']}",
            *([] if kind.resumes else ["--worktree", kind.tree.name]),  # a resumed session goes back to its own
@@ -222,6 +236,7 @@ def launch(kind, hours, pause):
         why = (err or out).strip()[-500:] or f"exit code {p.returncode}"
         return None, [], kinds.Lost(why) if kind.resumes else why
     models = sorted(data.get("modelUsage", {}))
+    task["cost"] = data.get("total_cost_usd")  # the session's total so far, so of its results only the last one counts
     if data.get("stop_reason") == "tool_deferred":
         return None, models, Paused(pause.why or "a hook asked for it")
     if data.get("stop_reason") == "tool_deferred_unavailable":
@@ -263,7 +278,7 @@ def pick(run, skip, only):
         if not task:
             return found
         try:
-            text = (store.QUEUE / f"{task['id']}.toml").read_text()
+            text = taskfile.whole_text(task["id"])
         except FileNotFoundError:
             continue
         if taskfile.version(text, history.retries(task["id"])) == task["version"]:
@@ -326,6 +341,9 @@ def run_task(config, run, task):
         same["base"] = task["base"]
     if kind.round:
         same["round"] = kind.round
+    if task["group"]:
+        same["group"] = {m["id"]: m["version"] for m in task["group"]}
+        same["types"] = {m["id"]: m.get("type") or "" for m in task["group"]}
     broke, begun = None, time.monotonic()
     kind.begin({"type": "claim", "run": run, "branch": kind.branch, "pid": os.getpid(), **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
     keep_awake()
@@ -335,15 +353,25 @@ def run_task(config, run, task):
         report, models, error, broke = None, [], str(err) or repr(err), err
     by_owner = pause.asked.exists()
     pause.clear()
+    grouped = bool(report and task["group"] and not kind.round)
+    if grouped:
+        report = groups.settle(report, {m["id"]: m["after"] for m in task["group"]})
 
     status, error, cut = how_it_ended(report, error, broke, by_owner, kind.starts_over)
     branch = own_branch(kind.repo, kind.left_on, report and report["branch"])
     link = github.PR_URL.search(report["pr"]) if report else None
     pr = link[0] if link else None if status in ("stopped", "paused") else github.find_pr(kind.repo, branch)
     branch, pr = kind.lands(branch, pr)
+    if grouped:
+        try:
+            groups.check_commits(kind.repo, task["base"]["head"] if task["base"] else github.main_ref(kind.repo), branch, report, same["types"])
+        except (RuntimeError, OSError) as err:  # only a hint for the owner
+            print(f"can't look at its commits: {err!r}", file=sys.stderr)
     result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,
               "head": shell.git(kind.repo, "rev-parse", "--verify", "--quiet", branch)[1] or None,
               "model": task["model"], "effort": task["effort"], "models": sorted({*models, *kind.models}), "report": report}
+    if task.get("cost") is not None:  # none from a run that was killed
+        result["cost"] = round(task["cost"], 4)
     # A usage limit says nothing about a session that went on, so it is kept. The step it paused at may be done
     # by now, so it needs a word to go on.
     kept = status == "limited" and bool(kind.held)
@@ -354,11 +382,22 @@ def run_task(config, run, task):
     if status == "done" and not kind.round:  # a follow-up keeps what its first result said
         result |= fits.look(kind.repo, task, result)
     store.append({"type": "result", **result})
-    if history.over(result):
+    if grouped:
+        finish_group(task, report)
+    elif history.over(result):
         decisions.put_away(task["id"])
     if broke:
         raise broke
     return result
+
+
+def finish_group(task, report):
+    """A group ends with its first report. A task that was left out goes on alone, where the group was in line."""
+    done = [name for name, s in report["tasks"].items() if s["status"] == "done"]
+    for name in (task["id"], *done):
+        decisions.put_away(name)
+    if task["id"] in (names := store.load_order()):
+        store.save_order(tasks.respot(names, [task["id"]], [m["id"] for m in task["group"] if m["id"] not in done]))
 
 
 def run_now(name):

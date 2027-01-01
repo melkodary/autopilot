@@ -23,7 +23,7 @@ import merging
 import restart
 import store
 from actions import ACTIONS
-from data import answers
+from data import answers, check
 
 PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
 
@@ -71,6 +71,8 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(answers[self.path].get()))
             elif (asked := urlsplit(self.path)).path == "/pr":
                 self.reply(200, json.dumps(merging.about(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
+            elif asked.path == "/check":
+                self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
             else:
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)

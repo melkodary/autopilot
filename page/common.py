@@ -2,20 +2,31 @@
 import re
 from datetime import datetime
 
+import history
 import say
 
 PARTS = ("changes", "checks", "decisions", "left", "noticed")
 
 
 def name(task, repo):
-    words = task.removeprefix(f"{repo}-").replace("-", " ")
-    return say.upper(words)
+    return say.title(task, repo)
 
 
-def basics(task, repo, follows):
-    """A task's repo, its name and how many changes it makes. `follows` is the follow-up that was sent, if it is one."""
-    title, n = name(task, repo or ""), len(follows["changes"]) if follows else 0
-    return {"repo": repo, "name": f"{title}: {n} change{'s' * (n != 1)}" if follows else title, "changes": n}
+def title(event):
+    """What a claim or result is called. A run of a group is named after its tasks."""
+    return say.group_title(event["group"], event["repo"]) if "group" in event else name(event["task"], event["repo"])
+
+
+def follow_up_name(task, repo, sent):
+    n = len(sent["changes"])
+    last = history.last_results().get(task, {})
+    return f"{title(last) if 'group' in last else name(task, repo)}: {n} change{'s' * (n != 1)}"
+
+
+def basics(task, repo, follows, title):
+    """A task's repo, what it is called and how many changes it makes. `follows` is the follow-up that was sent, if it is
+    one. Else it is called `title`."""
+    return {"repo": repo, "name": follow_up_name(task, repo, follows) if follows else title, "changes": len(follows["changes"]) if follows else 0}
 
 
 def called(config, id):
@@ -45,3 +56,15 @@ def sections(result):
     if isinstance(report["left"], str):
         report["left"] = [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z])", report["left"].strip()) if s]
     return report
+
+
+def group_sections(event, result):
+    """A section for each task of a group's run, as the page shows it. `event` is its claim or result."""
+    found = (result.get("report") or {}).get("tasks") or {}
+    return [{"id": task, "name": name(task, event["repo"]), "type": event.get("types", {}).get(task, ""), "word": "Back in line" if s.get("back") else say.label(s["status"]),
+             # Nothing of a blocked one is in the PR, whatever the worker listed.
+             "built": s.get("built") or "", "changes": [] if s["status"] == "blocked" else s.get("changes") or [],
+             "commits": [] if s["status"] == "blocked" else s.get("commits") or [],
+             "ask": "" if s.get("back") else (s.get("question") or {}).get("ask") or "", "branch": s.get("branch") or "",
+             "unmarked": bool(s.get("unmarked"))}
+            for task in event.get("group", {}) if (s := found.get(task))]

@@ -1,6 +1,6 @@
 // Draws the page: the top, the main part with what is open, and the side with everything else.
 import {aimed, here, taskAt, up, where} from './address.js'
-import {checking, countdown, look, program, queue, running, trouble, updated, upNext, usage} from './data.js'
+import {countdown, look, program, queue, running, trouble, updated, upNext, usage} from './data.js'
 import {cardScreen, changesScreen} from './decisions.js'
 import {$, el, icon, link, post, put, say, several, since, wrong} from './dom.js'
 import {formScreen} from './form.js'
@@ -69,8 +69,7 @@ function state() {
 
 function drawTop() {
   put($('switch'), toggle())
-  const unread = queue?.needs.filter(n => n.unread).length
-  put($('now'), el('span', {}, state()), !checking() && unread ? el('span', {className: 'checking amber'}, `GitHub can\u2019t be read for ${several(unread, 'task')}`) : checking() ? el('span', {className: 'checking'}, 'Checking GitHub\u2026') : null)
+  put($('now'), el('span', {}, state()))
 }
 
 const letting = new Set()  // the sessions that are being let go on

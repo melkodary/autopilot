@@ -22,6 +22,7 @@ import store
 import tasks
 import worker
 import brake
+import groups
 import look
 import owner
 import restart
@@ -158,7 +159,7 @@ class Watch:
             return "waiting", "Waiting: you're working, and at the last hour's rate the 5-hour limit would run out before it resets"
         fable = found.get("fable")
         skip = fable and fable[0] >= config["limits"]["stop_at_fable_weekly_percent"]
-        if skip and all("fable" in t["model"] for t in ready):
+        if skip and all(groups.uses_fable(t) for t in ready):
             return "waiting", "Waiting for the weekly Fable limit" + (f", which resets on {usage.on(fable[1])}" if fable[1] else "")
         return "start", ["--skip", "fable"] if skip else []
 
@@ -236,6 +237,12 @@ def program():
 
 def ended(result):
     task, report = result["task"], result.get("report") or {}
+    if "group" in result and not result.get("round"):
+        title, sections = say.group_title(result["group"], result["repo"]), report.get("tasks")
+        if not sections:
+            return f"{title} {say.told(result['status'])}", result.get("error") or ""
+        ask = next((s["question"]["ask"] for s in sections.values() if not s.get("back") and s["question"]["ask"]), "")
+        return f"{title}: {groups.tally(sections)}", ask
     if result.get("round"):
         came = history.last_results().get(task, {}).get("came")
         return f"The follow-up of {task} {say.told('done' if report else result['status'])}", (say.came(came) if report and came else result.get("error") or "")

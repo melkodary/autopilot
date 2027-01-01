@@ -24,6 +24,23 @@ Each task has a type, which says what you get back. The page shows it as a tag.
 - A `custom` task that ends with no PR and no commits has only its report. It waits under "Needs you" as "To read" until
   you press "Got it". Tasks that run after it don't wait for that.
 
+## Groups
+
+Several queued tasks of one repo can be one group: **one worker, one PR**. Say "queue these as one PR", or run
+`python3 autopilot.py group NAME NAME`. It is for fewer PRs. It doesn't promise to use less of your plan.
+
+- The worker does them one after another, by default each with a fresh agent on the model you set for it. The one
+  that leads gets the strongest model and the highest effort of them, unless you give the group its own with `--model`.
+- Each task has commits of its own, which end with `Autopilot-Task: <name>`. The tasks are merged together or not
+  at all. Where your repo's default is to squash, they become one commit on `main`.
+- A task that is blocked is left out, and asks its question alone. One that needed it goes back in line. The group
+  ends with that first report.
+- A group is one place in line, and one result that waits for your review. The time a worker gets is for the whole
+  group, as are its attempts.
+- A task that works on a PR that is there already, such as a review, can't be in a group.
+- The tasks can be of different types. Each is checked against its type by its own commits.
+- `ungroup NAME` breaks a group up, or takes one task out. The page can break it up.
+
 ## The workers
 
 - Each follows [this brief](../agents/worker.md), with the [rules of its task's type](../agents/types), in its own
@@ -159,8 +176,9 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
 - The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", and each time you send changes or take them back.
-- PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again. It is safe to remove.
-- What GitHub last said of the other PRs is in `local/seen.json`. The page shows the queue from that at once, and then checks. What starts a task always asks GitHub.
+- PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
+- The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
+- Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
 - What you said of each decision is in `local/decisions/`, one file per session. Nothing removes them.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
 
@@ -171,7 +189,8 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - **What the rest builds on**: `store.py` (what is kept in `local/`), `history.py` (what the ledger says
   of each run, task and follow-up), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
 - **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
-- **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next)
+- **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
+  group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session)
 - **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)

@@ -1,9 +1,11 @@
 """What the page is told: the nights, the queue, the marks and the settings, each worked out when it is asked for."""
 import threading
 import time
+from pathlib import Path
 
 import always
 import decisions
+import github
 import history
 import settings
 import store
@@ -29,6 +31,34 @@ def marks():
     return {session: {n: shown(session, n, all) for n in all} for session, all in kept.items()}
 
 
+def check(id):
+    """Asks GitHub about this task: its PR, those it builds on and those it waits for. What it says is kept, and the queue
+    goes by that. Returns whether all of it could be read."""
+    config, results = store.load_config(), history.last_results()
+    root, task = Path(config["root"]), next((t for t in taskfile.load_tasks(config) if t["id"] == id and not t["problem"]), None)
+    found = [results[i] for i in [id, *(task.get("after", []) if task else [])] if i in results]  # a group that changes were sent to has none
+    # Main tells whether the files a task needs are there, and whether work without a PR of its own is.
+    mains = {root / r["repo"] for r in found if not r.get("pr") or r.get("base")} | ({root / task["repo"]} if task else set())
+    read = True
+    with github.reading():
+        github.ask_ahead(mains, [(root / r["repo"], r) for r in found])
+        refs = {}
+        for repo in mains:
+            try:
+                refs[repo] = github.main_ref(repo)
+            except (RuntimeError, OSError):
+                read = False
+        for r in found:
+            if r["status"] == "done" and not r.get("pr") and root / r["repo"] in refs:
+                github.review_state(root / r["repo"], refs[root / r["repo"]], r)  # finds its PR, if it has one after all
+            below = r
+            while below:
+                read = bool(not below.get("pr") or github.pr_view(root / r["repo"], below["pr"])) and read
+                below = below.get("base")
+    answers["/queue"].forget()
+    return {"read": read}
+
+
 def choices(config):
     return {"model": taskfile.models(config), "effort": taskfile.EFFORTS}
 
@@ -43,17 +73,21 @@ class Cached:
     """Keeps a slow answer for a while. One request works it out, the others wait for it."""
 
     def __init__(self, make, seconds):
-        self.make, self.seconds, self.at, self.lock = make, seconds, 0, threading.Lock()
+        self.make, self.seconds, self.at, self.began, self.forgotten, self.lock = make, seconds, 0, 0, 0, threading.Lock()
 
     def get(self):
+        asked = time.monotonic()
         with self.lock:
-            if time.time() - self.at > self.seconds:
+            # One that was begun after this was asked for is new enough. So those that wait don't each work it out again.
+            if self.began <= self.forgotten or self.began <= asked and time.time() - self.at > self.seconds:
+                began = time.monotonic()
                 self.answer, self.at = self.make(), time.time()
+                self.began = began
             return self.answer
 
     def forget(self):
-        with self.lock:  # after an answer being made now, which may be out of date already
-            self.at = 0
+        """Doesn't wait for one that is being worked out now: that one counts as forgotten too."""
+        self.forgotten = time.monotonic()
 
 
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/queue-saved": Cached(saved_queue, 0), "/usage": Cached(usage, 180),
