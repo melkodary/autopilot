@@ -47,7 +47,7 @@ Several queued tasks of one repo can be one group: **one worker, one PR**. Say "
   worktree and branch, and chooses its own agents.
 - They can't merge or push to `main`: [guard.py](../agents/guard.py) refuses it, for workers only. It catches mistakes. It is not a sandbox.
   It also refuses releases, and starting a workflow. A repo's own settings can't switch it off.
-- If a PR in the sources is from a fork, or can't be read, only your own Claude settings are loaded, not those of the repo.
+- If a PR that the task names is from a fork or another repo, or can't be read, only your own Claude settings are loaded, not those of the repo.
   Claude Code would else run the hooks of a branch that the worker checks out.
 - They get none of your connectors (Drive, 1Password and so on). They can open public pages and what `gh` can reach.
 - The Mac must be awake with its lid open. On power, a running task keeps it awake.

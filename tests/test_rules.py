@@ -68,10 +68,12 @@ class Guard(Base):
 
     def test_a_fork_is_not_checked_out(self):
         ours, fork = "https://github.com/o/one/pull/1", "https://github.com/o/one/pull/2"
-        self.prs({ours: ["a", "OPEN"], fork: ["b", "OPEN"]})
-        (self.home / "github.json").write_text(json.dumps({"forks": [fork]}))
-        self.check(0, [f"gh pr checkout {ours}", f"gh pr diff {fork}", f"gh pr view {fork}"], self.tree)
-        self.check(2, [f"gh pr checkout {fork}", f"gh co {fork}", f"gh -R o/one pr checkout {fork}", "gh pr checkout https://github.com/o/one/pull/3"], self.tree)
+        elsewhere = "https://github.com/o/two/pull/1"
+        self.prs({ours: ["a", "OPEN"], fork: ["b", "OPEN"], elsewhere: ["c", "OPEN"]})
+        (self.home / "github.json").write_text(json.dumps({"forks": [fork], "name": "o/one"}))
+        self.check(0, [f"gh pr checkout {ours}", "gh pr checkout 1", "git fetch origin pull/1/head:x", "git fetch origin feat", f"gh pr diff {fork}", f"gh pr view {fork}"], self.tree)
+        self.check(2, [f"gh pr checkout {fork}", f"gh co {fork}", f"gh -R o/one pr checkout {fork}", "gh pr checkout https://github.com/o/one/pull/3",
+                       f"gh pr checkout {elsewhere}", "git fetch origin pull/2/head && git checkout FETCH_HEAD", "git fetch origin +refs/pull/2/head:refs/x"], self.tree)
 
     def test_refused_when_it_cannot_be_read(self):
         """Claude Code runs the command after a hook that crashed."""

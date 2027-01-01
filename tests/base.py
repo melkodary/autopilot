@@ -177,6 +177,8 @@ if sys.argv[2] == "edit":
     prs[sys.argv[3]][2] = sys.argv[sys.argv.index("--base") + 1]
     json.dump(prs, open(file, "w"))
 elif sys.argv[2] == "view":
+    if sys.argv[3].isdigit():
+        sys.argv[3] = f"https://github.com/{more.get('name')}/pull/{sys.argv[3]}"
     if sys.argv[3] not in prs:
         sys.exit(1)
     if "mergeStateStatus" in sys.argv[-1]:
@@ -189,7 +191,7 @@ elif sys.argv[2] == "view":
         pr = prs[sys.argv[3]]
         branch, state, into, commit, at = pr + ["main", None, None][len(pr) - 2:]
         print(json.dumps({"state": state, "headRefName": branch, "baseRefName": into, "mergeCommit": commit and {"oid": commit},
-                          "mergedAt": at, "isCrossRepository": sys.argv[3] in more.get("forks", [])}))
+                          "mergedAt": at, "url": sys.argv[3], "isCrossRepository": sys.argv[3] in more.get("forks", [])}))
         sys.exit()
     print(prs[sys.argv[3]][1])
 else:
