@@ -127,6 +127,7 @@ def merge(config, task, head, failed):
                                     "GitHub didn\u2019t answer clearly, so it may be merged or not. Open the PR to see.")
             commit = now["commit"]
         store.append({"type": "merge", "task": task, "repo": result["repo"], "session": result["session"], "pr": result["pr"]})
+        github.pr_view(repo, result["pr"])  # so that it is known to be merged at once, also by what is shown without asking
         try:
             return pull(repo, commit)
         except Exception as err:  # it is merged, whatever goes wrong here

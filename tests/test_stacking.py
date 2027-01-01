@@ -74,6 +74,48 @@ print(json.dumps([read(), read()]))"""
         code = f"import sys, json; sys.path[:0] = {PATHS}; import data; print(json.dumps([n['task'] for n in data.queue()['needs']]))"
         self.assertEqual(json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)), ["d"])
 
+    def test_the_page_shows_what_it_knows_without_asking_anybody(self):
+        other = self.URL.replace("7", "8")
+        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"], other: ["feat/d", "CLOSED"]})
+        self.work(PR=self.URL)
+        self.work(PR=other)
+        self.add("new")
+        code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
+real, network = shell.run, []
+def run(*cmd, cwd=None):
+    if cmd[0] == "gh" or "fetch" in cmd:
+        network.append(cmd)
+    return real(*cmd, cwd=cwd)
+data.queue()
+data.settled.clear()  # as after a restart
+shell.run = run
+saved = data.saved_queue()
+print(json.dumps([len(network), len(data.settled), saved == data.queue(), len(network) > 0, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
+        said = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        self.assertEqual(said, [0, 0, True, True, {"p": "merged", "d": "closed"}, ["new"]])
+
+    def test_a_pr_that_cannot_be_read_says_so_and_is_as_it_was(self):
+        other = self.URL.replace("7", "8")
+        self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/d", "CLOSED"]})
+        self.work(PR=self.URL)
+        (self.home / "queue/d.toml").unlink()
+        self.add("o")
+        self.work(PR=other)
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import data; print(json.dumps(data.queue()))"
+
+        def read():
+            return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        self.assertEqual([(n["task"], n.get("unread")) for n in read()["needs"]], [("p", None)])
+        self.prs({})
+        queue = read()
+        self.assertEqual([(n["task"], bool(n["unread"]["since"])) for n in queue["needs"]], [("p", True)])
+        self.assertEqual(queue["became"]["o"], "closed")
+        # What starts a task doesn't go by that: a PR that can't be read counts as open.
+        self.add("x", "--after", "o")
+        self.assertIn("waits for o", self.states()["x"])
+        (self.home / "seen.json").unlink()
+        self.assertEqual({n["task"]: n["unread"] for n in read()["needs"]}, {"p": {"since": None}, "o": {"since": None}})
+
     def test_prs_are_asked_about_at_the_same_time(self):
         code = f"""import sys, threading; sys.path[:0] = {PATHS}; import github, shell
 all_here = threading.Barrier(3, timeout=10)  # breaks if they come one after the other
