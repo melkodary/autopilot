@@ -19,9 +19,10 @@ def stamp(*kinds):
 
 def loads():
     """Whether they can all be imported. A half-finished edit must not take anything down."""
+    # -P: else Python would also look for modules in the folder that the page was started from.
     code = f"import sys; sys.path[:0] = {[str(store.ROOT / folder) for folder in ('', 'core', 'page')]}; import {', '.join(f.stem for f in files() if f.suffix == '.py')}"
     try:
-        return subprocess.run([sys.executable, "-c", code], stdin=subprocess.DEVNULL,
+        return subprocess.run([sys.executable, "-P", "-c", code], stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False

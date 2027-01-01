@@ -135,6 +135,12 @@ class Unsolvable(Conflicting):
         calls = len(self.calls())
         self.follow()
         self.assertEqual((self.ledger()[-1]["status"], self.ledger()[-1]["error"], len(self.calls())), ("failed", "GitHub can't be read now", calls))
+        self.prs({PR: [self.branch, "OPEN"]})
+        self.assertIsNone(self.solve())
+        (self.home / "github.json").write_text(json.dumps({"name": "o/other"}))
+        self.follow()
+        self.assertIn("isn't in the GitHub repo", self.ledger()[-1]["error"])
+        self.assertEqual(len(self.calls()), calls)
 
 
 class StackSolving(Stacking):
@@ -142,7 +148,6 @@ class StackSolving(Stacking):
 
     def setUp(self):
         super().setUp()
-        self.pr = {id: url.replace("/o/r/", "/o/one/") for id, url in self.pr.items()}
         self.build("a")
         self.commit_to(self.open["a"][0], "shared.txt", "from a\n")
         self.b = self.build("b")

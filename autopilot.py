@@ -132,6 +132,7 @@ def main():
     args = vars(p.parse_args())
     if args["cmd"] == "edit" and args["stack"]:
         args["stack"] = args["stack"] == "yes"
+    store.keep_private()
     try:
         done = COMMANDS[args.pop("cmd")](**args)
     except store.Refused as err:

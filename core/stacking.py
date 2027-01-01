@@ -74,11 +74,13 @@ def one(repo, result):
         # First, because merging it into a branch that is merged already would lose it.
         if pr["into"] not in chain(base):
             return  # the owner pointed it elsewhere
+        check_ours(repo, result)
         if shell.gh(repo, "pr", "edit", result["pr"], "--base", target)[0]:
             raise RuntimeError(f"can't point it at {target}")
 
     head, onto = tips(repo, pr, target)
     if not within(repo, below["commit"] if merged else onto, head):
+        check_ours(repo, result)
         code, tree = try_merge(repo, head, onto, shared(repo, base, now, head, onto))
         if code == 1:
             return note(result, "conflict", onto)
@@ -91,6 +93,12 @@ def one(repo, result):
         note(result, "updated", onto)
     elif (said := latest(result)) and said["how"] in ("conflict", "failed"):
         note(result, "solved", onto)
+
+
+def check_ours(repo, result):
+    """Its link is only the worker's word too, and a branch of another repo may have the name of one here."""
+    if not github.is_ours(repo, result["pr"]):
+        raise RuntimeError("its PR isn't in the GitHub repo of your checkout, or that can't be read")
 
 
 def under(repo, base):
@@ -156,6 +164,7 @@ def sides(repo, result):
         raise RuntimeError("GitHub can't be read now")
     if pr["state"] != "open" or pr["fork"]:
         raise RuntimeError("its PR is from a fork" if pr["fork"] else f"its PR is {pr['state']}")
+    check_ours(repo, result)
     base = result.get("base")
     found = under(repo, base) if base and base["pr"] != result["pr"] else None
     if found and pr["into"] not in {found[3]} | chain(base):
