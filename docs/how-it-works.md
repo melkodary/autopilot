@@ -291,9 +291,11 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
   push, once you sent changes or conflicts to its session, and if you made a stack with it on GitHub.
 - **What the worker reports doesn't hold it back**, such as a check it didn't run or something it left for you.
 - **Only while autopilot is switched on**, and not after it stopped itself.
-- **Only the page switches it on**, with the "Merge by itself" button of a task in the queue, one task at a time. A new text, type or source
-  from elsewhere than the page switches it off, as does `stack`. "Don't merge by itself" does that for a task that runs, is paused or is done. Only a `build` or `custom` task has it, and not in a group or with `stack`:
-  a review works on somebody else's PR, and merging research or a spec says that you approved it.
+- **Only the page switches it on**, with the "Merge by itself" button, one task at a time. A `build` or `custom` task has the button until
+  its PR is merged or closed: queued, running, paused, done or [stacked](#stacked-prs). Not one in a group, and not while it makes changes
+  you sent. A new text, type, source or `stack` from elsewhere than the page switches it off.
+- **A stacked PR waits** until the one it is built on is in `main`. The merge of `main` that autopilot then pushes to it counts as the
+  task's own work, and CI gets five minutes to begin again. After a push from anywhere else it waits for you.
 - You get a notification, and the task says "Merged by itself". Then `main` is pulled as after "Merge".
 
 ## The page

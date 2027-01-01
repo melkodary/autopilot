@@ -72,7 +72,7 @@ def nights():
             if grouped and part["cost"]:
                 part["cost"] += f" for {len(grouped)} tasks"
             tasks.append({
-                "task": c["task"], **basics(c["task"], c["repo"], follows, title(c)), "type": c.get("task_type", ""), "auto_merge": auto_merge.stays(c, switched), "from": ms(when(c)), "to": ms(to),
+                "task": c["task"], **basics(c["task"], c["repo"], follows, title(c)), "type": c.get("task_type", ""), "auto_merge": auto_merge.of_run(c, switched), "from": ms(when(c)), "to": ms(to),
                 **({"tasks_of": grouped, "each": {m: say.label(each[m]) if m in each else "" for m in grouped},
                     "sections": group_sections(c, shown or r)} if grouped else {}),
                 "round": c.get("round"), "changed": told_of(follows, r) if follows else "",

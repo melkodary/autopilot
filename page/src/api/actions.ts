@@ -11,7 +11,7 @@ import {doing, drafts, unfold} from '../state'
 import {find, sentFirst} from '../tasks'
 
 const DONE: Record<string, string> = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it’s next.',
-  '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under “Recently done” now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/dont-merge': 'It will wait for you to merge it.', '/put-away': 'Put away. The session and its PRs stay as they are.'}
+  '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under “Recently done” now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/put-away': 'Put away. The session and its PRs stay as they are.'}
 
 const unfoldedHere = (id: string) => !!$(`front-${id}`)
 /** Whether its button is on the screen: on the task itself, in its unfolded row, or in the head of the stack that ends with it. */
@@ -261,8 +261,12 @@ export async function solve(t: Need & {id: string}, now: boolean) {
   doing.put('starting', t.id)
 }
 
-/** Turns off that it merges by itself. */
-export const dontMerge = async (t: {id: string}) => { if (await act('/dont-merge', t.id)) showPr(t.id, pr => ({...pr, auto: undefined})) }
+/** Switches on or off that it merges by itself. */
+export async function mergeByItself(t: {id: string}, on: boolean) {
+  if (!await act('/merge-by-itself', t.id, on)) return
+  if (!on) showPr(t.id, pr => ({...pr, auto: undefined, why: undefined}))
+  else forgetPr(t.id)  // what it waits for is looked up
+}
 
 // What comes after research or a spec
 

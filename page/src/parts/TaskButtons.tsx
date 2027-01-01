@@ -1,8 +1,8 @@
 // The buttons of a task, the same wherever it shows.
 import type {ComponentProps, ReactNode} from 'react'
-import {act, beside, dontMerge, move, runNow} from '../api/actions'
+import {act, beside, mergeByItself, move, runNow} from '../api/actions'
 import {useProgram, useQueue, useRunning} from '../api/queries'
-import type {Member, Paused, Task} from '../api/server'
+import type {Member, Task} from '../api/server'
 import {ask, editAt, taskAt} from '../lib/place'
 import {doing} from '../state'
 import {sentFirst} from '../tasks'
@@ -22,16 +22,11 @@ export function PauseButton({t}: {t: One & {asked: boolean, pausing: boolean}}) 
   const label = t.asked ? 'Don’t pause' : t.pausing ? 'Keep it paused' : 'Pause'
   return <TaskButton what="pause" t={t} aria-label={`${label}: ${t.name}`} onClick={() => act('/pause', t.id, !t.asked)}>{label}</TaskButton>
 }
-/** The switch of a task in the queue. */
-export function MergeSwitch({t}: {t: {id: string, name: string, auto_merge?: boolean}}) {
+/** Whether its PR merges by itself. */
+export function MergeSwitch({t}: {t: {id: string, name: string, auto_merge?: boolean, can_merge?: boolean}}) {
   const on = !!t.auto_merge
-  return <TaskButton what="auto" t={t} aria-pressed={on} aria-label={`Merge by itself: ${t.name}`}
-    title="Merged into main without your review, once no CI check fails or still runs." onClick={() => act('/merge-by-itself', t.id, !on)}>Merge by itself</TaskButton>
-}
-/** Turns off that it merges by itself, for a task that has begun. */
-export function ByHand({t}: {t: {id: string, auto_merge?: boolean}}) {
-  const busy = !!doing.use('busy')[t.id]
-  return t.auto_merge ? <Button className="key" id={`dont-${t.id}`} off={busy} onClick={() => dontMerge(t)}>Don’t merge by itself</Button> : null
+  return t.can_merge ? <TaskButton what="auto" t={t} aria-pressed={on} aria-label={`Merge by itself: ${t.name}`}
+    title="Merged into main without your review, once no CI check fails or still runs." onClick={() => mergeByItself(t, !on)}>Merge by itself</TaskButton> : null
 }
 export const Spinning = ({id, children}: {id: string, children: ReactNode}) => <Button className="act" id={`run-${id}`} off><Icon what="spin" className="spin" />{children}</Button>
 export function RunButton({t, className = 'act', children = 'Run now'}: {t: Task, className?: string, children?: ReactNode}) {
@@ -52,12 +47,12 @@ export function EditLink({t, className, children}: {t: One, className: string, c
 
 /** What can be done with a task in the queue. In the row of a group, opening it comes first. */
 export function Tools({t, open}: {t: Task & {group?: Member[] | true}, open?: ReactNode}) {
-  const queue = useQueue(), starting = !!doing.use('starting')[t.id], paused = queue?.paused.find((p): p is Paused => p.id === t.id)
+  const queue = useQueue(), starting = !!doing.use('starting')[t.id]
   if (!queue) return null
   return <div className="row">{t.group ? open : null}
     {t.able || starting ? <RunButton t={t} className={t.group && open ? 'key' : 'act'} /> : null}<EditLink t={t} className="key">Edit</EditLink>
     {t.ready && queue.tonight.findIndex(x => x.id === t.id) > sentFirst(queue) ? <TaskButton what="top" t={t} onClick={() => move(t.id, 0)}>Move to the top</TaskButton> : null}
-    {t.group ? <BreakUp t={t} /> : <Remove t={t} />}{t.group ? null : open}{t.can_merge ? <MergeSwitch t={t} /> : paused ? <ByHand t={paused} /> : null}<TaskRefusal id={t.id} /></div>
+    {t.group ? <BreakUp t={t} /> : <Remove t={t} />}{t.group ? null : open}<MergeSwitch t={t} /><TaskRefusal id={t.id} /></div>
 }
 /** What runs now, next to which this one can. Nothing while something else is said of it. */
 export function useBeside(t: Task) {

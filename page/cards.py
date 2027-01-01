@@ -68,9 +68,11 @@ def cards(config, queued):
     for r in (stuck | steps.last).values():
         report = sections(r)
         told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch"), "type": r.get("task_type", ""),
-                "only_report": bool(r.get("only_report")), "auto_merge": bool(states_of.get(r["task"], {}).get("auto_merge")) if r["task"] in stuck else auto_merge.stays(r, switched)}
-        if r["task"] in stuck and auto_merge.can_switch(states_of[r["task"]]):
-            told["can_merge"] = True
+                "only_report": bool(r.get("only_report")), "auto_merge": bool(states_of.get(r["task"], {}).get("auto_merge")) if r["task"] in stuck else auto_merge.of_run(r, switched)}
+        if r["task"] in stuck:
+            told["can_merge"] = auto_merge.can_switch(states_of[r["task"]])
+        elif r["status"] == "done" and r.get("pr") and r["task"] not in follow_ups and auto_merge.may_run(r):
+            told["can_merge"] = not auto_merge.is_over(r)
         if "group" in r:
             told |= {"group": True, "sections": group_sections(r, r), "changes": []}  # each task has its own
         called_it = title(r)

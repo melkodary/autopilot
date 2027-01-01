@@ -77,7 +77,7 @@ def read_queue():
         called_it = called_task(t) if t else title(claim)
         return {"id": claim["task"], **session.about(config, claim, True), **basics(claim["task"], claim["repo"], t and t.get("round"), called_it), "of": called_it,
                 "type": t.get("type", "") if t else claim.get("task_type", ""),  # the file's, or the claim's if the file is gone
-                **(about(config, t, specs) | of_group(t) if t else {}), "from": ms(when(claim)), "auto_merge": auto_merge.stays(claim, switched),
+                **(about(config, t, specs) | of_group(t) if t else {}), "from": ms(when(claim)), "auto_merge": auto_merge.of_run(claim, switched), "can_merge": auto_merge.may_run(claim),
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
     runs = [doing(c) for c in claims]

@@ -104,9 +104,9 @@ class New:
         return str(uuid.uuid4())
 
     @property
-    def auto_merge(self):
-        """Whether its PR merges by itself."""
-        return self.task["auto_merge"]
+    def marks(self):
+        """What its claim and result say for the switch to merge by itself: which text it runs, as auto_merge.sign() has it."""
+        return {"sig": self.task["sig"]} if self.task["sig"] else {}
 
     def begin(self, claim):
         """Writes down that it runs."""
@@ -143,8 +143,9 @@ class GoesOn(New):
         return self.held["session"]
 
     @property
-    def auto_merge(self):
-        return bool(self.held.get("auto_merge"))  # as it began
+    def marks(self):
+        old = {k: self.held[k] for k in ("sig", "auto_merge") if k in self.held}  # `auto_merge` from an earlier version
+        return super().marks | old
 
     def get_ready(self):
         # Without its worktree, Claude would work in the owner's checkout.
@@ -172,8 +173,9 @@ class FollowUp(New):
         return self.sent["session"]
 
     @property
-    def auto_merge(self):
-        return bool(history.last_results()[self.task["id"]].get("auto_merge"))
+    def marks(self):
+        last = history.last_results()[self.task["id"]]
+        return {k: last[k] for k in ("sig", "auto_merge") if k in last}
 
     def begin(self, claim):
         with decisions.locked():

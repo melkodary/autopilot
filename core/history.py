@@ -104,7 +104,7 @@ def whole(before, e, sent):
     left = {} if sent.get("conflict") else {"conflicts": [c for c in (before.get("report") or {}).get("conflicts") or [] if c["yours"]]}
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
-    kept = {k: before[k] for k in ("misfit", "only_report", "auto_merge") if k in before}  # said of the task, when it finished
+    kept = {k: before[k] for k in ("misfit", "only_report", "sig", "auto_merge") if k in before}  # said of the task, when it finished
     grouped = {k: before[k] for k in ("group", "types") if k in before}
     sections = {"tasks": before["report"]["tasks"]} if "tasks" in (before.get("report") or {}) else {}
     # What it made stays what it is, unless this one names another file or other phases.

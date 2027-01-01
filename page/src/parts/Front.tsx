@@ -29,7 +29,7 @@ export function Needed({n, links}: {n: NeedRow, links?: ReactNode}) {
     {n.recommend ? <p><b className="amber">It recommends: </b>{n.recommend}</p> : null}
     {merges ? <MergeParts t={n} links={<>{pr}{links}</>} /> : <div className="row">{n.kind === 'To read' ? <TaskButton what="passed" t={n} className="act" onClick={() => act('/leave', n.id)}>Got it</TaskButton> : null}{pr}
       {n.stuck ? <>{n.group ? null : <EditLink t={n} className="act">Edit the task</EditLink>}<TaskButton what="retry" t={n} className={n.group ? 'act' : 'key'} onClick={() => act('/retry', n.id)}>Try again</TaskButton>{n.group ? <EditLink t={n} className="key">Edit</EditLink> : null}
-        <TaskButton what="open" t={n} onClick={() => act('/open', n.id)}>Open its files</TaskButton>{n.group ? <BreakUp t={n} /> : null}</> : null}{n.can_merge ? <MergeSwitch t={n} /> : null}{links}<TaskRefusal id={n.id} /></div>}
+        <TaskButton what="open" t={n} onClick={() => act('/open', n.id)}>Open its files</TaskButton>{n.group ? <BreakUp t={n} /> : null}</> : null}<MergeSwitch t={n} />{links}<TaskRefusal id={n.id} /></div>}
     {merges ? null : <TypeLines t={n} />}<Note>{n.hint}</Note></>
 }
 
@@ -45,7 +45,7 @@ export function Front({of: {kind, t}}: {of: Placed}) {
   if (sent && t.changes) return <SentOn t={sent} pausing={kind === 'running'} open={open} />
   switch (kind) {
     case 'needs': return <Needed n={t} links={open} />
-    case 'running': return <><Words t={t} /><div className="row">{open}</div></>  // its Pause is beside the row
+    case 'running': return <><Words t={t} /><div className="row">{open}<MergeSwitch t={t} /><TaskRefusal id={t.id} /></div></>  // its Pause is beside the row
     case 'paused': return <><Words t={t} /><Tools t={t} open={open} /><Beside t={t} /><Gone t={t} /></>
     case 'next': return <><Words t={t} /><Tools t={t} open={open} /><Beside t={t} /></>
     case 'waiting': return <><Words t={t} /><Tools t={t} open={open} />{t.able ? <Beside t={t} /> : null}</>

@@ -61,7 +61,7 @@ def pick(run, skip=(), only=None):
         return {"next": {k: task[k] for k in ("id", "type", "repo", "instruction", "sources", "model", "effort", "version",
                                               "attempt", "earlier")}
                 | {k: task.get(k) for k in ("paused", "base", "round", "committed", "shared")} | {"group": group}
-                | {"own": {b: list(names) for b, names in (task.get("own") or {}).items() if b in task["earlier"]}, "auto_merge": auto_merge.is_on(task)}, "held": held}
+                | {"own": {b: list(names) for b, names in (task.get("own") or {}).items() if b in task["earlier"]}, "sig": "" if "members" in task else auto_merge.of_task(task)}, "held": held}
 
     if only:
         task = next((t for t in look.look(config) if t["id"] == only), None)
