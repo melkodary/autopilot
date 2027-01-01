@@ -17,6 +17,10 @@ class PullRequests(Base):
         self.add("p")
         self.add("d", "--after", "p", source="docs/b.md")
 
+    def ui(self, code):
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
+        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+
     def test_the_link_is_found_in_any_wrapping(self):
         for n, text in enumerate((f"<{self.URL}>", f"{self.URL}.", f"[#7]({self.URL})", self.URL + "/files")):
             self.add(f"w{n}", repo="two")
@@ -53,71 +57,70 @@ class PullRequests(Base):
         self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
         self.assertEqual((needs[0]["text"], needs[0]["left"]), ("x", ["two findings"]))
 
-    def test_the_page_asks_github_once_for_each_pr_and_never_again_once_it_is_merged(self):
+    def test_the_list_never_asks_github_and_opening_a_task_does(self):
         other = self.URL.replace("7", "8")
-        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"], other: ["feat/d", "OPEN"]})
+        self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/d", "OPEN"]})
         self.work(PR=self.URL)
+        (self.home / "queue/d.toml").unlink()
+        self.add("o")
         self.work(PR=other)
-        (self.home / "merged.json").unlink()  # the runs asked too
         code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
-asked, real = [], shell.gh
-shell.gh = lambda repo, *args: asked.append(args[2]) or real(repo, *args)
-def read():
+asked, real = [], shell.run
+def run(*cmd, cwd=None):
+    if cmd[0] == "gh" or "fetch" in cmd:
+        asked.append(cmd[3] if cmd[0] == "gh" else "fetch")
+    return real(*cmd, cwd=cwd)
+shell.run = run
+def needs():
+    return [n["task"] for n in data.queue()["needs"]]
+def opened(id):
     asked.clear()
-    needs = [n["task"] for n in data.queue()["needs"]]
-    return needs, sorted(asked)
-print(json.dumps([read(), read()]))"""
-        first, second = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
-        self.assertEqual(first, [["d"], [self.URL, other]])
-        self.assertEqual(second, [["d"], [other]])
-        self.prs({})  # GitHub can't be read, and the page has started again
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import data; print(json.dumps([n['task'] for n in data.queue()['needs']]))"
-        self.assertEqual(json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)), ["d"])
+    return data.check(id)["read"], list(asked), needs()
+print(json.dumps([needs(), list(asked), opened("p"), opened("p"), opened("nope"), data.queue()["became"]]))"""
 
-    def test_the_page_shows_what_it_knows_without_starting_any_program(self):
+        def page():
+            return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        both = ["p", "o"]
+        self.assertEqual(page(), [both, [], [True, [self.URL], both], [True, [self.URL], both], [True, [], both], {"p": "open", "o": "open"}])
+        # Both are merged on GitHub: the list finds out about the one that is opened, and never asks about that again.
+        merged = ["MERGED", "main", "c1", "2026-01-01T00:00:00Z"]
+        self.prs({self.URL: ["feat/p", *merged], other: ["feat/d", *merged]})
+        self.assertEqual(page(), [both, [], [True, [self.URL], ["o"]], [True, [], ["o"]], [True, [], ["o"]], {"p": "merged", "o": "open"}])
+        # GitHub can't be read: everything stays as it was.
+        self.prs({})
+        self.assertEqual(self.ui("[data.check('o'), [n['task'] for n in data.queue()['needs']]]"), [{"read": False}, ["o"]])
+
+    def test_a_closed_pr_is_looked_at_again_by_what_starts_a_task(self):
+        self.prs({self.URL: ["feat/p", "CLOSED"]})
+        self.work(PR=self.URL)
+        self.assertEqual(self.ui("[data.check('p'), data.queue()['became']]"), [{"read": True}, {"p": "closed"}])
+        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"]})
+        self.assertEqual(self.ui("data.queue()['became']"), {"p": "closed"})
+        self.assertEqual(self.states()["d"], "ready")
+        self.assertEqual(self.ui("data.queue()['became']"), {"p": "merged"})  # the page knows it from that
+
+    def test_opening_a_waiting_task_looks_at_what_it_waits_for(self):
+        self.prs({self.URL: ["feat/p", "OPEN"]})
+        self.work(PR=self.URL)
+        self.assertEqual([t["id"] for t in self.ui("data.queue()['waiting']")], ["d"])
+        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"]})
+        self.assertEqual([t["id"] for t in self.ui("[data.check('d'), data.queue()['tonight']][1]")], ["d"])
+
+    def test_the_page_shows_the_queue_without_starting_any_program(self):
         other = self.URL.replace("7", "8")
         self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"], other: ["feat/d", "CLOSED"]})
         self.work(PR=self.URL)
         self.work(PR=other)
         self.add("new")
         code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
-real, started = shell.run, []
-def run(*cmd, cwd=None):
-    started.append(cmd)
-    return real(*cmd, cwd=cwd)
-data.queue()
-data.settled.clear()  # as after a restart
-shell.run = run
+for id in "pd":
+    data.check(id)
+before, started, real = data.queue(), [], shell.run
+shell.run = lambda *cmd, cwd=None: started.append(cmd) or real(*cmd, cwd=cwd)
 saved = data.saved_queue()
-print(json.dumps([len(started), len(data.settled), saved == data.queue(), len(started) > 0, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
+print(json.dumps([len(started), saved == before, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
         said = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
-        self.assertEqual(said, [0, 0, True, True, {"p": "merged", "d": "closed"}, ["new"]])
-
-    def test_a_pr_that_cannot_be_read_says_so_and_is_as_it_was(self):
-        other = self.URL.replace("7", "8")
-        self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/d", "CLOSED"]})
-        self.work(PR=self.URL)
-        (self.home / "queue/d.toml").unlink()
-        self.add("o")
-        self.work(PR=other)
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import data; print(json.dumps(data.queue()))"
-
-        def read():
-            return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
-        for file in ("merged.json", "seen.json"):
-            (self.home / file).unlink(missing_ok=True)
-        saved = json.loads(subprocess.check_output([sys.executable, "-c", code.replace("queue()", "saved_queue()")], env=self.env, text=True))
-        self.assertEqual({n["task"]: n["unread"] for n in saved["needs"]}, {"p": {"since": None}, "o": {"since": None}})  # nobody looked yet
-        self.assertEqual([(n["task"], n.get("unread")) for n in read()["needs"]], [("p", None)])
-        self.prs({})
-        queue = read()
-        self.assertEqual([(n["task"], bool(n["unread"]["since"])) for n in queue["needs"]], [("p", True)])
-        self.assertEqual(queue["became"]["o"], "closed")
-        # What starts a task doesn't go by that: a PR that can't be read counts as open.
-        self.add("x", "--after", "o")
-        self.assertIn("waits for o", self.states()["x"])
-        (self.home / "seen.json").unlink()
-        self.assertEqual({n["task"]: n["unread"] for n in read()["needs"]}, {"p": {"since": None}, "o": {"since": None}})
+        self.assertEqual(said, [0, True, {"p": "merged", "d": "closed"}, ["new"]])
 
     def test_prs_are_asked_about_at_the_same_time(self):
         code = f"""import sys, threading; sys.path[:0] = {PATHS}; import github, shell

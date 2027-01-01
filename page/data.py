@@ -24,7 +24,6 @@ from usage import usage
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 RECENT = 5
 PARTS = ("changes", "checks", "decisions", "left", "noticed")
-settled = {}
 
 
 def name(task, repo):
@@ -139,19 +138,14 @@ def told_of(follows, r):
 
 
 def outcome(root, refs, result):
-    """merged | open | closed, for a finished result. A merged or closed one is asked about only once."""
-    if result["session"] in settled:
-        return settled[result["session"]]
+    """merged | open | closed, for a finished result."""
     repo = result["repo"]
     if (not result.get("pr") or result.get("base")) and repo not in refs:
         try:
             refs[repo] = github.main_ref(root / repo)
         except (RuntimeError, OSError):
             return "open"  # can't tell now, so keep showing it
-    state = github.review_state(root / repo, refs.get(repo), result)
-    if state != "open" and not github.from_disk():  # a closed one may have been opened again since
-        settled[result["session"]] = state
-    return state
+    return github.review_state(root / repo, refs.get(repo), result)
 
 
 def stacked(repo, result):
@@ -160,7 +154,7 @@ def stacked(repo, result):
         return ""
     pr, where, said = github.pr_view(repo, result["pr"]), github.ground(repo, result["base"]), stacking.latest(result)
     if not pr or not where:
-        return f"Built on {name(result['base']['task'], result['repo'])}. GitHub can't be read now, so check that one before you merge."
+        return f"Built on {name(result['base']['task'], result['repo'])}. Nobody has looked at it on GitHub yet, so check that one before you merge."
     now, below = where
     title = name(now["task"], result["repo"])
     if pr["state"] == "merged":
@@ -273,29 +267,44 @@ def need(kind, r, report, repo):
 
 
 def queue():
-    with github.reading(last=True):
-        return marked(read_queue())
-
-
-def marked(found):
-    """With a mark on each card whose PR could not be read, or never was."""
-    unread, seen = github.unread(), github.seen()
-    for n in found["needs"]:
-        if n.get("pr") in unread:
-            n["unread"] = {"since": seen.get(n["pr"], {}).get("seen")}
-    return found
+    """The queue as autopilot knows it. It never asks GitHub: check() does, when a task is opened."""
+    with github.reading(shown=True):
+        return read_queue()
 
 
 def saved_queue():
-    """The queue at once, from what is on this Mac. The page shows it until queue() has asked GitHub."""
-    with github.reading(saved=True):
-        return marked(read_queue())
+    """The same without git, so at once. The page shows it until queue() is there."""
+    with github.reading(shown=True, saved=True):
+        return read_queue()
+
+
+def check(id):
+    """Asks GitHub about this task: its PR, those it builds on and those it waits for. What it says is kept, and the queue
+    goes by that. Returns whether all of it could be read."""
+    config, results = store.load_config(), store.last_results()
+    root, task = Path(config["root"]), next((t for t in taskfile.load_tasks(config) if t["id"] == id and not t["problem"]), None)
+    found = [results[i] for i in [id, *(task["after"] if task else [])] if i in results]
+    # Main tells whether the files a task needs are there, and whether work without a PR of its own is.
+    mains = {root / r["repo"] for r in found if not r.get("pr") or r.get("base")} | ({root / task["repo"]} if task else set())
+    read = True
+    with github.reading():
+        github.ask_ahead(mains, [(root / r["repo"], r) for r in found])
+        for repo in mains:
+            try:
+                github.main_ref(repo)
+            except (RuntimeError, OSError):
+                read = False
+        for r in found:
+            below = r
+            while below:
+                read = bool(not below.get("pr") or github.pr_view(root / r["repo"], below["pr"])) and read
+                below = below.get("base")
+    answers["/queue"].forget()
+    return {"read": read}
 
 
 def read_queue():
     config = store.load_config()
-    root, results = Path(config["root"]), [r for r in store.last_results().values() if r["status"] == "done" and r["session"] not in settled]
-    github.ask_ahead([], [(root / r["repo"], r) for r in results])
     queued, now = look.look(config), store.running(config)
     needs, recent, became, sent = cards(config, queued)
     ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]

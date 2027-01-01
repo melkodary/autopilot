@@ -29,11 +29,11 @@ export async function look() {
   } catch {}  // load() says so when the page is gone
 }
 
-// Asking GitHub takes seconds. Until then the page shows the queue from what is on this Mac.
+// What git says takes a moment, and seconds on a busy Mac. Until then the page shows the queue as it was last worked out.
 async function readSaved(wanted) {
   try {
     const r = await fetch('/queue-saved'), saved = r.ok ? await r.json() : null
-    if (!saved || !stale || dragging || !wanted()) return  // the checked one was faster, or it is from before the last change
+    if (!saved || !stale || dragging || !wanted()) return  // the newer one was faster, or it is from before the last change
     queue = saved
     draw()
   } catch {}  // load() says so when the page is gone
@@ -78,7 +78,7 @@ async function readNights() {
   draw()
 }
 
-// The queue as GitHub has it now. Nothing comes of it once `wanted` says that something was changed since.
+// The queue as autopilot knows it. Nothing comes of it once `wanted` says that something was changed since.
 async function readQueue(wanted) {
   const r = await fetch('/queue')
   if (!r.ok) throw new Error(await r.text())
@@ -114,6 +114,24 @@ export async function load() {
   }
 }
 export const refresh = () => { if (!loading && !dragging) load() }
+
+// The list never asks GitHub. Opening a task does, for that one, and then the queue goes by what it said.
+export let asking = '', unasked = ''  // the task that GitHub is asked about, and the one it could not be asked about
+export async function check(id) {
+  asking = id
+  unasked = ''
+  draw()
+  let said = null
+  try {
+    const r = await fetch(`/check?task=${encodeURIComponent(id)}`)
+    said = r.ok ? await r.json() : null
+  } catch {}  // load() says so when the page is gone
+  if (asking !== id) return  // another one was opened since, and the queue is read again after that
+  asking = ''
+  if (!said?.read) unasked = id
+  draw()
+  load()
+}
 
 // Shows a saved edit at once: working out the queue again takes seconds. Where the task belongs now shows after that.
 export function edited(id, said) {

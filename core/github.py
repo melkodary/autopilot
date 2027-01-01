@@ -2,7 +2,6 @@
 import json
 import re
 import threading
-import time
 from concurrent.futures import Future
 from contextlib import contextmanager
 
@@ -14,44 +13,39 @@ AT_ONCE = 8  # questions to GitHub at the same time
 # {the link of a merged PR: what GitHub said of it}. That stays as it is, so nobody has to ask again. It is kept on disk
 # because a PR that can't be read counts as open: after a restart, a bad connection would bring all of them back.
 MERGED = store.LOCAL / "merged.json"
-SEEN = store.LOCAL / "seen.json"  # {the link of another PR: what GitHub last said of it, and when}. Only for the page to show
-GIT = store.LOCAL / "git.json"  # what git answered when the page last checked everything, so that it can show that without git
+SEEN = store.LOCAL / "seen.json"  # {the link of another PR: what GitHub last said of it}. Only for the page to show
+GIT = store.LOCAL / "git.json"  # what git answered when the page last worked out the queue, so that it can show that without git
 writing = threading.Lock()
 here = threading.local()  # the reading that this thread is in
 
 
 @contextmanager
-def reading(saved=False, last=False):
+def reading(shown=False, saved=False):
     """Until this ends, each PR and each main is asked about only once, and what ask_ahead() named is asked at the same
     time. Only for looking: what changes meanwhile doesn't show. One inside another is part of it.
 
-    Two ways are only for showing, never for what starts or pushes something. With `saved`, it all comes from the files
-    in `local/`: no gh, and git only for what it wasn't asked before. On a busy Mac each program takes seconds to start.
-    With `last`, a PR that can't be read is as it was last seen, and what git answers is kept for `saved`."""
+    `shown` is only for showing, never for what starts or pushes something. Then GitHub is asked nothing: each PR is as it
+    was last seen, and one that nobody looked at yet counts as open. With `saved` too, what git answered last time is used
+    again, because on a busy Mac each program takes seconds to start."""
     if getattr(here, "asked", None) is not None:
         yield
         return
-    here.asked, here.room, here.saved, here.last, here.unread = {}, threading.Semaphore(AT_ONCE), saved, last, set()
-    shell.here.known, shell.here.heard = (store.read_json(GIT) or {}) if saved else None, {} if last else None
+    here.asked, here.room, here.shown = {}, threading.Semaphore(AT_ONCE), shown
+    shell.here.known, shell.here.heard = (store.read_json(GIT) or {}) if saved else None, {} if shown and not saved else None
     try:
         yield
-        if last:
+        if shown and not saved:
             keep(GIT, shell.here.heard)
     finally:
         shell.here.known = shell.here.heard = None
         for answer in here.asked.values():
             answer.cancel()  # unless it is on its way already
         here.asked = here.room = None
-        here.saved = here.last = False
+        here.shown = False
 
 
 def from_disk():
-    return getattr(here, "saved", False)
-
-
-def unread():
-    """The links of the PRs that could not be read in this reading."""
-    return here.unread
+    return getattr(here, "shown", False)
 
 
 def begin(ask, repo, *args):
@@ -60,12 +54,11 @@ def begin(ask, repo, *args):
     if key not in here.asked:
         here.asked[key] = Future()
         # Not a ThreadPoolExecutor: Python waits for its threads, so a call that hangs would keep autopilot from stopping.
-        threading.Thread(target=find, args=(here.asked[key], here.room, getattr(shell.here, "heard", None), *key), daemon=True).start()
+        threading.Thread(target=find, args=(here.asked[key], here.room, *key), daemon=True).start()
     return here.asked[key]
 
 
-def find(answer, room, heard, ask, *args):
-    shell.here.heard = heard
+def find(answer, room, ask, *args):
     with room:
         if answer.set_running_or_notify_cancel():
             try:
@@ -128,15 +121,8 @@ def pr_view(repo, pr):
     if view := known().get(pr):
         return view
     if from_disk():
-        view = seen().get(pr)
-        if not view:
-            here.unread.add(pr)
-        return view
-    view = once(ask_pr, repo, pr)
-    if not view and getattr(here, "last", False):
-        here.unread.add(pr)
         return seen().get(pr)
-    return view
+    return once(ask_pr, repo, pr)
 
 
 def keep(path, what):
@@ -159,7 +145,7 @@ def remember(pr, view):
     with writing:  # two programs at the same time may lose one, which is then asked about again
         if over:
             keep(MERGED, known() | {pr: view})
-        keep(SEEN, {k: v for k, v in seen().items() if k != pr} | ({} if over else {pr: view | {"seen": int(time.time() * 1000)}}))
+        keep(SEEN, {k: v for k, v in seen().items() if k != pr} | ({} if over else {pr: view}))
 
 
 def ask_pr(repo, pr):

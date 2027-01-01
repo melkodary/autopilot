@@ -32,7 +32,7 @@ def git(repo, *args):
     if known is not None and key in known:
         return tuple(known[key])
     answer = run("git", *args, cwd=repo)
-    if heard is not None and args[0] != "fetch":
+    if heard is not None:
         heard[key] = answer
     return answer
 
