@@ -75,6 +75,7 @@ def about(config, task):
     if not pr["url"].lower().startswith(f"https://github.com/{home['nameWithOwner']}/pull/".lower()):
         return no("This PR isn\u2019t in the GitHub repo of your checkout, so it can\u2019t be merged here.")
     if pr["state"] != "OPEN":
+        github.pr_view(repo, result["pr"])  # for the queue, which shows it as it was last seen
         return no(f"It is {pr['state'].lower()} already.", "soft")
     if pr["baseRefName"] != "main":  # of a stacked one, the page already says which to merge first
         return no("" if result.get("base") else f"It goes into {pr['baseRefName']}, not into main.", "soft")
@@ -127,7 +128,10 @@ def merge(config, task, head, failed):
                                     "GitHub didn\u2019t answer clearly, so it may be merged or not. Open the PR to see.")
             commit = now["commit"]
         store.append({"type": "merge", "task": task, "repo": result["repo"], "session": result["session"], "pr": result["pr"]})
-        github.pr_view(repo, result["pr"])  # so that it is known to be merged at once, also by what is shown without asking
+        # So that it is known to be merged at once, also by what is shown without asking.
+        if (github.pr_view(repo, result["pr"]) or {}).get("state") != "merged":  # GitHub can't be read now, or is behind
+            github.remember(result["pr"], {"state": "merged", "branch": result["branch"], "into": "main", "commit": commit,
+                                           "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fork": False})
         try:
             return pull(repo, commit)
         except Exception as err:  # it is merged, whatever goes wrong here

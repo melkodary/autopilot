@@ -42,6 +42,36 @@ class Page(Base):
         self.assertEqual([(n["name"], n["title"]) for n in queue["needs"]], [("T", "T")])
         self.assertEqual(len(queue["tonight"]), 1)
 
+    def test_those_that_wait_for_a_slow_answer_share_the_next_one(self):
+        code = f"""import sys, threading, time; sys.path[:0] = {PATHS}; import data
+made, gate, got = [], threading.Event(), []
+def make():
+    made.append(1)
+    gate.wait(20)
+    if len(made) == 2:
+        raise ValueError("once")
+    return len(made)
+def get():
+    try:
+        got.append(slow.get())
+    except ValueError:
+        got.append("failed")
+slow = data.Cached(make, 0)
+threads = [threading.Thread(target=get) for _ in range(6)]
+threads[0].start()
+while not made:
+    time.sleep(.01)
+for t in threads[1:]:
+    t.start()
+time.sleep(1)
+gate.set()
+for t in threads:
+    t.join()
+slow.forget()
+print(got, len(made), slow.get())"""
+        said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+        self.assertEqual(said.strip(), "[1, 'failed', 3, 3, 3, 3] 3 4")  # the one after the failure is for all that still wait
+
     def test_what_ran_by_hand_shares_its_day(self):
         for id, run in (("a", "2026-01-02"), ("b", "2026-01-02-by-hand")):
             self.add(id)

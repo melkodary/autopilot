@@ -202,13 +202,13 @@ export function formScreen(id, from) {
   const task = id && find(id)?.t, name = task?.name || queue?.edit[id]?.name || 'A task'
   const trail = id ? [['Queue', '#queue'], [name, taskAt(id)], ['Edit', here]] : [['Add a task', from ? here : '#add']]
   const screen = main => ({trail, main, side: [nextList(id), tiles()]})
-  if (!queue) return screen(trouble ? wrong('The queue can\u2019t be read now, and a task can\u2019t be written without it.') : reading(id ? 'Edit a task' : 'Add a task', 'Checking GitHub\u2026'))
+  if (!queue) return screen(trouble ? wrong('The queue can\u2019t be read now, and a task can\u2019t be written without it.') : reading(id ? 'Edit a task' : 'Add a task', 'Reading the queue\u2026'))
   if (id && editing && editing.id !== id && touched(editing).length) {
     return screen(wrong('You have an edit of another task that isn\u2019t saved. The page keeps one edit at a time.', link('other', editAt(editing.id), {className: 'act'}, 'Go to that edit'),
       el('button', {className: 'key danger', id: 'drop-other', onclick: () => { editing = null; draw(); $('title')?.focus() }}, 'Discard it and edit this one')))
   }
   if (id && !queue.edit[id] && !(editing?.id === id && touched(editing).length)) {
-    return screen(checking() ? reading('Edit a task', 'Checking GitHub\u2026') : wrong(trouble && !task ? 'The queue can\u2019t be read now, so this task can\u2019t be found.' : task ? 'This task can\u2019t be edited: it runs, is paused, or is done.' : 'That task isn\u2019t in the queue any more, so it can\u2019t be edited.', task ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
+    return screen(checking() ? reading('Edit a task', 'Reading the queue\u2026') : wrong(trouble && !task ? 'The queue can\u2019t be read now, so this task can\u2019t be found.' : task ? 'This task can\u2019t be edited: it runs, is paused, or is done.' : 'That task isn\u2019t in the queue any more, so it can\u2019t be edited.', task ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
   }
   if (from && filling && filling.from !== from && touched(filling).length) {
     return screen(wrong('You are writing another task with changes, which isn\u2019t added yet. The page keeps one at a time.', link('other', changesAt(filling.from), {className: 'act'}, 'Go to that task'),
