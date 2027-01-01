@@ -55,7 +55,7 @@ Worked out on 1 January 2027 from the ledger, the sessions and GitHub, for the t
 
 - Nothing failed and nothing was closed. There is no difference between models to see.
 - High effort was only used for specs, and medium mostly for builds. That compares specs with builds, not efforts. It needs
-  the [task types](2026-12-31-task-types-design.md), so that you can choose one kind.
+  the [task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md), so that you can choose one kind.
 - "Sonnet, medium" is a name for who led. Of its $5.48, 89% went to its two subagents, and 42% to Opus. So the row says how much
   went to subagents and to which models.
 
@@ -258,8 +258,8 @@ Phases 2 and 3:
 - **[Groups](2026-12-31-group-tasks-design.md)** wanted a `cost` in each result. It becomes this `spent` line, and that spec now says so. Its open question is answered: after a
   pause, Claude Code gives the total so far. A group's run is one line, and counts as one PR and one task here.
 - **[The session view](2026-12-31-session-view-design.md)** has the rule "numbers are kept, words are not". This keeps to it, but for the role of a subagent (5).
-- **[Task types](2026-12-31-task-types-design.md)** give the choice of a kind. Build them before phase 2, or it can't compare like with like.
-- **[Running a task next to another](2026-12-31-run-alongside-design.md)**: runs may then save at the same time. The rule for two lines covers it.
+- **[Task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md)** give the choice of a kind. Build them before phase 2, or it can't compare like with like.
+- **[Running a task next to another](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-run-alongside-design.md)**: runs may then save at the same time. The rule for two lines covers it.
 
 ## Decided already
 
