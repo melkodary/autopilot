@@ -31,11 +31,12 @@ Riskiest first.
 
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
-| 1 | A session that closes isn't over. An adopted task is over when its PRs are merged or closed and the session is closed, when you put it away, or when Claude Code deleted the session | Closing says little: sessions here stay open for days, a restart of the Mac closes all of them, and each can come back under its ID | Over as soon as it is closed, and adopted again by itself when it comes back. That gives a pair of lines for each time |
+| 1 | A session that closes isn't over. An adopted task is over when the PRs it made are merged or closed and the session has been closed for a day, when you put it away, or when Claude Code deleted the session | Closing says little: sessions here stay open for days, a restart of the Mac closes all of them, and each can come back under its ID | Over as soon as it is closed, and adopted again by itself when it comes back. That gives a pair of lines for each time |
 | 2 | Its PRs are also read from the session's own file, where Claude Code notes each PR that the session made | By branch alone, only the PR of the branch it is on now is found. One session here had made 4 PRs | Only the PR of the branch it is on now shows, and the earlier ones are lost |
 | 3 | Its open PR doesn't count towards the results that wait for your review, and isn't under "Needs you" | You made it yourself. Counted, two of your own PRs would stop all tasks in that repo | It counts like a worker's |
 | 4 | Its cost stays out of the figures on models and on merged PRs | You may do many things in one session, and you led it | A kind of its own in those figures |
 | 5 | The line for its end keeps the PRs, the cost and the number of subagents | Claude Code deletes a session 30 days after its last use. Without them, the history would be a name | Only how it ended is kept, and the rest goes after 30 days |
+| 6 | A session of yours in the folder of an autopilot task can't be adopted | Its branch and PR are that task's, so both would show and count them | "Adopt" is there too, and the PR shows on both |
 
 ## Where this differs from what you settled
 
@@ -60,16 +61,17 @@ Riskiest first.
 
 - **One line under the name**: the branch, the subagents, the cost and the PR, such as "orders-csv · 2 subagents · about $14.20 · PR 41 open".
 - **Unfolded**: a row for each PR, what it can do, "Open" to its own screen at `#queue/<task>`, and "Put away".
+- **Its own screen** has the same as the unfolded row, with its name as the title. Once it is over, that address says "That task isn't in the queue any more", as for any other.
 - **The cost** is for the whole session, from before it was adopted too, at API prices.
-- **The branch** is the one that is open in the session's folder now. If the folder is gone, it is the last one in the session's file. With no git there, no
-  branch shows.
+- **The branch** is the one that is open in the session's folder now, while the session is open. Once it is closed, or the folder is gone, it is the last one in the
+  session's file: by then somebody else may have switched that folder. With no git there, no branch shows.
 
 **Several branches or PRs.** A session can go from one branch to the next. Its PRs are:
 
 1. each one that Claude Code noted in the session's file as made by it, in a line of type `pr-link`
-2. the PR of its branch on GitHub, if that isn't one of those. Not for `main`
+2. the PR of its branch on GitHub, if that isn't one of those and no worker's task has it. Not for `main`, or a folder that is on no branch: then GitHub isn't asked
 
-A PR that a worker's task already has is left out, and so is its branch. One PR shows as "PR 41 open", and more as "3 PRs, 1 open". Each has its state, and each open
+The first kind always stays, also when a worker reviews that PR later. One PR shows as "PR 41 open", and more as "3 PRs, 1 open". Each has its state, and each open
 one its own "Merge". Two adopted sessions in the same folder can both show the PR of its branch.
 
 **On `main`, with no PR**, it says "no PR", and there is no "Merge".
@@ -81,10 +83,10 @@ reason in words:
 
 | | A worker's task | An adopted one |
 |---|---|---|
-| History and statistics | Yes | Yes: "It is in the nights once it is over. Its cost is counted apart from the workers'." Lost: "Claude Code deleted its session, so its cost isn't known." |
-| PR tracking and merge | Yes, if it has a PR | Yes, with the PR. No: "No PR yet: its folder is on main.", or "No PR yet." Lost: "The repo shop isn't in config.json any more." |
-| Report and decisions | Yes, once it reported | No: "A session that autopilot didn't start was never asked for a report." |
-| Follow-up | Yes, or lost for a reason of `follow_up.hindrance()` | No: "Started outside autopilot" |
+| History and statistics | Yes | Yes: "It is in the nights once it is over. Its cost is counted apart from the workers'." Lost, in the night's row of one that is `gone`: "Claude Code deleted its session, so its cost and its PRs aren't known." |
+| PR tracking and merge | Yes, if it has a PR. No: "It has no PR." | Yes, with the PR. No: "No PR yet: its folder is on main.", "No PR yet.", or "None of its PRs is open." Lost: "The repo shop isn't in config.json any more." |
+| Report and decisions | Yes, once it reported. No: "It hasn't reported yet." | No: "A session that autopilot didn't start was never asked for a report." |
+| Follow-up | Yes, once it is done. No: "It isn't done yet." Lost: the words of `follow_up.hindrance()` | No: "Started outside autopilot" |
 
 - **No** leaves the control out everywhere. The line in the unfolded list stays, in grey, with the reason.
 - **Lost** leaves the control in place, in grey, and the reason is beside it.
@@ -99,12 +101,15 @@ reason in words:
 |---|---|---|
 | The session is in the list | Working, Waits for you or Idle | No |
 | It isn't, in a list that is up to date | Closed | No. Opened again with the same ID, it is open again by itself |
-| It is closed, it made a PR, and all of its PRs are merged or closed | Merged, or Closed without a merge if none was merged | Yes |
-| Claude Code deleted it, so nobody can open it again | Gone | Yes |
+| It has been closed for a day, Claude Code noted a PR that it made, and no PR of it is open | Merged, or Closed without a merge if none was merged | Yes |
+| It is closed and Claude Code deleted its file, so nobody can open it again | Gone | Yes, without cost or PRs: they went with the file |
 | You press "Put away", open or not | It leaves the queue | Yes |
 
-- **`watch` looks for this every 5 minutes**, only at adopted tasks that aren't over. It asks GitHub only about those that are closed. An old or failed list, or a PR that can't
-  be read, decides nothing.
+- **`watch` looks for this every 5 minutes**, only at adopted tasks that aren't over. It asks GitHub only about those that were closed for a day.
+- **These decide nothing**: a list that is old, that failed, or that had entries which couldn't be read; a repo that isn't in `config.json` any more, whose sessions aren't in the list; and a PR, or the
+  search for the PR of its branch, that GitHub didn't answer. `github.find_pr()` gives None for "no PR" and for "no answer", so this needs one that tells them apart.
+- **A day**, because a restart of the Mac closes a session that is between two PRs. `watch` notes in `local/sessions.json` since when an adopted one is missing, and forgets it when it is back.
+- **A PR found only by its branch doesn't end it**, as another session may have made it. If that one is open, it does keep the task from ending.
 - **Opened again after it is over**, the session is "Yours", with "Adopt". Adopting it again gives it the same task name.
 - **`/clear` starts another session** with a new ID in the same window. That one is "Yours", and the adopted one is closed. So is a copy made with `--fork-session`. Nothing
   follows by itself, as what comes after `/clear` is mostly other work.
@@ -146,7 +151,8 @@ reason in words:
   an adopted name, or a task would wait for it forever.
 - **Step 1's list** marks a session "Autopilot task" by the claims of workers only.
 - A merge on the page writes its `merge` line with the `origin` too.
-- **An old `watch` that still runs after the update** never meets such a line: "Adopt" needs a list that the new one wrote. An older version that is put back later would stop at
+- **An old `watch` can go on for hours after the update**, as long as a task runs, and it must not meet such a line. So the new one writes `"adopts": true` into
+  `local/sessions.json`. Without that there is no "Adopt", and `/adopt` refuses with "Autopilot was just updated. Try again when the running task has ended." An older version that is put back later would stop at
   them, and say "something is wrong". The PR says so, with how to take the lines out.
 
 ### The rest
@@ -155,7 +161,7 @@ reason in words:
   also add up a whole session, from its beginning. `used()` gives the same for it: dollars, and how many subagents. The brake's own two meters stay at 10 minutes.
   [The brake on the page](2027-01-01-brake-design.md) also needs a longer time for a `Meter`. Whichever is built second uses what is there.
 - **One `Meter` for all adopted sessions** is kept in the page's server, with a lock around it, and one in `watch` for the result lines. The oldest file is read first, so a request
-  that a copied session repeats counts once, if both are adopted.
+  that a copied session repeats counts once, if both are adopted. When another one is adopted or is over, it starts anew. Else the order of adopting would decide who pays.
 - **Counted, not told.** Claude Code also writes its own total into a session, which the page shows for workers. That one is for the whole window: after `/clear` it holds the session before
   it too. So an adopted cost is added up from its requests, and says "about".
 - **`core/adopted.py`**, new: which are adopted and not over, adopting, putting away, the branch and the PRs of one, and whether it is over. `pr-link` lines are read along
@@ -166,8 +172,8 @@ reason in words:
 - **Merging**: `merging.about()` and `merge()` take the PR from a worker's result. They get a way to be given an adopted task and the number of one of its PRs, which has to be in its list. The
   rest stays: the same checks, the question, the commit that was shown, and pulling `main`. For an adopted one the answer never has `conflict`, which is what brings up "Resolve conflicts". `merge.js` keeps
   what it knows by task, so there it has to go by task and PR.
-- **`/adopt` and `/put-away`** are new in `page/actions.py`, and only the page can do them, like merging. `/adopt` takes a session's ID, which has to be in the kept list and marked "Yours". A lock keeps two
-  presses from adopting it twice.
+- **`/adopt` and `/put-away`** are new in `page/actions.py`, and only the page can do them, like merging. `/adopt` takes a session's ID, which has to be in the kept list and marked "Yours". Adopting, putting away and the
+  look of `watch` are in two programs, so each goes through `store.alone`, and looks inside it whether that is still to be done.
 - **`docs/how-it-works.md`** gets a section on adopting, the lines in the ledger and the new files. Today it says that of your sessions only times are read. Of an adopted one it is also token counts, the
   branch and links to PRs. Never what was said.
 
@@ -181,19 +187,24 @@ reason in words:
 - [ ] Given a failed task, then an adopted one that is over, then a failed task, then autopilot has stopped itself.
 - [ ] Given two adopted sessions with open PRs in a repo where one result may wait, then a task there still starts.
 - [ ] Given a session with $3 of its own, $2 of each of two subagents, and a request that is in its file twice, then it says "2 subagents" and "about $7". When $1 is added, only the new part is read.
-- [ ] Given a session that made PRs 39, 41 and 44, now on the branch of 44, then all three show. Given one without `pr-link` lines, then the PR of its branch shows. Given a folder on `main`, then it says "no PR", and GitHub isn't asked.
+- [ ] Given a session that made PRs 39, 41 and 44, now on the branch of 44, then all three show. Given one without `pr-link` lines, then the PR of its branch shows. Given a folder on `main`, or on no branch, then it says "no PR", and GitHub isn't asked.
+- [ ] Given a list without `"adopts"`, as an older `watch` writes it, then there is no "Adopt", and `/adopt` refuses.
+- [ ] Given PR 41 that the session made, and a finished review by a worker that links it, then 41 and its "Merge" are still on the adopted task.
+- [ ] Given a closed session whose checkout was switched to a branch with a merged PR, then that PR isn't shown, and nothing ends. Given an open one that made no PR, on such a branch, then the PR shows, and it doesn't end it.
 - [ ] Given a checkout that is on the branch of a worker's PR, then an adopted session in it doesn't have that PR.
 - [ ] Given a folder that is gone, then the last branch in the session's file is used.
-- [ ] Given a closed session with PR 41 open, then it is under "Adopted" as "Closed". When it is resumed under its ID, it is open again, with no new line. When 41 is merged and it is closed, then one result line says `merged`, with the PR and the cost.
-- [ ] Given PR 41 merged while the session is still open, then there is no result line until it is closed.
-- [ ] Given PRs 41 merged and 44 open, then it isn't over. Given a list that is 3 minutes old, or GitHub that can't be read, then it isn't either.
-- [ ] Given a closed session whose file Claude Code deleted, then it ends as `gone`, and the night says that its cost isn't known.
+- [ ] Given a closed session with PR 41 open, then it is under "Adopted" as "Closed". When it is resumed under its ID, it is open again, with no new line. When 41 is merged and it has been closed for a day, then one result line says `merged`, with the PR and the cost. After 23 hours there is none, and being opened again starts the day anew.
+- [ ] Given PR 41 merged while the session is still open, then there is no result line until it has been closed for a day.
+- [ ] Given PRs 41 merged and 44 open, then it isn't over. Given 41 merged and, each alone, a list that is 3 minutes old, one with an entry that couldn't be read, the repo not in `config.json`, or a search for the branch's PR that fails, then it isn't either.
+- [ ] Given a closed session whose file Claude Code deleted, then it ends as `gone`, and the night says that its cost and its PRs aren't known.
 - [ ] Given "Put away" on an open one, then its row says "Yours", and it can be adopted again under the same task name.
 - [ ] Given a night with two tasks and an adopted one that was merged, then the headline says two, and the panel has one. Given a day with only the adopted one, then that day is there.
 - [ ] Given an adopted task, then `add --after` its name is refused, and a new task with the same name gets "-2".
-- [ ] Given each combination in the table of what it can do, then the function gives its answer and reason. Given an adopted PR with conflicts, then there is no "Resolve conflicts".
+- [ ] Given each answer in the table of what it can do, for both kinds of task, then the function gives its answer and reason. Given an adopted PR with conflicts, then there is no "Resolve conflicts".
 - [ ] Given two open PRs of one session, when you merge one, then the other still has its "Merge", and only the first was merged.
-- [ ] Given a repo that was taken out of `config.json`, then its adopted task is still shown, with "Merge" in grey and the reason.
+- [ ] Given a repo that was taken out of `config.json`, then its adopted task is still shown, without a state, with "Merge" in grey and the reason.
+- [ ] Given "Put away" pressed while `watch` ends the same task, then there is one result line.
+- [ ] Given a copied session that was adopted first and its original after it, then the page and a `watch` that just started give the same cost for each.
 - [ ] The tests in `tests/test_brake.py` pass without a change to what they expect.
 - [ ] `tests/shots.py '#sessions' '#queue' '#nights'`: as in the mockup. What you unfolded, the focus and the scroll position stay when the page refreshes. By hand, with `--stay`: all of it by keyboard only.
 - [ ] By hand, on this Mac, with a temporary `AUTOPILOT_HOME`: adopt a throwaway session in a terminal, close it, resume it, and use `/clear`. The page says what this spec says each time.

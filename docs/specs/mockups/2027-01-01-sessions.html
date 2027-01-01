@@ -401,17 +401,16 @@ const blog = {id: 'blog', status: 'Idle', name: 'blog-3f', repo: 'blog', since: 
 const nameless = {id: 'nameless', status: 'Idle', name: '4c3a75c8-d9cd-43fe-a95a-57d2037a2510', mono: true, repo: 'blog', since: '2 d'}
 const inTree = {id: 'copy', status: 'Idle', name: 'Look at the dark mode', repo: 'shop', since: '1 h', mark: 'tree'}
 const HISTORY = ['yes', 'History and statistics', 'It is in the nights once it is over. Its cost is counted apart from the workers’.']
-const canWith = (hist, ...rest) => [hist, ...rest,
+const can = (...rest) => [HISTORY, ...rest,
   ['no', 'Report and decisions', 'A session that autopilot didn’t start was never asked for a report.'], ['no', 'Follow-up', 'Started outside autopilot.']]
-const can = (...rest) => canWith(HISTORY, ...rest)
 const MERGE = ['yes', 'PR tracking and merge', 'PR 41 is open, and can be merged from here.']
 const adopted = {...csv, mark: 'adopted', facts: ['orders-csv', '2 subagents', 'about $14.20', 'PR 41 open'], prs: [['41', 'orders-csv', 'Open', 'blue', 'All 3 checks passed.']], can: can(MERGE)}
 const several = {...csv, mark: 'adopted', facts: ['orders-csv-dates', '6 subagents', 'about $19.10', '3 PRs, 1 open'],
   prs: [['44', 'orders-csv-dates', 'Open', 'blue', '1 of 3 checks is still running.'], ['41', 'orders-csv', 'Merged', 'purple'], ['39', 'orders-columns', 'Closed', 'soft']],
   can: can(['yes', 'PR tracking and merge', 'It made 3 PRs. The one that is open can be merged from here.'])}
 const none = {...review, mark: 'adopted', facts: ['main', 'no subagents', 'about $1.10', 'no PR'], can: can(['no', 'PR tracking and merge', 'No PR yet: its folder is on main.'])}
-const lost = {...csv, mark: 'adopted', status: 'Closed', facts: ['cost not known', 'PR 41 open'], prs: [['41', 'orders-csv', 'Open', 'blue', 'The repo shop isn’t in config.json any more.', true]],
-  can: canWith(['lost', 'History and statistics', 'Claude Code deleted its session, so its cost isn’t known.'], ['lost', 'PR tracking and merge', 'The repo shop isn’t in config.json any more.'])}
+const lost = {...csv, mark: 'adopted', status: '', since: '', facts: ['orders-csv', '2 subagents', 'about $14.20', 'PR 41 open'], prs: [['41', 'orders-csv', 'Open', 'blue', 'The repo shop isn’t in config.json any more.', true]],
+  can: can(['lost', 'PR tracking and merge', 'The repo shop isn’t in config.json any more.'])}
 const closed = {...csv, mark: 'adopted', status: 'Closed', facts: ['orders-csv', '2 subagents', 'about $14.20', 'PR 41 open'], prs: adopted.prs, can: can(MERGE)}
 
 const LIST = [review, task, csv, inTree, blog, nameless]
@@ -425,7 +424,7 @@ const STATES = {
   several: {step: 2, name: 'Several PRs', at: 'Sessions', rows: [review, task, several, blog], adopt: true, open: 'csv', about: 'Step 2. A session that made three PRs, one after the other. Each has its own row, the open one first.'},
   none: {step: 2, name: 'No PR', at: 'Sessions', rows: [none, task, csv, blog], adopt: true, open: 'review', about: 'Step 2. An adopted session on main. There is nothing to merge yet, so there is no button for it.'},
   queue: {step: 2, name: 'In the queue', at: 'Queue', about: 'Step 2. Adopted tasks have a group of their own in the queue, open or closed. They are never in line, and don’t count as waiting for your review.'},
-  lost: {step: 2, name: 'Lost', at: 'Queue', lost: true, about: 'Step 2. What it had and lost is grey, with the reason. What it never had has no button, here or anywhere.'},
+  lost: {step: 2, name: 'Lost', at: 'Queue', lost: true, about: 'Step 2. The repo was taken out of the settings. What it had and lost is grey, with the reason. What it never had has no button, here or anywhere.'},
   night: {step: 2, name: 'In a night', at: 'Nights', about: 'Step 2. Once it is over, an adopted task is in the night of that day, under what the workers did, and isn’t counted with them.'}}
 const at = {state: 'adopted', theme: 'dark'}
 

@@ -46,6 +46,8 @@ Riskiest first.
 | `idle`, or `done` | Idle |
 | Anything else, or nothing | Open |
 
+A background session can have both a `state` and a `status`. Then the `state` counts.
+
 - **The order**: those that wait for you, then working, then the rest. In each, the one opened last is first.
 - **"Autopilot task"** marks a session whose ID is on a claim. It leads to the task's screen. If the queue doesn't have the task any more,
   it leads to its latest run in the nights, and if that is gone too, it is no link. **"Yours"** marks every other one.
@@ -115,8 +117,8 @@ stays as it is. The page that describes it is marked as a research preview. So:
       its run there.
 - [ ] Given a session on a `copy` line, then its row leads to the task that was asked about.
 - [ ] Given a session called `autopilot: usage`, then it is neither a row nor counted. The tests' stand-in sees that name when usage is read.
-- [ ] Given `busy`, `waiting`, `idle`, `state: blocked` without a `status`, and `status: napping`, then the rows say Working, Waits for you, Idle, Waits for
-      you and Open.
+- [ ] Given `busy`, `waiting`, `idle`, `state: blocked` with `status: idle`, `state: working` without a `status`, and `status: napping`, then the rows say Working, Waits for you, Idle,
+      Waits for you, Working and Open.
 - [ ] Given an entry without a name, then its ID shows. Given one without a `cwd`, then it says "1 session couldn't be read", and the others show.
 - [ ] Given a command that ends with "error: unknown option", hangs, prints `{}`, or prints a list of entries that have other fields, then the last
       list stays. After 2 minutes its states are gone and the notice says why. The brake still looks every 15 seconds meanwhile.
