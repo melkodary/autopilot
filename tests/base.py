@@ -96,6 +96,13 @@ if mode not in ("blocked", "empty"):
         open(f"{tree}/{path}", "w").write(text)
         git("add", ".")
         git("commit", "-qm", "w")
+    for task, said_of in more.get("tasks", {}).items():  # of a group: a commit for each task it could do
+        if said_of["status"] != "blocked" and not said_of.get("no_commit"):
+            for path, text in (said_of.get("files") or {f"{name}-{task}.txt": "x\n"}).items():
+                os.makedirs(os.path.dirname(f"{tree}/{path}"), exist_ok=True)
+                open(f"{tree}/{path}", "w").write(text)
+            git("add", ".")
+            git("commit", "-qm", f"w\n\nAutopilot-Task: {task}")
 if os.path.exists(home + "/push"):
     git("push", "-q", "origin", branch)
 if mode == "done":  # it can be resumed later

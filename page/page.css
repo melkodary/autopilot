@@ -136,6 +136,7 @@ summary::-webkit-details-marker{display:none}
 div.fold{padding-left:44px}
 [open]>.fold .turn{rotate:90deg}
 .part ul,.part dl{max-width:82ch;padding:0 16px 16px 44px}
+.part>p{max-width:82ch;margin:0;padding:0 16px 12px 44px}
 .report li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:4px 0}
 .report li>svg{margin-top:2px}
 .report li small{display:block;font-size:13px;color:var(--soft)}

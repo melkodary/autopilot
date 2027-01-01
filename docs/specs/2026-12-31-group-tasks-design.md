@@ -1,6 +1,6 @@
 # Groups: several tasks, one worker, one PR
 
-**Status:** draft, written by a worker on 31 December 2026. Not approved and not built. Open the
+**Status:** phase 1 built on 1 January 2027, with the nine assumptions as written. Phases 2 and 3 are not built. Open the
 [mockups](mockups/2026-12-31-group-tasks.html) in a browser. The yellow bar switches between the screens, their states,
 and dark and light. On the "Queue" screen you can really tick tasks and group them. The mockups are the reference for
 the look, and this spec for the behaviour.

@@ -35,7 +35,7 @@ export const roomText = () => !usage ? 'Reading usage\u2026' : usage.limits.leng
 
 const SAID = {Running: 'running', Question: 'question', Failed: 'failed', 'Too fast': 'too fast', 'Partly done': 'partly done', 'Hit a usage limit': 'over a limit', Stopped: 'stopped', Paused: 'paused', Done: 'done'}
 function counts(night, follow = false) {  // how each task ended. One that was paused and went on counts once
-  const last = Object.values(Object.fromEntries(night.tasks.filter(t => !t.round === !follow).map(t => [`${t.repo} ${t.name} ${t.round}`, t.status])))
+  const last = Object.values(Object.fromEntries(night.tasks.filter(t => !t.round === !follow).flatMap(t => Object.entries(t.each || {'': t.status}).map(([task, s]) => [`${t.repo} ${t.name} ${t.round} ${task}`, s]))))
   return Object.keys(SAID).map(s => [s, last.filter(x => x === s).length]).filter(c => c[1])
 }
 const said = ([status, n]) => status === 'Question' ? several(n, 'question') : `${n} ${SAID[status]}`

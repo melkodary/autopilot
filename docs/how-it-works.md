@@ -24,6 +24,23 @@ Each task has a type, which says what you get back. The page shows it as a tag.
 - A `custom` task that ends with no PR and no commits has only its report. It waits under "Needs you" as "To read" until
   you press "Got it". Tasks that run after it don't wait for that.
 
+## Groups
+
+Several queued tasks of one repo can be one group: **one worker, one PR**. Say "queue these as one PR", or run
+`python3 autopilot.py group NAME NAME`. It is for fewer PRs. It doesn't promise to use less of your plan.
+
+- The worker does them one after another, by default each with a fresh agent on the model you set for it. The one
+  that leads gets the strongest model and the highest effort of them, unless you give the group its own with `--model`.
+- Each task has commits of its own, which end with `Autopilot-Task: <name>`. The tasks are merged together or not
+  at all. Where your repo's default is to squash, they become one commit on `main`.
+- A task that is blocked is left out, and asks its question alone. One that needed it goes back in line. The group
+  ends with that first report.
+- A group is one place in line, and one result that waits for your review. The time a worker gets is for the whole
+  group, as are its attempts.
+- A task that works on a PR that is there already, such as a review, can't be in a group.
+- The tasks can be of different types. Each is checked against its type by its own commits.
+- `ungroup NAME` breaks a group up, or takes one task out. The page can break it up.
+
 ## The workers
 
 - Each follows [this brief](../agents/worker.md), with the [rules of its task's type](../agents/types), in its own
@@ -171,7 +188,8 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 - **What the rest builds on**: `store.py` (what is kept in `local/`), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
 - **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
-- **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next)
+- **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
+  group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session)
 - **A run**: `worker.py`, `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
