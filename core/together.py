@@ -71,7 +71,7 @@ def about_stack(config, task):
     with ThreadPoolExecutor(len(found)) as pool:
         raw = list(pool.map(lambda r: home and merging.read_pr(repo, r["pr"]), found))
     prs, below = [], None
-    for result, pr in zip(found, raw):
+    for result, pr in zip(found, raw, strict=True):
         state, text, more = ("merged", "", {}) if pr and pr["state"] == "MERGED" else judge(config, repo, home, result, pr, below)
         prs.append({"task": result["task"], "name": name(result), "pr": result["pr"], "number": int(result["pr"].rsplit("/", 1)[1]), "state": state, "text": text,
                     "tone": "soft", "failed": False, "head": pr["headRefOid"] if pr else None, **more})
@@ -84,7 +84,7 @@ def about_stack(config, task):
             break
         can.append(p["task"])
     grouped = any("group" in results[p["task"]] for p in left)
-    merged_by, way, why = home["viewerDefaultMergeMethod"].lower() if home else "squash", None, None
+    merged_by, way = home["viewerDefaultMergeMethod"].lower() if home else "squash", None
     if grouped and can:
         can = can[:1]
         if "group" in results[can[0]]:  # only it is merged now, in its own way
@@ -408,7 +408,7 @@ def closing(repo, entry, state, words=None):
     strange = [v for v in views if v["state"] == "merged" and v["into"] != "main"]
     if strange and state != "merged" and not github.fetch(repo, f"+refs/heads/main:{ground}"):
         raise stacks.Unclear
-    merged = [(p, v) for p, v in zip(prs, views) if v["state"] == "merged" and (v["into"] == "main" or state == "merged" or stacking.within(repo, v["commit"], ground))]
+    merged = [(p, v) for p, v in zip(prs, views, strict=True) if v["state"] == "merged" and (v["into"] == "main" or state == "merged" or stacking.within(repo, v["commit"], ground))]
     rest = [p for p in prs if p not in [m for m, _ in merged]]
     if rest and state == "unclear":
         raise stacks.Unclear
