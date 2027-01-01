@@ -1,11 +1,11 @@
 # Ready-made tasks, in one click
 
 **Status:** draft of 31 December 2026, revised on 1 January 2027 for the console look. Not approved and not built. Open the
-[mockup](mockups/2027-01-01-ready-made-tasks-console.html) in a browser: its screen "The overview" is this spec, and the yellow bar
-switches its states, and dark and light. All tasks in it are invented. It is the reference for the look and the place of
+[mockup](mockups/2027-01-01-ready-made-tasks-console.html) in a browser: its screens "The overview" and "The task it queued" are this spec, and the yellow bar
+switches their states, and dark and light. All tasks in it are invented. It is the reference for the look and the place of
 each part. Where the two differ, this spec is right.
 
-The mockup's other screens, its "Ready-made" in the menu and its link "Change them" are
+The mockup's other screens, its "Ready-made" in the menu, its link "Change them" and the state "All removed" are
 [the next spec](2027-01-01-ready-made-screen-design.md), which is built after this one. Leave them out here.
 
 In the owner's words: "sometimes I just want to launch a dependabot check or something. would be nice if there is like
@@ -85,7 +85,7 @@ The rules are those of `core/taskfile.py`, plus the limits above, and `task` can
 
 An ordinary task, with the text copied and one more field: `ready_made = "dependency-check"`, which is the file's name.
 
-- **Its name** is the name with the day, "Dependency check 31 dec". A second one that day gets "-2", which the page shows as
+- **Its id** is `<repo>-<name>-<day>`, so the page shows "Dependency check 31 dec". A second one that day gets "-2", which the page shows as
   "Dependency check 31 dec 2". If it gets too long, the name is cut and not the day.
 - **"Last ran"** is the day of the latest result with this `ready_made` and this repo.
 - Editing the queued task keeps the field. Its screen says "Made from: Dependency check", last of its facts.
@@ -94,21 +94,22 @@ An ordinary task, with the text copied and one more field: `ready_made = "depend
 
 - `autopilot.py ready-made` lists them, with what is wrong with one that can't be used.
 - `autopilot.py add --repo my-app --ready-made dependency-check` queues one. It takes `--after`, `--stack`, `--no-stack`, `--model` and
-  `--effort` too. With `--id`, `--type`, `--task` or `--source` it is refused, as those come from the file.
+  `--effort` too. With `--id`, `--type`, `--task` or `--source` it is refused, as those come from the file. So `--id` is needed only without it.
 - The queue skill gets one step: if what the user asks for is in that list, use it and say so.
 
 ## How it is built
 
 - **A new `core/readymade.py`** reads the two folders and gives each one's fields or its problem, and where it is for a repo.
 - **`tasks.add()` queues it**, from the command and from the page. Looking for one that is there and writing the file happen under one lock,
-  through `store.alone`. It refuses while one is in the queue, or has a result that waits for the owner.
+  through `store.alone`. Only a ready-made one takes that lock: `decisions.hand_over()` calls `add()` while it holds another. It refuses while one is in the queue, or has a result that waits for the owner.
 - **What waits is known without GitHub**, by the same reading as `/queue`, where a PR is as it was last seen. One that was merged on GitHub says "Review" until its
   task is opened, which the button does.
 - **The page sends `ready_made` and `repo` to `/add`**, not the text, so a tab that was open for long can't queue an old one. `add_task()` in
   `page/actions.py` takes that form too. The name has to be one in the list, so `../x` is refused.
 - **`/queue` gets the list**, with where each is for each repo.
 - **The field has to get through each of these**, as `task_type` does:
-  - the known fields and `write_task()` in `core/taskfile.py`, which writes a fixed list of keys
+  - the known fields, `load_tasks()` and `write_task()` in `core/taskfile.py`. The last two have a fixed list of keys
+  - `pick()` in `core/tasks.py`, which hands a run a fixed list of keys, for the task and for each task of a group
   - the claim in `core/worker.py`, and for a group a map beside `types`, which `history.of_group()` reads for each task's own result
   - the result of a run that was cut off: `tidy()` in `core/worker.py` copies a fixed list of keys
   - a follow-up, whose result takes the place of the task's own
@@ -151,10 +152,10 @@ Find the branches of this repo that can go, on this Mac and on GitHub. Delete no
 
 Ask GitHub itself which branches and PRs it has. What this Mac remembers of them may be old.
 A branch can go when its PR was merged into main and it has no commit that came after, or when it has no commit that isn't on main. Git doesn't see a squashed branch as merged, so compare it with the last commit of its PR.
-A branch stays when it has work that is nowhere else, when its worktree has files that aren't committed or a session at work in it, or when it has no PR and is less than 7 days old. Files that git ignores count too, unless they are caches.
+A branch stays when it has work that is neither on main nor in a merged PR, when its worktree has files that aren't committed or a session at work in it, or when it has no PR and was made less than 7 days ago, which is not the date of its last commit. Files that git ignores count too, unless they are caches.
 A reason to stay wins over a reason to go. A branch of a worktree that autopilot made (worktree-...) also stays while it is less than 7 days old, with or without commits.
 Leave out main, the branch you work on, protected branches, any branch that an open PR comes from or goes into, and any that a workflow, a deployment or the docs name, such as production.
-Say in `built` how many can go and how many stay. Name in `noticed` each one that stays, with what is on it. Give in `left` one command for this Mac and one for GitHub that remove the ones that can go, worktrees first. Each command names the commit that you saw and removes nothing if the branch has moved since, and none forces the removal of a worktree. Leave out a command that has nothing to remove.
+Say in `built` how many can go and how many stay. Name in `noticed` each one that stays, with what is on it. Give in `left` one command for this Mac and one for GitHub that remove the ones that can go, worktrees first. Each command names the commit that you saw and removes nothing if the branch has moved since, and none forces the removal of a worktree. A branch that a worktree still has checked out is not removed either, so a worktree that could not be removed keeps its branch. Leave out a command that has nothing to remove.
 ```
 
 ## Acceptance checks
@@ -180,11 +181,13 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`:
 - [ ] Given a model that the repo doesn't allow, or a source that the repo doesn't have, then nothing is queued and the reason shows.
 - [ ] Given a `/queue` without the list, then the overview is as before, without the panel.
 - [ ] The rule tests check that each example follows the rules.
-- [ ] Each state of "The overview" in the mockup, as `tests/shots.py` takes it: nothing sticks out, and nothing is told by colour alone. A refresh of the page
+- [ ] Every button of the panel works by keyboard alone.
+- [ ] Each state of "The overview" in the mockup but "All removed", without what the next spec adds, as `tests/shots.py` takes it: nothing sticks out, and nothing is told by colour alone. A refresh of the page
       moves neither the focus nor the repo.
 
 **Verify with:** `python3 tests/test_autopilot.py ReadyMade Queue Groups Rules`, where `ReadyMade` is a new group, and the changed tests in `Page` by name. Then
 `python3 tests/shots.py '' '#queue'`, and the full run in CI. `tests/shots.py` needs a ready-made task that ran and one that waits.
+Check the presses, the focus and the keyboard with its `--js`. It has two repos, so none is chosen at first.
 
 **Left to the owner:** each example once with the real Claude, after the merge. A worker can't do that, so the PR says it wasn't done.
 

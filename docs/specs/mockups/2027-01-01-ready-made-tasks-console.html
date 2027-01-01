@@ -445,9 +445,10 @@ If nothing is wrong, open no PR and say what you compared.`,
 
 Ask GitHub itself which branches and PRs it has. What this Mac remembers of them may be old.
 A branch can go when its PR was merged into main and it has no commit that came after, or when it has no commit that isn't on main. Git doesn't see a squashed branch as merged, so compare it with the last commit of its PR.
-A branch stays when it has work that is nowhere else, when its worktree has files that aren't committed or a session at work in it, or when it has no PR and is less than 7 days old. Files that git ignores count too, unless they are caches.
+A branch stays when it has work that is neither on main nor in a merged PR, when its worktree has files that aren't committed or a session at work in it, or when it has no PR and was made less than 7 days ago, which is not the date of its last commit. Files that git ignores count too, unless they are caches.
+A reason to stay wins over a reason to go. A branch of a worktree that autopilot made (worktree-...) also stays while it is less than 7 days old, with or without commits.
 Leave out main, the branch you work on, protected branches, any branch that an open PR comes from or goes into, and any that a workflow, a deployment or the docs name, such as production.
-Say in \`built\` how many can go and how many stay. Name in \`noticed\` each one that stays, with what is on it. Give in \`left\` one command for this Mac and one for GitHub that remove the ones that can go, worktrees first. Leave out a command that has nothing to remove.`,
+Say in \`built\` how many can go and how many stay. Name in \`noticed\` each one that stays, with what is on it. Give in \`left\` one command for this Mac and one for GitHub that remove the ones that can go, worktrees first. Each command names the commit that you saw and removes nothing if the branch has moved since, and none forces the removal of a worktree. A branch that a worktree still has checked out is not removed either, so a worktree that could not be removed keeps its branch. Leave out a command that has nothing to remove.`,
   access: 'Check every screen of this app with a keyboard and a screen reader in mind, and fix what is wrong, in one PR.\n\nIf nothing is wrong, open no PR and say what you checked.'}
 const START = [
   {key: 'access', name: 'Accessibility check', gives: 'One PR with the fixes', type: 'custom', model: 'Opus', effort: 'High'},
