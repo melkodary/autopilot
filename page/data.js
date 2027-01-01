@@ -1,13 +1,14 @@
 // What the server says, and reading it again.
 import {draw} from './deck.js'
-import {STOPPED, length} from './dom.js'
+import {STOPPED, length, read} from './dom.js'
 import {dragging, moves} from './move.js'
-import {unsent} from './unsent.js'
+import './unsent.js'
 
 export let program = null, queue = null, usage = null, nights = null, settings = null
 export let marks = null  // what the owner thinks of each decision: {session: {number: its mark}}
 export let old = false  // the queue is the one from last time
 export let trouble = '', unread = ''  // why the queue, or the settings, can't be read
+export let updated = false  // the server is newer than the page that is open here
 let version = null, stale = true, loading = false, loads = 0, pressed = 0
 
 // Whether the queue that is being read may hold what the one shown here doesn't.
@@ -18,10 +19,17 @@ export const upNext = () => queue && (queue.paused.find(t => !t.by_owner && !t.w
 // While the next task waits only for you to be away: how long that still takes, in whole minutes. Else nothing.
 export const countdown = () => program?.starts ? `in ${length(Math.max(1, Math.ceil((program.starts - Date.now()) / 6e4)) * 6e4)}` : ''
 
+function compare(answer) {
+  const now = answer.headers.get('X-Version'), before = updated
+  version ??= now
+  updated = now !== version
+  if (updated !== before) draw()
+}
+
 export async function look() {
   try {
     const r = await fetch('/program'), before = JSON.stringify(program)
-    version ??= r.headers.get('X-Version')
+    compare(r)
     if (!r.ok) return
     program = await r.json()
     // A task started or ended since the queue was read.
@@ -49,14 +57,14 @@ function keep() {
 
 async function readUsage() {
   try {
-    const u = await fetch('/usage')
+    const u = await read('/usage')
     usage = u.ok ? await u.json() : {limits: []}
   } catch { usage ??= {limits: []} }
   draw()
 }
 async function readSettings() {
   try {
-    const r = await fetch('/settings')
+    const r = await read('/settings')
     settings = r.ok ? await r.json() : null
     unread = r.ok ? '' : await r.text()
   } catch { [settings, unread] = [null, STOPPED] }
@@ -66,8 +74,8 @@ async function readSettings() {
 async function readMarks() {
   const before = pressed
   try {
-    const r = await fetch('/decisions'), read = r.ok ? await r.json() : null
-    if (read && before === pressed) marks = read  // else it may be from before the last press
+    const r = await read('/decisions'), kept = r.ok ? await r.json() : null
+    if (kept && before === pressed) marks = kept  // else it may be from before the last press
   } catch {}  // load() says so when the page is gone
   draw()
 }
@@ -82,14 +90,13 @@ export async function load() {
   loading = true
   try {
     // Each part shows as soon as it is there.
-    const answer = fetch('/queue')
+    const answer = read('/queue')
     answer.catch(() => {})  // said below
     readUsage()
     readSettings()
     readMarks()
-    const [n] = await Promise.all([fetch('/nights'), look().then(lastTime)])
-    version ??= n.headers.get('X-Version')
-    if (version !== n.headers.get('X-Version') && !unsent()) return location.reload()  // the page itself was updated
+    const [n] = await Promise.all([read('/nights'), look().then(lastTime)])
+    compare(n)
     if (!n.ok) throw new Error(await n.text())
     nights = await n.json()
     draw()
