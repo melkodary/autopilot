@@ -1,5 +1,5 @@
 // The whole queue, in groups.
-import {checking, countdown, queue, trouble, upNext} from './data.js'
+import {checking, countdown, program, queue, running, trouble, upNext} from './data.js'
 import {taskAt} from './address.js'
 import {draw} from './deck.js'
 import {$, HOW_TO_ADD, chip, date, el, icon, label, link, panel, put, reading, since, title, upper, wrong} from './dom.js'
@@ -27,10 +27,14 @@ export function reveal(kind, address) {
 export const blank = () => panel('wide', el('p', {className: 'soft body'}, 'Reading the queue and checking GitHub\u2026'),
   el('ul', {className: 'lines blank', ariaHidden: 'true'}, [55, 40, 65, 48].map(wide => el('li', {className: 'line'}, el('i', {style: 'width:64px'}), el('i', {style: `width:${wide}%`})))))
 
-export function runningPanel() {
-  const t = queue.running
-  return t && panel('wide row running', chip(t.pausing ? 'Pausing' : 'Running', 'green'), link(`row-${t.id}`, taskAt(t.id), {className: 'big grow'}, t.name),
-    el('span', {className: 'mono small soft'}, `${since(t.from)} \u00b7 ${t.repo}`), pauseButton(t), refusal(t.id))
+const runs = t => [chip(t.pausing ? 'Pausing' : 'Running', 'green'), link(`row-${t.id}`, taskAt(t.id), {className: 'big grow'}, t.name),
+  el('span', {className: 'mono small soft'}, `${since(t.from)} \u00b7 ${t.repo}`), pauseButton(t), refusal(t.id)]
+export function runningPanel(list = running()) {
+  if (!list.length) return null
+  if (running().length === 1) return panel('wide row running', runs(list[0]))
+  return panel('wide', el('div', {className: 'head'}, el('h2', {id: 'group-running', tabIndex: -1}, 'Running'), el('span', {className: 'count green'}, list.length)),
+    el('ul', {className: 'lines'}, list.map(t => el('li', {className: 'row running'}, runs(t)))),
+    program?.auto ? el('p', {className: 'more after'}, 'Nothing else starts by itself while any of them runs.') : null)
 }
 
 const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
@@ -74,7 +78,7 @@ export function queueScreen() {
   const found = Object.fromEntries(Object.entries(groups).map(([kind, list]) => [kind, list.filter(match)])), half = found.paused.length && found.waiting.length ? '' : 'wide'
   const none = !Object.values(found).flat().length
   return screen([title(size ? `${size} ${size === 1 ? 'task' : 'tasks'} in the queue` : 'No task is in line', 'wide'), search,
-    found.running.length ? runningPanel() : null,
+    runningPanel(found.running),
     group('needs', 'Needs you', found.needs, 'alert wide'),
     group('next', 'Next', found.next) || (filtered() ? null : panel('wide', el('div', {className: 'head'}, el('h2', {id: 'group-next', tabIndex: -1}, 'Next')), el('p', {className: 'body'}, 'Nothing is ready to run.'))),
     group('paused', 'Paused', found.paused, half), group('waiting', 'Waiting', found.waiting, half), group('done', 'Recently done', found.done),

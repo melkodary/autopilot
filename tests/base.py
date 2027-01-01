@@ -21,6 +21,18 @@ if "/usage" in a:
     print(json.dumps({"result": open(home + "/usage").read()}))
     sys.exit()
 said = sys.stdin.read()
+task = a[a.index("--name") + 1].removeprefix("autopilot: ")
+if os.path.exists(home + "/fake-" + task):  # of several at once, each can do something else
+    mode = open(home + "/fake-" + task).read()
+
+def mark(name, text=""):
+    """For the test to see, also of this task alone."""
+    for file in (name, name + "-" + task):
+        open(home + "/" + file, "w").write(text)
+
+def told_to_finish():
+    return os.path.exists(home + "/finish") or os.path.exists(home + "/finish-" + task)
+
 more = json.load(open(home + "/report.json")) if os.path.exists(home + "/report.json") else {}  # what else the worker reports
 open(home + "/calls", "a").write(json.dumps({"args": a, "said": said}) + "\n")
 
@@ -34,23 +46,23 @@ def step(tool, **who):
 
 def steps(name, branch):
     """Works in small steps, until it is told to finish or to pause."""
-    while mode != "report" and not os.path.exists(home + "/finish"):
+    while mode != "report" and not told_to_finish():
         time.sleep(0.05)
-        open(home + "/working", "w").close()
+        mark("working")
         if not step("Read"):
             if step("Read", agent_id="a1"):  # Claude waits for these before it ends
                 open(home + "/agent", "w").write("finished")
             print(json.dumps({"is_error": False, "stop_reason": "tool_deferred", "result": "", "modelUsage": {"n": {}}}))
             sys.exit()
     while mode == "report" and not os.path.exists(home + "/pause/" + session):
-        open(home + "/working", "w").close()
+        mark("working")
         time.sleep(0.05)
     if not step("StructuredOutput"):
         sys.exit("the report was held back")
 
 if "--resume" in a:
     session = a[a.index("--resume") + 1]
-    open(home + "/pid", "w").write(str(os.getpid()))
+    mark("pid", str(os.getpid()))
     if not os.path.exists(home + "/session-" + session):
         sys.exit("No conversation found with session ID: " + session)
     name, branch, *cut = open(home + "/session-" + session).read().split()
@@ -60,7 +72,7 @@ if "--resume" in a:
         steps(name, branch)
         mode = "done"
     if mode == "wait":
-        open(home + "/working", "w").close()
+        mark("working")
         time.sleep(60)
     if mode == "done":
         print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
@@ -71,7 +83,7 @@ if "--resume" in a:
     sys.exit()
 open(home + "/brief", "w").write(said)
 open(home + "/args", "w").write(" ".join(a))
-open(home + "/pid", "w").write(str(os.getpid()))
+mark("pid", str(os.getpid()))
 if mode == "deaf":
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 name = a[a.index("--worktree") + 1]
@@ -94,20 +106,25 @@ if mode in ("steps", "report"):
     steps(name, branch)
     mode = "done"
 if mode in ("slow", "deaf"):
-    open(home + "/working", "w").close()
+    mark("working")
     time.sleep(60)
 if mode == "stubborn":  # with a command in a group of its own, as Claude Code's shells are
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     shell = subprocess.Popen(["sleep", "61"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     open(home + "/shell", "w").write(str(shell.pid))
-    open(home + "/working", "w").close()
+    mark("working")
     time.sleep(60)
 if mode == "wait":
     open(home + "/session-" + a[a.index("--session-id") + 1], "w").write(name + " " + branch + " cut")
-    open(home + "/working", "w").close()
-    while not os.path.exists(home + "/finish"):
+    mark("working")
+    while not told_to_finish():
         time.sleep(0.05)
     mode = "done"
+if mode.startswith("held:"):  # so that several end together
+    mark("working")
+    while not told_to_finish():
+        time.sleep(0.05)
+    mode = mode[5:]
 if mode.startswith("error:"):
     print(json.dumps({"is_error": True, "result": mode[6:]}))
 elif mode == "empty":
@@ -166,7 +183,7 @@ elif sys.argv[2] == "view":
         sys.exit()
     print(prs[sys.argv[3]][1])
 else:
-    print(next((u for u, (b, _) in prs.items() if b == sys.argv[sys.argv.index("--head") + 1]), ""))
+    print(next((u for u, (b, *_) in prs.items() if b == sys.argv[sys.argv.index("--head") + 1]), ""))
 '''
 
 

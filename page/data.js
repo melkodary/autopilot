@@ -8,7 +8,11 @@ export let program = null, queue = null, usage = null, nights = null, settings =
 export let marks = null  // what the owner thinks of each decision: {session: {number: its mark}}
 export let old = false  // the queue is the one from last time
 export let trouble = '', unread = ''  // why the queue, or the settings, can't be read
-let version = null, stale = true, loading = false, loads = 0, pressed = 0
+let version = null, stale = true, loading = false, loads = 0, pressed = 0, latest = null
+
+// Every task that runs, the longest-running first.
+export const running = () => queue?.runs || []
+const ids = list => list.map(t => t.id).sort().join(' ')
 
 // Whether the queue that is being read may hold what the one shown here doesn't.
 export const checking = () => stale && !trouble
@@ -23,8 +27,8 @@ export async function look() {
     const r = await fetch('/program'), before = JSON.stringify(program)
     if (!r.ok) return
     program = await r.json()
-    // A task started or ended since the queue was read.
-    const behind = queue && program.on && (program.kind === 'running') !== !!queue.running
+    // A task started or ended since the queue was read. The server from before an update says only whether any runs.
+    const behind = queue && (program.running ? [...program.running].sort().join(' ') !== ids(running()) : program.on && (program.kind === 'running') !== !!running().length)
     if (behind && !loading && !dragging) load()
     if (program.starts || before !== JSON.stringify(program)) draw()  // a countdown goes on while the answer stays the same
   } catch {}  // load() says so when the page is gone
@@ -35,11 +39,13 @@ function lastTime() {
   try {
     const kept = JSON.parse(localStorage.queue || 'null')
     if (kept?.version !== version) return  // another version of the page may have kept it in another form
-    queue = kept.queue
-    if (program?.kind !== 'running') queue.running = null
+    queue = listed(kept.queue)
+    queue.runs = running().filter(t => program?.running ? program.running.includes(t.id) : program?.kind === 'running')
     old = true
   } catch {}
 }
+// The server from before an update names only one running task.
+const listed = q => ({...q, runs: q.runs || (q.running ? [q.running] : [])})
 function keep() {
   try { localStorage.queue = JSON.stringify({version, queue}) } catch {}  // no room: the next visit starts blank
 }
@@ -74,7 +80,10 @@ export function marked(session, now) {
   draw()
 }
 
-export async function load() {
+// Done once the newest reading is, also if that began after this one.
+export const load = () => latest = read()
+
+async function read() {
   const before = moves, mine = ++loads
   loading = true
   try {
@@ -93,9 +102,10 @@ export async function load() {
     draw()
     const r = await answer
     if (!r.ok) throw new Error(await r.text())
-    const fresh = await r.json()
+    const fresh = listed(await r.json())
     while (dragging) await new Promise(done => setTimeout(done, 100))  // the drop needs the queue it began with
-    if (before !== moves || mine !== loads) return  // worked out before the last change, which loads again
+    if (mine !== loads) return latest
+    if (before !== moves) return  // worked out before the last change, which loads again
     queue = fresh
     old = stale = false
     trouble = ''
@@ -103,7 +113,7 @@ export async function load() {
     await look()
     draw()
   } catch (err) {
-    if (mine !== loads) return
+    if (mine !== loads) return latest
     trouble = `Can\u2019t load the queue${queue ? ', so this is how it was before' : ''}. ${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`
     old = false
     draw()

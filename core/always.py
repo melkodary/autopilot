@@ -31,7 +31,7 @@ import usage
 NAMES = {"watch": "local.autopilot.watch", "page": "local.autopilot.page"}
 AGENTS = Path(os.environ.get("AUTOPILOT_AGENTS", Path.home() / "Library" / "LaunchAgents"))
 TICK = float(os.environ.get("AUTOPILOT_TICK", 5))  # seconds between looks at the queue's files
-STATUS, LOCK = store.LOCAL / "watch.json", store.LOCAL / "watch.lock"
+STATUS = store.WATCH
 FRESH, AGAIN, GITHUB = 60, 300, 300  # seconds: usage to start on, usage over a mark, merges on GitHub
 HOUR = 3600
 
@@ -55,8 +55,12 @@ class Watch:
                     notify(*ended(r))
         if kind == "stopped" and self.said.get("kind") != "stopped":
             notify("Autopilot stopped itself", text)
-        now = {"kind": kind, "text": text, "results": len(results), "starts": self.starts}
-        if now != self.said:
+        self.write({"kind": kind, "text": text, "results": len(results), "starts": self.starts})
+
+    def write(self, said):
+        """With a mark that this `watch` knows of several running tasks: none runs next to another under one without it."""
+        now = said | {"several": True}
+        if now != self.said or not STATUS.exists():
             self.said = now
             store.write_whole(STATUS, json.dumps(now))
 
@@ -84,18 +88,17 @@ class Watch:
     def read_usage(self, wait):
         """{limit: (percent, reset)}, or None. An answer is used again for `wait` seconds."""
         if time.time() - self.usage_at > wait:
-            self.usage, self.usage_at = usage.live(datetime.now().astimezone()), time.time()
+            began, self.usage = usage.reading()
+            self.usage_at = time.time()
             if self.usage:
-                self.hour = usage.save(self.usage)
+                self.hour = usage.save(self.usage, began)
         return self.usage
 
     def after_a_limit(self, config):
-        """Until when nothing starts because the last worker hit a usage limit, or 0."""
-        since = store.lately()
-        results = [r for r in (store.events("result") if since is None else since) if r["status"] not in ("stopped", "paused")]
-        if not results or results[-1]["status"] != "limited":
+        """Until when nothing starts because the last worker hit a usage limit, or one that ran beside it, or 0."""
+        last = next((r for r in reversed(([[]] + store.in_a_row())[-1]) if r["status"] == "limited"), None)
+        if not last:
             return 0
-        last = results[-1]
         this = last["session"], last["at"]  # a session that goes on may hit another one
         if this not in self.limited:
             over = self.over(config, self.read_usage(0) or {})
@@ -113,13 +116,13 @@ class Watch:
         """One look. Returns what to say, or the arguments to start a task with."""
         self.starts = None
         config, controls = store.load_config(), store.controls()
+        worker.tidy_up(config)  # also while others run: a worker whose script is gone has nobody to watch over it
         busy = self.busy()
         if not controls["held"] and time.time() - self.caught_up > GITHUB:  # also while a task runs, which takes hours
             stacking.catch_up(config)
             self.caught_up = time.time()
         if busy:
             return "running", ""
-        worker.tidy_up(config)
         if controls["held"]:
             return "held", "Switched off by you"
         if why := store.stopped_itself():
@@ -186,9 +189,10 @@ class Watch:
 
 
 def watch():
-    lock = LOCK.open("a")
+    lock = store.WATCHING.open("a")
     fcntl.flock(lock, fcntl.LOCK_EX)  # a second one waits here for the first to end
     program, changes = Watch(), restart.Changes()
+    program.write(program.said)
     threading.Thread(target=brake.keep_looking, args=(notify,), daemon=True).start()
     while not changes.ready() or program.busy():
         program.step()
@@ -197,23 +201,20 @@ def watch():
     return {"ok": True}
 
 
-def watching():
-    """Whether `watch` is running now."""
+def now_running():
+    """The ids of the running tasks, so the page sees that one of them started or ended. None while config.json can't be
+    read: then `watch` says what is wrong, and the page has to show that."""
     try:
-        with LOCK.open() as lock:
-            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        return False
-    except FileNotFoundError:
-        return False
-    except BlockingIOError:
-        return True
+        return [c["task"] for c in store.running(store.load_config())]
+    except (Exception, SystemExit):  # as it is being edited
+        return None
 
 
 def program():
     """What the page says about it."""
     starts = None
     on, controls, said = (AGENTS / f"{NAMES['watch']}.plist").exists(), store.controls(), store.read_json(STATUS) or {}
-    alive, why = watching(), store.stopped_itself()
+    alive, why = store.watching(), store.stopped_itself()
     if not alive:
         kind, text = ("off", "Not running, though it is switched on. macOS should start it again within a minute") if on else ("off", "Not switched on")
     elif said.get("kind") == "running":
@@ -228,6 +229,7 @@ def program():
         kind, text, starts = said["kind"], said["text"], said.get("starts")  # an older `watch` doesn't say when
     # `on` is whether macOS runs it, `auto` whether it starts tasks: the switch on the page.
     return {"on": on or alive, "kind": kind, "text": text, "starts": starts and int(starts * 1000), "stopped_sessions": brake.stopped(),
+            "running": now_running(),
             "auto": (on or alive) and not controls["held"] and not why}
 
 
@@ -302,8 +304,9 @@ def off():
     STATUS.unlink(missing_ok=True)  # or the next `on` would tell of every result in between
     held = store.controls()["held"]
     store.set_controls(held=False)  # or the next `on` would start nothing
-    now, waits = store.running(store.load_config()), [t for t in store.paused() if (store.QUEUE / f"{t}.toml").exists()]
-    said = f"{now['task']} is still running, and ends or pauses by itself." if now else "Nothing is running."
+    now, waits = [c["task"] for c in store.running(store.load_config())], [t for t in store.paused() if (store.QUEUE / f"{t}.toml").exists()]
+    said = "Nothing is running." if not now else f"{now[0]} is still running, and ends or pauses by itself." if len(now) == 1 else \
+        f"{say.listed(now)} are still running, and end or pause by themselves."
     return {"on": False, "now": said + (f" Still paused: {', '.join(waits)}." if waits else "")} | (
         {"switch": "It was switched off on the page. That is cleared too, so the next `on` starts tasks again."} if held else {})
 
@@ -311,7 +314,7 @@ def off():
 # The page's switch
 
 def switch(auto):
-    """Whether it starts tasks by itself. The one that runs goes on either way."""
+    """Whether it starts tasks by itself. Those that run go on either way."""
     store.set_controls(held=not auto)
     if auto and store.stopped_itself():
         store.go_on()

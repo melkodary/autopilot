@@ -1,8 +1,8 @@
 // Draws the page: the top, the main part with what is open, and the side with everything else.
 import {aimed, here, taskAt, up, where} from './address.js'
-import {checking, countdown, look, old, program, queue, trouble, upNext, usage} from './data.js'
+import {checking, countdown, look, old, program, queue, running, trouble, upNext, usage} from './data.js'
 import {cardScreen, changesScreen} from './decisions.js'
-import {$, el, icon, link, post, put, say, several, since, wrong} from './dom.js'
+import {$, el, icon, link, post, put, say, several, since, upper, wrong} from './dom.js'
 import {formScreen} from './form.js'
 import {home} from './home.js'
 import {dragging} from './move.js'
@@ -48,16 +48,27 @@ const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switc
     switching = true
     const on = !program.auto, problem = await post('/auto', {on})
     switching = false
-    say(problem || (on ? 'Autopilot is on.' : queue?.running ? 'Autopilot is off. The running task goes on.' : 'Autopilot is off.'))
+    say(problem || (on ? 'Autopilot is on.' : `Autopilot is off.${running().length ? ` The running ${running().length > 1 ? 'tasks go' : 'task goes'} on.` : ''}`))
     look()
     setTimeout(look, 6000)  // by then it has looked again too
   }}, program?.auto ? 'On' : 'Off')
 
+const task = (t, name = t.name) => link(`now-${t.id}`, taskAt(t.id), {}, name)
+
+// What the running tasks do. Three or more are only counted, with the way to all of them.
+function works() {
+  const at = running().filter(t => !t.pausing), ending = running().filter(t => t.pausing), its = ending.length > 1 ? 'their' : 'its'
+  const all = list => link('now-tasks', '#queue', {'data-aim': 'running'}, several(list.length, 'task'))
+  if (running().length > 2) return !at.length ? ['Pausing ', all(ending), ` at ${its} next step`] : ['Working on ', all(at), ending.length ? `, pausing ${ending.length}` : '']
+  const verb = t => t?.changes ? 'making ' : 'working on '
+  return [at.map((t, i) => [i ? ', and ' : '', i && verb(at[0]) === verb(t) ? '' : i ? verb(t) : upper(verb(t)), t.changes ? `${several(t.changes, 'change')} to ` : '', task(t, t.changes ? t.of : t.name), `, for ${since(t.from)}`]),
+    at.length && ending.length ? '. ' : '', ending.length ? ['Pausing ', ending.map((t, i) => [i ? ' and ' : '', task(t)]), ` at ${its} next step`] : '']
+}
+
 // What autopilot does now, and what comes next.
 function state() {
-  const r = queue?.running, {on, auto, kind, text = ''} = program || {}, next = upNext()
-  const task = t => link(`now-${t.id}`, taskAt(t.id), {}, t.name)
-  if (r) return [r.pausing ? 'Pausing ' : r.changes ? `Making ${several(r.changes, 'change')} to ` : 'Working on ', r.changes && !r.pausing ? link(`now-${r.id}`, taskAt(r.id), {}, r.of) : task(r), r.pausing ? ' at its next step' : `, for ${since(r.from)}`, !on || auto ? '' : '. Nothing starts after it']
+  const {on, auto, kind, text = ''} = program || {}, next = upNext()
+  if (running().length) return [works(), !on || auto ? '' : `. Nothing starts after ${running().length > 1 ? 'them' : 'it'}`]
   if (!program) return ''
   if (kind === 'running') return old || !queue ? 'Working on a task' : 'Starting a task'
   if (!on) return 'Not set up to start tasks by itself. For that, run \u201cpython3 autopilot.py on\u201d'

@@ -81,6 +81,7 @@ a.head:hover h2{color:inherit}
 .count{font:700 18px var(--mono)}
 .body{padding:14px 16px 16px}
 .more{display:flex;flex-wrap:wrap;gap:0 18px;padding:0 16px;border-top:1px solid var(--line);font-size:13px;color:var(--soft)}
+.more.after{padding-top:12px;padding-bottom:12px}
 .more a,.more button{display:inline-flex;align-items:center;min-height:44px}
 .lines li+li{border-top:1px solid var(--line)}
 .line{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}

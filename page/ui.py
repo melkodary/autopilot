@@ -3,7 +3,7 @@
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
-remove a task, merge its PR, keep what you think of its decisions, send the changes to its session, pause the running one, switch the program that starts them, and change its settings, nothing else.
+remove a task, merge its PR, keep what you think of its decisions, send the changes to its session, pause one that runs, switch the program that starts them, and change its settings, nothing else.
 
 data.py works out what it shows, and actions.py is what its buttons do. This file only serves them.
 """

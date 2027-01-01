@@ -59,13 +59,12 @@ class Look:
 
     def __init__(self, config):
         self.root, self.limits = Path(config["root"]), config["limits"]
-        self.tasks, self.now = taskfile.load_tasks(config), store.running(config)
+        self.tasks, self.now = taskfile.load_tasks(config), {c["task"] for c in store.running(config)}
         self.claims, self.results, self.last = store.events("claim"), store.events("result"), store.last_results()
         self.retries = Counter(r["task"] for r in store.events("retry"))
         ended = {c["session"]: r for c, r in store.runs()}  # how each session's latest run ended, or None
         self.excused = {s for s, r in ended.items() if r and r["status"] in store.FREE}
         self.paused, self.sent = store.paused(), store.sent()
-        self.branches = {r["session"]: r["branch"] for r in self.results}
         self.reviews = {}  # {session: merged, open or closed}
         self.refs, self.open_results = {}, {}  # by repo: its main or why that can't be read, and {task: its open PR}
         usable = [t for t in self.tasks if not t["problem"]]
@@ -97,7 +96,7 @@ class Look:
         if t["problem"]:
             return State(Kind.PROBLEM, t["problem"])
         self.add_history(t)
-        if self.now and self.now["task"] == t["id"]:
+        if t["id"] in self.now:
             return State(Kind.RUNNING, "running")
         ref = self.refs[t["repo"]]
         if isinstance(ref, Exception):
@@ -155,8 +154,7 @@ class Look:
     def add_attempts(self, t, ref):
         """The branches that hold earlier work, and which attempt is next. Returns how many this version had."""
         mine = [c for c in self.claims if c["task"] == t["id"]]
-        left = dict.fromkeys(self.branches.get(c["session"], c["branch"]) for c in reversed(mine))
-        t["earlier"] = [b for b in left if shell.git(self.root / t["repo"], "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]
+        t["earlier"] = [b for b in store.branches(t["id"]) if shell.git(self.root / t["repo"], "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]
         tries = len({c["session"] for c in mine if c["version"] == t["version"]} - self.excused)
         t["attempt"] = tries + 1
         return tries

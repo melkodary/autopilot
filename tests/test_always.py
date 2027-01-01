@@ -70,7 +70,7 @@ class Watching(Base):
 
     def said(self):
         try:
-            return json.loads((self.home / "watch.json").read_text())["text"]
+            return json.loads((self.home / "watch.json").read_text()).get("text", "")
         except FileNotFoundError:
             return ""
 
@@ -303,6 +303,14 @@ class Holding(Watching):
                 "w.read_usage = lambda wait: {'five_hour': (99, soon), 'weekly': (95, late), 'fable': (1, None)}; "
                 "assert w.after_a_limit(config) == late.timestamp()")
         subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+
+    def test_the_page_says_what_is_wrong_with_a_half_edited_config(self):
+        (self.home / "config.json").write_text('{"root": ')
+        self.watch()
+        self.says("something is wrong")
+        found = self.program()
+        self.assertEqual((found["kind"], found["running"]), ("waiting", None))
+        self.assertIn("Waiting: something is wrong", found["text"])
 
     def test_the_page_says_what_it_does(self):
         def program():

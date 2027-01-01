@@ -1,6 +1,7 @@
 # Run a task now, next to one that is running
 
-**Status:** draft, written by a worker on 31 December 2026. Not approved and not built. Open the
+**Status:** built on 1 January 2027, after the owner asked for it, with the assumed answers as written. Changes to decisions
+run next to other tasks too. Two checks are still open, at the end of [the list](#acceptance-checks). Open the
 [mockups](mockups/2026-12-31-run-alongside.html) in a browser. The yellow bar switches between the screens, how many
 tasks run, what "Run now" does, and dark and light. "Run now", "Pause" and the Autopilot switch really work there.
 The mockups are the reference for the look, and this spec for the behaviour.
@@ -119,13 +120,14 @@ nothing runs and the rate allows it.
 **The brake** stops a task that uses $20 within 10 minutes. Three tasks that each stay under it can use $60 together, and
 nothing stops that but the usage limits. The brake is for a runaway, and three tasks you asked for are none.
 
-**In a row.** Autopilot switches itself off after two failures, or three usage limits, in a row. After one that counted, only
+**In a row.** Autopilot switches itself off after two failures, or three usage limits, in a row. After a failure or a limit, only
 a run that began later says anything new, whether it ends well or not. So:
 
 | What happens | Counts as |
 |---|---|
 | Three tasks hit the 5-hour limit together | One usage limit. The queue waits for the reset and goes on |
 | Two tasks fail while your internet is gone | One failure |
+| One ends well, one that ran beside it fails after that, and the next one fails | Two. A success hides no failure that comes after it |
 | One fails, and the next one that starts fails too | Two, and autopilot stops, as today |
 | It stopped after two, and one that ran beside them ends later, well or not | Still two. It stays off until you switch it on, or until a task that you start after that ends well, as today |
 | One fails, one that ran beside it ends well, and the next one fails | Two. Today the success between them would clear the count |
@@ -217,31 +219,32 @@ now" can meet an old `watch` or an old run.
 
 With the tests' stand-ins and a temporary `AUTOPILOT_HOME`:
 
-- [ ] Given a running task, when "Run now" is pressed on two others, then all three run, each with its own time and
+- [x] Given a running task, when "Run now" is pressed on two others, then all three run, each with its own time and
       "Pause", and pausing one leaves the others alone.
-- [ ] Given two running tasks that you started, a ready one and autopilot on, then it starts only after both have ended or
+- [x] Given two running tasks that you started, a ready one and autopilot on, then it starts only after both have ended or
       are paused.
-- [ ] Given "Run now" pressed on one task four times at once, then it runs once.
-- [ ] Given three running tasks, when the script of one is killed, then its worker is ended and its result written
+- [x] Given "Run now" pressed on one task four times at once, then it runs once.
+- [x] Given three running tasks, when the script of one is killed, then its worker is ended and its result written
       while the others go on, with autopilot on, and at the next "Run now" with it off.
-- [ ] Given two running tasks and usage at the mark, then both pause, no attempt is counted, and they go on one after the
+- [x] Given two running tasks and usage at the mark, then both pause, no attempt is counted, and they go on one after the
       other.
-- [ ] Given a task that autopilot started and one by you, while you work and the rate is too high, then only the first
+- [x] Given a task that autopilot started and one by you, while you work and the rate is too high, then only the first
       pauses.
-- [ ] Given three tasks that hit a usage limit together, then autopilot waits for the reset and doesn't stop itself. Given
+- [x] Given three tasks that hit a usage limit together, then autopilot waits for the reset and doesn't stop itself. Given
       two failures one after the other, then it does. Each row of the table under "In a row" has a test.
-- [ ] Given a running task whose source links a PR, then a second task on that PR is refused, "Merge" is refused, and
+- [x] Given a running task whose source links a PR, then a second task on that PR is refused, "Merge" is refused, and
       `catch_up` leaves it alone. The same for each of three running tasks.
-- [ ] Given a running task that opened its PR in this run, then a review of that PR is refused beside it.
-- [ ] Given a task that starts while `catch_up` is at work, then its PR isn't pushed to.
-- [ ] Given two failures in a row, when a task that ran beside them ends well, then autopilot stays off.
-- [ ] Given a usage reading that arrives after a newer one, then the last hour's rate stays.
-- [ ] Given a run or a `watch` with the code from before, then a new run beside it is refused, and none that runs is ended.
-- [ ] Given a tab from before the update with unsent text, then it still shows the first running task.
-- [ ] Given two starts in one repo whose `main` has moved, then both start.
-- [ ] Given two running tasks, when a third ends or starts, then the page shows it within 10 seconds or so.
+- [x] Given a running task that opened its PR in this run, then a review of that PR is refused beside it.
+- [x] Given a task that starts while `catch_up` is at work, then its PR isn't pushed to.
+- [x] Given two failures in a row, when a task that ran beside them ends well, then autopilot stays off.
+- [x] Given a usage reading that arrives after a newer one, then the last hour's rate stays.
+- [x] Given a run or a `watch` with the code from before, then a new run beside it is refused, and none that runs is ended.
+- [x] Given a tab from before the update with unsent text, then it still shows the first running task.
+- [x] Given two starts in one repo whose `main` has moved, then both start.
+- [x] Given two running tasks, when a third ends or starts, then the page shows it within 10 seconds or so.
 - [ ] In a browser: every state of the mockup, by mouse and by keyboard only, at 375, 1000 and 1280 px, dark and light. The
-      focus stays on "Pause" when another task starts or ends.
+      focus stays on "Pause" when another task starts or ends. Seen so far: the states with their texts at 1280 px, the
+      panel in each size, a start and a pause by keyboard, and the focus when a task ends. Not every state in each size and theme.
 - [ ] By hand, with the real Claude on a throwaway repo: two small tasks at once, one of them paused and run again.
 
 **Verify with:** `python3 tests/test_autopilot.py`, then the checks by hand. `test_only_one_task_runs_at_a_time` changes its

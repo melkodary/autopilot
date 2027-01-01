@@ -1,11 +1,12 @@
 // The side: everything that is not open, in brief.
 import {nightAt, taskAt} from './address.js'
-import {nights, queue, usage} from './data.js'
+import {nights, queue, running, usage} from './data.js'
 import {TONE, el, icon, link, panel, several, since} from './dom.js'
 import {fields} from './form.js'
+import {starting} from './task.js'
 
 const KINDS = ['needs', 'running', 'paused', 'next', 'waiting', 'done']
-export const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, ask: n.title === n.name ? '' : n.title})), running: q.running ? [q.running] : [],
+export const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, ask: n.title === n.name ? '' : n.title})), running: q.runs,
   paused: q.paused, next: q.tonight, waiting: q.waiting, done: q.recent})
 
 export function find(id) {
@@ -23,7 +24,8 @@ const tile = (what, href, name, text, tone = '', aim) => link(`tile-${what}`, hr
 export function tiles(...without) {
   const q = queue && rows(queue), night = nights?.[0], shown = what => !without.includes(what)
   return [
-    shown('running') && q?.running.length ? tile('running', taskAt(q.running[0].id), 'Running', since(q.running[0].from), 'green') : null,
+    shown('running') && running().length > 1 ? tile('running', '#queue', 'Running', several(running().length, 'task'), 'green', 'running')
+      : shown('running') && running().length ? tile('running', taskAt(running()[0].id), 'Running', since(running()[0].from), 'green') : null,
     shown('needs') && q?.needs.length ? tile('needs', '#queue', 'Needs you', q.needs.length, 'amber', 'needs') : null,
     shown('next') && q ? tile('next', '#queue', 'Next', q.next.length || 'Nothing ready', '', 'next') : null,
     shown('night') && nights ? tile('night', night ? nightAt(night) : '#nights', 'Latest run', night ? tally(night) : 'No nights yet') : null,
@@ -67,7 +69,7 @@ export function nightsList(at = -1) {
 export const ranList = (night, at) => list(night.label, night.tasks.map((t, i) => line(`side-ran-${i + 1}`, nightAt(night, i + 1), i === at,
   el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, t.name), el('span', {className: 'mini one', title: t.status}, segment(t), el('span', {className: 'sr'}, t.status)))))
 
-const mark = (kind, t) => ({needs: [t.kind, TONE[t.kind]], running: ['Running', 'green'],
+const mark = (kind, t) => kind !== 'running' && starting.has(t.id) ? ['Starting', 'soft'] : ({needs: [t.kind, TONE[t.kind]], running: ['Running', 'green'],
   paused: ['Paused', 'soft'], next: [queue.tonight.indexOf(t) + 1, 'soft'], waiting: ['Waiting', 'soft']})[kind]
 export function taskLines() {
   const groups = rows(queue)

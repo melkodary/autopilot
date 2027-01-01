@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -17,10 +18,13 @@ FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"
 ORDER = QUEUE / "order.json"  # the owner's own order. Not in the task files: a changed file is a fresh start.
 CONTROLS = LOCAL / "controls.json"  # whether the owner switched it off on the page
 PAUSES = Path(os.path.abspath(LOCAL / "pause"))  # a file here, named after a session, asks that worker to pause. It says why.
+RUNS, START = LOCAL / "running", LOCAL / "start.lock"  # a file for each run, locked while it is alive, and the lock of whoever starts one
+WATCH, WATCHING = LOCAL / "watch.json", LOCAL / "watch.lock"  # what `watch` says, and its lock
 PORT = 8787
 PAGE = f"http://localhost:{PORT}"
 BY_HAND = "-by-hand"  # how the name of a run that the owner started for one task ends
 BY_OWNER = "you paused it"  # why a task is paused that waits until the owner runs it
+BAD = ("failed", "runaway", "limited")  # a few of these in a row, and autopilot stops itself
 FREE = ("limited", "stopped", "paused")  # results that say nothing about the task, so they are no attempt
 
 
@@ -169,26 +173,79 @@ def retries(task):
 
 
 def paused():
-    """{task: its result} for each task whose latest run was paused, whatever became of its file. The pause of a follow-up is
-    gone once its changes were taken back."""
+    """{task: its result} for each task whose latest run was paused, whatever became of its file, in the order they paused:
+    several may in the same second. The pause of a follow-up is gone once its changes were taken back."""
     latest, now = {c["task"]: r for c, r in runs()}, sent()
-    return {task: r for task, r in latest.items() if r and r["status"] == "paused"
+    held = {task: r for task, r in latest.items() if r and r["status"] == "paused"
             and (not r.get("round") or task in now and now[task]["round"] == r["round"])}
+    return {r["task"]: r for r in events("result") if held.get(r["task"]) == r}
 
 
-def take_lock(patience=1.0):
-    """The ledger's lock, held for as long as a worker runs, or None. `watch` holds it for an instant
-    while it looks, so one try is not enough."""
-    lock, end = LEDGER.open("a"), time.monotonic() + patience
+def first_paused(tasks):
+    """These paused tasks as they go on: the one that paused first at the front."""
+    order = list(paused())
+    return sorted(tasks, key=lambda t: order.index(t["id"]) if t["id"] in order else len(order))
+
+
+# The locks. The system frees each one the moment its program ends, however it ends.
+#   RUNS/<name>  a run has it from before its claim, which notes the name, until after its result: it is alive.
+#   START        has whoever chooses a task, until its claim is written, and whoever tidies up or pushes to a PR.
+#                So the same task never starts twice, and nothing starts while something is pushed to its PR.
+#   LEDGER       every run has it shared: something runs. `watch` tries to get it for itself alone. So did each run
+#                before several could run at once, and that `watch` ends every worker without a result once it gets it.
+
+def take_lock(patience=1.0, path=LEDGER, shared=False):
+    """This lock, or None if it isn't free in time. `watch` holds the ledger's for an instant while it looks, so one
+    try is not enough."""
+    lock, end = path.open("a"), time.monotonic() + patience
     while True:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
             return lock
         except BlockingIOError:
             if time.monotonic() >= end:
                 lock.close()
                 return None
             time.sleep(0.05)
+
+
+def own_lock():
+    """A new lock for one run. Its name goes into the claim."""
+    RUNS.mkdir(exist_ok=True)
+    lock = (RUNS / uuid.uuid4().hex).open("w")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    return lock
+
+
+def sweep():
+    """Removes the locks' files that say nothing any more. Only for who has START, or one may be about to be used."""
+    needed = {c.get("lock") for c in left_behind()}
+    for file in RUNS.glob("*"):
+        if file.name not in needed and not held(file):
+            file.unlink(missing_ok=True)
+
+
+def held(path):
+    """Whether a program has this lock. Shared, or two that look at once would take each other for that program."""
+    try:
+        with path.open() as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+
+
+def watching():
+    """Whether `watch` is running now."""
+    try:
+        return held(WATCHING)
+    except FileNotFoundError:
+        return False
+
+
+def old_watch():
+    """Whether a `watch` from before several tasks could run at once is still at work. A newer one says so at once."""
+    return watching() and not (read_json(WATCH) or {}).get("several")
 
 
 def controls():
@@ -221,9 +278,30 @@ def lately():
     return found
 
 
+def in_a_row():
+    """What ended since `on` or the owner's last `go-on`, as lists: a result, and after a failure or a limit also those of
+    runs that had begun before it. They ran beside it, so they say nothing new. Nothing is beside one that ended well.
+    Which was first goes by the ledger's order: its times are whole seconds. A stopped or paused run says nothing either way."""
+    found, begun, counted, on = [], {}, 0, False
+    for n, e in enumerate(events()):
+        if e["type"] in ("on", "off"):
+            on = e["type"] == "on"
+        if e["type"] == "on" or e["type"] == "go_on" and on:
+            found = []
+        elif e["type"] == "claim":
+            begun[e["session"]] = n
+        elif e["type"] == "result" and e["status"] not in ("stopped", "paused"):
+            if found and found[-1][0]["status"] in BAD and begun.get(e["session"], n) < counted:
+                found[-1].append(e)
+            else:
+                found.append([e])
+                counted = n
+    return found
+
+
 def stopped_itself():
-    """Why nothing starts until the owner says `go-on`, or None. A stopped or paused run says nothing either way."""
-    ends = [r["status"] for r in lately() or [] if r["status"] not in ("stopped", "paused")]
+    """Why nothing starts until the owner says `go-on`, or None."""
+    ends = [together[0]["status"] for together in in_a_row()] if lately() is not None else []
     if len(ends) > 1 and {*ends[-2:]} <= {"failed", "runaway"}:
         return "two tasks in a row failed" if "runaway" not in ends[-2:] else "two tasks in a row failed or used too much too fast"
     if ends[-3:] == ["limited"] * 3:
@@ -240,22 +318,61 @@ def save_order(names):
 
 
 def running(config):
-    """The claim of a worker still at it. One with no result is taken as crashed once it is old, unless its
-    script still runs: the time a worker gets stands still while the Mac sleeps."""
+    """The claims of all workers still at it, the longest-running first."""
+    return [c for c in unfinished(config) if alive(c) is not False]
+
+
+def unfinished(config):
+    """The same, and those whose script is gone but whose worker nobody has stopped yet: it may still commit and push."""
     stale = datetime.now(timezone.utc) - timedelta(hours=config["limits"]["stale_claim_hours"])
-    return next((c for c in left_behind() if datetime.fromisoformat(c["at"]) > stale or at_work(c)), None)
+
+    # An old one is taken as over, unless its script still runs: the time a worker gets stands still while the Mac sleeps.
+    return [c for c in left_behind() if datetime.fromisoformat(c["at"]) > stale or (at_work(c) if (known := alive(c)) is None else known)]
+
+
+def running_one(config, task):
+    """The claim of this task if it runs now, or None."""
+    return next((c for c in running(config) if c["task"] == task), None)
+
+
+def is_busy(config, task):
+    """Whether a worker is, or may still be, at this task."""
+    return any(c["task"] == task for c in unfinished(config))
+
+
+def branches(task):
+    """The branches its sessions worked on, the latest first."""
+    named = {r["session"]: r["branch"] for r in events("result")}
+    return list(dict.fromkeys(named.get(c["session"], c["branch"]) for c in reversed(events("claim")) if c["task"] == task))
+
+
+def alive(claim):
+    """Whether the script that made this claim still runs. None for one from before each run had its own lock."""
+    if "lock" not in claim:
+        return None
+    try:
+        return held(RUNS / claim["lock"])
+    except FileNotFoundError:  # somebody removed it, which says nothing about the script
+        return at_work(claim)
 
 
 def at_work(claim):
-    """Whether the script that made this claim still runs. The number alone may be another program's by now."""
+    """The same by its process. The number alone may be another program's by now."""
     return "pid" in claim and "autopilot" in shell.run("ps", "-ww", "-o", "command=", "-p", str(claim["pid"]))[1]
 
 
 def left_behind():
-    """Claims with no result. Unless somebody holds the lock, the script that would write it is gone.
-    Only a task's latest claim counts: a result for an older one would hide what came after it."""
-    latest = {c["task"]: (c, r) for c, r in runs()}
-    return [c for c, r in latest.values() if not r]
+    """Claims with no result. Only a task's latest claim counts: a result for an older one would hide what came after it."""
+    all = runs()
+    latest = {c["task"]: n for n, (c, _) in enumerate(all)}
+    return [c for n, (c, r) in enumerate(all) if not r and latest[c["task"]] == n]
+
+
+def crashed():
+    """Those whose script is gone, so that nobody writes their result. Of one without a lock of its own this holds only for
+    who has the ledger's, if only shared: its script would have that for itself alone."""
+    gone = [c for c in left_behind() if not alive(c)]
+    return [c for c in left_behind() if c in gone] if gone else []  # again: one may have ended in between
 
 
 def go_on():

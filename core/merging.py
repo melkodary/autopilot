@@ -56,8 +56,7 @@ def about(config, task):
     result = store.last_results().get(task)
     if not result or result["status"] != "done" or not github.PR_URL.fullmatch(result.get("pr") or ""):
         return no("This task has no finished PR to merge.")
-    now, links = stacking.at_work(config)
-    if now and (now["task"] == task or result["pr"] in links):
+    if now := next((c for c, prs in stacking.at_work(config) if c["task"] == task or result["pr"].lower() in prs), None):
         return no(f"The task {now['task']} is working on this PR now. Wait until it has ended.")
     last = store.last_results()
     for other in store.sent():

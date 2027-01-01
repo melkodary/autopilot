@@ -95,10 +95,19 @@ def live(now, tries=TRIES):
     return None
 
 
-def save(found):
-    """Keeps a reading, for when the page can't read it, and the last hour's, for `runs_out`."""
+def reading():
+    """(when it was asked for, what `live` gives)"""
+    began = datetime.now().astimezone()
+    return began, live(began)
+
+
+def save(found, began=None):
+    """Keeps a reading, for when the page can't read it, and the last hour's, for `runs_out`. Every running task reads, so
+    an older answer may come after a newer one. That is passed over: it would look as if the limit was reset."""
     now, five = datetime.now().astimezone(), found["five_hour"][0]
     hour = (last_saved() or {}).get("hour", [])
+    if hour and began and began.timestamp() < hour[-1][0] <= now.timestamp():
+        return hour
     if hour and five < hour[-1][1]:  # the limit was reset meanwhile
         hour = []
     hour = [[at, used] for at, used in hour if at > now.timestamp() - 3600] + [[now.timestamp(), five]]

@@ -61,8 +61,10 @@ class Pause:
             self.checked = time.monotonic()
         return store.BY_OWNER if self.asked.exists() else self.full or self.fast
 
-    def check(self):
-        self.fast, found = None, usage.live(datetime.now().astimezone())
+    def check(self, read=None):
+        """Reads the usage, or takes what `usage.reading` gave just now."""
+        began, found = read or usage.reading()
+        self.fast = None
         self.wait = CHECK if found else SOON
         self.unread = 0 if found else self.unread + 1
         if not found:
@@ -73,7 +75,7 @@ class Pause:
         over = [f"the {name} is {found[key][0]:g}% used" for key, name, pause, start in MARKS
                 if found[key][0] >= max(self.limits[pause], self.limits[start])]
         self.full = over[0] if over else None
-        if usage.runs_out(found, usage.save(found)) and self.gives_way and self.owner_active():
+        if usage.runs_out(found, usage.save(found, began)) and self.gives_way and self.owner_active():
             self.fast = "you're working, and at the last hour's rate the 5-hour limit would run out before it resets"
 
     def blind(self):

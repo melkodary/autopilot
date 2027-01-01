@@ -15,7 +15,7 @@ import say
 import store
 import taskfile
 import tasks
-from data import about, answers, choices, editable, marks, name, stamp
+from data import about, answers, choices, editable, marks, stamp
 
 
 def open_task(task_id):
@@ -90,15 +90,15 @@ def set_order(names):
 
 
 def run_now(task_id):
-    """Starts the task in a process of its own, which outlives this page. Returns once it has started."""
+    """Starts the task next to whatever runs, in a process of its own, which outlives this page. Returns once it has started."""
     config = store.load_config()
-    if now := store.running(config):
-        return f"{name(now['task'], now['repo'])} is still running. Only one task runs at a time."
+    if now := store.running_one(config, task_id):  # the tab showed what was before
+        return f"{say.quoted([now])} runs already."
     with tempfile.TemporaryFile("w+") as said:
         started = subprocess.Popen([sys.executable, store.ROOT / "autopilot.py", "run", "--", task_id], start_new_session=True,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=said)
         while started.poll() is None:
-            if (now := store.running(config)) and now["task"] == task_id:
+            if (now := store.running_one(config, task_id)) and now.get("pid") == started.pid:  # else another press was first
                 break
             time.sleep(0.2)
         answers["/queue"].forget()
@@ -122,8 +122,6 @@ def decide(sent):
 def send(sent):
     """Sends the changes to the task's session, and starts them if the owner wants them made `now`."""
     task = sent["task"]
-    if sent["now"] and (now := store.running(store.load_config())):
-        return f"{name(now['task'], now['repo'])} is still running. Only one task runs at a time."
     if problem := change(decisions.send, task=task, session=sent["session"], asked=sent["asked"]):
         return problem
     if not sent["now"] or not (problem := run_now(task)):
@@ -152,10 +150,10 @@ def press(button, *args):
 
 
 def pause(task_id, yes):
-    """Asks the running task to pause until the owner runs it again, or takes that back."""
-    now = store.running(store.load_config())
+    """Asks this running task to pause until the owner runs it again, or takes that back."""
+    now = store.running_one(store.load_config(), task_id)
     answers["/queue"].forget()
-    if not now or now["task"] != task_id:
+    if not now:
         return "That task isn't running any more."
     file = store.asked(now["session"])
     if yes:

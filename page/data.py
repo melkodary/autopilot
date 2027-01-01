@@ -18,6 +18,7 @@ import stacking
 import store
 import taskfile
 import tasks
+from say import name
 from spent import spent
 from usage import usage
 
@@ -25,11 +26,6 @@ NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight",
 RECENT = 5
 PARTS = ("changes", "checks", "decisions", "left", "noticed")
 settled = {}
-
-
-def name(task, repo):
-    words = task.removeprefix(f"{repo}-").replace("-", " ")
-    return say.upper(words)
 
 
 def follow_up_name(task, repo, sent):
@@ -81,7 +77,7 @@ def sections(result):
 def nights():
     config, latest = store.load_config(), store.last_results()
     claims, ends = store.events("claim"), {e["run"]: e for e in store.events("end")}  # the old nightly runs left a closing note
-    runs, now = store.runs(), store.running(config)
+    runs, now = store.runs(), {c["session"] for c in store.running(config)}
     sent = {(e["session"], e["round"]): e for e in store.events("changes")}
     out = []
     for day_id in sorted({day(c["run"]) for c in claims} | set(ends), reverse=True)[:14]:
@@ -90,7 +86,7 @@ def nights():
             if r:
                 # When a worker was found left behind says nothing about when it stopped.
                 status, to = r["status"], when(c) + timedelta(minutes=10) if r.get("orphan") else when(r)
-            elif now and now["session"] == c["session"]:
+            elif c["session"] in now:
                 status, to = "running", datetime.now(timezone.utc)
             else:
                 status, to = "failed", when(c) + timedelta(minutes=10)
@@ -275,12 +271,13 @@ def need(kind, r, report, repo):
 def queue():
     config = store.load_config()
     queued, now = look.look(config), store.running(config)
+    at_it = {c["task"] for c in now} | {t["id"] for t in queued if t["state"].kind == look.Kind.RUNNING}  # one may have started or ended in between
     needs, recent, became, sent = cards(config, queued)
-    ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
-    paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
+    ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY and t["id"] not in at_it], [t for t in queued if t.get("paused") and t["id"] not in at_it]
+    paused = store.first_paused(paused)
     tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
     waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in look.STUCK
-               and not (now and now["task"] == t["id"])]
+               and t["id"] not in at_it]
 
     def why(t):
         text = t["state"].text
@@ -292,7 +289,7 @@ def queue():
         follows = t.get("round")
         return {"id": t["id"], "repo": t["repo"], "name": follow_up_name(t["id"], t["repo"], follows) if follows else name(t["id"], t["repo"] or ""),
                 "changes": len(follows["changes"]) if follows else 0, "note": note, **about(config, t),
-                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not now}
+                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able"))}
 
     def doing(claim):
         t = next((t for t in queued if t["id"] == claim["task"]), None)
@@ -303,8 +300,10 @@ def queue():
                 "of": name(claim["task"], claim["repo"]), "changes": len(follows["changes"]) if follows else 0,
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
-    return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not t.get("round") and not (now and now["task"] == t["id"])]),
-            "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
+    return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not t.get("round") and t["id"] not in at_it]),
+            "needs": needs, "runs": [doing(c) for c in now],
+            "running": doing(now[0]) if now else None,  # only for a tab from before several could run, which knows no list
+            "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
             "recent": recent, "became": became, "sent": sent, "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t, "You sent these. They go before new tasks" if t.get("round") else "") for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
@@ -371,13 +370,15 @@ def all_settings():
 class Cached:
     """Keeps a slow answer for a while. One request works it out, the others wait for it."""
 
-    def __init__(self, make, seconds):
-        self.make, self.seconds, self.at, self.lock = make, seconds, 0, threading.Lock()
+    def __init__(self, make, seconds, changes=lambda: None):
+        """What `changes` gives is another one once the answer is out of date before its time."""
+        self.make, self.seconds, self.at, self.changes, self.made_for, self.lock = make, seconds, 0, changes, None, threading.Lock()
 
     def get(self):
         with self.lock:
-            if time.time() - self.at > self.seconds:
-                self.answer, self.at = self.make(), time.time()
+            now = self.changes()
+            if time.time() - self.at > self.seconds or now != self.made_for:
+                self.answer, self.at, self.made_for = self.make(), time.time(), now
             return self.answer
 
     def forget(self):
@@ -385,5 +386,9 @@ class Cached:
             self.at = 0
 
 
-answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180),
+def last_event():
+    return store.LEDGER.stat().st_mtime_ns if store.LEDGER.exists() else 0
+
+
+answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15, last_event), "/usage": Cached(usage, 180),
            "/program": Cached(always.program, 0), "/decisions": Cached(marks, 0), "/settings": Cached(all_settings, 0)}

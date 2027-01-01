@@ -1,19 +1,39 @@
 """Where a task's work is: its PR on GitHub, or its branch in the repo."""
 import json
 import re
+import time
 
 import shell
 
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 
 
+def fetch(repo, what):
+    """Whether it was fetched. Of several at once in one repo, only one gets through when the branch has moved."""
+    for wait in (0, 0.1, 0.3):
+        time.sleep(wait)
+        code = shell.git(repo, "fetch", "--quiet", "origin", what)[0]
+        if code in (0, 124):  # 124: it hung, as without a connection
+            break
+    return code == 0
+
+
 def main_ref(repo):
     """The latest main: GitHub's, or the local one in a repo with no remote."""
     if shell.git(repo, "remote", "get-url", "origin")[0]:
         return "main"
-    if shell.git(repo, "fetch", "--quiet", "origin", "main")[0]:
+    if not fetch(repo, "main"):
         raise RuntimeError("git fetch failed")
     return "origin/main"
+
+
+def own_branch(cwd, branch, reported=None):
+    """The branch the work is on. The worker may have named its own: without a report, its worktree still tells."""
+    tree = cwd / ".claude" / "worktrees" / branch.removeprefix("worktree-")
+    for name in (reported, tree.is_dir() and shell.git(tree, "branch", "--show-current")[1]):
+        if name and shell.git(cwd, "rev-parse", "--verify", "--quiet", name)[0] == 0:
+            return name
+    return branch
 
 
 def find_pr(repo, branch):
@@ -80,7 +100,7 @@ def review_state(repo, ref, event):
 def fetch_branch(repo, branch):
     """The commit GitHub has for this branch, or None."""
     ref = f"refs/remotes/origin/{branch}"
-    if shell.git(repo, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}")[0]:
+    if not fetch(repo, f"+refs/heads/{branch}:{ref}"):
         return None
     return shell.git(repo, "rev-parse", "--verify", "--quiet", ref)[1] or None
 

@@ -10,15 +10,16 @@ from pathlib import Path
 import decisions
 import github
 import look
+import say
 import shell
+import stacking
 import store
 import taskfile
 
 
 def listing():
     config = store.load_config()
-    now = store.running(config)
-    return {"running": now and now["task"],
+    return {"running": [c["task"] for c in store.running(config)],
             "tasks": [{k: t.get(k) for k in ("id", "repo", "instruction", "sources", "model", "effort")} | {"state": t["state"].text}
                       for t in look.look(config)]}
 
@@ -35,7 +36,7 @@ def plan(ready, claims, run_id):
     rank = {name: i for i, name in enumerate(store.load_order())}
     begun = {c["repo"] for c in claims if c["run"] == run_id}
     seen = {c["repo"]: c["at"] for c in claims}
-    order = sorted((t for t in ready if t.get("paused")), key=lambda t: t["paused"]["at"])
+    order = store.first_paused(t for t in ready if t.get("paused"))
     order += sorted((t for t in ready if t.get("round") and not t.get("paused")), key=lambda t: t["round"]["at"])
     left = [t for t in ready if not t.get("paused") and not t.get("round")]
     while left:
@@ -47,24 +48,25 @@ def plan(ready, claims, run_id):
 
 
 def pick(run, skip=(), only=None):
-    """What this run takes next, without the models to skip. Or this one task, if the owner asks for it."""
+    """What this run takes next, without the models to skip, if nothing runs. Or this one task, if the owner asks for it."""
     config = store.load_config()
-    now = store.running(config)
 
     def chosen(task, held):
         return {"next": {k: task[k] for k in ("id", "repo", "instruction", "sources", "model", "effort", "version",
                                               "attempt", "earlier")}
                 | {k: task.get(k) for k in ("paused", "base", "round")}, "held": held}
 
-    if now:
-        return {"next": None, "reason": f"a worker is still running: {now['task']}"}
     if only:
         task = next((t for t in look.look(config) if t["id"] == only), None)
         if not task:
             raise store.Refused(f"no task called {only} is in the queue")
         if not task.get("able"):
             raise store.Refused(f"{only} can't run now: {task['state']}")
+        if why := stacking.same_pr(config, task):
+            raise store.Refused(why)
         return chosen(task, [])
+    if now := [c["task"] for c in store.running(config)]:
+        return {"next": None, "reason": f"{'workers are' if len(now) > 1 else 'a worker is'} still running: {say.listed(now)}"}
     held, ready = [], []
     for t in look.look(config):
         if not can_start(t):
@@ -159,12 +161,11 @@ def add(repo, id, task, sources=(), after=(), stack=None, model=None, effort=Non
 def edit(name, task=None, sources=None, after=None, stack=None, model=None, effort=None):
     """Changes what is given and leaves the rest. Its repo and name stay: its history hangs on them."""
     config = store.load_config()
-    now = store.running(config)
     queued = {t["id"]: t for t in taskfile.load_tasks(config)}
     old = queued.get(name)
     if not old:
         raise store.Refused(f"no task called {name} is in the queue")
-    if now and now["task"] == name:
+    if store.is_busy(config, name):
         raise store.Refused("that task is running")
     if name in store.sent():
         raise store.Refused("changes were sent to that task. Take them back first")
@@ -233,10 +234,10 @@ def retry(name):
 
 def remove(name):
     config = store.load_config()
-    file, now = store.QUEUE / f"{name}.toml", store.running(config)
+    file = store.QUEUE / f"{name}.toml"
     if name not in {p.stem for p in store.QUEUE.glob("*.toml")}:
         raise store.Refused(f"no task called {name} is in the queue")
-    if now and now["task"] == name:
+    if store.is_busy(config, name):
         raise store.Refused("that task is running")
     if name in store.sent():  # the task itself is done
         decisions.take_back(name)

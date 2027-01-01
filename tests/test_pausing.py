@@ -59,7 +59,7 @@ class Pausing(Pauses):
         self.assertEqual((self.ledger()[0]["error"], self.ledger()[0]["by_owner"]), ("you paused it", True))
         self.run_again()
         self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
-        self.assertEqual(self.call("list")["running"], "t")  # though this session has a result
+        self.assertEqual(self.call("list")["running"], ["t"])  # though this session has a result
         self.finish()
         self.ended("paused", "done")
         ledger = (self.home / "ledger.jsonl").read_text()

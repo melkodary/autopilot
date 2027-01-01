@@ -175,11 +175,11 @@ autopilot.main()"""
         self.assertIn("no task called", self.call("run", "nope"))
 
     def test_only_one_task_runs_at_a_time(self):
+        """By the queue. The owner can run more: see test_alongside.py."""
         self.add("t")
         self.add("u", repo="two")
         by_hand = self.start("run", "t", FAKE="slow")
         self.wait_for("working")
-        self.assertIn("another run is at work", self.call("run", "u"))
         self.assertEqual(self.work()["reason"], "another run is at work")
         by_hand.terminate()
         by_hand.communicate(timeout=20)
@@ -310,10 +310,10 @@ class Stopping(Base):
         self.addCleanup(p.communicate)
         self.addCleanup(p.terminate)
         self.wait_for("working")
-        self.assertEqual(self.call("list")["running"], "t")
+        self.assertEqual(self.call("list")["running"], ["t"])
         p.terminate()
         p.communicate()
-        self.assertIsNone(self.call("list")["running"])
+        self.assertEqual(self.call("list")["running"], [])
 
     def test_a_ledger_that_was_cut_short_is_read_on(self):
         self.work("empty")
@@ -333,7 +333,7 @@ class Stopping(Base):
         result = self.work(AUTOPILOT_CLAUDE="/nowhere/claude")
         self.assertEqual(result["status"], "failed")  # not "stopped", which would be tried again for ever
         self.assertIn("nowhere", result["error"])
-        self.assertIsNone(self.call("list")["running"])
+        self.assertEqual(self.call("list")["running"], [])
         self.assertEqual(self.work()["attempt"], 2)
 
     def test_a_task_removed_while_it_is_being_picked_does_not_run(self):
@@ -377,7 +377,7 @@ autopilot.main()"""
         p = self.start("work", "--run", "n", FAKE="slow")
         self.wait_for("working")
         self.assertEqual(self.work()["reason"], "another run is at work")
-        self.assertEqual(self.call("list")["running"], "t")
+        self.assertEqual(self.call("list")["running"], ["t"])
         p.terminate()
         p.communicate(timeout=20)
         self.assertEqual(len(self.ledger("claim")), 1)

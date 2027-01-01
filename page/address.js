@@ -86,6 +86,9 @@ addEventListener('click', e => {
   if (a.closest('#main, #side')) opened[here] = a.id
   scrolls[here] = scrollY
   aim = a.dataset.aim || null
+  if (!aim || a.getAttribute('href') !== here) return
+  reveal(aim)  // it is on this screen already, so nothing else goes there
+  draw()
 })
 addEventListener('keydown', e => {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dragging || asking || e.target.closest?.('input, textarea, select')) return

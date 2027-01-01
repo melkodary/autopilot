@@ -22,7 +22,7 @@ How ideas and specs look, and where they live, is up to each repo.
 
 ## When a task starts
 
-Only one task runs at a time. With the switch on, the next one starts once all of this holds:
+With the switch on, the next task starts once nothing else runs, also none that you started, and all of this holds:
 
 - **You are away**: you haven't used Claude Code on this Mac for 30 minutes. It reads the times in Claude Code's
   transcripts, not what was said. You can also let tasks start while you work.
@@ -34,8 +34,8 @@ Only one task runs at a time. With the switch on, the next one starts once all o
 - **Fewer than two results in its repo wait for your review.** Without a PR, a branch counts as merged once
   `main` has its changes, also after a squash. If one keeps counting as waiting, delete the branch.
 
-The page says what it waits for, and counts down the minutes until you count as away. Switching autopilot off lets a
-running task finish.
+The page says what it waits for, and counts down the minutes until you count as away. Switching autopilot off lets the
+running tasks finish.
 
 **Order.** Paused tasks go on first, then [changes you sent](#changing-a-decision). Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
 it finishes the repos it began that day, then goes to the one left longest.
@@ -43,13 +43,23 @@ it finishes the repos it began that day, then goes to the one left longest.
 **"Run now"** ignores the switch, whether you are away, the marks for starting and the results that wait for your review. It doesn't ignore
 the marks for pausing, or what the task waits for.
 
+It also starts a task next to those that run, as many as you press. Nothing starts by itself until all of them have ended or are
+paused. Expect this of several at once:
+
+- **Your plan is used up faster**, and they reach the marks for pausing sooner.
+- **They share this Mac**: ports, the simulator, memory and processor. Two in one repo have a worktree and a branch each, but their
+  PRs may conflict. Each worker is told to use its own port and simulator.
+- **Two on the same PR** never run at once: the second is refused.
+- **Right after an update** a second one may be refused, until the task that runs has ended.
+
 ## Pausing
 
 A running task pauses when:
 
 - your usage reaches 85% of the 5-hour limit or 90% of the weekly one, or can't be read (see below). This also holds for a task you ran yourself.
+  Several that run at once all pause, and then go on one after the other, the first that paused at the front.
 - you are back, and at the last hour's rate the 5-hour limit would run out before it resets. This holds only for a task
-  that autopilot started, and you can switch it off.
+  that autopilot started, and you can switch it off. One that you start next to it raises that rate.
 - you press Pause.
 
 A usage reading is tried three times, 10 seconds apart. If all three fail, `local/usage.log` says
@@ -66,7 +76,7 @@ longest a task may work. If the session is lost, the task starts again on its br
 
 A session that uses $20 of tokens at API prices within 10 minutes is stopped, with its subagents. This is
 meant for a session that starts far too many agents, not for budgeting: many sessions that each stay under
-it are not stopped. It looks every 15 seconds, and requests that are under way still finish.
+it are not stopped, also not several tasks that run at once. It looks every 15 seconds, and requests that are under way still finish.
 
 - **A task's worker** is ended, and the task waits until you try it again. What it committed stays.
 - **Your own session**, in the app or a terminal on this Mac, ends at its next step and waits for you. That needs autopilot
@@ -79,7 +89,8 @@ it are not stopped. It looks every 15 seconds, and requests that are under way s
 - **A task fails twice**: it waits for you. `attempts` in `local/config.json` sets how often it may try. Hitting
   a usage limit, stopping the run or pausing it doesn't count as a failure.
 - **Two failures in a row, or three usage limits in a row**: autopilot stops starting tasks, and tells you. Its switch on
-  the page, or `python3 autopilot.py go-on`, starts it again.
+  the page, or `python3 autopilot.py go-on`, starts it again. Tasks that ran at the same time count as one: after a failure or
+  a limit, only a task that began later says anything new, whether it ends well or not.
 - **A task has a question**: add your answer to the task with Edit, and it runs again.
 - **A fresh start**: "Try again" or editing the task gives it one. Changing what is in its sources, such as its spec, doesn't.
 - **A partly done task** doesn't release the tasks that wait for it. Take it out of their `after` if what it
@@ -103,7 +114,7 @@ A worker decides what its task left open. On a finished task, "Go through them" 
 - **"Keep it"** goes on to the next open one. **"Do it the other way"** takes the other choice the worker named, and "Do it like this"
   takes your own words. Reports from before this have no other choice to take.
 - **"What you want changed"** lists the changes. They all go to the session that made the PR, which adds them to it. "Make them now" is
-  like "Run now". "Queue them" waits like any task, but goes before new ones and doesn't wait for your reviews.
+  like "Run now", also next to other tasks. "Queue them" waits like any task, but goes before new ones and doesn't wait for your reviews.
 - **While they wait, are made or are paused**, the PR can't be merged here and the decisions can only be read. "Take them back" keeps
   your marks and words.
 - **What comes back** is a new report on the whole PR. Each change says how it is now, or why it wasn't made. New decisions come

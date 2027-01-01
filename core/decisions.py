@@ -122,8 +122,7 @@ def let_go(task):
 
 
 def being_made(task):
-    now = store.running(store.load_config())
-    if now and now["task"] == task:
+    if store.is_busy(store.load_config(), task):
         raise store.Refused("the changes are being made now. Pause that first")
 
 
