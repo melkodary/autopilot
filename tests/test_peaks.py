@@ -96,6 +96,36 @@ print(len(read), peaks.current['s']['used'])""")
         self.spend("p/s.jsonl", 4)
         self.assertEqual(self.dots(), {"s": 9})
 
+    def test_a_request_that_was_not_written_to_the_end_counts_for_more_later(self):
+        self.spend("p/s.jsonl", 1, id="a")
+        self.asked()
+        self.spend("p/s.jsonl", 9, id="a")
+        self.assertEqual(self.dots(), {"s": 9})
+
+    def test_a_kept_name_counts_for_more_than_the_folder(self):
+        self.spend("p/s.jsonl", 5, more=json.dumps({"type": "custom-title", "customTitle": "Big idea"}) + "\n")
+        self.asked()
+        (self.dir / "transcripts/p/s.jsonl").write_text(json.dumps({"type": "user", "cwd": "/a/blog"}) + "\n")
+        self.spend("p/s.jsonl", 1)
+        self.assertEqual(self.sessions()["s"]["name"], "Big idea")
+
+    def test_what_the_owner_used_after_a_run_is_theirs(self):
+        self.claim(40)
+        self.spend("p/s.jsonl", 2, minutes=35)
+        self.ended_as("done", 30)
+        self.assertEqual(self.sessions()["s"]["task"], "one-t")
+        self.spend("p/s.jsonl", 8, minutes=1)
+        self.assertIsNone(self.sessions()["s"]["task"])
+
+    def test_a_follow_up_that_was_stopped_waits_for_the_owner(self):
+        self.claim(40)
+        self.ended_as("done", 30)
+        self.happened("changes", 20, task="one-t", session="s", round=1, changes=[{"decision": 1, "what": "a", "want": "b"}])
+        self.claim(19, round=1)
+        self.spend("p/s.jsonl", 21, minutes=12)
+        self.ended_as("runaway", 10, round=1)
+        self.assertEqual(self.sessions()["s"]["then"], "Waits for you")
+
     def test_what_was_used_before_changes_were_sent_counts_alone(self):
         self.claim(40)
         self.spend("p/s.jsonl", 18, minutes=5)

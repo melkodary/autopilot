@@ -21,6 +21,7 @@ from common import title
 DAYS = 30
 KEPT = store.LOCAL / "peaks.json"  # {session: {"at": when, "used": dollars, "agents": subagents, "kept": since when it counts, "name": str}}
 PAUSE = 15  # seconds between two readings
+WRITTEN = 120  # seconds that a request's lines may still be coming after it was made, and count for more
 
 
 class Month(brake.Meter):
@@ -71,7 +72,7 @@ def highest(requests, starts, since, after):
 
 def look():
     """Reads what is new, and keeps the highest 10 minutes of each session. A kept one only goes up, and only by requests that were
-    made since it was kept: else a fork would be charged for what it copied once the first session is gone."""
+    made since it was kept, or just before and maybe not written to the end: else a fork would be charged for what it copied once the first session is gone."""
     global current
     began = time.time()
     meter.look(brake.transcripts())
@@ -85,8 +86,10 @@ def look():
         if session in questions:
             continue
         old = found.get(session)
-        name = brake.called(*meter.names[session]) if any(meter.names.get(session, ())) else old["name"] if old else "A session"
-        best = highest(mine, starts[session], since, old["kept"] if old else 0)
+        said, folder = meter.names.get(session, (None, None))
+        # A long file may be read from past the line with its title, so a kept name counts for more than the folder's.
+        name = said or (old["name"] if old and old["name"] != "A session" else brake.called(None, folder))
+        best = highest(mine, starts[session], since, old["kept"] - WRITTEN if old else 0)
         if best and (not old or best[0] > old["used"]):
             found[session] = {"used": best[0], "at": best[1], "agents": best[2], "kept": began, "name": name}
         elif old:
@@ -136,7 +139,7 @@ def stops(since):
     runs = history.runs()
     for n, run in enumerate(runs):
         if run.result and run.result["status"] == "runaway":
-            add(run.claim["session"], datetime.fromisoformat(run.result["at"]).timestamp(), task=run.claim["task"], after=(runs[n + 1:], run.result["at"]))
+            add(run.claim["session"], datetime.fromisoformat(run.result["at"]).timestamp(), task=run.claim["task"], after=(runs[n + 1:], run.result["at"], run.claim.get("round")))
     for session, stop in found.items():
         stop["then"] = became(session, stop, held)
     return found
@@ -145,10 +148,12 @@ def stops(since):
 def became(session, stop, held):
     """What came of this stop, in the page's words."""
     if task := stop["task"]:
-        later, at = stop.pop("after")
+        later, at, follows = stop.pop("after")
         if any(r.claim["task"] == task for r in later) or any(e["task"] == task and e["at"] >= at for e in store.events("retry")):
             return "Tried again"
-        return "Waits for you" if (store.QUEUE / f"{task}.toml").exists() else "Left as it was"
+        # Of a follow-up that was stopped the task is done and put away, and its changes wait to be sent again.
+        waits = history.follow_ups().get(task, {}).get("over") == "failed" if follows else (store.QUEUE / f"{task}.toml").exists()
+        return "Waits for you" if waits else "Left as it was"
     if session in held:
         return "Waits for you"
     gone = next((e for e in store.events("let_go") if e["session"] == session and e["moment"] > stop["at"]), None)
@@ -168,7 +173,8 @@ def answer():
         at, used, agents = (peak["at"], peak["used"], peak["agents"]) if peak else (stop["at"], None, None)
         if stop and stop["used"] is not None and (used is None or stop["used"] > used):  # such as one whose file is gone
             at, used, agents = stop["at"], stop["used"], stop["agents"]
-        own = stop and not stop["task"]  # also a worker's session that the owner went on with
+        # Also a worker's session that the owner went on with: as on the live screen, what it used after its run is theirs.
+        own = not stop["task"] if stop else bool(run and run.result) and at > datetime.fromisoformat(run.result["at"]).timestamp() + 1
         task = None if own or not run else run.claim["task"]
         name = title(run.claim) if task else (stop and stop["name"]) or (peak["name"] if peak else "A session")
         found.append({"session": session, "name": name, "task": task, "at": int(at * 1000), "used": used, "agents": agents,
