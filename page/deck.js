@@ -9,7 +9,7 @@ import {menu} from './menu.js'
 import {mockupScreen} from './mockups.js'
 import {dragging} from './move.js'
 import {nightScreen, ranScreen} from './nights.js'
-import {addedInForm, inForm} from './onward.js'
+import {addedInForm, inForm, stepName} from './onward.js'
 import {queueScreen} from './queue.js'
 import {roomScreen} from './room.js'
 import {settingsScreen} from './settings.js'
@@ -20,8 +20,8 @@ export let trail = []  // where you are, below home: [name, address]
 export let lines = {all: [], at: -1}  // the addresses in the side's list, and which one is open
 
 // A new task that is filled in from a finished one: its address, what it is filled in with, and where that comes from.
-const fromChanges = at => ({at: changesAt(at.id, at.n), give: () => filled(at.id, at.n), back: [decisionsAt(at.id), 'See the decisions'], none: 'There is nothing to change here, or it is in a new task already.'})
-const fromNext = id => ({at: nextAt(id), give: () => inForm(id), added: () => addedInForm(id), back: [taskAt(id), 'See the task'], none: 'This can\u2019t be queued from here now. It may be in the queue already.'})
+const fromChanges = at => ({at: changesAt(at.id, at.n), give: () => filled(at.id, at.n), says: 'Filled in from what you want changed.', back: [decisionsAt(at.id), 'See the decisions'], none: 'There is nothing to change here, or it is in a new task already.'})
+const fromNext = id => ({at: nextAt(id), give: () => inForm(id), says: `Filled in from \u201c${stepName(id)}\u201d.`, added: () => addedInForm(id), back: [taskAt(id), 'See the task'], none: 'This can\u2019t be queued from here now. It may be in the queue already.'})
 
 const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : queueScreen(), nights: at => at.n ? ranScreen(at.id, at.n) : nightScreen(at.id),
   room: () => roomScreen(), settings: () => settingsScreen(), add: at => formScreen(null, at.id && fromChanges(at)), next: at => formScreen(null, fromNext(at.id)), edit: at => formScreen(at.id),

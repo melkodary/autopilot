@@ -235,5 +235,5 @@ export function formScreen(id, from) {
   const f = shown = id ? editing : from ? filling : adding
   renew(f)
   const heading = title(id ? `Edit \u201c${name}\u201d` : 'Add a task')
-  return screen([from ? el('div', {className: 'stack'}, heading, el('p', {className: 'soft'}, 'Filled in from your finished task. Nothing is queued until you add it.')) : heading, f.form])
+  return screen([from ? el('div', {className: 'stack'}, heading, el('p', {className: 'soft'}, `${from.says} Nothing is queued until you add it.`)) : heading, f.form])
 }

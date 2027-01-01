@@ -43,16 +43,7 @@ class Onward(Base):
         return {u: pr for u, pr in json.loads((self.home / "prs.json").read_text()).items() if pr[1] != "OPEN"}
 
     def became(self, id, state="MERGED"):
-        """It is merged or closed on GitHub, and the page doesn't know yet."""
-        prs = json.loads((self.home / "prs.json").read_text())
-        pr, commit, hub = prs[self.pulls[id]], None, ["git", "-C", str(self.dir / "one.git")]
-        if state == "MERGED":
-            def git(*args):
-                return subprocess.check_output([*hub, *args], env=self.env, text=True).strip()
-            commit = git("commit-tree", git("merge-tree", "--write-tree", "main", pr[0]), "-p", "main", "-m", "squashed")
-            git("update-ref", "refs/heads/main", commit)
-        prs[self.pulls[id]] = [pr[0], state, "main", commit, "2026-01-01T00:00:00Z"]
-        self.prs(prs)
+        self.ends(self.pulls[id], state)
 
     def merged(self, id, *more, **said):
         self.done(id, *more, **said)

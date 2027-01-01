@@ -313,6 +313,18 @@ class Base(unittest.TestCase):
         self.git(repo, "remote", "add", "origin", str(self.dir / f"{repo}.git"))
         self.git(repo, "push", "-q", "origin", "main")
 
+    def ends(self, url, state="MERGED"):
+        """This PR is merged or closed on GitHub, and nobody here knows yet."""
+        prs, hub = json.loads((self.home / "prs.json").read_text()), ["git", "-C", str(self.dir / "one.git")]
+
+        def git(*args):
+            return subprocess.check_output([*hub, *args], env=self.env, text=True).strip()
+        branch, commit = prs[url][0], None
+        if state == "MERGED":
+            commit = git("commit-tree", git("merge-tree", "--write-tree", "main", branch), "-p", "main", "-m", "squashed")
+            git("update-ref", "refs/heads/main", commit)
+        self.prs(prs | {url: [branch, state, "main", commit, "2026-01-01T00:00:00Z"]})
+
     def prs(self, prs):
         (self.home / "prs.json").write_text(json.dumps(prs))
 

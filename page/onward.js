@@ -37,9 +37,11 @@ function text(t, s, phase) {
 }
 const asked = (t, s) => Object.fromEntries(mine(t, s, 'change').map(c => [c.n, c.want]))
 
+const holder = id => [...queue?.onward || [], ...queue?.recent || []].find(t => t.next?.some(s => s.task === id))
+export const stepName = id => holder(id)?.next.find(s => s.task === id).name || 'A finished task'
 // What the form of a new task is filled in with, or nothing if this isn't one task that can be queued now.
 export function inForm(id) {
-  const t = [...queue?.onward || [], ...queue?.recent || []].find(t => offered(t).some(s => s.task === id)), s = t && offered(t).find(s => s.task === id)
+  const t = holder(id), s = t && offered(t).find(s => s.task === id)
   if (!s || s.numbers.length && !marks || s.phases.length && picked(s).length !== 1) return null
   const [phase] = picked(s), changes = asked(t, s)
   return {repo: t.repo, name: `${s.stem.slice(0, 40).trim()} ${phase ? `phase ${phase}` : s.type}`, type: s.type, sources: s.file, task: text(t, s, phase),

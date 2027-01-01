@@ -152,7 +152,7 @@ const SCREENS = {
     return [lead(t, starting.has(t.id) ? 'Starting' : `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(beside(t))), inside(t), about(t, starting.has(t.id) ? 'Starting' : `Number ${n} in line`), report(ran(t.id))]
   },
   waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t), note(t.able ? beside(t) : '')), inside(t), about(t, t.note), report(ran(t.id))],
-  done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? 'soft' : 'green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t), mockupButton(t)) : null, mergedNote(t.id)), nextPanels(t),
+  done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? 'soft' : 'green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t, t.next?.length ? 'key' : 'act'), mockupButton(t)) : null, mergedNote(t.id)), nextPanels(t),
     panel('body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(reported(t), ran(t.id))]}
 SCREENS.ready = SCREENS.done
 
