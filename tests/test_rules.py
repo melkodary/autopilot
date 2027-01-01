@@ -44,6 +44,32 @@ class Guard(Base):
             "gh -R o/r pr merge 5 --squash", "gh api -X PUT repos/o/r/pulls/5/merge",
             "gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'"], self.tree)
 
+    def test_refused_inside_other_commands(self):
+        self.check(2, [
+            "x=`git push origin main`", "echo \"done: `git push origin main`\"", 'out="$(git push origin main 2>&1)"; echo "$out"',
+            'echo "a $(cd . && echo "b $(git push origin main)")"', "cat <(git push origin main)", "cat <<EOF\n$(git push origin main)\nEOF",
+            "cat <<EOF | bash\ngit push origin main\nEOF", "bash <<'EOF'\ngit push origin main\nEOF", "bash <<< 'git push origin main'",
+            "echo 'git push origin main' | sh", "dash -c 'git push origin main'", "echo \"$(cat <<'EOF'\nDon't\nEOF\n)\" && git push origin main",
+            'git commit -m "x\n# y" && git push origin main', "echo \"<<EOF\"\ngit push origin main\nEOF",
+            "B=main; git push origin $B", "B=main && git push origin HEAD:${B}", "export B=main\ngit push origin \"HEAD:$B\"",
+            "git --config-env a=B push origin main", "git send-pack origin HEAD:main", "git subtree push --prefix docs origin main",
+            "git -c remote.origin.push=HEAD:refs/heads/main push", "git -c push.default=matching push",
+            "git -c push.default=upstream -c branch.feat.remote=origin -c branch.feat.merge=refs/heads/main push"], self.tree)
+        self.check(2, ["git push origin `git branch --show-current`", "B=$(git branch --show-current); git push origin $B"], self.main)
+
+    def test_refused_on_github(self):
+        self.check(2, [
+            "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=a", "gh api --method=PATCH /repos/o/r/git/refs/heads/main -f sha=a",
+            "gh api -XPUT repos/o/r/contents/a.txt -f message=x -f content=eA==", "gh api -X DELETE repos/o/r/contents/a.txt -fbranch=main",
+            "gh api repos/o/r/merges -f base=main -f head=feat", "gh api graphql -f query='mutation { enqueuePullRequest(input: {}) { x } }'",
+            "gh api graphql -f query='mutation { updateRef(input: {}) { x } }'", "gh api graphql -F b=main -f query='mutation { createCommitOnBranch(input: {}) { x } }'",
+            "gh workflow run deploy.yml", "gh -R o/r workflow run deploy.yml", "gh -R o/r release create v1", "gh api repos/o/r/releases -f tag_name=v1",
+            "gh api repos/o/r/actions/workflows/1/dispatches -f ref=main", "gh api repos/o/r/dispatches -f event_type=x"], self.tree)
+
+    def test_refused_when_it_cannot_be_read(self):
+        """Claude Code runs the command after a hook that crashed."""
+        self.check(2, ["eval " * 5000 + "git push origin main", "$(" * 5000], self.tree)
+
     def test_refused_from_main(self):
         self.check(2, [
             "git push", "git push origin", "git push origin HEAD", "git push -u origin HEAD", "git push origin @",
@@ -66,7 +92,14 @@ class Guard(Base):
             'git commit -m "docs: explain git push to main"', "git commit -m 'git push origin main is refused'",
             "gh pr create --body \"$(cat <<'EOF'\nDon't run\ngit push origin main\nor gh pr merge 5\nEOF\n)\"",
             "cat > notes.md <<EOF\ngit push origin main\nEOF", "git stash push -m main", "grep -rn 'gh pr merge' .",
-            "gh pr view 5 --json mergeable", "gh pr checks 5", "echo done # don't push"], self.tree)
+            "gh pr view 5 --json mergeable", "gh pr checks 5", "echo done # don't push",
+            "gh pr create --body \"$(cat <<'EOF'\nIt's (not) `git push origin main`\n# gh pr merge 5\nEOF\n)\" && git push",
+            "git commit -F - <<'EOF'\nRefuse `git push origin main` and $(gh pr merge 5)\nEOF", 'git commit -m "no \\`git push origin main\\`"',
+            "echo $((1 << 2)) && git push", "B=feat; git push origin $B", 'git push origin "$(git branch --show-current)" 2>&1 | tail -3',
+            "for f in *.md; do echo \"$f\"; done", "case x in x) echo main;; esac", "gh release list", "gh -R o/r release view v1",
+            "gh api repos/o/r/contents/a.txt", "gh api 'repos/o/r/contents/a.txt?ref=main'", "gh api -X PUT repos/o/r/contents/a.txt -f branch=feat -f content=eA==",
+            "gh api repos/o/r/git/refs/heads/main", "gh api repos/o/r/actions/runs", "gh api repos/o/r/releases --jq '.[0]'",
+            "gh api repos/o/r/pulls/5/comments -f body='not for main'"], self.tree)
 
     def test_allowed_after_leaving_main(self):
         self.check(0, ["git switch -c new && git push -u origin HEAD", "git checkout -b new; git push origin new"], self.main)
