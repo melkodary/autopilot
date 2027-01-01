@@ -3,7 +3,7 @@
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
-remove a task, merge its PR, keep what you think of its decisions, send the changes to its session, put away a report you read, pause the running one,
+remove a task, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, put away a report you read, pause the running one,
 switch the program that starts them, and change its settings, nothing else.
 
 data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, and actions.py is what its buttons do. This file only serves them.
@@ -24,7 +24,7 @@ import peer
 import restart
 import store
 from actions import ACTIONS
-from data import answers, check
+from data import answers, check, marks
 
 PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
 
@@ -85,6 +85,8 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(answers[self.path].get()))
             elif (asked := urlsplit(self.path)).path == "/pr":
                 self.reply(200, json.dumps(merging.about(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
+            elif asked.path == "/decisions":  # of one session, while a question is open
+                self.reply(200, json.dumps(marks(parse_qs(asked.query).get("session", [""])[0])))
             elif asked.path == "/check":
                 self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
             else:

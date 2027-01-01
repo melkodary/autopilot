@@ -3,6 +3,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 import decisions
+import follow_up
 import history
 import say
 import store
@@ -77,7 +78,7 @@ def nights():
                 "lead": led(r) if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
-                "cards": decisions.cards_of(shown) if shown else None,
+                "cards": (of := decisions.cards_of(shown) if shown else None), "forgotten": bool(of) and not follow_up.remembered(of),
                 # Its `changes` are what it reported, not how many were sent. Each task of a group has its own.
                 **{k: report[k] for k in (*PARTS, "question")}, **({"changes": []} if grouped else {}),
                 **part})

@@ -1,6 +1,6 @@
-// The decisions of a finished task: a card for each, and what the owner wants changed.
+// The decisions of a finished task: a card for each with what was asked about it, and what the owner wants changed.
 import {ask, changesAt, decisionsAt, go, here, taskAt} from './address.js'
-import {changed, checking, countdown, load, marked, marks, nights, program, queue, running, trouble} from './data.js'
+import {changed, checking, countdown, load, marked, marks, nights, program, queue, readMarks, running, trouble} from './data.js'
 import {draw} from './deck.js'
 import {chip, clock, el, icon, link, panel, post, put, reading, say, several, since, title, wrong} from './dom.js'
 import {mergedNote, mergeParts} from './merge.js'
@@ -13,6 +13,13 @@ const OPEN = ['open', 'not']  // what wasn't changed is still to be looked at
 const markOf = (session, n) => marks?.[session]?.[n] || {mark: 'open'}
 // The decisions with one of these marks, each with its number.
 const those = (t, ...which) => t.decisions.map((d, i) => ({d, n: i + 1, ...markOf(t.cards, i + 1)})).filter(x => which.includes(x.mark))
+
+// What was asked about a decision, and what came of it.
+const waits = q => q.a === undefined && !q.failed
+const answers = m => (m.thread || []).filter(q => q.a !== undefined)
+const talks = session => Object.values(marks?.[session] || {}).flatMap(m => m.thread || [])
+const everyone = () => Object.keys(marks || {}).flatMap(talks)
+const waiting = session => talks(session).some(waits)
 
 // The finished task: from the queue, or from a night when it is long gone there.
 function finished(id) {
@@ -64,23 +71,23 @@ export function filled(id) {
   const t = finished(id), list = t?.cards ? those(t, 'change') : []
   // Changes to an open PR are a review of it. Anything else is custom.
   return list.length ? {repo: t.repo, name: `${t.name.slice(0, 42).trim()} changes`, sources: t.pr || '', type: t.pr && queue?.became?.[t.id] === 'open' ? 'review' : 'custom',
-    task: `${place(t)[1]} They are about decisions its worker made.\n\n${list.map((c, i) => `${i + 1}. ${c.d.what}\n   I want: ${c.want}`).join('\n\n')}`,
+    task: `${place(t)[1]} They are about decisions its worker made.\n\n${list.map((c, i) => [`${i + 1}. ${c.d.what}`, `I want: ${c.want}`, ...answers(c).flatMap(q => [`I asked: ${q.q}`, `The session said: ${q.a}`])].join('\n   ')).join('\n\n')}`,
     changes: {task: id, session: t.cards, asked: Object.fromEntries(list.map(c => [c.n, c.want]))}} : null
 }
 
 const cards = {}  // each is made once, and keeps what is typed in it until that is sent
 export const typedWords = () => Object.values(cards).some(c => {
   const {mark, want} = markOf(c.session, c.n)  // in a new task it can't be sent any more, and what was only put back is no news
-  return mark !== 'task' && c.field.value.trim() && c.field.value !== c.back || mark === 'change' && c.editing && c.editor.value !== want
+  return c.sending && c.sending.again === undefined || mark !== 'task' && c.field.value.trim() && c.field.value !== c.back || mark === 'change' && c.editing && c.editor.value !== want
 })
 export function forgetRefused() {
-  for (const c of Object.values(cards)) c.refused = ''
+  for (const c of Object.values(cards)) c.refused = c.unasked = ''
   for (const id of Object.keys(unsent)) delete unsent[id]
 }
 let busy = false
 
 // Returns whether it was done.
-async function decide(c, mark, want = '') {
+async function decide(c, mark, want = '', suggested = false) {
   if (busy) return false
   busy = true
   const before = markOf(c.session, c.n), at = here
@@ -94,7 +101,8 @@ async function decide(c, mark, want = '') {
     return false
   }
   c.editing = false
-  if (mark !== 'change' && before.mark === 'change' && before.want !== c.d.other_way && !c.field.value) c.field.value = c.back = before.want  // their own words aren't lost
+  const theirs = before.mark === 'change' && before.want !== c.d.other_way && !answers(before).some(q => q.change === before.want)
+  if ((mark !== 'change' || suggested) && theirs && !c.field.value) c.field.value = c.back = before.want  // their own words aren't lost
   marked(c.session, now)
   return true
 }
@@ -112,6 +120,55 @@ async function own(c) {
   if (await decide(c, 'change', words) && c.field.value === words) c.field.value = ''
 }
 
+// Puts what was typed to the session, or an earlier question once more.
+async function question(c, again) {
+  const words = c.field.value, at = here
+  if (c.sending) return
+  if (again === undefined && !words.trim()) return c.field.focus()
+  c.sending = {q: words, at: Date.now() / 1000, again}  // shown at once: looking at the usage takes seconds
+  c.unasked = ''
+  if (again === undefined) c.field.value = ''
+  draw()
+  let now
+  const problem = await post('/ask', {task: c.id, session: c.session, number: c.n, ...again === undefined ? {words} : {again}}, said => { now = JSON.parse(said) })
+  c.sending = null
+  if (!problem) return marked(c.session, now)
+  c.unasked = problem
+  if (again === undefined) c.field.value = [words, c.field.value].filter(Boolean).join('\n\n')
+  if (here !== at) say(problem)
+  draw()
+}
+
+async function stopAsking(c, place) {
+  const problem = await post('/stop-asking', {task: c.id, session: c.session, number: c.n, place}, said => marked(c.session, JSON.parse(said)))
+  if (!problem) return
+  c.unasked = problem
+  draw()
+}
+
+// The owner has the card in front of them, so its answers are no news any more.
+async function saw(c, m) {
+  if (c.seeing || document.hidden || !answers(m).some(q => !q.seen)) return
+  c.seeing = true
+  await post('/saw', {task: c.id, session: c.session, number: c.n}, said => marked(c.session, JSON.parse(said)))
+  c.seeing = false
+}
+
+// While a question is open, its seconds count up, and the server is asked for the answer every other second.
+let ticks = 0
+setInterval(async () => {
+  const open = Object.keys(marks || {}).filter(waiting)
+  if (document.hidden || !open.length && !Object.values(cards).some(c => c.sending)) return
+  draw()
+  if (ticks++ % 2) return
+  for (const session of open) {
+    const before = talks(session).filter(waits).map(q => q.place)
+    await readMarks(session)
+    const there = talks(session).find(q => before.includes(q.place) && q.a !== undefined)
+    if (there && !cards[`${session}/${there.number}`]?.article.isConnected) say(`The session answered what you asked about decision ${there.number}.`)  // else it is on the screen
+  }
+}, 1000)
+
 function edit(c, on) {
   c.editing = on
   c.editor.value = markOf(c.session, c.n).want
@@ -120,14 +177,20 @@ function edit(c, on) {
 }
 
 function make(t, n) {
-  const c = {id: t.id, session: t.cards, n, d: t.decisions[n - 1], editing: false, refused: ''}
-  c.field = el('textarea', {id: 'want', rows: 2, dir: 'auto', ariaLabel: 'How you want it', placeholder: 'Such as: only show it to the owner'})
+  const c = {id: t.id, session: t.cards, n, d: t.decisions[n - 1], editing: false, refused: '', unasked: '', sending: null, waits: {}}
+  c.field = el('textarea', {id: 'want', rows: 2, dir: 'auto', ariaLabel: 'How you want it'})
   c.editor = el('textarea', {id: 'editor', rows: 3, dir: 'auto', ariaLabel: 'What will be sent'})
   c.edit = el('div', {className: 'way on'}, el('span', {className: 'label amber'}, 'What will be sent'), c.editor, el('div', {className: 'row'},
     el('button', {className: 'key', id: 'save-want', onclick: () => decide(c, 'change', c.editor.value)}, 'Save'), el('button', {className: 'key', id: 'cancel-want', onclick: () => edit(c, false)}, 'Cancel')))
+  // These parts stay, so that what has the focus or is being pressed isn't drawn again every second.
+  c.head = el('h2', {className: 'label'})
   c.said = el('div')
-  c.talk = el('div', {className: 'talk body stack'}, el('h2', {className: 'label'}, 'Say how you want it'), c.said, c.field,
-    el('div', {className: 'row'}, el('button', {className: 'key', id: 'own', onclick: () => own(c)}, 'Do it like this')))
+  c.list = el('ol')
+  c.note = el('div')
+  c.foot = el('div')
+  c.ask = el('button', {className: 'key', id: 'ask', onclick: () => question(c)}, 'Ask the session')
+  c.row = el('div', {className: 'row'}, c.ask, el('button', {className: 'key', id: 'own', onclick: () => own(c)}, 'Do it like this'))
+  c.talk = el('div', {className: 'talk body stack'}, c.head, c.said, c.field, c.note, c.row, c.foot)
   c.top = el('div', {className: 'card stack'})
   c.article = el('article', {className: 'panel wide'})
   return c
@@ -135,6 +198,57 @@ function make(t, n) {
 
 const way = (tone, name, ...inside) => el('div', {className: `way ${tone}`}, el('span', {className: `label ${{on: 'amber', is: 'blue'}[tone] || ''}`}, name), inside)
 const soft = (...text) => el('p', {className: 'small soft'}, text)
+
+// A question that isn't answered yet. It is made once, or pressing "Stop" could miss.
+function waitsFor(c, t, q) {
+  const w = c.waits[q.place ?? 'new'] ??= (() => {
+    const clock = el('span')
+    return {clock, line: el('li', {}, el('span', {className: 'waits'}, icon('spin', 'spin'), clock), el('p', {className: 'small soft'}, 'You can go on to the next card. The answer is marked at the side. ',
+      q.place === undefined ? null : el('button', {className: 'link', id: `stop-${q.place}`, onclick: () => stopAsking(c, q.place)}, 'Stop')))}
+  })()
+  const inFront = !q.began && everyone().some(o => o.began && waits(o) && o !== q), from = q.began - q.at > 15 ? q.began : q.at  // it may have waited for another one
+  const text = inFront ? 'Waits for the question before it' : `${first(t) ? 'Reading the session' : 'Answering'}, ${Math.max(0, Math.round(Date.now() / 1000 - from))} s`
+  if (w.clock.textContent !== text) w.clock.textContent = text
+  return w.line
+}
+
+// Whether the next question reads the whole session again: Claude keeps it for an hour, and a follow-up needs a new copy.
+function first(t) {
+  const last = Math.max(0, ...talks(t.cards).map(q => q.answered || 0)) * 1000
+  return Date.now() - last > 36e5 || t.came?.at > last
+}
+
+// What was said about this decision: the questions, and what a follow-up couldn't change.
+function thread(c, m, t, locked) {
+  const you = text => el('li', {}, el('b', {}, 'You'), el('span', {className: 'text', dir: 'auto'}, text)), it = (...inside) => el('li', {}, el('b', {}, 'The session'), inside)
+  const again = c.sending?.again, all = (m.thread || []).map(q => q.place === again ? {...q, failed: '', began: 0, at: c.sending.at} : q)
+  if (c.sending && again === undefined) all.push(c.sending)
+  const lines = all.map(q => [q.at * 1000, [you(q.q), waits(q) ? waitsFor(c, t, q) : q.failed ? el('li', {}, el('p', {className: 'red text'}, q.failed), locked || t.forgotten ? null : el('button', {className: 'link', id: `again-${q.place}`, onclick: () => question(c, q.place)}, 'Ask again'))
+    : it(el('span', {className: 'text', dir: 'auto'}, q.a), q.change ? el('div', {className: 'way sug'}, el('span', {className: 'label'}, 'It suggests'), el('span', {className: 'text', dir: 'auto'}, q.change),
+      locked || m.mark === 'change' && m.want === q.change ? null : el('p', {className: 'row'}, el('button', {className: 'key', id: `suggested-${q.place}`, onclick: () => decide(c, 'change', q.change, true)}, 'Do what it suggests'))) : null)]])
+  if (c.d.tried) lines.push([Date.parse(c.d.tried.at) || 0, [you(c.d.tried.want), it(`Not changed. ${c.d.tried.why}`)]])
+  return lines.sort((a, b) => a[0] - b[0]).flatMap(l => l[1])
+}
+
+// The thread, and the field under it while something can be said.
+function talk(c, m, t, locked) {
+  const asks = !locked && !t.forgotten, said = thread(c, m, t, locked)
+  if (locked && !said.length) return null
+  put(c.list, said)
+  put(c.said, said.length ? c.list : null)
+  c.head.textContent = locked ? 'What was said' : asks ? 'Ask, or say how you want it' : 'Say how you want it'
+  c.field.hidden = c.row.hidden = locked
+  c.ask.hidden = !asks
+  c.ask.ariaDisabled = c.sending ? 'true' : null
+  c.field.placeholder = asks ? 'Such as: what if two people edit it at once?' : 'Such as: only show it to the owner'
+  c.field.ariaLabel = asks ? 'Your question, or how you want it' : 'How you want it'
+  put(c.note, c.unasked ? el('p', {className: 'small red', role: 'alert'}, c.unasked) : null)
+  put(c.foot, locked ? null : t.forgotten ? soft('You can\u2019t ask about this any more. Claude Code deleted the session, as it does after 30 days unless you set another time. You can still say how you want it, and queue that as a new task.') : [
+    t.hindered?.kind !== 'branch' && answers(m).at(-1)?.blind ? soft('Its worktree and its branch are gone. The session still knows what it did, but can only look at the files in your checkout.') : null,
+    t.hindered?.kind === 'branch' ? soft('Its branch is gone, here and on GitHub. The session still knows what it did, but can\u2019t look at the PR\u2019s files.') : null,
+    first(t) && !waiting(c.session) && !c.sending ? soft(`The first question reads the whole session again${t.reading ? `, about $${t.reading.toFixed(2)} at API prices` : ''}. More within an hour cost a few cents.`) : null])
+  return c.talk
+}
 
 function answer(c, m, t) {  // what else it could be, or what will be
   const d = c.d
@@ -144,12 +258,12 @@ function answer(c, m, t) {  // what else it could be, or what will be
     el('button', {className: 'link', id: 'edit-want', onclick: () => edit(c, true)}, 'Edit'), el('button', {className: 'link', id: 'undo', onclick: () => decide(c, 'open')}, 'Undo')))
   if (d.was) return way('is', 'It was', el('p', {}, d.was))
   if (d.other_way) return way('', 'The other way', el('p', {}, d.other_way), soft(d.if_you_disagree))
-  return way('', 'If you disagree', el('p', {}, d.if_you_disagree), soft('This report doesn\u2019t say what else it could be. Write how you want it.'))
+  return way('', 'If you disagree', el('p', {}, d.if_you_disagree), soft(`This report doesn\u2019t say what else it could be. Write how you want it${t.forgotten || held(t) ? '' : ', or ask'}.`))
 }
 
 function buttons(c, m, t) {
   if (m.mark === 'task') return soft(m.task.done ? 'That task is done.' : 'The new task makes this change. To change your mind, edit or remove that task.')
-  if (held(t)) return soft(running(queue).some(r => r.id === t.id) ? 'Your changes are being made now, so this can only be read. It can be marked again after that.' : 'Your changes are sent, so this can only be read. Take them back to change your mind.')
+  if (held(t)) return soft(running(queue).some(r => r.id === t.id) ? 'Your changes are being made now, so this can only be read. It can be marked and asked about again after that.' : 'Your changes are sent, so this can only be read. Take them back to change your mind.')
   const kept = m.mark === 'kept', change = m.mark === 'change'
   return el('div', {className: 'row'}, el('button', {className: `key ${kept ? 'on' : ''}`, id: 'keep', ariaPressed: String(kept), onclick: () => keep(c, t)}, icon('passed'), kept ? 'Kept' : 'Keep it'),
     c.d.other_way ? el('button', {className: `key ${change ? 'on change' : ''}`, id: 'other', ariaPressed: String(change), onclick: () => change ? decide(c, 'open') : decide(c, 'change', c.d.other_way)}, icon('edit'), change ? 'To change' : c.d.was ? 'Put it back' : 'Do it the other way') : null)
@@ -164,13 +278,18 @@ function chosen(id) {
 }
 
 const fresh = (t, n) => t.decisions[n - 1].new && markOf(t.cards, n).mark === 'open'
+function news(t, n) {  // what stands beside a decision at the side
+  const m = markOf(t.cards, n)
+  if (cards[`${t.cards}/${n}`]?.sending || m.thread?.some(waits)) return el('span', {className: 'small soft'}, 'Asking')
+  return answers(m).some(q => !q.seen) ? el('span', {className: 'small blue'}, 'Answer') : fresh(t, n) ? el('span', {className: 'small blue'}, 'New') : null
+}
 
 function list(t, at) {
   const change = those(t, 'change').length, current = on => on ? 'true' : null
   return [panel('', el('div', {className: 'head'}, el('h2', {}, 'Decisions'), el('span', {className: 'small soft'}, `${those(t, ...OPEN).length} open`)), el('ul', {className: 'lines'},
     t.decisions.map((d, i) => {
       const [word, tone, what] = MARKS[markOf(t.cards, i + 1).mark]
-      return el('li', {}, link(`side-d-${i + 1}`, decisionsAt(t.id, i + 1), {className: 'line', 'aria-current': current(i + 1 === at)}, el('span', {className: `mark ${tone}`}, icon(what), el('span', {className: 'sr'}, word)), el('span', {className: 'grow one-line'}, d.what), fresh(t, i + 1) ? el('span', {className: 'small blue'}, 'New') : null))
+      return el('li', {}, link(`side-d-${i + 1}`, decisionsAt(t.id, i + 1), {className: 'line', 'aria-current': current(i + 1 === at)}, el('span', {className: `mark ${tone}`}, icon(what), el('span', {className: 'sr'}, word)), el('span', {className: 'grow one-line'}, d.what), news(t, i + 1)))
     }),
     el('li', {}, link('side-changes', decisionsAt(t.id), {className: 'line', 'aria-current': current(!at)}, el('span', {className: 'grow'}, el('b', {}, 'What you want changed')), el('span', {className: `count ${change ? 'amber' : 'soft'}`}, change), icon('go')))))]
 }
@@ -182,10 +301,10 @@ export function cardScreen(id, number) {
   if (!d) return {trail: [...crumbs, ['Not found', here]], side, main: wrong(`There is no decision ${number}.`)}
   const c = cards[`${t.cards}/${n}`] ??= make(t, n), m = markOf(t.cards, n), [word, tone] = MARKS[m.mark], locked = m.mark === 'task' || held(t)
   c.d = d  // a follow-up may have changed it
-  put(c.said, d.tried ? el('ol', {}, el('li', {}, el('b', {}, 'You'), el('span', {className: 'text', dir: 'auto'}, d.tried.want)), el('li', {}, el('b', {}, 'The session'), `Not changed. ${d.tried.why}`)) : null)
+  saw(c, m)
   put(c.top, el('div', {className: 'row'}, el('span', {className: 'mono small'}, `Decision ${n} of ${t.decisions.length}`), chip(word, tone), fresh(t, n) ? chip('New', 'blue') : null, d.size ? el('span', {className: 'small soft'}, `a ${d.size} change`) : null),
     title(d.what), d.why ? el('p', {className: 'why'}, d.why) : null, answer(c, m, t), buttons(c, m, t), c.refused ? el('p', {className: 'small red', role: 'alert'}, c.refused) : null)
-  put(c.article, c.top, locked ? null : c.talk,
+  put(c.article, c.top, talk(c, m, t, locked),
     el('div', {className: 'ends'}, link('previous', lines[n - 1], {className: 'key'}, icon('back'), 'Previous'), link('next', lines[n + 1], {className: 'key'}, 'Next', icon('go'))))
   return {trail: [...crumbs, [`Decision ${n}`, here]], side, lines: {all: lines, at: n}, main: [
     el('nav', {className: 'wide strip', ariaLabel: 'All decisions'}, t.decisions.map((x, i) => {
@@ -194,7 +313,8 @@ export function cardScreen(id, number) {
     })), c.article]}
 }
 
-const change = (t, c) => el('li', {}, el('span', {className: 'mono small soft'}, c.n), el('span', {className: 'grow'}, el('b', {className: 'text', dir: 'auto'}, c.want), el('span', {className: 'under small soft'}, `Instead of: ${c.d.what}`)),
+const change = (t, c) => el('li', {}, el('span', {className: 'mono small soft'}, c.n), el('span', {className: 'grow'}, el('b', {className: 'text', dir: 'auto'}, c.want), el('span', {className: 'under small soft'}, `Instead of: ${c.d.what}`),
+  answers(c).length ? el('span', {className: 'under small soft'}, answers(c).length > 1 ? 'With your questions and their answers' : 'With your question and its answer') : null),
   link(`change-${c.n}`, decisionsAt(t.id, c.n), {className: 'link', ariaLabel: `Open decision ${c.n}`}, 'Open'))
 const changes = (t, name, tone, list, ...foot) => panel('wide', el('div', {className: 'head'}, el('h2', {}, name), el('span', {className: `count ${tone}`}, list.length)),
   el('ul', {className: 'lines send'}, list.map(c => change(t, c))), el('div', {className: 'body stack'}, foot))
@@ -225,6 +345,7 @@ function sendParts(t) {
     el('button', {className: 'act', id: 'send-now', ariaDisabled: off ? 'true' : null, onclick: () => off ? null : send(t, true)}, icon(busy ? 'spin' : 'run', busy ? 'spin' : ''), busy ? 'Sending\u2026' : t.sent?.failed ? 'Try again' : 'Make them now'),
     el('button', {className: 'key', id: 'send-queue', ariaDisabled: sending ? 'true' : null, onclick: () => send(t, false)}, 'Queue them'), t.sent?.failed ? sentButtons.back(t) : null, refusal(t.id)),
   t.hindered ? el('p', {className: 'small amber'}, `${t.hindered.text}.`) : null,
+  waiting(t.cards) ? soft('This stops a question that isn\u2019t answered yet.') : null,
   soft(runs ? `${runs.name} is running, and only one task runs at a time. Queued, these go right after it, ${away}.` : `Queued, they go before new tasks, ${away}.`, cost)]
 }
 

@@ -166,8 +166,6 @@ class FollowUp(New):
             super().begin(claim)
 
     def get_ready(self):
-        if self.tree.is_dir():
-            return None
         why = follow_up.bring_back(self.repo, self.task["id"], self.session, self.sent["branch"])
         return Lost(why) if why else None
 

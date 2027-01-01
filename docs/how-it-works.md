@@ -135,6 +135,8 @@ A worker decides what its task left open. On a finished task, "Go through them" 
 
 - **"Keep it"** goes on to the next open one. **"Do it the other way"** takes the other choice the worker named, and "Do it like this"
   takes your own words. Reports from before this have no other choice to take.
+- **"Ask the session"** sends a question to a copy of the session that made the PR. It can only read files, so nothing changes until you
+  send a change. You can go on meanwhile: the side says "Answer" when it is there. If the answer suggests a change, "Do what it suggests" takes it.
 - **"What you want changed"** lists the changes. They all go to the session that made the PR, which adds them to it. "Make them now" is
   like "Run now". "Queue them" waits like any task, but goes before new ones and doesn't wait for your reviews.
 - **While they wait, are made or are paused**, the PR can't be merged here and the decisions can only be read. "Take them back" keeps
@@ -147,6 +149,14 @@ A worker decides what its task left open. On a finished task, "Go through them" 
 - **"Merge" asks first** while changes to that PR aren't sent, or are in a new task that isn't done.
 
 A decision you leave open stays as it is.
+
+**What a question costs.** The first one reads the whole session again, and the card says about how much that is at API prices. More
+within an hour cost a few cents, because the same copy answers them. After changes were made, the next question needs a new copy.
+
+- It is answered while a task runs too, and also over the marks for starting. Over a mark for pausing, or when your usage can't be read, it isn't sent.
+- Questions are answered one at a time. One ends after 5 minutes, or when you press "Stop" or send changes. "Ask again" asks it once more.
+- What you asked about a change goes along with it, to the session or into the new task.
+- Once Claude Code has deleted the session, after 30 days by default, it can't be asked any more. What was said stays.
 
 ## Merging from the page
 
@@ -178,11 +188,11 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - Besides `/queue`, three [skills](../skills) work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", and each time you send changes or take them back.
+- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", per copy of a session that answers questions, and each time you send changes or take them back.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
 - Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
-- What you said of each decision is in `local/decisions/`, one file per session. Nothing removes them.
+- What you said of each decision, your questions and the answers are in `local/decisions/`, one file per session. Nothing removes them.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
 
 ## The code
@@ -195,7 +205,8 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
-- **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session)
+- **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session),
+  `asking.py` (questions to a copy of it)
 - **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
