@@ -32,7 +32,7 @@ from pathlib import Path
 
 from base import Base
 
-SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#mockup/one-dark", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
+SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#mockup/one-dark/1/1", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "phone": (375, 812, "dark")}
 QUIET, PATIENCE = 0.4, 20  # seconds without a request until a screen counts as loaded, and until it is given up
 # Chrome gets its commands through 3 and sends its answers through 4.

@@ -161,6 +161,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - "View mockup" on a task opens the `.html` files that its PR adds or changes under a `mockups/` folder, also after the merge.
   They come from git or GitHub, and nothing is checked out. A mockup runs in a sandbox: it can't use the page's buttons
   or read its data. It also can't store anything, ask with the browser's own dialogs, or load files that lie beside it.
+  Once you click in it, it gets the keys, so Escape no longer closes it. "Close" does.
 - What you type or change stays until you send or discard it, but not when the tab is closed or reloaded.
 - It reads your usage from `claude /usage`, and shows what the last run saved when it can't.
 - It starts again by itself when its Python files change, once the requests it is answering are done, or after a minute.

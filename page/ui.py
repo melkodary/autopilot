@@ -52,6 +52,9 @@ class Page(BaseHTTPRequestHandler):
         port = self.server.server_port
         hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
         origin = self.headers.get("Origin")
+        # Such as a mockup that sends its own frame to one of the page's addresses. A link to the page itself is fine.
+        if self.headers.get("Sec-Fetch-Site") == "cross-site" and self.path != "/":
+            return False
         return self.headers.get("Host") in hosts and (not origin or origin.removeprefix("http://") in hosts)
 
     def answer(self, make):
@@ -76,11 +79,11 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(merging.about(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
             elif asked.path == "/check":
                 self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
-            elif asked.path == "/mockups":
-                self.reply(200, json.dumps(mockups.of(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
-            elif asked.path == "/mockup":
-                wanted = parse_qs(asked.query)
-                text = mockups.read(store.load_config(), wanted.get("task", [""])[0], wanted.get("blob", [""])[0])
+            elif asked.path in ("/mockups", "/mockup"):
+                task, number, blob = (parse_qs(asked.query).get(k, [""])[0] for k in ("task", "pr", "blob"))
+                if asked.path == "/mockups":
+                    return self.reply(200, json.dumps(mockups.of(store.load_config(), task, number)))
+                text = mockups.read(store.load_config(), task, number, blob)
                 if text is None:
                     self.reply(404, "This mockup can\u2019t be read now. Go back to the task and open it again.", "text/plain")
                 else:

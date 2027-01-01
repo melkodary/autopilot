@@ -20,7 +20,7 @@ export let lines = {all: [], at: -1}  // the addresses in the side's list, and w
 const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : queueScreen(), nights: at => at.n ? ranScreen(at.id, at.n) : nightScreen(at.id),
   room: () => roomScreen(), settings: () => settingsScreen(), add: at => formScreen(null, at.id), edit: at => formScreen(at.id),
   decisions: at => at.n ? cardScreen(at.id, at.n) : changesScreen(at.id),
-  mockup: at => mockupScreen(at.id, at.n),
+  mockup: at => mockupScreen(at.id, at.n, at.of),
   unknown: () => ({trail: [['Not found', here]], main: wrong('There is nothing at this address.'), side: [tiles('night'), nightsList()]})}
 
 export function draw() {
