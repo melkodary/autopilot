@@ -46,6 +46,9 @@ Several queued tasks of one repo can be one group: **one worker, one PR**. Say "
 - Each follows [this brief](../agents/worker.md), with the [rules of its task's type](../agents/types), in its own
   worktree and branch, and chooses its own agents.
 - They can't merge or push to `main`: [guard.py](../agents/guard.py) refuses it, for workers only. It catches mistakes. It is not a sandbox.
+  It also refuses releases, and starting a workflow. A repo's own settings can't switch it off.
+- If a PR that the task names is from a fork or another repo, or can't be read, only your own Claude settings are loaded, not those of the repo.
+  Claude Code would else run the hooks of a branch that the worker checks out.
 - They get none of your connectors (Drive, 1Password and so on). They can open public pages and what `gh` can reach.
 - The Mac must be awake with its lid open. On power, a running task keeps it awake.
 
@@ -165,7 +168,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 ## The page
 
-- It works on this Mac only, and loads its font from Google.
+- It works on this Mac only, for your own user, and loads its font from Google.
 - Every screen has its own address. Escape goes one level up, and left and right go to the one before and after
   it in the list at the side.
 - What you type or change stays until you send or discard it, but not when the tab is closed or reloaded.
@@ -179,7 +182,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 ## Your files
 
-- `local/` holds your config, queue and history. Git ignores it, so back it up yourself.
+- `local/` holds your config, queue and history. Git ignores it, so back it up yourself. Only your user can open it.
 - To add a repo, name it in `local/config.json`.
 - `~/.claude/skills` holds a link to each skill, so moving autopilot's folder means making those links again.
 - Besides `/queue`, three [skills](../skills) work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning written
@@ -209,5 +212,5 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for what it cost), `queued.py` (the queue and
-its form) and `cards.py` (what needs you, and what was done). `common.py` has what these share. The rest runs in
+its form) and `cards.py` (what needs you, and what was done). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
 the browser.

@@ -49,6 +49,26 @@ class Merging(Base):
         self.head = self.git("one", "rev-parse", self.branch)
 
 
+class Forks(Merging):
+    def test_a_pr_from_a_fork_says_so(self):
+        """Its link is only the worker's word, and a text that misled the worker may have given it."""
+        self.assertEqual(self.about()["tone"], "soft")
+        said = self.about(isCrossRepository=True, statusCheckRollup=[{"name": "x", "status": "COMPLETED", "conclusion": "SUCCESS"}])
+        self.assertEqual((said["can"], said["tone"]), (True, "amber"))
+        self.assertIn("comes from a fork", said["text"])
+
+    def test_a_fork_with_the_same_branch_name_is_not_its_pr(self):
+        fork = "https://github.com/o/one/pull/9"
+        find = f"data.github.find_pr(merging.Path({str(self.root / 'one')!r}), {self.branch!r})"
+        self.prs({fork: [self.branch, "OPEN"], PR: [self.branch, "OPEN"]})
+        self.github(forks=[fork])
+        self.assertEqual(self.ui(find), PR)
+        self.prs({fork: [self.branch, "OPEN"]})
+        self.assertIsNone(self.ui(find))
+        self.git("one", "remote", "set-url", "origin", "git@github.com:them/one.git")  # unless the checkout is that fork
+        self.assertEqual(self.ui(find), fork)
+
+
 class Pulling(Merging):
     def test_it_merges_and_pulls(self):
         for method in ("squash", "rebase"):

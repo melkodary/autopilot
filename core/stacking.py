@@ -73,10 +73,15 @@ def one(repo, result):
     # Only the PR's own branch, as GitHub names it: the worker's word is not enough to push on.
     if pr["fork"] or pr["branch"] in {"main", "master", target} | chain(base):
         raise RuntimeError(f"it is on {pr['branch']}, which autopilot doesn't push to")
+    def check():
+        """Its link is only the worker's word too, and a branch of another repo may have the name of one here."""
+        if not github.is_ours(repo, result["pr"]):
+            raise RuntimeError("its PR isn't in the GitHub repo of your checkout, or that can't be read")
     if pr["into"] != target:
         # First, because merging it into a branch that is merged already would lose it.
         if pr["into"] not in chain(base):
             return  # the owner pointed it elsewhere
+        check()
         if shell.gh(repo, "pr", "edit", result["pr"], "--base", target)[0]:
             raise RuntimeError(f"can't point it at {target}")
 
@@ -88,6 +93,7 @@ def one(repo, result):
     def within(commit, other):
         return shell.git(repo, "merge-base", "--is-ancestor", commit, other)[0] == 0
     if not within(below["commit"] if merged else onto, head):
+        check()
         # A squash gives the branch below the same changes in another commit. So compare from the last commit
         # of the PR it was built on that this one has, or git would see every change twice. Unless it already
         # has newer commits of the branch below: then that would undo what was removed there.
