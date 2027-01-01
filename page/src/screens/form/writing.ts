@@ -10,7 +10,7 @@ import {upper} from '../../lib/text'
 import {mayBeUnsent} from '../../state'
 import type {From, Given} from './given'
 
-export type Values = {name: string, repo: string, type: string, task: string, sources: string, after: string, stack: boolean, model: string, effort: string, auto_merge: boolean}
+export type Values = {name: string, repo: string, type: string, task: string, sources: string, after: string, stack: boolean, model: string, effort: string}
 export type Field = keyof Values
 export type Form = {
   n: number, id?: string, at?: string, group: boolean  // which one it is: the task that is edited, or the address of what it is filled in from
@@ -20,7 +20,7 @@ export type Form = {
 export type Slot = 'adding' | 'editing' | 'filling'
 export const forms = new Store<Record<Slot, Form | null>>({adding: null, editing: null, filling: null})
 
-const EMPTY: Values = {name: '', repo: '', type: '', task: '', sources: '', after: '', stack: false, model: '', effort: '', auto_merge: false}
+const EMPTY: Values = {name: '', repo: '', type: '', task: '', sources: '', after: '', stack: false, model: '', effort: ''}
 let made = 0
 export const make = (q: Queue, id?: string, at?: string): Form => ({n: ++made, id, at, group: !!(id && q.edit[id]?.group), values: EMPTY, base: null, labels: {}, named: false, open: false, sending: false, problem: ''})
 
@@ -48,7 +48,7 @@ function asked(q: Queue, id: string) {
   const edit = q.edit[id]
   if (!edit) return null
   const {task, model, effort, stamp} = edit
-  return {stamp, given: edit.group ? {task, model, effort} : {task, model, effort, type: edit.type, sources: edit.sources, after: edit.after, stack: !!edit.stack, auto_merge: !!edit.auto_merge}}
+  return {stamp, given: edit.group ? {task, model, effort} : {task, model, effort, type: edit.type, sources: edit.sources, after: edit.after, stack: !!edit.stack}}
 }
 function blank(q: Queue, given: Given | null, filling: boolean) {
   const {changes: _, ...rest} = given ?? {changes: null}, {repos, chosen, stack} = q.form
@@ -90,9 +90,6 @@ export function canStack(f: Form, q: Queue) {
   const repo = f.id ? q.edit[f.id]?.repo : f.values.repo, before = f.values.after.split('\n')
   return q.form.earlier.some(t => before.includes(t.id) && t.repo === repo)
 }
-/** Only what a task makes on a branch of its own, from main, merges by itself. A group has no such switch. */
-export const canMerge = (f: Form, q: Queue) => ['build', 'custom'].includes(f.values.type) && !(canStack(f, q) && f.values.stack) && !(f.id && q.edit[f.id]?.auto_merge === null)
-
 /** Shows the task as it was just saved. */
 function edited(id: string, said: string) {
   let now: {edit?: Queue['edit'][string], about?: object}
@@ -104,9 +101,9 @@ function edited(id: string, said: string) {
 export async function submit(slot: Slot, q: Queue, from?: From) {
   const f = forms.get(slot)
   if (!f || f.sending) return
-  const at = here(), {name, repo, type, task, sources, after, stack, model, effort, auto_merge} = f.values, sent = JSON.stringify(f.values)
+  const at = here(), {name, repo, type, task, sources, after, stack, model, effort} = f.values, sent = JSON.stringify(f.values)
   change(slot, {problem: '', sending: true})
-  const own = f.id ? {} : {name, repo}, rest = f.group ? {} : {...type ? {type} : {}, sources, after, ...canStack(f, q) && stack ? {stack: 'on'} : {}, ...canMerge(f, q) ? {auto_merge} : {}}
+  const own = f.id ? {} : {name, repo}, rest = f.group ? {} : {...type ? {type} : {}, sources, after, ...canStack(f, q) && stack ? {stack: 'on'} : {}}
   const {problem, said} = await post(f.id ? '/edit' : '/add', {...own, task, model, effort, ...rest, ...f.id ? {id: f.id, stamp: f.stamp} : {}, ...from ? {changes: f.changes} : {}})
   const now = forms.get(slot), mine = now?.n === f.n
   if (problem) {
