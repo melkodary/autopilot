@@ -403,21 +403,21 @@ class Cached:
     """Keeps a slow answer for a while. One request works it out, the others wait for it."""
 
     def __init__(self, make, seconds):
-        self.make, self.seconds, self.at, self.began, self.lock = make, seconds, 0, 0, threading.Lock()
+        self.make, self.seconds, self.at, self.began, self.forgotten, self.lock = make, seconds, 0, 0, 0, threading.Lock()
 
     def get(self):
         asked = time.monotonic()
         with self.lock:
             # One that was begun after this was asked for is new enough. So those that wait don't each work it out again.
-            if self.began <= asked and time.time() - self.at > self.seconds:
+            if self.began <= self.forgotten or self.began <= asked and time.time() - self.at > self.seconds:
                 began = time.monotonic()
                 self.answer, self.at = self.make(), time.time()
                 self.began = began
             return self.answer
 
     def forget(self):
-        with self.lock:  # after an answer being made now, which may be out of date already
-            self.at = self.began = 0
+        """Doesn't wait for one that is being worked out now: that one counts as forgotten too."""
+        self.forgotten = time.monotonic()
 
 
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/queue-saved": Cached(saved_queue, 0), "/usage": Cached(usage, 180),

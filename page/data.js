@@ -129,6 +129,7 @@ export async function check(id) {
   if (asking !== id) return  // another one was opened since, and the queue is read again after that
   asking = ''
   if (!said?.read) unasked = id
+  stale = true  // so that what it said shows at once
   draw()
   load()
 }
