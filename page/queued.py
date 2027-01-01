@@ -119,8 +119,9 @@ def spec_reader(config):
         if not ref:
             return False
         try:
-            if shell.git(folder, "rev-parse", "--verify", "--quiet", f"{ref}:{path}")[0]:
-                return None
+            code = shell.git(folder, "rev-parse", "--verify", "--quiet", f"{ref}:{path}")[0]
+            if code:
+                return None if code == 1 else False  # 1: it isn't there
             code, text = shell.git(folder, "show", f"{ref}:{path}")
         except OSError:
             return False
@@ -131,7 +132,7 @@ def spec_reader(config):
 def phases(read, t):
     """The panel "Phases": {phases, says}, where `says` is why there are none. None for no panel."""
     files = (os.path.normpath(s) for s in t["sources"] if not taskfile.LINK.fullmatch(s))
-    files = [f for f in files if f.endswith(".md") and not f.startswith(("/", "../"))]
+    files = [f for f in files if f.endswith(".md") and not f.startswith(("/", "../")) and "\0" not in f]
     absent = False
     for file in files:
         found = read(t["repo"], file)

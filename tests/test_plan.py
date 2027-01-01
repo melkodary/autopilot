@@ -59,3 +59,20 @@ class Plan(unittest.TestCase):
         self.assertEqual(plan.read(spec(row(), head="| Phase | Work | Model | Effort |\n|-|-|-|-|\n")), columns)
         self.assertEqual(plan.read(spec()), "it has no rows")
         self.assertEqual(plan.read(spec(row(), head="| Phase | Work | Model | Effort | Why |\n")), "there is no line of dashes under its header")
+
+    def test_a_table_is_not_cut_short_without_a_word(self):
+        table = HEAD + f"| {row()} |\n"
+        found = plan.read("## The agents\n\n" + table + f"{row('Review')} |\n")
+        self.assertEqual(len(found[0]["agents"]), 2)
+        self.assertEqual(plan.read("## The agents\n\n" + table + f"\n| {row()} |\n"), "there is an empty line between its rows")
+        self.assertEqual(len(plan.read("## The agents\n\n" + table + "\n| Other | table |\n|-|-|\n")), 1)
+        bare = "Phase | Work | Model | Effort | Why\n-|-|-|-|-\n" + row() + "\n"
+        self.assertEqual(len(plan.read("## The agents\n\n" + bare)), 1)
+
+    def test_only_the_real_heading_counts(self):
+        example = spec(row(phase="1: example"))
+        for before in ("Example:\n\n" + "".join(f"    {line}\n" for line in example.splitlines()) + "\n",
+                       f"<!--\n{example}-->\n", "```x``` is a flag\n"):
+            self.assertEqual(plan.read(before + spec(row()))[0]["name"], "All of it", before)
+        self.assertEqual(plan.read("\ufeff## The agents\n" + HEAD + f"| {row()} |\n")[0]["name"], "All of it")
+        self.assertEqual(plan.read(spec(row(phase="1" * 5000 + ": x"))), f'row 1 has the phase "{"1" * 5000}: x"')

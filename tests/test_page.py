@@ -300,6 +300,8 @@ print(got, len(made), slow.get())"""
         found = self.plans()
         self.assertIsNone(found["b"])
         self.assertEqual(found["other"]["phases"], [])
+        (self.root / "one/.git").rename(self.root / "gone")  # a folder that is no repo
+        self.assertEqual(self.plans(), {"b": None, "other": None})
 
     def test_editing_a_build_needs_no_connection(self):
         self.write("one", {"docs/s.md": self.AGENTS.format("first")})
@@ -307,10 +309,12 @@ print(got, len(made), slow.get())"""
         self.add("b", type="build", source="docs/s.md")
         old = self.ui("data.queue()")["edit"]["b"]
         (self.dir / "one.git").rename(self.dir / "gone.git")
+        kept = (self.home / "git.json").read_text()
         form = {k: old[k] for k in ("type", "sources", "after", "model", "effort", "stamp")} | {"id": "b", "task": "Only this"}
         problem, sent = self.ui(f"(lambda f: [actions.edit_task(f), f])({form!r})")
         self.assertIsNone(problem)
         self.assertEqual(json.loads(sent["answer"])["about"]["plan"]["phases"][0]["name"], "first")
+        self.assertEqual((self.home / "git.json").read_text(), kept)  # what is kept of the other tasks
 
     def usage(self, text=None):
         (self.home / "usage").write_text(text or "")
