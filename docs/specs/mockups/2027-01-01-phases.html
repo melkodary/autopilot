@@ -353,19 +353,20 @@ details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
 <script>
 // Everything here is invented. The styles above are page.css as it is, and a few lines for the phases.
 const by = id => document.getElementById(id)
-const two = [['1', 'Live figures', [['Lead and build', 'Opus, medium'], ['Review: does it still stop what it stopped before?', 'Opus, medium']]],
-  ['2', 'History', [['Lead and build', 'Sonnet, medium'], ['Review: an empty history, a file that is cut short', 'Sonnet, low']]]]
+const live = ['1', 'Live figures', [['Build: what is kept and answered', 'Opus, medium'], ['Build: the page’s part', 'Sonnet, medium']]]
+const review = ['', 'All of it', [['Review: does it still stop what it stopped before?', 'Opus, medium']]]
 const STATES = {
-  two: {name: 'Two phases', about: 'The new panel is “Phases”. It shows what the table of agents in the spec says: each phase, and who works on it.', led: 'Opus, medium effort', phases: two},
-  one: {name: 'One phase', about: 'A spec with one phase has no number. Here three agents work on it.', led: 'Opus, medium effort',
-    phases: [['', 'All of it', [['Lead and build: what is kept and answered', 'Opus, medium'], ['Build the page’s part', 'Sonnet, medium'], ['Review: is every old task still shown?', 'Opus, medium']]]]},
-  fable: {name: 'Fable 5.2 builds', about: 'The spec has Fable 5.2 building phase 2. The panel says so before the task runs. It may lead or review.', led: 'Opus, medium effort',
-    phases: [two[0], ['2', 'History', [['Lead and build', 'Fable, high', 'Fable 5.2 must not build. Change this in the spec.'], two[1][2][1]]]]},
+  two: {name: 'Two phases', about: 'The new panel is “Phases”: what the table of agents in the spec says. One task builds the whole spec. Its lead starts these agents, and may divide the work otherwise.', led: 'Opus, medium effort',
+    phases: [live, ['2', 'History', [['Build', 'Sonnet, medium']]], review]},
+  one: {name: 'One phase', about: 'A spec that isn’t split has no numbers. Here the lead builds it, and another agent reviews.', led: 'Sonnet, medium effort',
+    phases: [['', 'All of it', [['Lead and build', 'Sonnet, medium'], ['Review: an empty list, a file that is cut short', 'Sonnet, low']]]]},
+  fable: {name: 'Fable 5.2 builds', about: 'The spec has Fable 5.2 building phase 2. The panel says so before the task runs. Leading and reviewing are fine.', led: 'Fable, high effort',
+    phases: [live, ['2', 'History', [['Build', 'Fable, high', 'Fable 5.2 must not build. Change this in the spec.']]], review]},
   none: {name: 'No table', about: 'Most older specs have no table of agents. Autopilot doesn’t guess the phases from the text.', led: 'Opus, high effort', phases: []}}
 const at = {state: 'two', theme: 'dark'}
-const panel = phases => `<section class="panel"><div class="head"><h2>Phases</h2>${phases.length ? `<span class="count">${phases.length}</span>` : ''}</div>${phases.length
-  ? `<ol class="lines">${phases.map(([n, name, agents]) => `<li class="phase"><h3>${n ? `<span class="n">${n}</span>` : ''}<span>${name}</span></h3>
-      <ul class="agents"${n ? '' : ' style="padding-left:0"'}>${agents.map(([work, on, wrong]) => `<li><span class="grow">${work}</span><span class="mono ${wrong ? 'red' : 'soft'}">${on}</span>${wrong ? `<span class="warn small red">${wrong}</span>` : ''}</li>`).join('')}</ul></li>`).join('')}</ol>`
+const panel = phases => `<section class="panel"><div class="head"><h2>Phases</h2>${phases.length ? `<span class="count">${phases.filter(p => p[0]).length || ''}</span>` : ''}</div>${phases.length
+  ? `<ol class="lines">${phases.map(([n, name, agents]) => `<li class="phase"><h3>${phases[0][0] ? `<span class="n">${n}</span>` : ''}<span>${name}</span></h3>
+      <ul class="agents"${phases[0][0] ? '' : ' style="padding-left:0"'}>${agents.map(([work, on, wrong]) => `<li><span class="grow">${work}</span><span class="mono ${wrong ? 'red' : 'soft'}">${on}</span>${wrong ? `<span class="warn small red">${wrong}</span>` : ''}</li>`).join('')}</ul></li>`).join('')}</ol>`
   : '<p class="body soft">No phases found in its spec. The worker decides who does what.</p>'}</section>`
 const picks = (what, list) => `<div>${list.map(([key, name]) => `<button type="button" data-${what}="${key}" aria-pressed="${at[what] === key}">${name}</button>`).join('')}</div>`
 function draw() {
