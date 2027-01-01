@@ -35,6 +35,8 @@ loads the owner's Mac. This holds too where a spec says to verify with that comm
 
 - While you work, run only the tests for what you changed, such as
   `python3 tests/test_autopilot.py Queue Page.test_reset_times_are_read`.
+- To look at the page or a mockup, use `python3 tests/shots.py` instead of a script of your own. It takes the screenshots, on
+  made-up tasks, and `--help` says how to click first. For a small change, give it only the screens you changed.
 - Before every push, run `python3 tests/test_autopilot.py Rules`, which takes seconds. Only on the owner's Mac does it
   know the private repo names, so CI can't catch them, and after a push they are public.
 - Then push and open a PR, as CI runs on PRs and not on other branches. `gh pr checks --watch` waits for the

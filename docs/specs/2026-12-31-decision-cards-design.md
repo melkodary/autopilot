@@ -240,7 +240,7 @@ first, 7 on from the follow-up. So nothing has to be renumbered or matched by it
   short lock. Else "Keep it" could undo an answer that arrives at that moment.
 - **The ledger** gets `{"type": "changes", task, session, round, changes}` when you send, and `{"type":
   "changes_back", …}` when you take them back. The claim and the result of the run have the same session and a
-  `round`. `store.runs()` and the cost of a run already work with several claims for one session.
+  `round`. `history.runs()` and the cost of a run already work with several claims for one session.
 - `{"type": "copy", task, session, copy}` when a copy is made, so that `owner.py` and the brake for your own
   sessions leave it alone.
 
@@ -265,7 +265,7 @@ card:
 - `pausing.py` and `always.py`: the brake counts from when the follow-up began, and the wait after a usage limit is
   kept for each result, not for each session. Both go by the session today, which was new for each try.
 - `stacking.at_work()` also gives the running task's own PR, which `merging.py` and `catch_up` then leave alone.
-- `store.last_results()` passes over a follow-up without a report, and gives one with a report the status the task
+- `history.last_results()` passes over a follow-up without a report, and gives one with a report the status the task
   had. This one place keeps the PR counted as open, and the tasks after it waiting for the right thing.
 - `tidy_up` has to copy `round` too, or a run that was cut off would count as the task's own.
 

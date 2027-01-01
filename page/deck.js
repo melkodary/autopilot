@@ -1,6 +1,6 @@
 // Draws the page: the top, the main part with what is open, and the side with everything else.
 import {aimed, here, taskAt, up, where} from './address.js'
-import {countdown, look, program, queue, trouble, updated, upNext, usage} from './data.js'
+import {countdown, look, program, queue, running, trouble, updated, upNext, usage} from './data.js'
 import {cardScreen, changesScreen} from './decisions.js'
 import {$, el, icon, link, post, put, say, several, since, wrong} from './dom.js'
 import {formScreen} from './form.js'
@@ -48,14 +48,14 @@ const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switc
     switching = true
     const on = !program.auto, problem = await post('/auto', {on})
     switching = false
-    say(problem || (on ? 'Autopilot is on.' : queue?.running ? 'Autopilot is off. The running task goes on.' : 'Autopilot is off.'))
+    say(problem || (on ? 'Autopilot is on.' : running(queue).length ? 'Autopilot is off. The running task goes on.' : 'Autopilot is off.'))
     look()
     setTimeout(look, 6000)  // by then it has looked again too
   }}, program?.auto ? 'On' : 'Off')
 
 // What autopilot does now, and what comes next.
 function state() {
-  const r = queue?.running, {on, auto, kind, text = ''} = program || {}, next = upNext()
+  const [r] = running(queue), {on, auto, kind, text = ''} = program || {}, next = upNext()
   const task = t => link(`now-${t.id}`, taskAt(t.id), {}, t.name)
   if (r) return [r.pausing ? 'Pausing ' : r.changes ? `Making ${several(r.changes, 'change')} to ` : 'Working on ', r.changes && !r.pausing ? link(`now-${r.id}`, taskAt(r.id), {}, r.of) : task(r), r.pausing ? ' at its next step' : `, for ${since(r.from)}`, !on || auto ? '' : '. Nothing starts after it']
   if (!program) return ''

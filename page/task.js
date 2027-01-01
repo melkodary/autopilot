@@ -1,6 +1,6 @@
 // A task from the queue, and what can be done with it.
 import {ask, editAt, go, here, nightAt, taskAt} from './address.js'
-import {asking, changed, checking, countdown, nights, program, queue, trouble, unasked, upNext} from './data.js'
+import {asking, changed, checking, countdown, nights, program, queue, running, trouble, unasked, upNext} from './data.js'
 import {draw} from './deck.js'
 import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
@@ -60,7 +60,7 @@ const runButton = (t, label = 'Run now') => starting === t.id ? spinning(t, 'Sta
 const spinning = (t, label) => el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('spin', 'spin'), label)
 // Of changes that were sent, also on the decisions' own screen.
 export const sentButtons = {back: t => button('back', t, 'Take them back', () => act('/take-back', t.id)),
-  now: (t, label) => queue.running ? el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('run'), label) : runButton(t, label)}
+  now: (t, label) => running(queue).length ? el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('run'), label) : runButton(t, label)}
 const breakUp = t => button('apart', t, 'Break up', () => {
   if (t.by_owner !== undefined && !ask(`Break up \u201c${t.name}\u201d?\n\nIt gives up the paused session. Its branch stays, and the tasks start again on their own.`)) return
   act('/ungroup', t.id)
@@ -75,7 +75,7 @@ const tools = t => el('div', {className: 'row'},
   t.able || starting === t.id ? runButton(t) : null, editLink(t, 'Edit', 'key'),
   t.ready && queue.tonight.findIndex(x => x.id === t.id) > sentFirst() ? button('top', t, 'Move to the top', () => move(t.id, 0)) : null,
   t.group ? breakUp(t) : button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), refusal(t.id))
-const oneAtATime = t => queue.running && (t.ready || queue.paused.some(p => p.id === t.id)) ? `You can run it once \u201c${queue.running.name}\u201d has ended or is paused. Only one task runs at a time.` : ''
+const oneAtATime = t => running(queue).length && (t.ready || queue.paused.some(p => p.id === t.id)) ? `You can run it once \u201c${running(queue)[0].name}\u201d has ended or is paused. Only one task runs at a time.` : ''
 const note = text => text ? el('p', {className: 'small soft'}, text) : null
 // A group's tasks in order, and what to know before it runs.
 const inside = t => !t.group ? null : [t.warnings?.length ? panel('alert wide body stack', t.warnings.map(w => el('p', {className: 'small'}, w))) : null,
@@ -87,8 +87,10 @@ const about = (t, state, next) => panel('wide body', facts([['State', state], ['
   ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
   ['Sources', t.sources?.length ? t.sources.map((s, i) => el('div', {className: 'mono'}, /^https?:/.test(s) ? outside(`source-${i}`, s, 'link', s) : s)) : null]]))
 const id = t => t.id ?? t.task
+// Whether this is what was opened: by a group's address, or by that of one of its tasks.
+const opened = (asked, t) => asked === id(t) || !!asked && queue.inside?.[asked] === id(t)
 const lead = (t, word, tone, ...more) => el('div', {className: 'wide stack'},
-  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led, typeName(t.type)].filter(Boolean).join(' \u00b7 ')), asking === id(t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : unasked === id(t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
+  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led, typeName(t.type)].filter(Boolean).join(' \u00b7 ')), opened(asking, t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : opened(unasked, t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
   title(t.name), ...more)
 const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : null
 // The runs of this task that the nights still hold, the latest first.

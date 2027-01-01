@@ -8,6 +8,7 @@ import re
 import tomllib
 
 import github
+import history
 import say
 import store
 
@@ -119,7 +120,7 @@ def whole_text(name):
         names = tomllib.loads(text).get("group")
     except ValueError:
         return text
-    if not is_group({"group": names}) or name in store.sent():
+    if not is_group({"group": names}) or name in history.sent():
         return text
     files = (store.QUEUE / f"{n}.toml" for n in dict.fromkeys(names))
     return combined(text, (f.read_text() for f in files if f.exists()))
@@ -161,7 +162,7 @@ def join_groups(repos, tasks):
     """Gives each group what its tasks have, and marks them as in it. A name with no file is passed over, and a group
     with one task left is no group, so that task runs on its own."""
     by_id = {t["id"]: t for t in tasks}
-    sent = store.sent()
+    sent = history.sent()
     for g in sorted((t for t in tasks if "group" in t), key=lambda t: (t["queued"], t["id"])):
         if g["id"] in sent:  # done: what is left of it is its session, and its tasks are finished
             continue

@@ -199,7 +199,7 @@ A table under the repos, with the latest 8 weeks, or 4 on a phone:
 - tries that failed, and that ran into a usage limit;
 - pauses by reason: a limit, you were working and it would run out, your usage couldn't be read, or you.
 
-The reasons come from the words in the ledger. They are fixed sentences in `pausing.py`, `store.py` and `worker.py`, so a test keeps them
+The reasons come from the words in the ledger. They are fixed sentences in `pausing.py`, `store.py`, `kinds.py` and `worker.py`, so a test keeps them
 together. A reason that none of them has goes in a row "Another reason", which shows only when there is one.
 Retries (`retry` lines) aren't a row: none was ever pressed, and the failed tries before them are there.
 

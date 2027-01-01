@@ -13,6 +13,9 @@ let version = null, stale = true, loading = false, loads = 0, pressed = 0
 // Whether the queue that is being read may hold what the one shown here doesn't.
 export const checking = () => stale && !trouble
 
+// The tasks that run now. An answer from before an update has only one of them.
+export const running = q => q?.runs || (q?.running ? [q.running] : [])
+
 // What starts next by itself: paused tasks go on first.
 export const upNext = () => queue && (queue.paused.find(t => !t.by_owner && !t.waits) || queue.tonight[0])
 // While the next task waits only for you to be away: how long that still takes, in whole minutes. Else nothing.
@@ -32,7 +35,7 @@ export async function look() {
     if (!r.ok) return
     program = await r.json()
     // A task started or ended since the queue was read.
-    const behind = queue && program.on && (program.kind === 'running') !== !!queue.running
+    const behind = queue && program.on && (program.kind === 'running') !== !!running(queue).length
     if (behind && !loading && !dragging) load()
     if (program.starts || before !== JSON.stringify(program)) draw()  // a countdown goes on while the answer stays the same
   } catch {}  // load() says so when the page is gone

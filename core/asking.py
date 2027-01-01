@@ -22,6 +22,7 @@ from pathlib import Path
 import brake
 import decisions
 import follow_up
+import history
 import pausing
 import shell
 import store
@@ -50,7 +51,7 @@ def ask(task, session, number, words="", again=None):
         result = decisions.check(task, session)
         if type(number) is not int or not 0 < number <= len(decisions.decided(result)):
             raise store.Refused("there is no such decision")
-        if task in store.sent():
+        if task in history.sent():
             raise store.Refused("the changes are sent, so nothing can be asked now. Take them back first, or wait until they are made")
     check()
     if again is None and not words.strip():
@@ -197,7 +198,7 @@ def still(session, place, q):
 def answer_one(session, place, q):
     """What to keep of it: the answer, or why there is none. None if the owner stopped it."""
     config = store.load_config()
-    result = next((r for r in store.last_results().values() if decisions.cards_of(r) == session), None)
+    result = next((r for r in history.last_results().values() if decisions.cards_of(r) == session), None)
     if not result:
         return {"failed": "This task has another report by now."}
     repo = Path(config["root"]) / result["repo"]

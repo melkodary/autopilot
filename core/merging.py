@@ -10,6 +10,7 @@ from pathlib import Path
 import github
 import shell
 import stacking
+import history
 import store
 
 SEEN = "number,url,state,isDraft,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup"
@@ -53,14 +54,14 @@ def about(config, task):
     If it can be merged, also its number and head, how it is merged, and whether a check failed."""
     def no(text, tone="amber", **more):
         return {"can": False, "text": text, "tone": tone, **more}
-    result = store.last_results().get(task)
+    result = history.last_results().get(task)
     if not result or result["status"] != "done" or not github.PR_URL.fullmatch(result.get("pr") or ""):
         return no("This task has no finished PR to merge.")
-    now, links = stacking.at_work(config)
-    if now and (now["task"] == task or result["pr"] in links):
-        return no(f"The task {now['task']} is working on this PR now. Wait until it has ended.")
-    last = store.last_results()
-    for other in store.sent():
+    for busy, links in stacking.at_work(config).items():
+        if busy == task or result["pr"] in links:
+            return no(f"The task {busy} is working on this PR now. Wait until it has ended.")
+    last = history.last_results()
+    for other in history.sent():
         if (last.get(other, {}).get("pr") or "").lower() == result["pr"].lower():
             return no(f"What you want changed was sent to the session of {other}, and goes into this PR. Wait until that is done, or take it back first.")
     repo = Path(config["root"]) / result["repo"]
@@ -110,7 +111,7 @@ def merge(config, task, head, failed):
             raise store.Refused("Not merged: something was pushed to it since this page read it. Look at it again first.")
         if pr["failed"] and not failed:
             raise store.Refused(f"Not merged, because of what changed since this page read it: {pr['text']}")
-        result = store.last_results()[task]
+        result = history.last_results()[task]
         repo = Path(config["root"]) / result["repo"]
         _, out = shell.gh(repo, "api", "-X", "PUT", f"repos/{pr['repo']}/pulls/{pr['number']}/merge", "-f", f"merge_method={pr['how']}", "-f", f"sha={head}")
         try:

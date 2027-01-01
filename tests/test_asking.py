@@ -91,7 +91,7 @@ class Answers(Asking):
         self.assertIsNone(self.ask(1, "Why?"))
         self.answered(1)
         self.assertIsNone(ran.poll())
-        self.assertEqual(self.ui("store.running(store.load_config())['task']"), "u")
+        self.assertEqual(self.ui("[c['task'] for c in history.running(store.load_config())]"), ["u"])
         (self.home / "finish").touch()
         self.assertEqual(json.loads(ran.communicate(timeout=30)[0])["status"], "done")
 

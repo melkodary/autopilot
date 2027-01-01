@@ -5,6 +5,11 @@
 and dark and light. On the "Queue" screen you can really tick tasks and group them. The mockups are the reference for
 the look, and this spec for the behaviour.
 
+On 1 January 2027 the owner chose [the console](2027-01-01-console-design.md) as the page's look. Three screens in
+that look are in [a second mockup](mockups/2027-01-01-group-tasks-console.html): a group in the queue, ticking tasks
+to group, and a group's own screen. That one is the reference for the look of those three, and it is not interactive.
+The first mockup still shows every state and the result of a finished group. The behaviour is still this spec's.
+
 ## Assumed, for you to check
 
 These were open. Riskiest first. The last column says what changes if you disagree.

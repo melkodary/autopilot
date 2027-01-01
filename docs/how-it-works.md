@@ -196,15 +196,18 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 `autopilot.py` has the commands and starts everything else. Each file says at its top what it is for. In `core/`:
 
-- **What the rest builds on**: `store.py` (what is kept in `local/`), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
+- **What the rest builds on**: `store.py` (what is kept in `local/`), `history.py` (what the ledger says
+  of each run, task and follow-up), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
 - **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)
-- **A run**: `worker.py`, `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
+- **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
-In `page/`, `ui.py` serves the page, `data.py` works out what it shows, `actions.py` is what its buttons do, and
-`spent.py` reads what a run cost. The rest runs in the browser.
+In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
+buttons do. The answers come from `nights.py` (what ran, with `spent.py` for what it cost), `queued.py` (the queue and
+its form) and `cards.py` (what needs you, and what was done). `common.py` has what these share. The rest runs in
+the browser.

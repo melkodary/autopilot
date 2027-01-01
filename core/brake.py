@@ -18,6 +18,7 @@ from pathlib import Path
 
 import owner
 import say
+import history
 import store
 
 SETTINGS = Path(os.environ.get("AUTOPILOT_SETTINGS", Path.home() / ".claude" / "settings.json"))
@@ -187,8 +188,8 @@ class Others:
     def since():
         """{session: from when its use counts}. A running worker is looked at by its own script."""
         found = {}
-        for claim, result in store.runs():
-            found[claim["session"]] = datetime.fromisoformat(result["at"]).timestamp() + 1 if result else float("inf")
+        for r in history.runs():
+            found[r.claim["session"]] = datetime.fromisoformat(r.result["at"]).timestamp() + 1 if r.result else float("inf")
         found |= {e["copy"]: float("inf") for e in store.events("copy")}  # as is one that answers a question
         for file in ALLOWED.glob("*"):
             at = file.stat().st_mtime

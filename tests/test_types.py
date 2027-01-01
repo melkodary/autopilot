@@ -12,7 +12,7 @@ TYPES = ("research", "spec", "build", "review", "custom")
 
 class Types(Base):
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, store, taskfile; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, history, store, taskfile; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def queue(self):
@@ -261,4 +261,4 @@ class Types(Base):
         before = {"type": "result", "task": "t", "session": "s", "status": "done", "misfit": "Off.", "task_type": "build", "report": report}
         after = {"type": "result", "task": "t", "session": "s", "round": 1, "status": "done", "task_type": "build", "report": {"asked": [], "decisions": []}}
         (self.home / "ledger.jsonl").write_text("".join(json.dumps(e) + "\n" for e in (before, after)))
-        self.assertEqual(self.ui("store.last_results()['t']['misfit']"), "Off.")
+        self.assertEqual(self.ui("history.last_results()['t']['misfit']"), "Off.")
