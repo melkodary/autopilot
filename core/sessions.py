@@ -21,6 +21,7 @@ KEPT = store.LOCAL / "sessions.json"
 CHECK = float(os.environ.get("AUTOPILOT_SESSIONS", 30))  # seconds between looks
 PATIENCE = 20  # seconds the command gets
 OWN = "autopilot: "  # how the name of each session begins that autopilot starts itself
+USAGE = f"{OWN}usage"  # the one that only reads the usage, and is gone in seconds
 ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I)
 STATES = {"busy": "Working", "working": "Working", "waiting": "Waits for you", "blocked": "Waits for you", "idle": "Idle", "done": "Idle"}
 
@@ -63,16 +64,15 @@ def read():
             if p.returncode is None:
                 with suppress(OSError):  # it ended just now
                     os.killpg(p.pid, signal.SIGKILL)  # with what it started
-    # A list in a form that isn't known may name sessions outside the repos, so that is never repeated.
-    words = "" if out.lstrip().startswith(("[", "{")) else out
+    # What it prints may be a list in an unknown form, with sessions outside the repos. So only its errors are repeated.
     if p.returncode:
-        return None, first_line(wrong) or first_line(words) or f"It ended with exit code {p.returncode}"
+        return None, first_line(wrong) or f"It ended with exit code {p.returncode}"
     try:
         if isinstance(listed := json.loads(out), list):
             return listed, None
     except ValueError:
         pass
-    return None, first_line(words) or "It didn't give a list"
+    return None, "It didn't give a list"
 
 
 def first_line(text):
@@ -83,7 +83,7 @@ def sort_out(listed):
     """What to keep of them."""
     config, started = store.load_config(), set(autopilots())  # a session's line is there before it starts
     root = Path(config["root"])
-    repos = {(root / r["name"]).resolve(): r["name"] for r in config["repos"]}
+    repos = {place: r["name"] for r in config["repos"] if (place := on_disk(root / r["name"]))}
     found, others, unread = [], 0, 0
     for entry in listed:
         cwd = entry.get("cwd") if isinstance(entry, dict) else None
@@ -93,16 +93,25 @@ def sort_out(listed):
         id, name, since = entry.get("sessionId"), entry.get("name"), entry.get("startedAt")
         id = id if isinstance(id, str) and ID.fullmatch(id) else None
         name = name.strip() if isinstance(name, str) else ""
-        if name.startswith(OWN) and id not in started:  # it only reads the usage, and is gone in seconds
+        if name == USAGE and id not in started:
             continue
         folder = Path(cwd).resolve()
-        repo = next((repos[f] for f in (folder, *folder.parents) if f in repos), None)
+        repo = next((repos[place] for f in (folder, *folder.parents) if (place := on_disk(f)) in repos), None)
         if not repo:
             others += 1
             continue
         found.append({"id": id, "name": name, "state": state(entry), "cwd": cwd, "repo": repo,
                       "since": int(since) if type(since) in (int, float) and 0 < since < 1e14 else None})
     return {"at": time.time(), "sessions": found, "others": others, "unread": unread}
+
+
+def on_disk(folder):
+    """What tells a folder from every other one, however its path is written: macOS takes capitals and small letters as the same. None if it is gone."""
+    try:
+        found = folder.stat()
+        return found.st_dev, found.st_ino
+    except OSError:
+        return None
 
 
 def state(entry):
@@ -119,5 +128,7 @@ def autopilots():
         if e["type"] == "claim":
             found[e["session"]] = e
         elif e["type"] == "copy":
-            found[e["copy"]] = {"repo": found.get(e["session"], {}).get("repo", ""), "task": e["task"], "asked": True}
+            of = found.get(e["session"], {"repo": "", "task": e["task"]})
+            # It may be about one task of a group, which then isn't called after the group.
+            found[e["copy"]] = {k: v for k, v in of.items() if k != "group" or of["task"] == e["task"]} | {"task": e["task"], "asked": True}
     return found

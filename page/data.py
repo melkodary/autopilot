@@ -14,7 +14,7 @@ import sessions
 import settings
 import store
 import taskfile
-from common import called, name, title
+from common import called, title
 from nights import nights
 from queued import queue, saved_queue
 from usage import usage
@@ -96,7 +96,7 @@ def open_sessions():
     def shown(s):
         its, called_it = started.get(s["id"]), s["name"]
         if its and (not called_it or called_it.startswith(sessions.OWN)):
-            called_it = f"A question about {name(its['task'], its['repo'])}" if its.get("asked") else title(its)
+            called_it = f"{'A question about ' if its.get('asked') else ''}{title(its)}"
         return {k: s[k] for k in ("id", "state", "since", "repo")} | {"name": called_it, "folder": Path(s["cwd"]).name, "task": its and its["task"]}
     found = sorted(kept.get("sessions", []), key=lambda s: (order.index(s["state"]) if s["state"] in order else len(order), -(s["since"] or 0)))
     return {"at": int(kept["at"] * 1000) if "at" in kept else None, "sessions": [shown(s) for s in found], "others": kept.get("others", 0),

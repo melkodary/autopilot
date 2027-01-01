@@ -101,7 +101,7 @@ stays as it is. The page that describes it is marked as a research preview. So:
 - **Autopilot's own**: an ID on a `claim` or a `copy` line of the ledger. The server works this out when the page asks, so a task that
   has just started isn't "Yours" for 30 seconds.
 - **Reading your usage is a session too**, for about 6 seconds each time: `claude -p /usage` shows in the list as an interactive one. So `usage.read()`
-  adds `--name "autopilot: usage"`, and a session with a name that begins with `autopilot: ` and an ID that isn't in the ledger is left out and not counted.
+  adds `--name "autopilot: usage"`, and a session with exactly that name and an ID that isn't in the ledger is left out and not counted.
 - **`/sessions`**, a new answer in `page/data.py`: what was kept, with the marks. It starts no program. The page asks for it along with
   `/program`, every 10 seconds, because the menu needs the number.
 - **`page/sessions.js`**, new, has the screen. `address.js` gets the address and `menu.js` the place. Names go in with `el()`, as text.
@@ -162,13 +162,16 @@ fetches the list, because the page is asked every 10 seconds by each tab, a busy
 
 Riskiest first.
 
-1. **A session of autopilot shows its task's name**, as in the mockup, and not "autopilot: " with the task's ID. One that answers a question says
+1. **Only the name `autopilot: usage` is left out**, and not every name that begins with `autopilot: `, as this spec said first. A session that you
+   open from a worker's can keep the worker's name under a new ID, as after `/clear`. It is yours, and would have been missing without a word.
+2. **A session of autopilot shows its task's name**, as in the mockup, and not "autopilot: " with the task's ID. One that answers a question says
    "A question about" that task. If you gave the session another name, that one shows.
-2. **What the command prints instead of a list is quoted only if it is plain words.** Something like a list in an unknown form could name sessions
-   outside your repos, and those are never written down. Then the notice has words of its own, such as "It didn't give a list".
-3. **A list from another day says which**: "This is how it was on Thu 31 Dec at 14:05."
-4. **A session with neither a name nor a usable ID** is "A session in" its folder.
-5. **While the queue is still being read**, a task that the nights don't have either leads to its screen in the queue.
+3. **Only what the command writes as an error is quoted.** What it prints instead of a list could name sessions outside your repos, and those are
+   never written down. Then the notice has words of its own, such as "It didn't give a list".
+4. **Folders are compared as the disk does**, so `~/projects` in `config.json` is the same as `~/Projects`.
+5. **A list from another day says which**: "This is how it was on Thu 31 Dec at 14:05."
+6. **A session with neither a name nor a usable ID** is "A session in" its folder.
+7. **While the queue is still being read**, a task that the nights don't have either leads to its screen in the queue.
 
 ## Agent may decide
 

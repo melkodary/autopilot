@@ -75,6 +75,9 @@ class Sessions(Watching):
         self.opened({"name": "autopilot: usage"}, {"name": "autopilot: usage", "at": self.dir}, {"name": "mine"})
         said = self.look()
         self.assertEqual(([s["name"] for s in said["sessions"]], said["others"], said["unread"]), (["mine"], 0, 0))
+        self.opened({"name": "autopilot: one-task"}, {"name": "autopilot: usage too", "at": self.dir})  # such as a copy of a worker's that the owner opened
+        said = self.look()
+        self.assertEqual(([(s["name"], s["task"]) for s in said["sessions"]], said["others"]), ([("autopilot: one-task", None)], 1))
         self.python("import usage, datetime; usage.read(datetime.datetime.now().astimezone())")
         args = json.loads((self.home / "usage-args").read_text())
         self.assertEqual(args[args.index("--name") + 1], "autopilot: usage")
@@ -91,16 +94,41 @@ class Sessions(Watching):
             f.write(json.dumps({"type": "claim", "task": "one-new", "repo": "one", "session": id_of(3), "run": "n", "at": "2026-01-01T00:00:00+00:00"}) + "\n")
         self.assertEqual([(s["name"], s["task"]) for s in self.page()["sessions"]][0], ("Later", "one-new"))
 
+    def test_a_question_to_a_group_is_called_after_what_it_is_about(self):
+        group = {"one-dark": "1", "one-menu": "1"}
+        events = [{"type": "claim", "task": "one-group-dark", "repo": "one", "session": id_of(0), "run": "n", "group": group},
+                  {"type": "copy", "task": "one-group-dark", "session": id_of(0), "copy": id_of(1)}, {"type": "copy", "task": "one-menu", "session": id_of(0), "copy": id_of(2)}]
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.writelines(json.dumps(e | {"at": "2026-01-01T00:00:00+00:00"}) + "\n" for e in events)
+        self.opened(*({"name": f"autopilot: {name}"} for name in ("one-group-dark", "a question", "a question")))
+        one, whole, run = (s["name"] for s in self.look()["sessions"])
+        self.assertEqual((one, whole), ("A question about Menu", f"A question about {run}"))
+        self.assertTrue(run.startswith("Dark"), run)
+
+    def test_a_folder_in_other_capitals_is_the_same_one(self):
+        if not (self.dir / "ROOT").exists():
+            self.skipTest("here they are two folders")
+        self.config["root"] = str(self.dir / "ROOT")
+        self.save_config()
+        self.opened({"name": "A"})
+        self.assertEqual([s["repo"] for s in self.look()["sessions"]], ["one"])
+
     def test_a_list_that_cannot_be_read_leaves_the_last_one(self):
         self.opened({"name": "A"})
         good = self.look()
         (self.home / "agents-error").write_text("\nerror: unknown option '--json'\nmore")
         self.assertEqual(self.look(), good | {"failed": "error: unknown option '--json'"})
         (self.home / "agents-error").unlink()
-        for text, why in (("{}", "It didn't give a list"), ("Not now\nmore", "Not now"), ("", "It didn't give a list"), ('[{"title": "Secret"', "It didn't give a list"),
+        for text, why in (("{}", "It didn't give a list"), ("  acme-secret  busy  /clients/acme\nmore", "It didn't give a list"), ("", "It didn't give a list"), ('[{"title": "Secret"', "It didn't give a list"),
                           ('[{"title": "Secret"}]', "None of the sessions in it could be read")):
             self.prints(text)
             self.assertEqual(self.look(), good | {"failed": why})
+        self.assertNotIn("secret", (self.home / "sessions.json").read_text().lower())
+        self.env["AUTOPILOT_CLAUDE"] = str(self.dir / "bin/fails")  # it says what is wrong where a list would be
+        (self.dir / "bin/fails").write_text("#!/bin/sh\necho '- acme-secret (busy)'\nexit 3\n")
+        (self.dir / "bin/fails").chmod(0o755)
+        self.assertEqual(self.look(), good | {"failed": "It ended with exit code 3"})
+        del self.env["AUTOPILOT_CLAUDE"]
         (self.home / "agents-hang").touch()
         self.assertEqual(self.look(patience=1), good | {"failed": "It took over 1 seconds"})
         self.assertGone((self.home / "agents-hang").read_text())
