@@ -32,7 +32,7 @@ from pathlib import Path
 
 from base import Base
 
-SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
+SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#mockup/one-dark", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "phone": (375, 812, "dark")}
 QUIET, PATIENCE = 0.4, 20  # seconds without a request until a screen counts as loaded, and until it is given up
 # Chrome gets its commands through 3 and sends its answers through 4.
@@ -41,6 +41,10 @@ STICKS_OUT = """[...document.querySelectorAll('body *')].filter(e => {
   const r = e.getBoundingClientRect()
   return r.width && r.right > document.documentElement.clientWidth + 1 && document.documentElement.scrollWidth > document.documentElement.clientWidth
 }).slice(0, 3).map(e => e.tagName.toLowerCase() + (e.id && '#' + e.id) + [...e.classList].map(c => '.' + c).join(''))"""
+
+MOCKUP = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>NAME</title>
+<style>:root{color-scheme:light dark}body{margin:0;font:16px/1.5 system-ui}header{padding:20px;background:#245;color:#fff}p{padding:0 20px}</style>
+<header>NAME</header><p id=p></p><script>document.getElementById('p').textContent = 'It is ' + innerWidth + ' pixels wide.'</script>"""
 
 
 class Demo(Base):
@@ -58,6 +62,7 @@ class Demo(Base):
         at = f"resets {resets:%b} {resets.day} at {resets:%I%p} (UTC)".replace("AM", "am").replace("PM", "pm")
         (self.home / "usage").write_text(f"Current session: 24% used · {at}\nCurrent week (all models): 41% used · {at}\nCurrent week (Fable): 12% used · {at}\n")
         self.remote("one")
+        (self.home / "files").write_text(json.dumps({f"docs/mockups/{name}.html": MOCKUP.replace("NAME", name) for name in ("dark-list", "dark-menu")}))
         self.add("one-dark", task="Add a dark mode that follows the system.", type="build")
         self.finish("one-dark", 1, built="Every screen has a dark mode, and a button to switch it.",
                     changes=["The colours follow the system's setting.", "A button in the header switches them."],
@@ -67,6 +72,7 @@ class Demo(Base):
                                {"what": "Keep the charts as they are.", "why": "Their colours work on both.", "other_way": "Give the charts colours of their own",
                                 "size": "medium", "if_you_disagree": "The colours of four charts."}],
                     left=["Look at it on your phone."], noticed=["The print styles are out of date."])
+        (self.home / "files").unlink()
         self.add("one-export", task="Export the list as a CSV file.")
         self.report(question={"ask": "May the export hold e-mail addresses?", "why": "A wrong guess would leak them.", "recommend": "Leave them out."})
         self.call("run", "one-export", FAKE="blocked")

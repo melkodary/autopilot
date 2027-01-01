@@ -168,6 +168,16 @@ div.fold{padding-left:44px}
 .send li .grow{flex-basis:260px}
 aside .mark{flex:none;width:18px}aside .mark svg{display:block;color:inherit}
 
+/* A mockup, which gets all the room there is. */
+.full{display:flex;flex-direction:column;height:100dvh}
+.full .wrap{width:100%;max-width:none}
+.full .deck{flex:1;display:flex;align-items:stretch;min-height:0;padding:0}
+.full main{flex:1;display:flex;flex-direction:column;gap:0}
+.full aside{display:none}
+.shown{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 20px}
+.shown .key{flex:none;margin-bottom:8px}.shown [aria-current]{border-color:var(--amber);color:var(--amber)}
+iframe{flex:1;display:block;width:100%;min-height:0;border:0;border-top:1px solid var(--line)}
+
 /* Fields, for a task and for the settings. */
 label{font-weight:700}
 input,select,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--edge);border-radius:4px;background:var(--ground)}
@@ -212,6 +222,7 @@ fieldset p{margin-top:6px}
   .now{order:1;flex-basis:180px}.now~span{order:2}
   .top .act{margin-left:auto}
   .top .wrap{gap:4px 12px}
+  .full .top{display:none}.shown{padding:0 14px}
   h1{font-size:22px}
   .card{padding:14px 14px 16px}.card h1{font-size:20px}
   main .repo{display:none}

@@ -6,7 +6,7 @@ keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
 remove a task, merge its PR, keep what you think of its decisions, send the changes to its session, put away a report you read, pause the running one,
 switch the program that starts them, and change its settings, nothing else.
 
-data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, and actions.py is what its buttons do. This file only serves them.
+data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, and actions.py is what its buttons do. This file only serves them.
 """
 import json
 import os
@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import merging
+import mockups
 import restart
 import store
 from actions import ACTIONS
@@ -34,13 +35,15 @@ def parts():
 
 
 class Page(BaseHTTPRequestHandler):
-    def reply(self, code, body, kind="application/json"):
+    def reply(self, code, body, kind="application/json", **headers):
         data = body if isinstance(body, bytes) else body.encode()
         self.send_response(code)
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Version", self.server.changes.version())
+        for name, value in headers.items():
+            self.send_header(name.replace("_", "-"), value)
         self.end_headers()
         self.wfile.write(data)
 
@@ -73,6 +76,15 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(merging.about(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
             elif asked.path == "/check":
                 self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
+            elif asked.path == "/mockups":
+                self.reply(200, json.dumps(mockups.of(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
+            elif asked.path == "/mockup":
+                wanted = parse_qs(asked.query)
+                text = mockups.read(store.load_config(), wanted.get("task", [""])[0], wanted.get("blob", [""])[0])
+                if text is None:
+                    self.reply(404, "This mockup can\u2019t be read now. Go back to the task and open it again.", "text/plain")
+                else:
+                    self.reply(200, text, "text/html", Content_Security_Policy=mockups.SANDBOX)
             else:
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)
