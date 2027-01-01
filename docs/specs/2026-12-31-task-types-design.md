@@ -1,25 +1,28 @@
 # Task types
 
-**Status:** written by a worker on 31 December 2026. Phase 1 approved and built on 1 January 2027;
-phase 2 is still a draft. Open the
-[mockups](mockups/2026-12-31-task-types.html) in a browser: the yellow bar switches between the screens, their
-states, and dark and light. The mockups are the reference for the look, and this spec for the behaviour.
+**Status:** written by a worker on 31 December 2026. Phase 1 was approved and built on 1 January 2027. **Phase 2, the
+next step, is a draft.** It was written again on 1 January 2027, for the page as it is since
+[the console](2027-01-01-console-design.md) and with the [decision cards](2026-12-31-decision-cards-design.md) that
+are built by now.
+
+Open the [mockups](mockups/2026-12-31-task-types.html) of phase 2 in a browser: the yellow bar switches between the
+screens, their states, and dark and light. They are the reference for the look, and this spec for the behaviour. What
+phase 1 looks like is on the page itself.
 
 ## Assumed, for you to check
 
-These were open. Riskiest first. The last column says what changes if you disagree.
+These are open, all in phase 2. Riskiest first. The last column says what changes if you disagree. What phase 1
+assumed is [further down](#assumed-in-phase-1).
 
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
-| 1 | A spec with several phases is queued as one task per phase, all with one press. Each waits for the one before it to be merged. You can untick phases | 5 of the 9 spec builds queued so far are phases of one spec, and the queue skill already splits them like this. "Nothing chains" still holds: you pressed for each one you see ticked | The panel queues one task, and later phases are added by hand. The `phases` field of the report goes |
-| 2 | A merged result with a next step stays in a group of its own, "Ready to spec or build", until you use it or press "Leave it" | The page keeps only the last five merged results, so the button would disappear after a busy night | Without the group, the button is only there while the task is under "Recently done" |
-| 3 | A result that doesn't fit its type gets a warning, and still counts as done | The PR is there to read either way. Turning it into a failure would run the task again and spend more | It becomes "Partly done", which holds the tasks that wait for it |
-| 4 | A build needs a spec in its sources. A change without a spec is `custom` | Your words: "spec exists". 2 of the 15 tasks so far were such changes | Drop one rule in `taskfile.py`. "Build" then also covers small changes |
-| 5 | A correction goes into the new task's text, and the worker also puts it into the spec file | The spec on `main` would otherwise go on saying the wrong thing | The spec stays as it was merged, and only the task's text has the correction |
-| 6 | "Queue this idea" without more words means a spec, as today. It means research when you say so, or when what you want is still a question | The skill must not interview you, and it says which type it chose | One line in the skill |
-| 7 | `add` needs a type. Only old task files may be without one | Else new tasks go on arriving without one, and the page can't offer anything | `--type` becomes optional, and means `custom` when left out |
-| 8 | A custom task may end without a PR. Its report is then the result, and waits under "Needs you" until you press "Got it" | You said the output is what the agent defines, and a check that finds nothing has no PR to give | Custom needs a PR, or a file, like the others |
-| 9 | On the page the type `review` is called "PR review" | "Review" already is the page's word for a result that waits for you | Another word in one table |
+| 1 | "Correct" is gone. Each decision in the panel opens its card, and what is "To change" there goes into the next task | The cards already have your words, "Do it the other way" and the questions. They work after a merge too, and keep what you said | A field under each line of the panel. You then have two places to say the same thing, and have to know which one counts |
+| 2 | A spec with several phases is queued as one task for each phase, all with one press. Each waits for the one before it to be merged. You can untick phases | 5 of the first 9 spec builds were phases of one spec, and the queue skill splits them like this. "Nothing chains" still holds: you pressed for each one you see ticked | The panel queues one task, and later phases are added by hand |
+| 3 | Only the panel queues the next task. The screen after the last card leads back to it | The phases and your last words are there too, so there is one button and one place for a refusal | "Build this" also stands on the screen after the last card, which then needs the phases as well |
+| 4 | A merged result with a next step stays in a group of its own, "Ready to spec or build", until you use it or press "Leave it" | The page keeps only the last five merged results, so the button would disappear after a busy night | Without the group, the button is only there while the task is under "Recently done" |
+| 5 | The menu has no count for that group. The overview has a link, "2 to spec or build", until [Ideas](2027-01-01-ideas-design.md) gives the menu one | The Queue entry has up to three numbers already, and these tasks aren't in line | A fourth number beside Queue, which goes again with Ideas |
+| 6 | A change also goes into the spec file: the next worker puts it there, in the same PR | The spec on `main` would otherwise go on saying the wrong thing | The spec stays as it was merged, and only the task's text has the change |
+| 7 | If you put a change in a task of its own, the next task waits until that is merged | Else it would build from the spec as it was before your change | It starts at once, and the panel only warns you |
 
 ## Why
 
@@ -85,8 +88,7 @@ gets it from its own run, not from the file, also the one that `tidy_up` writes 
 - "What kind of task" comes first: five choices, each with a line on what you get. None is chosen at the
   start, and the browser asks for one when you send. Only an edit of a task without a type can be saved with
   none.
-- The choice changes the labels and hints of the text and the sources, as in the mockup. It never changes what
-  is typed.
+- The choice changes the labels and hints of the text and the sources. It never changes what is typed.
 - It replaces the three "Start from" buttons and their ready-made sentences, since the type now says that.
 - The suggested name works as today.
 
@@ -165,56 +167,108 @@ done and merged, on the page or on GitHub; its report names a `file`; and that f
 
 **Where.**
 
-- On the task's own screen, right under "Merged". After you press "Merge" you stay on that screen, so the
+- On the task's own screen, in a panel right under "Merged". After you press "Merge" you stay on that screen, so the
   offer appears there once the queue is read again.
-- In the group "Ready to spec or build" of the queue, between "Waiting" and "Recently done", with a tile in
-  the side of every screen that shows such tiles. It isn't in "Needs you": nothing is stuck. A task in this
-  group isn't in "Recently done" too.
+- In the group "Ready to spec or build" of the queue, between "Waiting" and "Recently done". A row says "Spec it" or
+  "Build it" before the name, and under the name how many phases there are and how far you are with its decisions, in
+  the words of the cards: "3 phases · Decisions: 1 to change, 2 open". The search and the repo buttons work on it, and it shows
+  six rows before "Show more", as Waiting does. A task in this group isn't in "Recently done" too.
+- At the end of "Around it in the queue", in the side of a task's screen, so the arrow keys reach it.
+- On the overview as one link in the head of Next, "2 to spec or build", beside "1 waiting". It opens the group.
 
-**The panel** lists the worker's `decisions`, in its order, each with its reason and "Correct". "Correct"
-opens a field, and says what that change touches. Then come the phases, if there are any, all ticked, and a
-field for anything else. The button counts: "Build this, 3 tasks with 1 correction". While the panel shows,
-the report below leaves out its own list of decisions.
+It isn't in "Needs you", because nothing is stuck. It isn't counted in the menu or in "tasks in line" either.
 
-**One press** on "Spec this" or "Build this" queues the task. It asks nothing, since a queued task can be
-removed. The new task has:
+**The panel** has, from the top:
 
-- the next type, the same repo, and the file as its only source;
-- your default model and effort, and no `after`, except between phases;
-- the name of the earlier task with "spec" or "build" after it, or "phase 1" and so on;
-- a text that is written on the page, so you can read and edit it like any other:
+- what you approved, and "Go through them", which opens the first open card, as in the report
+- **the worker's decisions**, in its order, each with its mark and its reason. One that is "To change" says how you
+  want it instead of the reason. A press on a decision opens its card. Without any decisions there is no list
+- **its phases**, if there are any, all ticked
+- a field for anything else the next worker should know
+- the button, which counts: "Build this, 3 tasks with 1 change". Then "Open it in the form" and "Leave it"
+
+While the panel makes its offer, the report below leaves out its own part on decisions.
+
+#### What you want changed
+
+The decision cards do this, as they are. Nothing about a decision is typed in the panel.
+
+- **The marks are the ones you know.** "To change" goes into the next task. "Kept" and "Open" don't, and open ones
+  don't stop you: they stay as the file has them. "Not changed" counts as open.
+- **Marks from before the merge count too.** When you merge research or a spec with changes that aren't sent, the
+  question gets one more sentence: "2 changes aren't sent. Merge without them? They can still go into its build."
+- **Asking still works**: a merged task's session can be asked from its cards.
+- **The screen after the last card**, `#decisions/<task>`, lists what you want changed, as today. While there is an
+  offer, it says "These go into its build, which also puts them in the spec", and its button is "Go on to its build".
+  That leads back to the panel. With nothing to change it says so, with the same button.
+- **"Queue them as a task of their own"** stays there as a link, for when you want to read the corrected spec before
+  it is built. It opens the form that is there today. The changes are then "In a new task", so they don't go into the
+  build as well. Until that task is merged, the panel says "1 change is in Saved searches changes. The build waits
+  until that is merged", and the next task gets it as its `after`.
+- **Once the next task is queued**, its changes are marked "In a new task" too. The card links that task. If you remove
+  it, they are "To change" again. That is what the cards do today.
+
+Without an offer, such as for a build, or once the next task is queued, that screen stays as it is.
+
+#### One press
+
+"Spec this" or "Build this" queues the task. It asks nothing, since a queued task can be removed. The new task has:
+
+- the next type, the same repo, and the file as its only source
+- your default model and effort. It waits for nothing, except for the phase before it or for a task that holds one of
+  your changes
+- the name of the earlier task, without "research" or "spec" at its end, and with "spec", "build" or "phase 1" after it
+- a text that you can read and edit like any other:
 
 ```
-Build this spec.
+Build this spec. I approved it by merging it.
 
-I corrected what it assumed. My words win over the file. Where the file still says otherwise, change it too:
-- It assumed: "At most 20 searches are saved for each person." Instead: 50, and say so before it is full.
+I want some of what it decided changed. My words win over the file. Where the file still says otherwise, change it too:
+
+1. It says: At most 20 searches are saved for each person.
+   I want: At most 50, and say so before it is full.
+   I asked: Would 50 slow the menu down?
+   The session said: No, it loads them only when it opens.
 
 Also: keep the menu as it is on phones.
 ```
 
-For a spec the first line is "Write a spec for the idea in this research.", and the second line has only its
-first two sentences: the research stays a record of what was found. With phases, the first line is the phase,
-and each of the tasks gets the corrections. Whether a later phase starts before the one before it is merged is
-as you set it for new tasks: the page sends that setting along, as the form does.
+The questions and answers on a card go along, as they do in a new task today. For research the first line is "Write a
+spec for the idea in this research. I approved it by merging it.", and the line before the list says only "I want some
+of what it decided changed. My words win over the file:", because the research stays a record of what was found. With
+phases, the first line starts with the phase as the worker wrote it. Every phase gets all the changes, since one may be
+about a later phase. Whether a later phase starts before the one before it is merged is as you set it for new tasks.
 
-If a later `review` task worked on the same PR, the file may not say any more what the panel lists. A line
-above the list then says so, with a link to that task's PR.
+Then the page opens the new task, or the first of them.
 
-Then the page opens the new task, or the first of them. "Open it in the form" carries the same into "Add a
-task", to change the model or anything else; with several phases ticked it takes the first. If a new task is
-already being written there, the page asks which to keep, as it does for a second edit.
+**"Open it in the form"** fills "Add a task" with the same, to change the model or anything else. It has an address of
+its own, so it doesn't touch a new task you are already writing. If you are writing another one that was filled in,
+the page asks which to keep, as today. With more than one phase ticked the button isn't there: each can be edited once
+it is queued.
 
-**Afterwards.**
+#### A group
+
+A [group](2026-12-31-group-tasks-design.md) can hold several research and spec tasks. Its screen has one panel for each
+of them, with that task's name, `file`, `phases` and its own part of the decisions, which are numbered through on the
+group. Each is queued or left on its own. The group has one row in "Ready to spec or build", which names what is still
+offered under the group's name, says "Spec it" or "Build it" for the first of them, and stays until nothing is offered.
+
+- The report keeps its part on decisions, since a build in the group has some too. After the last card, the button says
+  "Go on to what comes next".
+- A decision that was added when changes were made belongs to no task of the group. So it is in no panel, and a change to
+  it is queued as a task of its own.
+
+#### Afterwards
 
 | What happened | The panel says |
 |---|---|
-| At least one next task is queued, runs or is done | "Queued as …", with a link, and no button. Phases you unticked are not offered again: add them with the form |
-| All of them were removed from the queue, whether they had run or not | The offer is back |
-| You pressed "Leave it" | The task moves to "Recently done". The panel stays on its screen |
+| At least one next task is queued, runs or is done | "Queued as …", with a link to each, and no button. Phases you unticked are not offered again: add them with the form |
+| All of them were removed from the queue, whether they had run or not | The offer is back, with your changes |
+| You pressed "Leave it" | The task moves to "Recently done". The panel stays on its screen, without "Leave it" |
 | The file was moved or deleted on `main` | That, and no button |
-| `add` refuses, such as when your copy of the file is older than `main` | The reason, beside the button. What you typed stays |
-| The second or third phase is refused | Which ones were queued and why the next wasn't. The others stay ticked with the button, as long as the page is open, even though the task counts as queued |
+| The next task is refused, such as when your copy of the file is older than `main` | The reason, beside the button. Nothing is queued, and what you typed stays |
+| What you said of the decisions can't be read | That, and the button waits until it can |
+| A later `review` task worked on the same PR | A line above the list: "Review pr 12 changed this PR later, so the file may say something else by now", with a link to it |
 
 What makes it "queued" is worked out, not written down: a task in the queue or in `finished/`, of the next
 type, in the same repo, with that file in its sources, queued after the result came in. So a build queued with
@@ -222,22 +276,42 @@ the skill or the form counts too. `queued` in a task file is local time and the 
 convert before comparing. A file in `finished/` that can't be read is passed over, and one with no usable
 `queued` counts as queued after.
 
-"Leave it" and "Got it" are the same new line in the ledger, `{"type": "leave", "task": …, "session": …}`.
-"Recently done" sorts by the latest of finished, merged, left and next step queued. Else an old result would
-drop out of the last five, and its open screen with it, at the moment you press the button.
+"Leave it" is the line in the ledger that "Got it" writes today, `{"type": "leave", "task": …, "session": …}`. In a
+group, `task` is the one that was left. "Recently done" sorts by the latest of finished, merged, left and next step
+queued. Else an old result would drop out of the last five, and its open screen with it, at the moment you press the
+button.
 
-What you typed in the panel stays while you move between screens and while the page refreshes, and counts as
-unsent, as in the form. Pressing the button twice queues once.
+What you typed in the last field and which phases you ticked stay while you move between screens, go through the cards,
+and while the page refreshes. Typed words count as unsent, as in the form. Pressing the button twice queues once, also
+from two tabs.
+
+#### With Ideas
+
+[Ideas](2027-01-01-ideas-design.md) is built after this, and expects some things of it. These hold: the group stays,
+no tile is built, an entry for a result that is offered here shows its phases and changes, and its button does what the
+panel's does. It names the changes as a count that links to the cards, and has no field of its own.
+
+Ideas says nothing on these four, or something else, so **they change there**:
+
+| In Ideas | Has to become |
+|---|---|
+| A file whose status line says "draft" is under "To approve" | Not if it is offered here: merging approved it, as the page says beside "Merge". It is under "Ready to build", and the text says it was approved by merging |
+| "Leave it" goes by the file | For an offered result, one press counts in both places. "Bring it back" undoes both |
+| "Not now" hides an entry of Ideas | It also hides that result's row in "Ready to spec or build" until then. The panel on its screen stays |
+| The menu counts what is ready | Then the overview's link "2 to spec or build" goes, as it says the same |
+
+A phase you unticked isn't offered here again. Ideas finds it by the file's status line, as for any other file.
 
 ### Elsewhere on the page
 
-The type stands beside the repo and the model on a task's screen, and under the name in the queue. What
-already stands there, such as why a task waits, comes after it on the same line: "Build · Waits for Dark mode
-to be merged". A row without a type looks as it does today. For the lists, [type tags](2027-01-01-type-tags-design.md)
-replaces this with a tag. The screens of a night show it beside the repo.
+The type is a tag beside a task's name or repo, as [type tags](2027-01-01-type-tags-design.md) says. On a night's run it
+is in the run details. A task without a type has no tag.
 
 A research or spec that waits for your review says under "Merge" what merging means: "Merging it means that
-you approve it. After that you can queue its spec here." The second sentence comes with phase 2.
+you approve it." Phase 2 adds: "After that you can queue its build here", or "its spec" for research.
+
+When [phase 2 of the console](2027-01-01-console-design.md) lets rows unfold, a row of "Ready to spec or build" shows
+what an entry of Ideas does: the phases, how many changes, "Build this" and "Leave it", and "Open".
 
 ### The queue skill
 
@@ -251,7 +325,9 @@ you approve it. After that you can queue its spec here." The second sentence com
 
 ## Acceptance checks
 
-With the tests' stand-ins and throwaway repos:
+With the tests' stand-ins and throwaway repos.
+
+Phase 1, which is built:
 
 - [ ] Given `add` for each type, then the file holds the type first, and the claim, the result, `list` and
       `/queue` show it.
@@ -266,28 +342,48 @@ With the tests' stand-ins and throwaway repos:
       then nothing is off.
 - [ ] Given a custom task that ends without a PR or commits, stacked or not, then it is "To read" until "Got
       it", is then "Done" in "Recently done", and a task that runs after it is ready at once.
-- [ ] Given a merged spec whose report has a `file`, two decisions and no phases, when one is corrected and
-      "Build this" is pressed twice fast, then one `build` is queued, with the file as its source and the
-      correction in its text, and the offer is gone. When that task is removed, the offer is back.
-- [ ] Given three phases with the second unticked, then two tasks are queued and the later waits for the
-      earlier.
-- [ ] Given a merged research result and six merged results after it, then it is still under "Ready to spec or
-      build", until "Leave it". After that its screen still opens.
-- [ ] Given a result merged on GitHub, not on the page, then the offer appears after the next refresh.
-- [ ] In a browser on a throwaway `AUTOPILOT_HOME`: every screen and state of the mockup, by mouse and by
-      keyboard only, at 1280 px and 375 px, dark and light. What is typed in the panel survives a refresh and
-      a visit to another screen.
 - [ ] The rule tests check that each type in `taskfile.py` has a brief in `agents/types/` and a label on the
       page.
 
-**Verify with:** `python3 tests/test_autopilot.py`, then the browser check by hand.
+Phase 2:
+
+- [ ] Given a merged spec whose report has a `file`, two decisions and no phases, when one is set to "To change" on its
+      card and "Build this" is pressed twice fast, then one `build` is queued, with the file as its source and your
+      words in its text, the card says "In a new task" and links it, and the offer is gone. When that task is removed,
+      the offer is back and the card is "To change" again.
+- [ ] Given a spec with one change that wasn't sent, when you press "Merge", then the question says that it can still go
+      into the build, and after the merge the button says "Build this with 1 change".
+- [ ] Given a decision with a question and its answer, when it is "To change", then both are in the next task's text. When
+      it is "Kept" or "Open", then nothing of it is.
+- [ ] Given an offer, then `#decisions/<task>` leads to the panel, with changes and without. Given a merged build, then
+      that screen is as it was before.
+- [ ] Given a change that was queued as a task of its own, then it isn't in the build's text, and the build waits until
+      that task is merged. Once it is merged, the next task waits for nothing.
+- [ ] Given three phases with the second unticked and one change, then two tasks are queued, both with the change, the
+      later waits for the earlier, and the card links the earlier. When both are removed, the later first, the offer
+      is back and the card is "To change" again.
+- [ ] Given a copy of the file in your checkout that is older than `main`, then nothing is queued, the reason is beside
+      the button, and the ticks and the words are still there.
+- [ ] Given a merged research result and six merged results after it, then it is still under "Ready to spec or
+      build", until "Leave it". After that its screen still opens.
+- [ ] Given a merged group with a spec, research and a build, then its screen has two panels, each with its own
+      decisions, and its row stays until both are queued or left.
+- [ ] Given a result merged on GitHub, not on the page, then the offer appears after the next refresh.
+- [ ] Given "Open it in the form" while a new task is being written, then both keep what was typed.
+- [ ] In a browser on a throwaway `AUTOPILOT_HOME`: every screen and state of the mockup, by mouse and by
+      keyboard only, at 1280, 800 and 375 px, dark and light. What is typed in the panel survives a refresh, a visit
+      to the cards and a visit to another screen.
+
+**Verify with:** the tests for what was changed, such as
+`python3 tests/test_autopilot.py Types Decisions Groups Page`, then CI, and the browser check by hand.
 
 ## Phases
 
-1. **The type itself**: the file, `add`, `edit`, `list`, the ledger, the briefs, the report's fields, the
+1. **The type itself** (built): the file, `add`, `edit`, `list`, the ledger, the briefs, the report's fields, the
    check of the result, the form, the labels, "To read", the skill and the README. From here on new results
    carry what phase 2 needs.
-2. **The next step**: the group, the tile, the panel and "Leave it".
+2. **The next step**: the group, the overview's link, the panel, what the decisions' own screens say while there is an
+   offer, and "Leave it".
 
 Phase 1 is useful alone. Phase 2 offers nothing for results from before phase 1.
 
@@ -305,14 +401,35 @@ chains by itself.
 
 From how the code works:
 
-- **No new endpoint to queue.** The page writes the text and sends it to `/add`, so the same rules hold. Only
-  "Leave it" and "Got it" need one.
+- **The press is one request, not one `/add` for each phase.** The server adds all of them with `tasks.add()`, so the
+  same rules hold, while it holds the lock of the decisions. So two tabs can't queue twice, and a refusal comes
+  before the first is written. "Leave it" uses `/leave`, which today refuses all but a result that is only a report.
+- **With phases, a change is noted on the first task**, as `hand_over()` does today, though all of them have it in their
+  text. That is enough: a task that others wait for can't be removed before them, so the first one goes last.
+- **What the page needs for an offer** comes with `/queue`: the next type, the `file`, the phases, which decisions are
+  its own, and what is queued already. `file` and `phases` are in every report since phase 1, but the page doesn't get them
+  yet, and `of_group()` in `history.py` drops them for a task of a group.
+- **A follow-up's report replaces the first one**, also its `file` and `phases`. If it leaves one of them empty, the
+  earlier one holds. Else sending a change before the merge could lose the offer.
 - **The path in `file` is a worker's word.** It is only used as a source, which `add` already keeps inside the
   repo.
 - **An update meets the old version still running.** An old `watch` calls `type` an unknown field and lets the
   task wait until it has started again, some seconds later. So nothing is needed for that.
 - **The offer looks at `main` as last fetched**, and fetches once if the file isn't there. A fetch for every
   offer would slow `/queue`.
+
+## Assumed in phase 1
+
+You approved these on 1 January 2027, and they are built.
+
+| # | Assumed | Why | If you disagree |
+|---|---|---|---|
+| 1 | A result that doesn't fit its type gets a warning, and still counts as done | The PR is there to read either way. Turning it into a failure would run the task again and spend more | It becomes "Partly done", which holds the tasks that wait for it |
+| 2 | A build needs a spec in its sources. A change without a spec is `custom` | Your words: "spec exists". 2 of the 15 tasks so far were such changes | Drop one rule in `taskfile.py`. "Build" then also covers small changes |
+| 3 | "Queue this idea" without more words means a spec, as today. It means research when you say so, or when what you want is still a question | The skill must not interview you, and it says which type it chose | One line in the skill |
+| 4 | `add` needs a type. Only old task files may be without one | Else new tasks go on arriving without one, and the page can't offer anything | `--type` becomes optional, and means `custom` when left out |
+| 5 | A custom task may end without a PR. Its report is then the result, and waits under "Needs you" until you press "Got it" | You said the output is what the agent defines, and a check that finds nothing has no PR to give | Custom needs a PR, or a file, like the others |
+| 6 | On the page the type `review` is called "PR review" | "Review" already is the page's word for a result that waits for you | Another word in one table |
 
 ## Agent may decide
 
