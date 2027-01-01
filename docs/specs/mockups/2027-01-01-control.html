@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control of sessions: mockup for the page</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* The console's colours, by night and by day. */
+:root{color-scheme:light dark;--ground:light-dark(#f1f3f6,#0b0d10);--panel:light-dark(#fff,#12151a);--raised:light-dark(#eef0f4,#1a1f27);
+  --line:light-dark(#d5dae2,#272e39);--edge:light-dark(#8791a0,#4d5866);--text:light-dark(#14181f,#e8eaed);--soft:light-dark(#525d6b,#9ba4b1);
+  --green:light-dark(#0a7350,#4fd1a1);--amber:light-dark(#855600,#f0b44c);--blue:light-dark(#1d5fbf,#7ab8ff);--red:light-dark(#b3341f,#ff8d7a);
+  --purple:light-dark(#7a3fd6,#ab7df8);--shadow:light-dark(rgb(20 24 31 / .18),rgb(0 0 0 / .55));--mono:'JetBrains Mono',ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:24px;font-weight:600;line-height:1.2}
+h2{font-size:14px;font-weight:600}
+h3{font-size:12px;font-weight:600;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
+b{font-weight:500}
+.mid{font-size:16px;font-weight:500;line-height:1.3}
+.mono{font-family:var(--mono);font-size:12px}.small{font-size:13px}
+.soft{color:var(--soft)}.amber{color:var(--amber)}.green{color:var(--green)}.blue{color:var(--blue)}.red{color:var(--red)}.purple{color:var(--purple)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.tight{gap:6px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.grow{flex:1 1 0;min-width:0}
+.push{margin-left:auto}
+.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* What says this is a mockup, and switches its screens. */
+.about{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 20px;background:var(--text);color:var(--ground);font-size:13px}
+.about button{min-height:30px;padding:0 12px;border:1px solid transparent;border-radius:999px;background:none;color:inherit;font-weight:500;opacity:.7}
+.about button[aria-pressed=true]{background:var(--ground);color:var(--text);opacity:1}
+
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-size:15px;font-weight:700}
+.switch{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--raised);font-weight:500}
+.switch::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green)}
+.find{display:flex;align-items:center;gap:10px;flex:1 1 260px;max-width:420px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--ground);color:var(--soft);text-align:left}
+.key,.act{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--raised);font-weight:500;white-space:nowrap}
+.key:hover{border-color:var(--soft)}
+.act{border-color:var(--green);background:var(--green);color:var(--ground);font-weight:600}
+.key.danger{color:var(--red)}
+.key.slim,.act.slim{min-height:30px;padding:0 10px;font-size:13px}
+.bare{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--soft)}
+.bare:hover{border-color:var(--line);color:var(--text)}
+kbd{font:11px var(--mono);padding:1px 6px;border:1px solid var(--line);border-radius:4px;color:var(--soft);background:var(--panel)}
+.count{padding:0 7px;border-radius:999px;background:color-mix(in srgb,var(--amber) 16%,var(--panel));color:var(--amber);font:500 12px var(--mono)}
+
+.shell{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start;max-width:1400px;margin:0 auto;padding:20px 20px 64px}
+.shell.wide{grid-template-columns:300px minmax(0,1fr)}
+.shell.single{grid-template-columns:minmax(0,1fr) 320px}
+main,aside{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.body{padding:16px}
+.line{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--line)}
+.head+.line{border-top:0}
+.line[aria-selected=true]{background:var(--raised);box-shadow:inset 3px 0 var(--green)}
+.line:hover .quiet{opacity:1}
+.quiet{opacity:.55}
+.state{display:inline-flex;align-items:center;gap:6px;min-width:86px;padding:2px 10px;border-radius:999px;background:var(--raised);font-size:12px;font-weight:600}
+.state.green::before,.dot{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
+.state.green::before{animation:beat 2s ease-in-out infinite}
+@keyframes beat{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.state.green::before{animation:none}}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--soft);white-space:nowrap}
+.chip.new{border-color:var(--green);color:var(--green)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}
+.facts>div{padding:10px 16px;background:var(--panel)}
+.facts dt,.label{font-size:12px;color:var(--soft)}
+.facts dd{font-family:var(--mono);font-size:13px}
+.meter{height:5px;border-radius:3px;background:var(--raised);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:3px;background:var(--blue)}
+
+/* What explains, behind an i. It opens on hover and with the keyboard. */
+.info{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;padding:0;border:1px solid var(--edge);border-radius:50%;background:none;color:var(--soft);font:600 11px var(--mono);vertical-align:middle}
+.info span{position:absolute;z-index:4;top:24px;left:-12px;width:min(280px,70vw);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow);color:var(--text);font:400 13px/1.45 Inter,system-ui,sans-serif;text-align:left;display:none}
+.info.left span{left:auto;right:-12px}
+.info:hover span,.info:focus span{display:block}
+
+/* The steps a run went through. */
+.steps{display:flex;gap:4px}
+.steps li{flex:1;padding:8px 10px;border-radius:8px;background:var(--raised);font-size:12px;font-weight:500}
+.steps .ok{color:var(--green)}.steps .bad{background:color-mix(in srgb,var(--red) 14%,var(--panel));color:var(--red)}.steps .not{color:var(--soft)}
+.steps small{display:block;font:400 11px var(--mono);color:var(--soft)}
+
+.split{display:flex;height:10px;gap:2px;border-radius:5px;overflow:hidden}
+.split i{display:block;height:100%}
+.keys{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--soft)}
+.keys i{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:2px}
+.spark{display:flex;align-items:end;gap:2px;height:28px}
+.spark i{flex:1;background:var(--blue);border-radius:1px;opacity:.8}
+.tab{width:100%;border-collapse:collapse;font-size:13px}
+.tab th{padding:8px 16px;font-weight:500;font-size:12px;color:var(--soft);text-align:left;border-bottom:1px solid var(--line)}
+.tab td{padding:8px 16px;border-top:1px solid var(--line)}
+.tab .n{font-family:var(--mono);font-size:12px;text-align:right;white-space:nowrap}
+.bar{display:inline-block;height:6px;border-radius:3px;background:var(--blue);vertical-align:middle}
+.lane{position:relative;height:14px;border-radius:3px;background:var(--raised)}
+.lane i{position:absolute;top:0;bottom:0;border-radius:3px}
+.pick{text-align:left}.pick:hover,.pick[aria-expanded=true]{border-color:var(--green)}
+button.chip{background:none}button.chip:hover{border-color:var(--soft);color:var(--text)}
+.talk li{max-width:78%;padding:8px 12px;border-radius:12px;font-size:14px}
+.talk .me{align-self:flex-end;background:var(--raised)}
+.talk .it{align-self:flex-start;border:1px solid var(--line)}
+.talk .took{border-color:var(--green)}
+.seg{display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--ground)}
+.seg button{min-height:28px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--soft);font-size:13px;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--text)}
+textarea,.field{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--ground);resize:vertical}
+select{min-height:30px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--raised)}
+.note{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px dashed var(--edge);border-radius:8px;font-size:13px}
+.tl li{display:grid;grid-template-columns:44px 1fr auto;gap:10px;padding:7px 16px;font-size:13px}
+.tl .mono{color:var(--soft)}
+.tog{position:relative;flex:none;width:36px;height:20px;padding:0;border:0;border-radius:999px;background:var(--edge)}
+.tog::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:translate .15s}
+.tog[aria-checked=true]{background:var(--green)}.tog[aria-checked=true]::after{translate:16px}
+.feat{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--line)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+
+/* The log of what you did, and the field that finds anything. */
+.over{position:fixed;inset:0;z-index:5;display:grid;place-items:start center;padding-top:12vh;background:rgb(0 0 0 / .45)}
+.palette{width:min(560px,92vw);border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 20px 60px var(--shadow);overflow:hidden}
+.palette input{width:100%;padding:14px 16px;border:0;border-bottom:1px solid var(--line);background:none;outline:0;font-size:15px}
+.palette li{display:flex;align-items:center;gap:10px;padding:9px 16px}
+.palette li[aria-selected=true]{background:var(--raised)}
+#log{position:absolute;z-index:4;right:20px;top:104px;width:360px}
+#said{position:fixed;z-index:6;left:50%;bottom:20px;translate:-50%;display:flex;align-items:center;gap:12px;padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow)}
+@media(max-width:1000px){.shell,.shell.wide,.shell.single{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<div class="about">
+  <b>Mockup · made-up tasks</b>
+  <span role="group" aria-label="Screens" class="row tight">
+    <button aria-pressed="true" data-go="queue">1 · Queue with a live panel</button>
+    <button aria-pressed="false" data-go="failed">2 · A failed task</button>
+    <button aria-pressed="false" data-go="inbox">3 · Needs you, one by one</button>
+    <button aria-pressed="false" data-go="features">4 · Features</button>
+    <button aria-pressed="false" data-go="insight">5 · What a run used</button>
+  </span>
+  <span class="push" style="opacity:.7">Hover an ⓘ · press <b>⌘K</b> · click a toggle</span>
+</div>
+
+<header class="top">
+  <span class="brand">Autopilot</span>
+  <button class="switch">On</button>
+  <button class="find" id="find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="grow">Find or do anything</span><kbd>⌘K</kbd></button>
+  <span class="push"></span>
+  <button class="key" id="logkey"><svg viewBox="0 0 24 24"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>Activity <span class="count" style="color:var(--green);background:color-mix(in srgb,var(--green) 16%,var(--panel))">1 in progress</span></button>
+  <button class="act">+ Add a task</button>
+</header>
+
+<!-- The log of your own actions, each with where it is now. -->
+<section class="panel" id="log" hidden>
+  <div class="head"><h2>Activity</h2><span class="soft small push">what you asked for, and where it is</span></div>
+  <ul>
+    <li class="line"><span class="dot amber" style="width:7px;height:7px;border-radius:50%;background:var(--amber)"></span><div class="grow"><b>Note to Search</b><div class="soft small">Sent 23:18 · not read yet</div></div><button class="key slim">Take back</button></li>
+    <li class="line"><span style="width:7px;height:7px;border-radius:50%;background:var(--green)"></span><div class="grow"><b>Flaky went on in its session</b><div class="soft small">Asked 23:11 · started 23:11 · at work</div></div><button class="key slim">Open</button></li>
+    <li class="line"><span style="width:7px;height:7px;border-radius:50%;background:var(--edge)"></span><div class="grow"><b>Blog removed</b><div class="soft small">23:02</div></div><button class="key slim">Undo</button></li>
+    <li class="line"><span style="width:7px;height:7px;border-radius:50%;background:var(--purple)"></span><div class="grow"><b>Dark merged</b><div class="soft small">22:40 · can't be undone</div></div></li>
+  </ul>
+</section>
+
+<!-- 1 · The queue. A row says what its task does now, and the panel beside it is the session. -->
+<div class="shell" data-screen="queue">
+<main>
+  <div class="row"><h1>Queue</h1>
+    <span class="seg push" role="group" aria-label="Show"><button aria-pressed="true">All 7</button><button aria-pressed="false">Needs you 3</button><button aria-pressed="false">Running 1</button><button aria-pressed="false">Next 2</button></span>
+  </div>
+
+  <section class="panel">
+    <div class="head"><h2>Running</h2><span class="soft mono">1</span></div>
+    <div class="line" aria-selected="true">
+      <span class="state green">Running</span>
+      <div class="grow"><div class="row tight"><b>Search</b><span class="chip">Build</span><span class="mono soft">two</span></div>
+        <div class="small one"><span class="green">Running the tests</span> <span class="soft">· 2 agents at work · last step 5 s ago</span></div></div>
+      <span class="mono soft" title="Time, what it used so far, and how long it may still work">14 min · about $1.80 · 3 h 46 left</span>
+      <button class="key slim">Tell it</button><button class="key slim">Pause</button>
+      <button class="bare" aria-label="More">⋯</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2 class="amber">Needs you</h2><span class="soft mono">3</span><a class="key slim push" data-go="inbox">Go through them <kbd>G</kbd></a></div>
+    <div class="line">
+      <span class="state amber">Question</span>
+      <div class="grow"><div class="row tight"><b>Export</b><span class="mono soft">one</span></div><div class="small one">May the export hold e-mail addresses?</div></div>
+      <button class="act slim" data-say="Answered. Export goes on in its session.">Leave them out <span style="opacity:.7;font-weight:400">· its advice</span></button><button class="key slim">Answer…</button>
+    </div>
+    <div class="line">
+      <span class="state blue">Review</span>
+      <div class="grow"><div class="row tight"><b>Dark</b><span class="mono soft">one</span></div>
+        <div class="small soft one">2 decisions · <span class="red">1 check failed</span> · +212 −40 in 9 files · 2 mockups</div></div>
+      <button class="key slim">Decisions</button><button class="key slim">Merge</button>
+    </div>
+    <div class="line">
+      <span class="state red">Failed</span>
+      <div class="grow"><div class="row tight"><b>Flaky</b><span class="mono soft">two</span><span class="chip">try 2 of 2</span></div>
+        <div class="small one"><span class="red">Its reviewer was cut off</span> <span class="soft">· the build and 4 commits are kept</span></div></div>
+      <button class="act slim" data-go="failed">Go on from there</button><button class="bare" aria-label="More">⋯</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>Next</h2><span class="soft mono">2</span><span class="soft small push">starts when Search ends</span></div>
+    <div class="line"><span class="mono soft" style="min-width:86px">⠿ 1</span><div class="grow"><b>Keys</b> <span class="chip">Build</span> <span class="chip purple">Auto-merge</span></div><span class="mono soft">one</span><button class="key slim quiet">Run now</button></div>
+    <div class="line"><span class="mono soft" style="min-width:86px">⠿ 2</span><div class="grow"><b>Blog, and 1 more</b> <span class="chip">Group of 2</span></div><span class="mono soft">two</span><button class="key slim quiet">Run now</button></div>
+  </section>
+</main>
+
+<!-- The session of the row that is picked. It stays while you move through the rows with J and K. -->
+<aside>
+  <section class="panel">
+    <div class="head"><span class="state green">Running</span><h2 class="grow">Search</h2><kbd>Space</kbd><button class="bare" aria-label="Open the whole task">↗</button></div>
+    <div class="body stack">
+      <div><div class="label">Now · for 48 s</div><div class="mid">Running the tests</div>
+        <div class="mono soft one" style="margin-top:4px">npm test -- --run src/search</div></div>
+      <ul class="stack" style="gap:6px">
+        <li class="row small"><b>Builder</b><span class="mono soft">Sonnet</span><span class="grow one">Editing src/search/sync.ts</span><span class="mono soft">2 min</span></li>
+        <li class="row small"><b>Reviewer</b><span class="mono soft">Opus</span><span class="grow one amber">Nothing new for 9 min</span><button class="bare info left" aria-label="About this">i<span>An agent that is quiet this long is often stuck. You can tell the worker to check on it, or stop the task and keep its work.</span></button></li>
+      </ul>
+    </div>
+    <dl class="facts">
+      <div><dt>Worked</dt><dd>14 min</dd></div>
+      <div><dt>Used so far</dt><dd>about $1.80</dd></div>
+      <div><dt>May work</dt><dd>3 h 46 more</dd></div>
+    </dl>
+    <div class="body stack" style="border-top:1px solid var(--line)">
+      <div class="row"><h3 class="grow">Where the time went</h3><span class="mono soft">14 min</span></div>
+      <div class="split"><i style="flex:6;background:var(--blue)" title="Tests: 6 min"></i><i style="flex:4;background:var(--purple)" title="Agents: 4 min"></i><i style="flex:2;background:var(--green)" title="Editing: 2 min"></i><i style="flex:1;background:var(--amber)" title="Thinking: 1 min"></i><i style="flex:1;background:var(--edge)" title="Waiting: 1 min"></i></div><div class="keys"><span><i style="background:var(--blue)"></i>Tests <b class="mono">6 min</b></span><span><i style="background:var(--purple)"></i>Agents <b class="mono">4 min</b></span><span><i style="background:var(--green)"></i>Editing <b class="mono">2 min</b></span><span><i style="background:var(--amber)"></i>Thinking <b class="mono">1 min</b></span><span><i style="background:var(--edge)"></i>Waiting <b class="mono">1 min</b></span></div>
+      <div class="row" style="flex-wrap:nowrap;gap:16px">
+        <div class="grow"><div class="label">CPU · now 182%</div><div class="spark"><i style="height:10%"></i><i style="height:12%"></i><i style="height:30%"></i><i style="height:22%"></i><i style="height:18%"></i><i style="height:40%"></i><i style="height:85%"></i><i style="height:90%"></i><i style="height:70%"></i><i style="height:95%"></i><i style="height:88%"></i><i style="height:60%"></i><i style="height:92%"></i><i style="height:96%"></i><i style="height:80%"></i><i style="height:91%"></i></div></div>
+        <div class="grow"><div class="label">Memory · now 2.1 GB</div><div class="spark"><i style="height:20%;background:var(--purple)"></i><i style="height:22%;background:var(--purple)"></i><i style="height:24%;background:var(--purple)"></i><i style="height:25%;background:var(--purple)"></i><i style="height:30%;background:var(--purple)"></i><i style="height:34%;background:var(--purple)"></i><i style="height:40%;background:var(--purple)"></i><i style="height:52%;background:var(--purple)"></i><i style="height:55%;background:var(--purple)"></i><i style="height:58%;background:var(--purple)"></i><i style="height:60%;background:var(--purple)"></i><i style="height:61%;background:var(--purple)"></i><i style="height:64%;background:var(--purple)"></i><i style="height:66%;background:var(--purple)"></i><i style="height:66%;background:var(--purple)"></i><i style="height:68%;background:var(--purple)"></i></div></div>
+      </div>
+      <div class="small soft">Most of it: <b class="mono" style="color:var(--text)">vitest</b> 4 workers · 160% · 1.4 GB</div>
+    </div>
+    <ol class="tl" style="padding:8px 0;border-top:1px solid var(--line)">
+      <li><span class="mono">23:17</span><span>Editing src/search/menu.ts</span><span class="mono soft">3 s</span></li>
+      <li><span class="mono">23:17</span><span>Running the type check</span><span class="mono red">failed</span></li>
+      <li><span class="mono">23:16</span><span>Started Reviewer</span><span class="mono soft"></span></li>
+      <li><span></span><a class="blue small">Everything it wrote and ran →</a><span></span></li>
+    </ol>
+    <div class="body stack" style="border-top:1px solid var(--line)">
+      <div class="row" style="flex-wrap:nowrap"><h3 class="grow">Tell it</h3>
+        <span class="seg" role="group" aria-label="When it reads it"><button aria-pressed="true">At its next step</button><button aria-pressed="false">Pause first</button></span>
+        <button class="bare info left" aria-label="About this">i<span><b>At its next step:</b> it reads your note and goes on without stopping. <b>Pause first:</b> it stops at its next step, and goes on with your words when you run it.</span></button></div>
+      <textarea rows="2" placeholder="Such as: the reviewer looks stuck, check on it"></textarea>
+      <div class="note"><span class="amber">●</span><span class="grow">“Search the titles in lower case too” <span class="soft">· sent 23:18 · not read yet</span></span><a class="blue">Take back</a></div>
+      <div class="row tight"><button class="act slim" data-say="Sent. It reads it at its next step.">Send <kbd style="background:none;border-color:currentColor;color:inherit">⌘↵</kbd></button>
+        <span class="push"></span><button class="key slim">Pause</button><button class="key slim danger" data-say="Stopped. Its work is kept, and it can go on from there.">Stop now</button>
+        <button class="bare info left" aria-label="About this">i<span><b>Pause</b> waits for its agents to finish, which can take minutes. <b>Stop now</b> ends it at once. Both keep its work and its session, so it can go on later.</span></button></div>
+    </div>
+  </section>
+</aside>
+</div>
+
+<!-- 2 · A failed task: what happened, what is kept, and going on in the same session. -->
+<div class="shell single" data-screen="failed" hidden>
+<main>
+  <div class="row"><span class="soft">Queue ›</span><h1>Flaky</h1><span class="state red">Failed</span><span class="chip">Research</span><span class="mono soft">two</span></div>
+
+  <section class="panel">
+    <div class="body stack">
+      <div><div class="mid red">Its reviewer was cut off after 58 minutes, so it gave no report.</div>
+        <div class="soft">The build and the tests were done. Nothing was lost.</div></div>
+      <ol class="steps">
+        <li class="ok">✓ Plan<small>4 min</small></li><li class="ok">✓ Build<small>31 min · 4 commits</small></li><li class="ok">✓ Tests<small>38 passed</small></li>
+        <li class="bad">✕ Review<small>cut off at 58 min</small></li><li class="not">Report<small>not reached</small></li>
+      </ol>
+    </div>
+    <dl class="facts">
+      <div><dt>Kept</dt><dd>branch · 4 commits</dd></div>
+      <div><dt>Session</dt><dd>there until 31 Jan</dd></div>
+      <div><dt>Used</dt><dd>$6.20 in 2 tries</dd></div>
+      <div><dt>Tries</dt><dd>2 of 2</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>Go on from there</h2>
+      <button class="bare info" aria-label="About this">i<span>The same session goes on, in the same branch. It already knows the task and what it did, and it is told what went wrong. Reading the session again costs about $0.40.</span></button>
+      <span class="seg push" role="group" aria-label="How"><button aria-pressed="true">Same session</button><button aria-pressed="false">Start over</button></span></div>
+    <div class="body stack">
+      <div class="label">What it is told · change it as you like</div>
+      <textarea rows="5">Your last run ended without a report: the reviewer you started was cut off after 58 minutes.
+The build is done (4 commits on your branch) and the tests passed. Don't redo them.
+Start the review again, wait for it, and then write the report.</textarea>
+      <div class="row">
+        <label class="row tight small"><span class="soft">Led by</span><select><option>Opus</option><option>Sonnet</option></select><select><option>High</option><option>Medium</option></select></label>
+        <label class="row tight small"><span class="soft">May work</span><select><option>2 hours</option><option>4 hours</option></select></label>
+        <span class="push"></span>
+        <button class="key" data-say="Queued. Flaky goes on in its session when its turn comes.">Queue it</button>
+        <button class="act" data-say="Started. Flaky goes on in its session.">Go on now</button>
+      </div>
+    </div>
+    <div class="line small"><span class="soft grow">Or</span><button class="key slim">Edit the task</button><button class="key slim">Open its files</button><button class="key slim">Ask the session why</button><button class="key slim danger">Remove</button></div>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>What it did last</h2><a class="blue small push">Everything it wrote and ran →</a></div>
+    <ol class="tl" style="padding:8px 0">
+      <li><span class="mono">00:52</span><span class="red">Reviewer was cut off · no answer</span><span class="mono soft">58 min</span></li>
+      <li><span class="mono">23:54</span><span>Started Reviewer · Opus</span><span></span></li>
+      <li><span class="mono">23:53</span><span>Running the tests</span><span class="mono green">38 passed</span></li>
+    </ol>
+  </section>
+</main>
+<aside>
+  <section class="panel">
+    <div class="head"><h2>Tries</h2><span class="soft mono">2</span></div>
+    <div class="line" aria-selected="true"><div class="grow"><b>2 · Tonight 23:10</b><div class="small red">Reviewer cut off</div></div><span class="mono soft">1 h 42 · $5.10</span></div>
+    <div class="line"><div class="grow"><b>1 · Tonight 23:05</b><div class="small soft">Ended too fast · started again by itself</div></div><span class="mono soft">1 min · $1.10</span></div>
+  </section>
+  <section class="panel">
+    <div class="head"><h2>Where the time went</h2><span class="mono soft push">1 h 42</span></div>
+    <div class="body stack"><div class="split"><i style="flex:58;background:var(--purple)" title="Agents: 58 min"></i><i style="flex:19;background:var(--green)" title="Editing: 19 min"></i><i style="flex:12;background:var(--blue)" title="Tests: 12 min"></i><i style="flex:8;background:var(--amber)" title="Thinking: 8 min"></i><i style="flex:5;background:var(--red)" title="Builds: 5 min"></i></div><div class="keys"><span><i style="background:var(--purple)"></i>Agents <b class="mono">58 min</b></span><span><i style="background:var(--green)"></i>Editing <b class="mono">19 min</b></span><span><i style="background:var(--blue)"></i>Tests <b class="mono">12 min</b></span><span><i style="background:var(--amber)"></i>Thinking <b class="mono">8 min</b></span><span><i style="background:var(--red)"></i>Builds <b class="mono">5 min</b></span></div>
+      <div class="small"><span class="amber">58 of 102 minutes went to a reviewer that never answered.</span></div>
+    </div>
+    <div class="line small"><span class="grow">Slowest steps</span></div>
+    <ol class="tl" style="padding:0 0 8px">
+      <li><span class="mono">58 m</span><span>Reviewer · Opus · no answer</span><span class="mono soft">$2.90</span></li>
+      <li><span class="mono">7 m</span><span>npm test · ran 3 times</span><span class="mono soft">peak 3.2 GB</span></li>
+      <li><span class="mono">4 m</span><span>npm run build</span><span class="mono soft">peak 410% CPU</span></li>
+    </ol>
+  </section>
+  <section class="panel">
+    <div class="head"><h2>When this happens again</h2></div>
+    <div class="feat" style="border-top:0"><span>Go on by itself, once <button class="bare info" aria-label="About this">i<span>Only when a run ends without a report and its work is kept. It goes on in the same session, told what happened. A second failure waits for you.</span></button></span><span class="chip">all tasks</span><button class="tog" role="switch" aria-checked="false"></button></div>
+  </section>
+</aside>
+</div>
+
+<!-- 3 · What needs you, one at a time, with the keyboard. -->
+<div class="shell wide" data-screen="inbox" hidden>
+<aside>
+  <section class="panel">
+    <div class="head"><h2 class="amber">Needs you</h2><span class="soft mono">4</span><span class="push soft small"><kbd>J</kbd> <kbd>K</kbd></span></div>
+    <div class="line"><span class="green">✓</span><div class="grow soft"><s>Export · question</s><div class="small">Answered · went on</div></div><a class="blue small">Undo</a></div>
+    <div class="line" aria-selected="true"><div class="grow"><b>Dark · decision 1 of 2</b><div class="small soft one">Follow the system until…</div></div><span class="state blue" style="min-width:0">Review</span></div>
+    <div class="line"><div class="grow"><b>Dark · decision 2 of 2</b><div class="small soft one">Keep the charts as they are.</div></div></div>
+    <div class="line"><div class="grow"><b>Dark · merge</b><div class="small soft">After its decisions</div></div></div>
+    <div class="line"><div class="grow"><b>Flaky</b><div class="small red">Reviewer cut off</div></div><span class="state red" style="min-width:0">Failed</span></div>
+  </section>
+  <p class="soft small" style="padding:0 4px">Later <kbd>H</kbd> puts one at the end until something about it changes.</p>
+</aside>
+<main>
+  <section class="panel">
+    <div class="head"><span class="mono soft">Dark · decision 1 of 2</span><span class="chip">a small change</span><span class="push soft small">2 of 5 left after this</span></div>
+    <div class="body stack">
+      <h1>Follow the system until the button is used.</h1>
+      <p>It is what people expect.</p>
+      <div class="row tight"><span class="chip">+212 −40 · 9 files</span><span class="chip red" style="color:var(--red)">1 check failed</span><a class="chip blue" style="color:var(--blue)">2 mockups ↗</a><a class="chip blue" style="color:var(--blue)">the PR ↗</a></div>
+      <div class="grid2" style="grid-template-columns:1fr 1fr;gap:10px">
+        <button class="panel body pick" data-say="Kept. Next: decision 2 of 2.">
+          <div class="row"><b class="green">Keep it</b><span class="chip">its choice</span><kbd class="push">1</kbd></div>
+          <div class="small soft" style="margin-top:6px">Follows the system. The button overrides it.</div></button>
+        <button class="panel body pick" data-say="Noted as a change. Next: decision 2 of 2.">
+          <div class="row"><b>The other way</b><kbd class="push">2</kbd></div>
+          <div class="small soft" style="margin-top:6px">Always start light. One line in the header.</div></button>
+      </div>
+    </div>
+    <div class="body stack" style="border-top:1px solid var(--line);gap:10px">
+      <div class="row"><h3>Or talk to it</h3>
+        <button class="bare info" aria-label="About this">i<span>Ask, or say how you want it. A question gets an answer and changes nothing. A request becomes your choice for this decision, and you can take it back. It talks from a copy of the session: the first message reads the session again, more within an hour cost a few cents.</span></button></div>
+      <ol class="stack talk" id="talk" style="gap:8px">
+        <li class="me">What does it change for phones?</li>
+        <li class="it">Nothing they would notice. Phones report their setting the same way, so the page opens dark on a phone set to dark.</li>
+        <li class="me">ok, follow the system but remember the choice for each device</li>
+        <li class="it took"><div class="row tight"><span class="green">✓</span><b>Taken as your choice</b><span class="chip">a small change</span></div>
+          <div>Follow the system, and remember the button’s choice on each device by itself.</div>
+          <div class="row tight" style="margin-top:6px"><button class="key slim" data-say="Next: decision 2 of 2.">Next decision <kbd>↵</kbd></button><button class="key slim" data-say="Taken back. The decision is open again.">I was only asking</button></div></li>
+      </ol>
+      <div class="row tight"><button class="chip ask">Why not always light?</button><button class="chip ask">How big is the other way?</button><button class="chip ask">Do what you suggest</button></div>
+      <div class="row" style="flex-wrap:nowrap"><input class="field grow" id="q" placeholder="Ask, or say how you want it"><button class="act" id="send">Send <kbd style="background:none;border-color:currentColor;color:inherit">↵</kbd></button></div>
+    </div>
+    <div class="line"><button class="key slim">Later <kbd>H</kbd></button><button class="key slim" data-say="Both kept as it chose. Next: merge Dark.">Keep both as it chose <kbd>⇧1</kbd></button><span class="push soft small">A choice moves on to the next by itself · <kbd>Z</kbd> undoes</span></div>
+  </section>
+</main>
+</div>
+
+<!-- 4 · Features: each one a switch that works at once, and says from when. -->
+<div class="shell" data-screen="features" style="grid-template-columns:minmax(0,1fr)" hidden>
+<main>
+  <div class="row"><h1>Features</h1><span class="soft">A switch works at once. No Save.</span><a class="key slim push">Limits and defaults →</a></div>
+  <div class="grid2">
+    <section class="panel">
+      <div class="head"><h2>When a task may start</h2></div>
+      <div class="feat" style="border-top:0"><span>Wait until I’m away <button class="bare info" aria-label="About">i<span>Without this, tasks also start while you work. Away means 30 minutes without using Claude Code on this Mac.</span></button></span><span class="chip">next start</span><button class="tog" role="switch" aria-checked="true"></button></div>
+      <div class="feat"><span>Start before the earlier task is merged <button class="bare info" aria-label="About">i<span>For a task that runs after another in the same repo. Each task can still say otherwise.</span></button></span><span class="chip">new tasks</span><button class="tog" role="switch" aria-checked="false"></button></div>
+      <div class="feat"><span>Merge by itself when the checks pass</span><span class="chip">new tasks</span><button class="tog" role="switch" aria-checked="false"></button></div>
+    </section>
+    <section class="panel">
+      <div class="head"><h2>While a task runs</h2></div>
+      <div class="feat" style="border-top:0"><span>Pause when I’m back and usage is running out</span><span class="chip">now</span><button class="tog" role="switch" aria-checked="true"></button></div>
+      <div class="feat"><span>Notes to a running task <span class="chip new">new</span> <button class="bare info" aria-label="About">i<span>The field “Tell it something”. Off, a running task can only be paused or stopped.</span></button></span><span class="chip">now</span><button class="tog" role="switch" aria-checked="true"></button></div>
+      <div class="feat"><span>Say when an agent is quiet for 10 min <span class="chip new">new</span></span><span class="chip">now</span><button class="tog" role="switch" aria-checked="true"></button></div>
+      <div class="feat"><span>Show what it used so far <span class="chip new">new</span> <button class="bare info" aria-label="About">i<span>An estimate at API prices, from what the session has written so far. The exact figure comes when it ends.</span></button></span><span class="chip">now</span><button class="tog" role="switch" aria-checked="true"></button></div>
+      <div class="feat"><span>The brake: stop a session that uses $20 in 10 min</span><span class="chip">now</span><button class="tog" role="switch" aria-checked="true"></button></div>
+    </section>
+    <section class="panel">
+      <div class="head"><h2>When a task stops</h2></div>
+      <div class="feat" style="border-top:0"><span>Go on by itself after a run without a report, once <span class="chip new">new</span></span><span class="chip">all tasks</span><button class="tog" role="switch" aria-checked="false"></button></div>
+      <div class="feat"><span>Keep the session when a usage limit stops it <span class="chip new">new</span> <button class="bare info" aria-label="About">i<span>It goes on where it was after the limit resets, and doesn't start over.</span></button></span><span class="chip">all tasks</span><button class="tog" role="switch" aria-checked="true"></button></div>
+      <div class="feat"><span>Start a failed task again by itself, once</span><span class="chip">all tasks</span><button class="tog" role="switch" aria-checked="true"></button></div>
+    </section>
+    <section class="panel">
+      <div class="head"><h2>The page</h2></div>
+      <div class="feat" style="border-top:0"><span>Keys for actions <span class="chip new">new</span> <button class="bare info" aria-label="About">i<span>J and K move, Space opens the panel, 1 and 2 choose, H is later, Z undoes, ⌘K finds anything.</span></button></span><span class="chip">this browser</span><button class="tog" role="switch" aria-checked="true"></button></div>
+      <div class="feat"><span>Tell me in the browser when something needs me <span class="chip new">new</span></span><span class="chip">this browser</span><button class="tog" role="switch" aria-checked="false"></button></div>
+      <div class="feat"><span>Live panel beside the queue <span class="chip new">new</span></span><span class="chip">this browser</span><button class="tog" role="switch" aria-checked="true"></button></div>
+      <div class="feat"><span>Explanations always shown, not behind ⓘ <span class="chip new">new</span></span><span class="chip">this browser</span><button class="tog" role="switch" aria-checked="false"></button></div>
+    </section>
+  </div>
+</main>
+</div>
+
+<!-- 5 · What a run used: its time, its agents, its Mac, and how it compares. -->
+<div class="shell single" data-screen="insight" hidden>
+<main>
+  <div class="row"><span class="soft">Queue › Dark ›</span><h1>What it used</h1>
+    <span class="seg push" role="group" aria-label="Which try"><button aria-pressed="true">This run</button><button aria-pressed="false">All 2 tries</button></span></div>
+
+  <section class="panel">
+    <dl class="facts" style="border-top:0;border-radius:12px;overflow:hidden">
+      <div><dt>Worked</dt><dd>1 h 12 <span class="amber">· 2× usual</span></dd></div>
+      <div><dt>Cost</dt><dd>$7.40 <span class="soft">· usual $4</span></dd></div>
+      <div><dt>Tokens</dt><dd>1.9 M <span class="soft">· 81% cached</span></dd></div>
+      <div><dt>Peak memory</dt><dd>3.2 GB</dd></div>
+      <div><dt>Did nothing for</dt><dd class="amber">11 min</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>Over time</h2><button class="bare info" aria-label="About">i<span>One line for the worker and one for each agent it started. Grey is waiting. Hover a part for its step.</span></button><span class="mono soft push">23:05 → 00:17</span></div>
+    <div class="body stack" style="gap:8px">
+      <div class="row" style="flex-wrap:nowrap"><span class="small" style="width:90px">Worker</span><div class="lane grow"><i style="left:0;width:6%;background:var(--amber)"></i><i style="left:6%;width:22%;background:var(--green)"></i><i style="left:28%;width:14%;background:var(--blue)"></i><i style="left:42%;width:15%;background:var(--edge)"></i><i style="left:57%;width:9%;background:var(--blue)"></i><i style="left:66%;width:12%;background:var(--green)"></i><i style="left:78%;width:10%;background:var(--blue)"></i><i style="left:88%;width:12%;background:var(--amber)"></i></div></div>
+      <div class="row" style="flex-wrap:nowrap"><span class="small" style="width:90px">Builder</span><div class="lane grow"><i style="left:8%;width:30%;background:var(--green)"></i></div></div>
+      <div class="row" style="flex-wrap:nowrap"><span class="small" style="width:90px">Reviewer</span><div class="lane grow"><i style="left:42%;width:15%;background:var(--purple)"></i><i style="left:70%;width:9%;background:var(--purple)"></i></div></div>
+      <div class="row" style="flex-wrap:nowrap"><span class="small" style="width:90px">CPU</span><div class="spark grow" style="height:22px"><i style="height:8%"></i><i style="height:10%"></i><i style="height:25%"></i><i style="height:30%"></i><i style="height:28%"></i><i style="height:35%"></i><i style="height:40%"></i><i style="height:30%"></i><i style="height:22%"></i><i style="height:80%"></i><i style="height:92%"></i><i style="height:95%"></i><i style="height:88%"></i><i style="height:70%"></i><i style="height:12%"></i><i style="height:10%"></i><i style="height:9%"></i><i style="height:11%"></i><i style="height:10%"></i><i style="height:60%"></i><i style="height:85%"></i><i style="height:90%"></i><i style="height:40%"></i><i style="height:30%"></i><i style="height:35%"></i><i style="height:28%"></i><i style="height:75%"></i><i style="height:92%"></i><i style="height:88%"></i><i style="height:20%"></i><i style="height:12%"></i><i style="height:10%"></i></div></div>
+      <div class="row" style="flex-wrap:nowrap"><span class="small" style="width:90px">Memory</span><div class="spark grow" style="height:22px"><i style="height:15%;background:var(--purple)"></i><i style="height:16%;background:var(--purple)"></i><i style="height:20%;background:var(--purple)"></i><i style="height:24%;background:var(--purple)"></i><i style="height:26%;background:var(--purple)"></i><i style="height:28%;background:var(--purple)"></i><i style="height:30%;background:var(--purple)"></i><i style="height:30%;background:var(--purple)"></i><i style="height:32%;background:var(--purple)"></i><i style="height:60%;background:var(--purple)"></i><i style="height:78%;background:var(--purple)"></i><i style="height:85%;background:var(--purple)"></i><i style="height:80%;background:var(--purple)"></i><i style="height:55%;background:var(--purple)"></i><i style="height:40%;background:var(--purple)"></i><i style="height:38%;background:var(--purple)"></i><i style="height:38%;background:var(--purple)"></i><i style="height:37%;background:var(--purple)"></i><i style="height:38%;background:var(--purple)"></i><i style="height:55%;background:var(--purple)"></i><i style="height:70%;background:var(--purple)"></i><i style="height:72%;background:var(--purple)"></i><i style="height:50%;background:var(--purple)"></i><i style="height:45%;background:var(--purple)"></i><i style="height:46%;background:var(--purple)"></i><i style="height:44%;background:var(--purple)"></i><i style="height:68%;background:var(--purple)"></i><i style="height:80%;background:var(--purple)"></i><i style="height:76%;background:var(--purple)"></i><i style="height:40%;background:var(--purple)"></i><i style="height:30%;background:var(--purple)"></i><i style="height:28%;background:var(--purple)"></i></div></div>
+      <div class="keys"><span><i style="background:var(--green)"></i>Editing</span><span><i style="background:var(--blue)"></i>Tests and builds</span><span><i style="background:var(--amber)"></i>Thinking</span><span><i style="background:var(--purple)"></i>Agents</span><span><i style="background:var(--edge)"></i>Waiting</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>Who used what</h2></div>
+    <table class="tab">
+      <tr><th>Who</th><th>Did</th><th class="n">Time</th><th class="n">Tokens</th><th class="n">Cost</th><th style="width:120px"></th></tr>
+      <tr><td><b>Worker</b> <span class="mono soft">Opus</span></td><td class="soft">led, ran the tests</td><td class="n">1 h 12</td><td class="n">1.1 M</td><td class="n">$4.60</td><td><span class="bar" style="width:62%"></span></td></tr>
+      <tr><td><b>Reviewer</b> <span class="mono soft">Opus</span></td><td class="soft">2 rounds, 3 findings</td><td class="n">17 min</td><td class="n">0.5 M</td><td class="n">$2.10</td><td><span class="bar" style="width:28%"></span></td></tr>
+      <tr><td><b>Builder</b> <span class="mono soft">Sonnet</span></td><td class="soft">6 files</td><td class="n">22 min</td><td class="n">0.3 M</td><td class="n">$0.70</td><td><span class="bar" style="width:10%"></span></td></tr>
+    </table>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>Commands it ran</h2><span class="seg push" role="group" aria-label="Order"><button aria-pressed="true">Longest</button><button aria-pressed="false">Most often</button><button aria-pressed="false">Failed</button></span></div>
+    <table class="tab">
+      <tr><th>Command</th><th class="n">Ran</th><th class="n">Failed</th><th class="n">Time</th><th class="n">Peak CPU</th><th class="n">Peak memory</th></tr>
+      <tr><td class="mono">npm test</td><td class="n">5×</td><td class="n red">3</td><td class="n">19 min</td><td class="n">380%</td><td class="n">3.2 GB</td></tr>
+      <tr><td class="mono">npm run build</td><td class="n">2×</td><td class="n">0</td><td class="n">6 min</td><td class="n">410%</td><td class="n">1.8 GB</td></tr>
+      <tr><td class="mono">npx tsc --noEmit</td><td class="n">7×</td><td class="n red">4</td><td class="n">3 min</td><td class="n">98%</td><td class="n">0.9 GB</td></tr>
+      <tr><td class="mono">git push</td><td class="n">2×</td><td class="n red">1</td><td class="n">8 s</td><td class="n">–</td><td class="n">–</td></tr>
+    </table>
+  </section>
+</main>
+<aside>
+  <section class="panel">
+    <div class="head"><h2 class="amber">Worth a look</h2><span class="soft mono">3</span></div>
+    <div class="line" style="align-items:start"><div class="grow"><b>The same test failed 3 times</b><div class="small soft">search.test.ts › “titles”, then passed unchanged. Likely flaky.</div></div><a class="blue small">Steps</a></div>
+    <div class="line" style="align-items:start"><div class="grow"><b>11 minutes of waiting</b><div class="small soft">For the reviewer’s first round, with nothing else going on.</div></div><a class="blue small">Steps</a></div>
+    <div class="line" style="align-items:start"><div class="grow"><b>2 steps were refused</b><div class="small soft">A push to main, by autopilot’s rule.</div></div><a class="blue small">Steps</a></div>
+  </section>
+  <section class="panel">
+    <div class="head"><h2>Against similar tasks</h2><button class="bare info left" aria-label="About">i<span>Builds in this repo, led by the same model: the last 12 runs.</span></button></div>
+    <div class="body stack">
+      <div><div class="row small"><span class="grow">Time</span><span class="mono">1 h 12 · usual 35 min</span></div><div class="meter"><i style="width:88%;background:var(--amber)"></i></div></div>
+      <div><div class="row small"><span class="grow">Cost</span><span class="mono">$7.40 · usual $4.00</span></div><div class="meter"><i style="width:80%;background:var(--amber)"></i></div></div>
+      <div><div class="row small"><span class="grow">Time in tests</span><span class="mono">26% · usual 18%</span></div><div class="meter"><i style="width:55%"></i></div></div>
+      <div><div class="row small"><span class="grow">Your changes after</span><span class="mono">1 · usual 2</span></div><div class="meter"><i style="width:30%;background:var(--green)"></i></div></div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="head"><h2>On this Mac, then</h2></div>
+    <dl class="facts" style="border-top:0;grid-template-columns:1fr 1fr">
+      <div><dt>Load, highest</dt><dd>7.8 of 10 cores</dd></div>
+      <div><dt>Memory free, lowest</dt><dd>1.1 GB</dd></div>
+      <div><dt>Disk the worktree took</dt><dd>840 MB</dd></div>
+      <div><dt>Left running after</dt><dd class="green">nothing</dd></div>
+    </dl>
+  </section>
+</aside>
+</div>
+
+<!-- ⌘K: find a task or a setting, or do something to what is picked. -->
+<div class="over" id="over" hidden>
+  <div class="palette" role="dialog" aria-label="Find or do anything">
+    <input placeholder="Find a task, a setting, or something to do" value="fla">
+    <ul style="padding:6px 0">
+      <li class="soft small" style="padding-bottom:2px">Flaky · failed</li>
+      <li aria-selected="true"><b class="grow">Go on from there, in its session</b><kbd>↵</kbd></li>
+      <li><span class="grow">Open Flaky</span></li>
+      <li><span class="grow">Everything Flaky wrote and ran</span></li>
+      <li class="soft small" style="padding-bottom:2px">Anywhere</li>
+      <li><span class="grow">Pause Search</span><kbd>P</kbd></li>
+      <li><span class="grow">Switch autopilot off</span></li>
+      <li><span class="grow">Feature: go on by itself after a run without a report</span><span class="chip">off</span></li>
+    </ul>
+  </div>
+</div>
+<div id="said" hidden><span id="words"></span><a class="blue">Undo</a></div>
+
+<script>
+const all = q => [...document.querySelectorAll(q)]
+function go(name) {
+  all('[data-screen]').forEach(s => s.hidden = s.dataset.screen !== name)
+  all('.about [data-go]').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === name))
+  scrollTo(0, 0)
+}
+let timer
+function say(words) {
+  document.getElementById('words').textContent = words
+  document.getElementById('said').hidden = false
+  clearTimeout(timer); timer = setTimeout(() => document.getElementById('said').hidden = true, 4000)
+}
+const over = document.getElementById('over'), log = document.getElementById('log')
+document.addEventListener('click', e => {
+  const at = e.target.closest('[data-go],[data-say],.tog,.seg button,#find,#logkey')
+  if (e.target === over) over.hidden = true
+  if (!at) return
+  if (at.dataset.go) go(at.dataset.go)
+  if (at.dataset.say) say(at.dataset.say)
+  if (at.matches('.tog')) { at.setAttribute('aria-checked', at.getAttribute('aria-checked') !== 'true'); say('Saved.') }
+  if (at.matches('.seg button')) [...at.parentNode.children].forEach(b => b.setAttribute('aria-pressed', b === at))
+  if (at.id === 'find') over.hidden = false
+  if (at.id === 'logkey') log.hidden = !log.hidden
+})
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); over.hidden = !over.hidden }
+  if (e.key === 'Escape') { over.hidden = true; log.hidden = true }
+})
+document.getElementById('send').onclick = () => { const q = document.getElementById('q'); if (!q.value) return
+  const me = document.createElement('li'); me.className = 'me'; me.textContent = q.value; q.value = ''
+  const it = document.createElement('li'); it.className = 'it soft'; it.textContent = 'Reading the session…'
+  document.getElementById('talk').append(me, it) }
+all('.ask').forEach(b => b.onclick = () => { document.getElementById('q').value = b.textContent })
+const first = new URLSearchParams(location.search).get('screen') || location.hash.slice(1)
+if (first) go(first)
+if (location.hash === '#palette') { go('queue'); over.hidden = false }
+if (location.hash === '#log') { go('queue'); log.hidden = false }
+</script>
+</body>
+</html>
