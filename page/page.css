@@ -102,19 +102,22 @@ kbd{font:11px var(--mono);padding:1px 6px;border:1px solid var(--line);border-ra
 .lead,.running{padding:18px 20px}
 .running{display:flex;flex-direction:column;gap:14px}
 .running .named{flex:1 1 200px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
-.lines>.running{padding:14px 16px}
+.lines>.running{padding:0;gap:0}.running .held{padding-right:16px}.lines>.running>.facts{margin:0 16px 14px 44px}.lines>.running>.refusal{padding:0 16px 12px 44px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:12px;padding-top:14px;border-top:1px solid var(--line)}
 .facts span{display:block}.facts .mono{font-size:13px}
 .lines>li{border-top:1px solid var(--line)}
 .lines:first-child>li:first-child{border-top:0}
 .line{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px}
-a.line:hover,.place:focus-visible{background:var(--raised)}
+a.line:hover,button.line:hover,.place:focus-visible{background:var(--raised)}
 .line:focus-visible,.fold:focus-visible{outline-offset:-2px}
 .line>svg{color:var(--soft)}
 .line[aria-current]{background:var(--raised);box-shadow:inset 2px 0 var(--green)}
 .line[aria-current] .grow{font-weight:600}
 .panel>.lines:last-child>li:last-child,.panel>.lines:last-child>li:last-child>.line{border-radius:0 0 9px 9px}
 aside .line{min-height:40px;gap:10px}
+.quick label{cursor:pointer}.quick label:has(:disabled){cursor:default}
+.quick select{min-height:32px;padding:4px 8px}
+.quick :disabled,.marks :disabled{opacity:.6}
 .under{display:block}
 .one-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .name{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
@@ -122,8 +125,15 @@ aside .line{min-height:40px;gap:10px}
 .meta{flex:none;display:flex;align-items:center;gap:12px;color:var(--soft)}
 .meta .last{width:140px;text-align:right}.meta .last:empty{display:none}
 .short .last{width:84px}
-.movable{display:flex;align-items:stretch;background:var(--panel)}
-.movable .line{flex:1;min-width:0;padding-left:4px}
+.movable{background:var(--panel)}
+/* A row that unfolds: its handle, the row itself, and what stays beside it. Under them what it holds. */
+.held{display:flex;align-items:center}
+button.line{flex:1;width:100%;min-width:0;border:0;border-radius:inherit;background:none;text-align:left}
+.movable button.line{padding-left:4px}
+[aria-expanded=true]>.turn{rotate:90deg}
+.front{padding:4px 16px 16px 44px}
+.front .text,.front>p{max-width:74ch}
+.front .clamp{-webkit-line-clamp:8}
 .mini{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;max-width:50%}.mini i{width:12px;height:6px;border-radius:2px;background:var(--line)}
 .blank i{height:12px;border-radius:3px;background:var(--line)}
 .refusal{flex-basis:100%}
@@ -153,6 +163,10 @@ aside .kind{width:82px}
 .dot{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor}
 .mark-of{display:inline-block;width:2px;height:14px;margin-right:8px;vertical-align:-2px;background:var(--amber)}.mark-of.pause{background:var(--red)}
 
+.marks{gap:10px 24px;padding-top:12px;border-top:1px solid var(--line)}
+.mark-field{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:400}.mark-field .mark-of{margin:0}
+.mark-field input{width:60px;min-height:36px;padding:0 8px;font-size:13px;text-align:right}
+
 /* The shape of a night. A text that doesn't fit whole wraps to a second line, which is out of sight. */
 .about{display:grid}.about>*{grid-area:1/1;min-width:0}.about.on>:first-child{visibility:hidden}
 .about .one{display:flex}.about .one>:last-child{flex:none;white-space:pre}
@@ -167,7 +181,16 @@ aside .kind{width:82px}
 .axis span{position:absolute;padding-left:5px;border-left:1px solid var(--edge);line-height:16px}
 .ran.on{background:var(--raised)}
 
-/* A worker's report: lines that unfold. */
+/* A worker's report: a tab for each part. */
+.tabs{display:flex;flex-wrap:wrap;gap:0 4px;padding:0 10px;border-bottom:1px solid var(--line)}
+.tabs button{display:inline-flex;align-items:center;gap:8px;min-height:48px;margin-bottom:-1px;padding:0 10px;border:0;border-bottom:2px solid transparent;background:none;color:var(--soft);font-weight:500}
+.tabs button:hover{color:var(--text)}
+.tabs [aria-selected=true]{border-color:var(--green);color:var(--text)}
+.tabs :focus-visible{outline-offset:-4px}
+.pane{display:flex;flex-direction:column;gap:12px;padding:16px 20px 20px}
+.pane>*{max-width:82ch}
+.pane:has(>.part){gap:0;padding:0}.pane>.part{max-width:none}
+/* Lines that unfold: a task of a group, and one of several runs. */
 .part+.part{border-top:1px solid var(--line)}
 .fold{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px}
 .fold>svg{color:var(--soft)}
@@ -175,20 +198,15 @@ summary.fold{cursor:pointer;list-style:none}summary.fold:hover{background:var(--
 summary::-webkit-details-marker{display:none}
 .fold h2{flex:1 1 auto;font-size:14px;font-weight:500}
 .fold small{font:12px var(--mono);color:var(--soft);text-align:right}
-div.fold{padding-left:44px}
 [open]>.fold .turn{rotate:90deg}
 .part ul,.part dl{max-width:82ch;padding:0 16px 16px 44px}
 .part>p{max-width:82ch;margin:0;padding:0 16px 12px 44px}
 .report li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:10px;padding:4px 0}
 .report li>svg{margin-top:2px}
 .report em{font-style:normal;font-weight:600}
-.report>:first-child,.report>:first-child>.fold{border-radius:9px 9px 0 0}
-.report>:last-child:not([open]),.report>:last-child:not([open])>.fold{border-radius:0 0 9px 9px}
+.pane>.part:last-child:not([open])>.fold{border-radius:0 0 9px 9px}
 
 /* The decisions of a finished task: how far you are, a card for each, and what you want changed. */
-.decided>div.fold{padding-left:16px}
-.decided>.row{padding:0 16px 12px 44px}
-.decided summary{width:max-content;margin:0 16px 14px 44px;cursor:pointer}
 .strip{display:flex;gap:4px}
 .strip a{flex:1;padding:19px 0;margin:-10px 0}
 .strip i{display:block;height:4px;border-radius:2px;background:var(--line)}
@@ -278,6 +296,7 @@ details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
   main .line{flex-wrap:wrap;row-gap:0}
   .meta{order:1;flex-basis:100%;flex-wrap:wrap;gap:0 12px;padding-bottom:4px}
   .meta .last,.short .last{width:auto;text-align:left}
+  button.line .meta{padding-left:28px}
 }
 /* Under about 900 px the menu is a row under the top. Under about 700 px the side goes below the main part. */
 @media(max-width:900px){
@@ -295,6 +314,7 @@ details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
   .full .top{display:none}.full .trail,.shown{padding-left:14px;padding-right:14px}
   h1{font-size:22px}
   .lead,.running{padding:14px}
+  .running .held{flex-wrap:wrap;padding-right:0}.running button.line{flex-basis:100%}.running .held>.key{margin:0 16px 12px 44px}
   .card{padding:14px 14px 16px}.card h1{font-size:20px}
   .ran{flex-wrap:wrap}.ran .when{order:1;flex-basis:100%}
   .setting .value{min-width:0}
