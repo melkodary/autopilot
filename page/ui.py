@@ -94,7 +94,7 @@ PATIENCE = 60  # seconds that requests get to finish before the page starts agai
 
 
 class Server(ThreadingHTTPServer):
-    request_queue_size = 64  # those that arrive while the page starts again wait here
+    request_queue_size = 128  # the page asks for many things at once, and those that arrive while it starts again wait here
 
     def __init__(self, port):
         self.changes, self.busy, self.idle = restart.Changes(), 0, threading.Condition()
