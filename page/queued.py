@@ -116,7 +116,7 @@ def about(config, t, specs):
         return {}
     built = t["type"] == "build" and not t.get("in_group")
     return {"type": t["type"], "led": led(t), "task": t["instruction"], "sources": t["sources"],
-            "after": [called(config, id) for id in t["after"]], "stack": t["stack"], "auto_merge": t["auto_merge"], "plan": phases(specs, t) if built else None}
+            "after": [called(config, id) for id in t["after"]], "stack": t["stack"], "auto_merge": t["auto_merge"], "can_merge": auto_merge.can_switch(t), "plan": phases(specs, t) if built else None}
 
 
 def spec_reader(config):
@@ -187,8 +187,8 @@ def editable(config, queued):
         return {"name": t["title"], "group": True, "task": t["instruction"], "model": t["chosen"].get("model", ""), "effort": t["chosen"].get("effort", ""),
                 "best": taskfile.strongest(usable) if usable else None, "stamp": stamp(t["text"]), "repo": t["repo"]}
     return {t["id"]: of_group(t) if "members" in t else {"name": name(t["id"], t["repo"]), "type": t["type"], "task": t["instruction"], "sources": "\n".join(t["sources"]),
-                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"], t["auto_merge"]),
-                      "repo": t["repo"], "stack": t["stack"], "auto_merge": None if t.get("in_group") else t["auto_merge"]}
+                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
+                      "repo": t["repo"], "stack": t["stack"]}
             for t in queued if t["repo"] in repos}
 
 
@@ -203,6 +203,6 @@ def would_be(names):
     return {"led": led(made), "own_lead": bool(made["chosen"]), "warnings": groups.warnings(made, lambda id: called(config, id))}
 
 
-def stamp(text, by_itself=False):
-    """What changes with what the form shows: the file, and the switch to merge by itself."""
-    return hashlib.sha1((text + "\nauto_merge" * by_itself).encode()).hexdigest()
+def stamp(text):
+    """What changes with what the form shows: the file."""
+    return hashlib.sha1(text.encode()).hexdigest()

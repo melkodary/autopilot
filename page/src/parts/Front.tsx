@@ -14,7 +14,7 @@ import {MergeParts, MergedNote, TypeLines} from './Merge'
 import {NextFront} from './Next'
 import {MockupButton, PrLink} from './Report'
 import {SentOn} from './Sent'
-import {BreakUp, EditLink, TakeBack, TaskButton, TaskRefusal, Tools, useBeside} from './TaskButtons'
+import {BreakUp, EditLink, MergeSwitch, TakeBack, TaskButton, TaskRefusal, Tools, useBeside} from './TaskButtons'
 
 export const Note = ({children}: {children: ReactNode}) => children ? <Small>{children}</Small> : null
 /** What runs now, next to which this one can. */
@@ -29,7 +29,7 @@ export function Needed({n, links}: {n: NeedRow, links?: ReactNode}) {
     {n.recommend ? <p><b className="amber">It recommends: </b>{n.recommend}</p> : null}
     {merges ? <MergeParts t={n} links={<>{pr}{links}</>} /> : <div className="row">{n.kind === 'To read' ? <TaskButton what="passed" t={n} className="act" onClick={() => act('/leave', n.id)}>Got it</TaskButton> : null}{pr}
       {n.stuck ? <>{n.group ? null : <EditLink t={n} className="act">Edit the task</EditLink>}<TaskButton what="retry" t={n} className={n.group ? 'act' : 'key'} onClick={() => act('/retry', n.id)}>Try again</TaskButton>{n.group ? <EditLink t={n} className="key">Edit</EditLink> : null}
-        <TaskButton what="open" t={n} onClick={() => act('/open', n.id)}>Open its files</TaskButton>{n.group ? <BreakUp t={n} /> : null}</> : null}{links}<TaskRefusal id={n.id} /></div>}
+        <TaskButton what="open" t={n} onClick={() => act('/open', n.id)}>Open its files</TaskButton>{n.group ? <BreakUp t={n} /> : null}</> : null}{n.can_merge ? <MergeSwitch t={n} /> : null}{links}<TaskRefusal id={n.id} /></div>}
     {merges ? null : <TypeLines t={n} />}<Note>{n.hint}</Note></>
 }
 

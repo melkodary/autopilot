@@ -54,11 +54,17 @@ class AutoMerge(Merging):
     def form(self, **fields):
         return {"repo": "one", "name": "New", "task": "Do it.", "type": "custom", "sources": "", "after": "", "model": "opus", "effort": "low"} | fields
 
-    def added(self, **fields):
+    def added(self, auto_merge=False, **fields):
+        """Adds a task with the form, and then presses its switch."""
         self.assertIsNone(self.ui(f"actions.add_task({self.form(**fields)!r})"))
+        if auto_merge:
+            self.press(f"one-{fields.get('name', 'New').lower()}")
+
+    def press(self, task, on=True):
+        return self.ui(f"actions.ACTIONS['/merge-by-itself']({ {'task': task, 'on': on}!r})")
 
     def on(self, task="one-new"):
-        return self.ui("{i: t['auto_merge'] for i, t in data.queue()['edit'].items()}")[task]
+        return self.ui("{t['id']: t['auto_merge'] for t in auto_merge.mark(__import__('taskfile').load_tasks(store.load_config()))}")[task]
 
 
 class MergesByItself(AutoMerge):
@@ -276,17 +282,28 @@ class MergesByItself(AutoMerge):
 
 
 class Switch(AutoMerge):
-    def test_the_form_switches_it_on_and_off(self):
+    def test_the_button_on_the_task_switches_it_on_and_off(self):
         self.added(auto_merge=True)
-        self.added(name="Other", auto_merge=False)
+        self.added(name="Other")
         self.assertEqual((self.on(), self.on("one-other")), (True, False))
-        self.assertEqual([t["auto_merge"] for t in self.ui("data.queue()['tonight']")], [True, False])
+        self.assertEqual([(t["auto_merge"], t["can_merge"]) for t in self.ui("data.queue()['tonight']")], [(True, True), (False, True)])
+        self.assertIsNone(self.press("one-new", False))
+        self.assertFalse(self.on())
+
+    def test_a_task_that_is_stuck_has_the_button(self):
+        self.added()
+        self.work("blocked")
+        [need] = [n for n in self.ui("data.queue()['needs']") if n["task"] == "one-new"]
+        self.assertEqual((need["stuck"], need["can_merge"], need["auto_merge"]), (True, True, False))
+        self.assertIsNone(self.press("one-new"))
+        self.assertTrue(self.on())
+
+    def test_a_change_on_the_page_keeps_it_on(self):
+        self.added(auto_merge=True)
         old = self.ui("data.queue()['edit']['one-new']")
         sent = {k: old[k] for k in ("task", "type", "sources", "after", "model", "effort", "stamp")} | {"id": "one-new"}
-        self.assertIsNone(self.ui(f"actions.edit_task({sent | {'auto_merge': False}!r})"))  # nothing else changed
-        self.assertFalse(self.on())
-        self.assertIn("has changed since", self.ui(f"actions.edit_task({sent | {'auto_merge': True}!r})"))  # from an older tab
-        self.assertFalse(self.on())
+        self.assertIsNone(self.ui(f"actions.edit_task({sent | {'task': 'Something else.'}!r})"))
+        self.assertTrue(self.on())
 
     def stray(self, task):
         """A line in the ledger that fits this task, though the page would write none."""
@@ -296,7 +313,8 @@ class Switch(AutoMerge):
     def test_only_builds_and_custom_tasks_have_one(self):
         pr = "https://github.com/o/one/pull/7"
         for kind in ("research", "spec", "review"):
-            self.added(name=kind, type=kind, sources=pr if kind == "review" else "", auto_merge=True)
+            self.added(name=kind, type=kind, sources=pr if kind == "review" else "")
+            self.assertIn("merge by itself", self.press(f"one-{kind}"))
         self.assertEqual([e["task"] for e in self.ledger("auto_merge")], ["t"])
         for kind in ("research", "spec", "review"):
             self.stray(f"one-{kind}")
@@ -306,7 +324,8 @@ class Switch(AutoMerge):
 
     def test_a_stacked_task_has_none(self):
         self.limit(unreviewed_per_repo=9)
-        self.added(after="t", stack="on", auto_merge=True)
+        self.added(after="t", stack="on")
+        self.assertIn("merge by itself", self.press("one-new"))
         self.assertEqual([e["task"] for e in self.ledger("auto_merge")], ["t"])
         self.stray("one-new")
         self.assertFalse(self.on())
@@ -356,7 +375,8 @@ class Switch(AutoMerge):
         self.added(name="Other")
         group = self.call("group", "one-new", "one-other")
         rows = self.ui("data.queue()")
-        self.assertIsNone(rows["edit"]["one-new"]["auto_merge"])
+        self.assertIn("merge by itself", self.press("one-new"))
+        self.assertFalse(rows["tonight"][0]["can_merge"])
         self.assertEqual([t["auto_merge"] for t in rows["tonight"]], [False], group)
         self.call("ungroup", rows["tonight"][0]["id"])
         self.assertTrue(self.on())
@@ -383,6 +403,9 @@ class Switch(AutoMerge):
                     ran.terminate()
                     ran.wait()
                 self.assertTrue(self.ui(f"data.queue()[{how!r}][0]['auto_merge']"))
+                if how == "paused":
+                    self.assertFalse(self.ui("data.queue()['paused'][0]['can_merge']"))
+                self.assertTrue(self.press(task))  # a run goes on as it began, so it can only be turned off
                 self.assertIsNone(self.ui(off))
                 self.assertFalse(self.ui(f"data.queue()[{how!r}][0]['auto_merge']"))
                 self.assertIn("doesn't merge by itself", self.ui(off))
