@@ -59,13 +59,8 @@ One table near the top, after why it is done, so the user can change it while th
 - **One agent builds the whole phase, unless splitting is cheaper.** Each extra one has to be briefed, reads the code
   again and has to be checked. Give work away only if a cheaper model can do a good part of it from a short brief, or
   if it needs a stronger one than the rest. That it is another kind of work, or would be done sooner, is not enough.
-- **Take the cheapest model that is sure to be enough**, with the reason from this work. A cheap one that fails costs more than
+- **Take the cheapest model and the lowest effort that are sure to be enough**, with the reason from this work. A cheap one that fails costs more than
   the right one.
-  - `haiku`: edits that are fully spelled out, such as a rename, where a command shows that they are right.
-  - `sonnet`: work that follows a pattern in the repo and has good tests.
-  - `opus`: work that is hard to test or to undo, or that has no pattern to follow.
-- **Effort**: `low` when the steps are spelled out, `medium` when the builder works them out, `high` when it still has to
-  design something. Higher only with a reason from this work.
 - **Every implementation is reviewed**, also a change of one line, by one agent that built none of it. Once, for the whole phase,
   before its PR is called ready.
   - It gets the spec and the change, not the builder's account. The row says what to look at first.
