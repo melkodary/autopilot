@@ -58,7 +58,11 @@ function Group({kind, name, tasks, filtered}: {kind: Exclude<Kind, 'running'>, n
   doing.use('starting')
   useMarks()
   const some = (!choosing || kind === 'ready') && !all && tasks.length > limit + 2 ? tasks.slice(0, limit) : tasks  // never hides just one or two
-  const drag = useNextDrag(some.length), ticks = choosing && ['next', 'paused', 'waiting'].includes(kind), isNext = kind === 'next'
+  const drag = useNextDrag(some.length, to => {
+    if (to >= some.length) list.put('all', kind, true)  // never moved out of sight
+    return false
+  })
+  const ticks = choosing && ['next', 'paused', 'waiting'].includes(kind), isNext = kind === 'next'
   const draw = (t: Task): ReactNode => {
     const of = {kind, t} as Placed, face = says(of, queue, program)
     return ticks ? <TickRow key={t.id} t={t as never} queue={queue} {...face} /> : <Row key={t.id} t={t} {...face} grip={isNext && !filtered ? drag.grip(t) : null} className={isNext ? drag.look(t.id) : ''}><Front of={of} /></Row>

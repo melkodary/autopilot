@@ -2,7 +2,7 @@
 .held{display:flex;align-items:center}
 button.line{flex:1;width:100%;min-width:0;border:0;border-radius:inherit;background:none;text-align:left}
 .movable button.line{padding-left:4px}
-[aria-expanded=true]>.turn{rotate:90deg}
+[aria-expanded=true]>.turn,[open]>summary>.turn{rotate:90deg}
 .front{padding:4px 16px 16px 44px}
 .front .text,.front>p{max-width:74ch}
 .front .clamp{-webkit-line-clamp:8}

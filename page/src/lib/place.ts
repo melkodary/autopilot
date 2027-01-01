@@ -12,6 +12,10 @@ export const nightAt = (night: {id: string}, n?: number) => `/nights/${encodeURI
 
 export const $ = (id: string) => document.getElementById(id)
 export const here = () => location.pathname
+/** What an address is made of, or nothing if it isn't one, such as with a % that stands for nothing. */
+export function partsOf(address: string) {
+  try { return address.split('/').map(part => decodeURIComponent(part)) } catch { return null }
+}
 
 /** The name of a place, and its address. */
 export type Crumb = [name: string, address?: string]

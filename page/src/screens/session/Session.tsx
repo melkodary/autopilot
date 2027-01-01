@@ -16,6 +16,8 @@ import s from './Session.module.css'
 const short = (id: string) => id.length > 12 ? `${id.slice(0, 4)}…${id.slice(-4)}` : id
 const HOW = {cut: 'didn’t finish', held: 'goes on after the pause', running: '', passed: '', failed: 'failed'}
 const ended = (x: Entry) => [HOW[x.how!], x.took === null ? '' : lasted(x.took!)].filter(Boolean).join(' · ')
+/** How long it took, or how it ended. Nothing takes no room. */
+const Took = ({children, red}: {children: string, red?: boolean}) => children ? <span className={`mono soft took ${red ? 'red' : ''}`}>{children}</span> : null
 const Time = ({at}: {at: number}) => <time className="mono soft">{clock(at)}</time>
 
 const NOTES: Partial<Record<keyof typeof HOW, string>> = {running: 'What came back shows when it ends.', held: 'It has no result yet: the task paused at it, and goes on with it.', cut: 'It has no result: it was stopped before it ended.'}
@@ -41,14 +43,14 @@ function Fold({v, x, first, task}: {v: Whole, x: Entry, first: boolean, task: st
   const open = v.inside(x.n).use('open')
   return <details className="entry" data-n={x.n} open={open} onToggle={e => v.unfold(x.n, e.currentTarget.open)}><summary><Icon what="go" className="turn" /><Time at={x.at} />
     <span className="grow" dir="auto">{x.kind === 'step' ? x.line : !first ? 'What it was told next' : v.asks.agent ? 'What it was asked' : 'The task it was given'}</span>
-    <span className={`mono soft took ${x.how === 'failed' ? 'red' : ''}`}>{x.kind === 'step' ? ended(x) : ''}</span><span className="chip green live" hidden={x.how !== 'running'}>Running</span></summary>
+    <Took red={x.how === 'failed'}>{x.kind === 'step' ? ended(x) : ''}</Took><span className="chip green live" hidden={x.how !== 'running'}>Running</span></summary>
     <div className={s.inside}>{open || v.inside(x.n).get('said') ? <Inside v={v} x={x} task={task} /> : null}</div></details>
 }
 
 /** A step that started a subagent, which opens that one's own view. */
 const Started = ({v, x, a}: {v: Whole, x: Entry, a: Agent}) => <To id={`agent-${a.id}`} to={sessionAt(v.asks.id, a.id)} className="entry" data-n={x.n}><span className={s.blank} /><Time at={x.at} />
   <span className="grow"><b dir="auto">{a.role}</b><span className="soft">{` · ${['a subagent', a.on, `${several(a.steps, 'step')}${a.how === 'working' ? ' so far' : ''}`].filter(Boolean).join(' · ')}`}</span></span>
-  <span className="mono soft took">{a.how === 'working' ? '' : a.how === 'cut' ? HOW.cut : lasted(a.took)}</span><span className="chip green live" hidden={a.how !== 'working'}>At work</span><Icon what="go" /></To>
+  <Took>{a.how === 'working' ? '' : a.how === 'cut' ? HOW.cut : lasted(a.took)}</Took><span className="chip green live" hidden={a.how !== 'working'}>At work</span><Icon what="go" /></To>
 
 /** A step. The subagent it started may be there only later. What is unfolded waits with that. */
 function Step({v, x, task}: {v: Whole, x: Entry, task: string}) {

@@ -91,15 +91,24 @@ def asset(name):
 
 
 def tidy(text):
-    """The end of what a step said, without colours."""
-    lines = [line.rstrip() for line in re.sub(r"\x1b\[[0-9;]*m", "", text).splitlines() if line.strip()]
-    return "\n".join(lines[-12:])[-1500:]
+    """What a step said from its first error on, or else the end of it. Without colours, and without where in Vite it happened."""
+    lines = [line.rstrip() for line in re.sub(r"\x1b\[[0-9;]*m", "", text).splitlines() if line.strip() and not re.match(r"\s+at ", line)]
+    first = next((i for i, line in enumerate(lines) if re.search("error", line, re.IGNORECASE)), None)
+    return "\n".join(lines[-12:] if first is None else lines[first:first + 12])[:1500]
+
+
+def remove(folder):
+    """Its index.html goes first: without that it is no build, also if this is ended halfway."""
+    with contextlib.suppress(OSError):
+        (folder / "index.html").unlink()
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 class Builder:
     def __init__(self):
         self.building, self.failed = False, ""
         self.tried = None, 0  # the key of the files that were tried last, and when
+        self.renewed = None  # the key of the files that the packages were installed again for
         self.child, self.ending, self.guard, self.thread = None, threading.Event(), threading.Lock(), None
 
     def start(self):
@@ -133,8 +142,13 @@ class Builder:
         if wanted == current():
             self.failed = ""
         elif self.tried[0] != wanted or time.monotonic() - self.tried[1] > AGAIN:
-            self.try_to(wanted)
-            self.tried = wanted, time.monotonic()
+            if self.tried[0] == wanted != self.renewed:  # they failed twice, so maybe it is the packages. Once is enough to know
+                self.renewed = wanted
+                INSTALLED.unlink(missing_ok=True)
+            try:
+                self.try_to(wanted)
+            finally:
+                self.tried = wanted, time.monotonic()
 
     def try_to(self, wanted):
         try:
@@ -161,7 +175,7 @@ class Builder:
             if before and before != wanted:
                 for old in BUILT.iterdir():
                     if old.is_dir() and old.name not in (wanted, before):
-                        shutil.rmtree(old, ignore_errors=True)
+                        remove(old)
 
     @contextlib.contextmanager
     def alone(self):
@@ -170,6 +184,7 @@ class Builder:
                 raise Ended
             left_behind()
         with lock:
+            BUILDER.unlink(missing_ok=True)  # whoever wrote it has ended, and its number may be another program's by now
             yield lock
 
     def make(self, wanted, lock):
@@ -202,8 +217,8 @@ class Builder:
             os.set_inheritable(lock.fileno(), True)
             self.child = subprocess.Popen(cmd, cwd=HERE, env=os.environ | {"NO_COLOR": "1"}, text=True, errors="replace", start_new_session=True,
                                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, pass_fds=[lock.fileno()])
-            store.write_whole(BUILDER, json.dumps({"page": os.getpid(), "group": self.child.pid}))
         try:
+            store.write_whole(BUILDER, json.dumps({"page": os.getpid(), "group": self.child.pid}))
             said = self.child.communicate(timeout=PATIENCE)[0]
         except subprocess.TimeoutExpired:
             raise Failed(f"\u201c{Path(cmd[0]).name} {cmd[1]}\u201d took more than {PATIENCE // 60} minutes.") from None

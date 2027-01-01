@@ -170,6 +170,37 @@ class Building(Watching):
         self.assertGreaterEqual(self.steps().count("vite begins"), 2)
         self.assertNotIn("vite clash", self.steps())
 
+    def builder(self, code):
+        """Runs this with a builder `b` of its own, which tries what failed again at once."""
+        code = f"import building, json, os, subprocess\nbuilding.AGAIN = -1\nb = building.Builder()\n{code}"
+        p = subprocess.run([sys.executable, "-c", code], env=self.env | {"PYTHONPATH": f"{self.copied / 'core'}:{self.copied / 'page'}"}, capture_output=True, text=True, timeout=PATIENCE)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout
+
+    def test_broken_packages_are_installed_again(self):
+        self.builder("b.look(building.key())")
+        (self.copied / "page/node_modules/.bin/vite").write_text("#!/bin/sh\necho broken\nexit 1\n")
+        self.mark("two")
+        said = self.builder("for _ in range(2):\n    b.look(building.key())\n    print([b.failed, building.current() == building.key()])")
+        self.assertEqual(said.splitlines()[1:], ["['broken', False]", "['', True]"])
+        self.assertEqual(self.steps().count("npm begins"), 2)
+
+    def test_a_mistake_in_a_file_installs_them_only_once_more(self):
+        self.mark("wrong")
+        self.builder("for _ in range(5):\n    b.look(building.key())")
+        self.assertEqual((self.steps().count("npm begins"), self.steps().count("vite begins")), (2, 5))
+
+    def test_what_a_killed_build_left_ends_no_other_program(self):
+        """Its number may be that of another program by now. It is forgotten once the lock is free."""
+        self.builder("""building.BUILT.mkdir(exist_ok=True)
+building.BUILDER.write_text(json.dumps({"page": 99999999, "group": 99999999}))
+with b.alone():
+    assert not building.BUILDER.exists()""")
+
+    def test_the_reason_begins_with_the_error(self):
+        said = self.builder(r"""print(building.tidy("vite v8\n\x1b[31merror during build:\x1b[0m\nsrc/a.ts: no b\n    at one (x.js:1:2)\n" + "}\n" * 20 + "Node.js v25"))""")
+        self.assertEqual(said.splitlines()[:3], ["error during build:", "src/a.ts: no b", "}"])
+
     def test_it_ends_with_the_page(self):
         """`off` stops the page with this signal, maybe while it builds."""
         self.takes(vite=600)

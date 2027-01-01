@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react'
 import {defineConfig, type Plugin} from 'vite'
 
-// Where the page's own server is, for `tests/shots.py --dev`. Nothing else uses Vite's server.
-const ours = process.env.AUTOPILOT_PAGE || 'http://localhost:8787'
+// Where the page's own server is, for `tests/shots.py --dev`. Nothing else uses Vite's server: in front of the real page,
+// any user of this Mac could press its buttons.
+const ours = process.env.AUTOPILOT_PAGE ?? ''
 
 // Vite's server puts a script into the page that its policy forbids.
 const withoutPolicy: Plugin = {
@@ -10,8 +11,13 @@ const withoutPolicy: Plugin = {
   transformIndexHtml: html => html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '')
 }
 
+const needed: Plugin = {
+  name: 'needed', apply: 'serve',
+  config: () => { if (!ours) throw new Error('Use “python3 tests/shots.py --dev”, which serves made-up tasks.') }
+}
+
 export default defineConfig({
-  plugins: [react(), withoutPolicy],
+  plugins: [needed, react(), withoutPolicy],
   clearScreen: false,
   css: {modules: {generateScopedName: (name, file) => `${name}_${file.replace(/.*\//, '').split('.')[0]}`}},
   build: {

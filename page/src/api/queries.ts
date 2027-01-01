@@ -93,7 +93,10 @@ export function useChecking() {
 
 // The program
 
-export const useProgram = () => { useClock(); return useQuery({queryKey: ['program'], queryFn: ({signal}) => read<Program>('/program', signal), refetchInterval: 10 * SECOND, retry: false}).data ?? null }
+const programQuery = {queryKey: ['program'], queryFn: ({signal}: {signal: AbortSignal}) => read<Program>('/program', signal), refetchInterval: 10 * SECOND, retry: false}
+export const useProgram = () => { useClock(); return useQuery(programQuery).data ?? null }
+/** When it was last read, also if it said the same as before. */
+export const useProgramRead = () => useQuery(programQuery).dataUpdatedAt
 export const programNow = () => client.getQueryData<Program>(['program']) ?? null
 export const look = () => client.refetchQueries({queryKey: ['program']})
 
@@ -142,7 +145,7 @@ export const sessionsOld = (sessions: Sessions | null) => !sessions?.at || Date.
 
 /** How close each session is to the brake, or nothing while that can't be read. `lines` asks for the points of the graph too. */
 export function useBrakeReading(lines = false) {
-  const plain = useQuery({queryKey: ['brake', 'now'], queryFn: ({signal}) => read<Brake>('/brake', signal), refetchInterval: 15 * SECOND, retry: lostFor(5), enabled: !lines})
+  const plain = useQuery({queryKey: ['brake', 'now'], queryFn: ({signal}) => read<Brake>('/brake', signal), refetchInterval: 15 * SECOND, staleTime: 15 * SECOND, retry: lostFor(5), enabled: !lines})
   const drawn = useQuery({queryKey: ['brake', 'lines'], queryFn: ({signal}) => read<Brake>('/brake?lines=1', signal), refetchInterval: 15 * SECOND, retry: lostFor(5), enabled: lines, gcTime: 0})
   const it = lines ? drawn : plain
   return {brake: it.isError ? null : it.data ?? (lines ? plain.data : null) ?? null, failed: it.isError, lines: lines && !drawn.isError && !!drawn.data}

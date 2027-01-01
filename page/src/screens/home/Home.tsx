@@ -1,6 +1,7 @@
 // The overview: what runs, what needs you and what is next.
 import {useIdeas, useProgram, useQueue, useTrouble} from '../../api/queries'
 import {useNextDrag} from '../../hooks/useNextDrag'
+import {say} from '../../lib/say'
 import {HOW_TO_ADD, ago, several} from '../../lib/text'
 import {Count, Head, Panel, Title, To} from '../../parts/Basics'
 import {BrakePanel} from '../../parts/Brake'
@@ -37,7 +38,10 @@ function Needs({list}: {list: NeedRow[]}) {
 function Next({q}: {q: Rows}) {
   const queue = useQueue()!, program = useProgram(), {next: list, paused, waiting, ready, ...rest} = q
   doing.use('starting')
-  const drag = useNextDrag(Math.min(list.length, MOST))
+  const drag = useNextDrag(Math.min(list.length, MOST), to => {
+    if (to >= MOST) say('The overview shows only the first ones. Open the queue to move it further down.')
+    return to >= MOST
+  })
   const empty = !paused.length && !waiting.length && !ready.length && !list.length && !Object.values(rest).flat().length
   return <Panel><Head name="Next"><Count>{list.length}</Count><span className="push">
     {paused.length ? <More kind="paused">{`${paused.length} paused`}</More> : null}{waiting.length ? <More kind="waiting">{`${waiting.length} waiting`}</More> : null}

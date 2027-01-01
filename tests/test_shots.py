@@ -149,6 +149,69 @@ refuse = true
 down()
 await until(() => text('#main [role=alert], #said').includes('Not in this order.') && order() === moved, 'the refusal takes it back')"""
 
+# With more in line than the page shows at once, the keys never move a row out of sight.
+FAR = TOOLS + """const real = window.fetch, sent = []
+window.fetch = async (path, ...more) => {
+  if (path === '/api/order') { sent.push(path); return new Response('') }
+  const got = await real(path, ...more)
+  if (path !== '/api/queue') return got
+  const q = await got.json(), one = q.tonight.find(t => !t.changes && !t.group)
+  q.tonight = Array.from({length: 15}, (_, i) => ({...one, id: `far-${i}`, name: `Far ${i}`}))
+  return new Response(JSON.stringify(q), {headers: got.headers})
+}
+await fresh()
+const rows = () => document.querySelectorAll('#tonight > li').length, home = location.pathname === '/', shown = home ? 3 : 10
+await until(() => rows() === shown, 'only the first ones show')
+const last = $(`move-far-${shown - 1}`)
+last.focus()
+last.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))
+await soon()
+need($(last.id) && document.activeElement.id === last.id, 'the row is out of sight, or lost the focus')
+need(home ? !sent.length && text('#said').startsWith('The overview shows only the first ones.') : rows() === 15 && text('#said') === 'Far 9 is now number 11.', `${rows()} rows, and it says ${text('#said')}`)"""
+
+# An answer that the page can't draw takes only the screen away, until there is one that it can. An address that is none is not found.
+BROKEN = TOOLS + """const real = window.fetch, error = console.error
+let broken = true
+console.error = () => {}  // React says what went wrong, which is meant here
+window.fetch = async (path, ...more) => {
+  const got = await real(path, ...more)
+  if (path !== '/api/queue' || !broken) return got
+  return new Response(JSON.stringify({...await got.json(), needs: [null]}), {headers: got.headers})
+}
+await fresh()
+await until(() => text('h1') === 'This can\u2019t be shown', 'it says so')
+need($('auto') && $('close'), 'the top or the way back is gone')
+broken = false
+await fresh()
+await until(() => text('h1') === 'Queue' && $('group-needs'), 'the queue is back')
+await go('/queue/%', () => text('#main').includes('There is nothing at this address.'))
+need($('menu-queue'), 'the menu is gone')
+console.error = error"""
+
+# The queue may be from just before a task began. Then it is read again with the next look at the program, though that says the same.
+BEHIND = TOOLS + """const real = window.fetch
+let old = true, queues = 0
+window.fetch = async (path, ...more) => {
+  const got = await real(path, ...more)
+  if (path !== '/api/queue') return got
+  const q = await got.json()
+  queues++
+  return new Response(JSON.stringify(old ? {...q, runs: []} : q), {headers: got.headers})
+}
+await fresh()
+await until(() => !$('group-running'), 'the queue without the running task')
+old = false
+const was = queues
+for (let i = 0; i < 150 && !$('group-running'); i++) await new Promise(done => setTimeout(done, 100))
+need($('group-running') && queues > was, 'the running task is not there after 15 seconds')"""
+
+# A step that is unfolded in a session points down, and a line without a time leaves no room for one.
+STEP = TOOLS + """await until(() => document.querySelector('#log details'), 'a step')
+const one = document.querySelector('#log details')
+need([...document.querySelectorAll('#log .took')].every(e => e.textContent), 'there is room for a time that is not there')
+one.querySelector('summary').click()
+await until(() => one.open && getComputedStyle(one.querySelector('.turn')).rotate === '90deg', 'its arrow turns')"""
+
 # The server is on this Mac, so it is reached without the internet too: a press is sent at once, and never twice.
 OFFLINE = TOOLS + """const real = window.fetch, sent = [], at = $('quick-features.wait_until_away')
 Object.defineProperty(navigator, 'onLine', {get: () => false})
@@ -878,6 +941,20 @@ class Shots(unittest.TestCase):
 
     def test_a_slow_answer_never_shows_the_old_order(self):
         self.try_out("/queue", SLOW)
+
+    def test_the_keys_never_move_a_row_out_of_sight(self):
+        for screen in ("/", "/queue"):
+            with self.subTest(screen):
+                self.try_out(screen, FAR)
+
+    def test_a_broken_answer_takes_only_the_screen_away(self):
+        self.try_out("/queue", BROKEN)
+
+    def test_a_queue_that_is_behind_is_read_again(self):
+        self.try_out("/queue", BEHIND)
+
+    def test_an_unfolded_step_points_down(self):
+        self.try_out("/session/two-search", STEP)
 
     def test_a_press_is_sent_without_the_internet(self):
         self.try_out("/queue", OFFLINE)

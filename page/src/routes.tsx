@@ -1,7 +1,7 @@
 // Which screen each address shows.
 import type {ComponentType} from 'react'
-import {createBrowserRouter} from 'react-router'
-import {moveWith} from './lib/place'
+import {createBrowserRouter, useLocation} from 'react-router'
+import {moveWith, partsOf} from './lib/place'
 import {Wrong} from './parts/Basics'
 import {Screen} from './parts/Screen'
 import {NightsList} from './parts/Side'
@@ -23,6 +23,7 @@ import {Task} from './screens/task/Task'
 import {Shell} from './shell/Shell'
 
 const NotFound = () => <Screen trail={[['Not found', location.pathname]]} side={<NightsList />}><Wrong>There is nothing at this address.</Wrong></Screen>
+const Shown = ({Is}: {Is: ComponentType}) => partsOf(useLocation().pathname) ? <Is /> : <NotFound />
 
 const SCREENS: Record<string, ComponentType> = {
   '/': Home, queue: Queue, 'queue/:id': Task, ideas: Ideas, nights: NightScreen, 'nights/:id': NightScreen, 'nights/:id/:n': RanScreen, sessions: Sessions, room: Room, brake: Brake, stats: Stats, settings: Settings,
@@ -30,5 +31,5 @@ const SCREENS: Record<string, ComponentType> = {
   'session/:id': Session, 'session/:id/:agent': Session, 'mockup/:id/:pr/:n': Mockup, '*': NotFound
 }
 
-export const router = createBrowserRouter([{element: <Shell />, children: Object.entries(SCREENS).map(([path, Component]) => ({path, element: <Component />}))}])
+export const router = createBrowserRouter([{element: <Shell />, children: Object.entries(SCREENS).map(([path, Is]) => ({path, element: <Shown Is={Is} />}))}])
 moveWith(address => { void router.navigate(address) })

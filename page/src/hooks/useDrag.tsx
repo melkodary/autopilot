@@ -3,10 +3,11 @@ import {useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type
 import {began, dropped} from '../lib/dragging'
 import {Icon} from '../parts/Icon'
 
-/** The rows of a list that can be moved: their ids in order, how many of them are `shown`, the first place that one can get, and what moves one. */
-type Line = {ids: string[], shown?: number, least?: number, move: (id: string, to: number) => void, refuse?: (to: number) => boolean}
+/** The rows of a list that can be moved: their ids in order, how many of them are `shown`, the first place that one can get, what moves one,
+ * and what is called before the keys do, which returns whether they can't. */
+type Line = {ids: string[], shown?: number, least?: number, move: (id: string, to: number) => void, before?: (to: number) => boolean}
 
-export function useDrag<T extends HTMLElement>({ids, shown = ids.length, least = 0, move, refuse}: Line) {
+export function useDrag<T extends HTMLElement>({ids, shown = ids.length, least = 0, move, before}: Line) {
   const list = useRef<T>(null), [drag, setDrag] = useState<{id: string, at: number, to: number} | null>(null)
   const now = useRef({ids, least, move}), stop = useRef<(() => void) | null>(null)
   now.current = {ids, least, move}
@@ -52,7 +53,7 @@ export function useDrag<T extends HTMLElement>({ids, shown = ids.length, least =
     const by = {ArrowUp: -1, ArrowDown: 1}[event.key], at = ids.indexOf(id)
     if (!by || dropped()) return
     event.preventDefault()
-    if (!ids[at + by] || refuse?.(at + by)) return
+    if (!ids[at + by] || before?.(at + by)) return
     move(id, at + by)
   }
 
