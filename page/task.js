@@ -33,7 +33,7 @@ async function act(path, id, on) {
     refused[id] = problem
     say(here === taskAt(id) ? '' : problem)  // else nothing here says it
   } else if (path !== '/open') {
-    say(path === '/pause' ? DONE[path](on) : path === '/run' ? `It ${alongside(id) ? 'runs' : 'is running'} now${alongside(id)}.` : DONE[path])
+    say(path === '/pause' ? DONE[path](on) : path === '/run' ? `It ${alongside(id) ? 'runs' : 'is running'} now${alongside(id)}.` : path === '/take-back' && (queue.sent?.[id] || queue.needs.find(n => n.task === id))?.sent?.conflict ? 'Taken back.' : DONE[path])
     const gone = path === '/remove' || path === '/ungroup', read = changed(gone ? id : null)
     if (path === '/take-back') busy.add(id)
     if (['/run', '/take-back', '/leave'].includes(path)) await read  // until then its button would look as if it can be pressed again
@@ -66,7 +66,7 @@ export function question(t, what, alone = 'It starts a worker, which uses your C
 
 async function runNow(t) {
   if (starting.has(t.id) || busy.has(t.id)) return
-  if (!ask(question(t, t.sent ? `Make ${several(t.sent.n, 'change')} to` : 'Run'))) return
+  if (!ask(question(t, t.sent?.conflict ? 'Resolve the conflicts of' : t.sent ? `Make ${several(t.sent.n, 'change')} to` : 'Run'))) return
   say('Starting it\u2026')
   starting.set(t.id, t)
   await act('/run', t.id)
@@ -83,7 +83,7 @@ const runButton = (t, label = 'Run now') => starting.has(t.id) ? spinning(t, 'St
   : el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: busy.has(t.id) ? 'true' : null, onclick: () => runNow(t)}, icon('run'), label)
 const spinning = (t, label) => el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('spin', 'spin'), label)
 // Of changes that were sent, also on the decisions' own screen.
-export const sentButtons = {back: t => button('back', t, 'Take them back', () => act('/take-back', t.id)),
+export const sentButtons = {back: t => button('back', t, t.sent?.conflict ? 'Take it back' : 'Take them back', () => act('/take-back', t.id)),
   now: runButton}
 const breakUp = t => button('apart', t, 'Break up', () => {
   if (t.by_owner !== undefined && !ask(`Break up \u201c${t.name}\u201d?\n\nIt gives up the paused session. Its branch stays, and the tasks start again on their own.`)) return
@@ -134,10 +134,10 @@ const SCREENS = {
   // Changes to it were sent: it is done, and its report is the one from before.
   sent: t => {
     const s = sentParts(t)
-    return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key'), mockupButton(t)), note(s.foot)), report(reported(t), ran(t.id))]
+    return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key'), mockupButton(t)), note(s.foot)), report(reported(t), ran(t.id))]
   },
   needs: n => [lead(n, n.kind), panel('alert body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'mid'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
-    n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, n.sent ? el('p', {className: 'small red'}, failed(n)) : null,
+    n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, failed(n) ? el('div', {className: 'row'}, el('p', {className: 'small red'}, failed(n)), n.sent.conflict ? sentButtons.back(n) : null) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
     n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key'), mockupButton(n)) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), mockupButton(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id)), n.group ? breakUp(n) : null] : null, refusal(n.id)),
     n.kind === 'Review' && n.pr ? null : typeLines(n), note(n.hint)), report(reported(n), ran(n.id))],

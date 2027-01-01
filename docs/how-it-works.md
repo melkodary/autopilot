@@ -69,7 +69,7 @@ With the switch on, the next task starts once nothing else runs, also none that 
 The page says what it waits for, and counts down the minutes until you count as away. Switching autopilot off lets the
 running tasks finish.
 
-**Order.** Paused tasks go on first, then [changes you sent](#changing-a-decision). Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
+**Order.** Paused tasks go on first, then [changes you sent](#changing-a-decision) and [conflicts to resolve](#resolving-conflicts). Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
 it finishes the repos it began that day, then goes to the one left longest.
 
 **"Run now"** ignores the switch, whether you are away, the marks for starting and the results that wait for your review. It doesn't ignore
@@ -137,7 +137,7 @@ counts as one result waiting for your review, and is at most three PRs high.
 
 Merge from the bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it and
 points them at `main`: every five minutes while its switch is on, else when you run a task yourself. The
-page says when to wait before merging the next one. Conflicts are left to you. To change what a worker decided, [send the change to its session](#changing-a-decision). For
+page says when to wait before merging the next one. [Conflicts are left to you](#resolving-conflicts). To change what a worker decided, [send the change to its session](#changing-a-decision). For
 anything else in a PR, queue a new task that links it.
 
 ## Changing a decision
@@ -168,6 +168,24 @@ within an hour cost a few cents, because the same copy answers them. After chang
 - Questions are answered one at a time. One ends after 5 minutes, or when you press "Stop" or send changes. "Ask again" asks it once more.
 - What you asked about a change goes along with it, to the session or into the new task.
 - Once Claude Code has deleted the session, after 30 days by default, it can't be asked any more. What was said stays.
+
+## Resolving conflicts
+
+When a finished task's PR conflicts with `main`, or with the PR it is built on, "Resolve conflicts" is there instead of "Merge".
+Nothing resolves one until you press it. The session that made the PR then goes on, in the same worktree, branch and PR:
+
+- **It merges the other side into its branch.** It never rebases, and only adds commits. Before that it reads what changed there, and why.
+- **The report says how each conflict was resolved**, under "Conflicts".
+- **Where the two sides want opposite things, it asks you.** Then nothing is merged or pushed. Say which way you want it above
+  "Resolve conflicts", and press that again.
+- **"Resolve conflicts" is like "Run now"**, and "Queue it" waits its turn like changes you sent. Until it is done the PR can't be merged here,
+  and the decisions can only be read. Changes you marked but didn't send stay as they are.
+- **It reads the whole session again first.** The page says about how much that costs at API prices. A new task may cost less, but doesn't
+  know why the first one did what it did.
+- **If it fails**, the task stays done, and you can press it again. What you answered is filled in, also after you took it back.
+- **If the session can't go on**, such as when Claude Code deleted it, queue a task that links the PR.
+
+Once a lower PR was squashed, GitHub may see a conflict where there is none. The page then says that autopilot merges it by itself.
 
 ## Merging from the page
 
@@ -203,7 +221,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - Besides `/queue`, three [skills](../skills) work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", per copy of a session that answers questions, and each time you send changes or take them back.
+- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
 - Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
@@ -220,7 +238,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
-- **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session),
+- **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)
 - **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)

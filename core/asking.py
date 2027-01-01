@@ -52,8 +52,7 @@ def ask(task, session, number, words="", again=None):
         result = decisions.check(task, session)
         if type(number) is not int or not 0 < number <= len(decisions.decided(result)):
             raise store.Refused("there is no such decision")
-        if task in history.sent():
-            raise store.Refused("the changes are sent, so nothing can be asked now. Take them back first, or wait until they are made")
+        decisions.refuse_sent(task, "asked")
     check()
     if again is None and not words.strip():
         raise store.Refused("write a question first")

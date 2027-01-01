@@ -57,5 +57,14 @@ def group_title(tasks, repo):
 def came(counts):
     """What a follow-up did with the changes: "1 changed, 1 not changed, 1 new decision"."""
     new = counts["new"]
-    return ", ".join(text for n, text in ((counts["changed"], f"{counts['changed']} changed"), (counts["not"], f"{counts['not']} not changed"),
-                                          (new, f"{new} new decision{'s' * (new != 1)}")) if n)
+    solved = [conflicts(counts["conflicts"])] if "conflicts" in counts else []
+    return ", ".join(solved + [text for n, text in ((counts["changed"], f"{counts['changed']} changed"), (counts["not"], f"{counts['not']} not changed"),
+                                          (new, f"{new} new decision{'s' * (new != 1)}")) if n])
+
+
+def conflicts(counts):
+    """What became of the conflicts. Where one is left to the owner, nothing is merged, so none is solved yet."""
+    n, yours = counts["solved"], counts["yours"]
+    if yours:
+        return f"{yours} conflict{'s' * (yours != 1)} for you to decide"
+    return f"{n} conflict{'s' * (n != 1)} resolved" if n else "No conflict found"

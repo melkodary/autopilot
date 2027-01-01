@@ -42,13 +42,13 @@ def last_results():
     found, wanted = {}, {}
     for e in store.events():
         if e["type"] == "changes":
-            wanted[e["session"], e["round"]] = {c["decision"]: c["want"] for c in e["changes"]}
+            wanted[e["session"], e["round"]] = e
         elif e["type"] == "result":
             if e.get("round"):
                 before = found.get(e["task"])
                 if not before or not e.get("report"):
                     continue
-                e = whole(before, e, wanted.get((e["session"], e["round"]), {}))
+                e = whole(before, e, wanted.get((e["session"], e["round"]), {"changes": []}))
             found[e["task"]] = e
             if e.get("group") and not e.get("round"):  # one line holds them all, so a crash can't leave half of them
                 for name, section in ((e.get("report") or {}).get("tasks") or {}).items():
@@ -74,9 +74,10 @@ def of_group(e, name, section):
     return found
 
 
-def whole(before, e, wanted):
+def whole(before, e, sent):
     """The result of a follow-up, with all decisions of its session. A changed one says how it is now and how it was, and one
-    that wasn't changed what was `tried`. `came` counts them."""
+    that wasn't changed what was `tried`. `came` counts them, or the conflicts if it was sent to solve those."""
+    wanted = {c["decision"]: c["want"] for c in sent["changes"]}
     said, decided = {a["decision"]: a for a in e["report"].get("asked") or []}, []
     for n, d in enumerate((before.get("report") or {}).get("decisions") or [], 1):
         d = {k: v for k, v in d.items() if k != "new"}
@@ -88,13 +89,22 @@ def whole(before, e, wanted):
             else:
                 d["tried"] = {"want": wanted[n], "why": a.get("why") or "It didn\u2019t say what became of this.", "at": e["at"]}
         decided.append(d)
+    # What an earlier one left to the owner still waits for them, unless this one was sent to solve it.
+    left = {} if sent.get("conflict") else {"conflicts": [c for c in (before.get("report") or {}).get("conflicts") or [] if c["yours"]]}
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
     kept = {k: before[k] for k in ("misfit", "only_report") if k in before}  # said of the task, when it finished
     grouped = {k: before[k] for k in ("group", "types") if k in before}
     sections = {"tasks": before["report"]["tasks"]} if "tasks" in (before.get("report") or {}) else {}
-    return e | kept | grouped | {"status": before["status"], "report": e["report"] | sections | {"decisions": decided + new},
-                "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)}}
+    return e | kept | grouped | {"status": before["status"], "report": e["report"] | sections | left | {"decisions": decided + new},
+                "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)} | (
+                    {"conflicts": conflicts(e["report"])} if sent.get("conflict") else {})}
+
+
+def conflicts(report):
+    """How many conflicts a follow-up solved, and how many it left to the owner."""
+    yours = [bool(c["yours"]) for c in report.get("conflicts") or []]
+    return {"solved": yours.count(False), "yours": yours.count(True)}
 
 
 def follow_ups():

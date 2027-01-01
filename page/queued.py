@@ -79,7 +79,7 @@ def read_queue():
             "needs": needs, "runs": runs, "running": runs[0] if runs else None,  # `running` is for tabs that were open before an update
             "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
             "recent": recent, "became": became, "sent": sent, "fable_next": any(groups.uses_fable(t) for t in tonight),
-            "tonight": [item(t, "You sent these. They go before new tasks" if t.get("round") else "") for t in tonight],
+            "tonight": [item(t, "" if not t.get("round") else "You sent this. It goes before new tasks" if t["round"].get("conflict") else "You sent these. They go before new tasks") for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
 
 

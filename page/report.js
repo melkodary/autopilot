@@ -54,9 +54,18 @@ function tasks(t) {
     s.commits.length ? el('p', {className: 'small soft'}, 'Commits: ', s.commits.map((c, i) => [i ? ' ' : '', commit(t, c)])) : null].filter(Boolean)))
 }
 
+// The conflicts that a follow-up solved, or left to the owner. Then none of them is merged yet.
+function conflicts(t) {
+  const list = t.conflicts || [], yours = list.filter(c => c.yours).length
+  return section(t, 'conflicts', 'Conflicts', yours ? el('span', {className: 'amber'}, `${yours} for you to decide`) : list.length ? `${list.length} resolved` : '',
+    [...list.filter(c => c.yours), ...list.filter(c => !c.yours)].map(c => c.yours ? point('question', 'amber', c.where, c.how, 'For you') : point(yours ? 'dot' : 'passed', yours ? 'soft' : 'green', c.where, c.how))
+      .concat(yours ? point('dot', 'soft', 'Nothing was merged or pushed yet. That waits for what you decide.') : []), yours > 0)
+}
+
 // What the worker reported, the same for a night and for the queue.
 export const reported = t => [
   ...tasks(t),
+  conflicts(t),
   section(t, 'left', 'Left for you', t.left.length || '', t.left.map(l => point('todo', 'soft', l)), true),
   section(t, 'changes', 'What changed', t.changes.length || '', t.changes.map(c => point('dot', 'soft', c))),
   checks(t),

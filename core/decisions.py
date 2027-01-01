@@ -1,5 +1,5 @@
 """What the owner thinks of the decisions that a finished task's worker made: `local/decisions/<session>.json`. And sending
-the changes to that session, or taking them back.
+the changes to that session, or asking it to solve the PR's conflicts, and taking that back.
 
 It holds {"decisions": {number: {"mark": "kept"} or {"mark": "change", "want": their words, "task": the new task that
 makes the change, if there is one, "round": the follow-up it was last sent with}}}. A decision that isn't in it is still open.
@@ -107,8 +107,7 @@ def decide(task, session, number, mark, want=""):
     if mark == "change" and not want.strip():
         raise store.Refused("say how you want it")
     with changing(session) as kept:
-        if task in history.sent():
-            raise store.Refused("the changes are sent, so nothing can be marked now. Take them back first, or wait until they are made")
+        refuse_sent(task, "marked")
         if new := kept.get(str(number), {}).get("task"):
             raise store.Refused(f"the task {new} makes this change already. Edit or remove that one")
         kept.pop(str(number), None)
@@ -123,6 +122,8 @@ def hand_over(task, session, asked, add):
     check(task, session)
     with changing(session) as kept:
         being_made(task)
+        if history.sent().get(task, {}).get("conflict"):
+            refuse_sent(task, "put in a new task")  # both would work on the same PR
         found, ended = [kept.get(n) or {} for n in asked], outcomes()
         if any(d.get("task") for d in found):
             raise store.Refused("one of these changes is in a new task already. Go back to the decisions")
@@ -131,7 +132,7 @@ def hand_over(task, session, asked, add):
         new = add()
         for d in found:
             d["task"] = new
-        while (sent := history.follow_ups().get(task)) and sent["over"] in (None, "failed"):  # its session couldn't make them
+        while (sent := history.follow_ups().get(task)) and sent["over"] in (None, "failed") and not sent.get("conflict"):  # its session couldn't make them
             back(sent)
 
 
@@ -145,6 +146,13 @@ def let_go(task):
                         del d["task"]
 
 
+def refuse_sent(task, what):
+    """Refuses to have something "marked" or "asked" while the session has something to do."""
+    if sent := history.sent().get(task):
+        raise store.Refused(f"its session was asked to resolve the conflicts of its PR, so nothing can be {what} now. Take that back first, or wait until it is done"
+                            if sent.get("conflict") else f"the changes are sent, so nothing can be {what} now. Take them back first, or wait until they are made")
+
+
 def being_made(task):
     if history.is_busy(store.load_config(), task):
         raise store.Refused("the changes are being made now. Pause that first")
@@ -156,8 +164,9 @@ def send(task, session, asked):
     check(task, session)
     with keeping(session) as all_kept:
         kept = all_kept["decisions"]
-        if task in history.sent():
+        if (out := history.sent().get(task)) and not out.get("conflict"):
             raise store.Refused("the changes are sent already")
+        refuse_sent(task, "sent")
         ended = outcomes()
         mine = {n: d for n, d in kept.items() if mark_of(session, n, kept, ended) == "change"}
         if not mine or {n: d["want"] for n, d in mine.items()} != asked:
@@ -168,14 +177,44 @@ def send(task, session, asked):
         if not follow_up.remembered(session):
             raise store.Refused(f"{follow_up.FORGOTTEN}. Queue the changes as a new task")
         decided_now = decided(history.last_results()[task])
-        number = 1 + sum(e["session"] == session for e in store.events("changes"))
-        for q in all_kept.get("asked", []):
-            if is_open(q):
-                q["failed"] = STOPPED
+        number = next_round(session)
+        stop_questions(all_kept)
         store.append({"type": "changes", "task": task, "session": session, "round": number, "changes": [
             {"decision": int(n), "what": decided_now[int(n) - 1]["what"], "want": mine[n]["want"], "talk": talk(all_kept, n)} for n in sorted(mine, key=int)]})
         for d in mine.values():
             d["round"] = number
+        file.rename(queued)
+    return number
+
+
+def next_round(session):
+    return 1 + sum(e["session"] == session for e in store.events("changes"))
+
+
+def stop_questions(kept):
+    """A copy can't answer while the session itself goes on."""
+    for q in kept.get("asked", []):
+        if is_open(q):
+            q["failed"] = STOPPED
+
+
+def send_conflicts(task, session, words=""):
+    """Asks the session of a finished task to solve the conflicts of its PR: a follow-up too, but without changes to decisions.
+    What the owner marked stays as it is. `words` is what they say about a conflict that was left to them."""
+    result = history.last_results().get(task)
+    if not result or result["status"] != "done" or result.get("of") or not result.get("pr") or not session or result["session"] != session:
+        raise store.Refused("this task has another report by now. Reload the page")
+    with keeping(session) as kept:
+        if task in history.sent():
+            raise store.Refused("something was sent to its session already. Wait until that is done, or take it back first")
+        file, queued = store.FINISHED / f"{task}.toml", store.QUEUE / f"{task}.toml"
+        if not file.exists() or queued.exists():
+            raise store.Refused("its task file isn't with the finished ones any more. Queue a task that links this PR")
+        if not follow_up.remembered(session):
+            raise store.Refused(f"{follow_up.FORGOTTEN}. Queue a task that links this PR")
+        number = next_round(session)
+        stop_questions(kept)
+        store.append({"type": "changes", "task": task, "session": session, "round": number, "changes": [], "conflict": {"words": words.strip()}})
         file.rename(queued)
     return number
 
