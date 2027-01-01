@@ -317,8 +317,8 @@ class Groups(Base):
         result = self.ran("blocked", name, cu=section(no_commit=True), bu=section("blocked", "Which?"))
         self.assertTrue(result["only_report"])
         self.assertFalse(result["report"]["tasks"]["cu"].get("unmarked"))
-        self.assertEqual(self.ui("__import__('store').last_results()['bu']['task_type']"), "build")
-        self.assertEqual(self.ui("__import__('store').last_results()['cu']['only_report']"), True)
+        self.assertEqual(self.ui("__import__('history').last_results()['bu']['task_type']"), "build")
+        self.assertEqual(self.ui("__import__('history').last_results()['cu']['only_report']"), True)
 
     def test_a_task_after_one_done_in_a_group_can_stack(self):
         self.group("a", "b")

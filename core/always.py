@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 import shell
+import history
 import store
 import tasks
 import worker
@@ -92,7 +93,7 @@ class Watch:
 
     def after_a_limit(self, config):
         """Until when nothing starts because the last worker hit a usage limit, or 0."""
-        since = store.lately()
+        since = history.lately()
         results = [r for r in (store.events("result") if since is None else since) if r["status"] not in ("stopped", "paused")]
         if not results or results[-1]["status"] != "limited":
             return 0
@@ -123,7 +124,7 @@ class Watch:
         worker.tidy_up(config)
         if controls["held"]:
             return "held", "Switched off by you"
-        if why := store.stopped_itself():
+        if why := history.stopped_itself():
             return "stopped", f"Stopped itself: {why}"
         ready = self.look(config)
         if not ready:
@@ -214,7 +215,7 @@ def program():
     """What the page says about it."""
     starts = None
     on, controls, said = (AGENTS / f"{NAMES['watch']}.plist").exists(), store.controls(), store.read_json(STATUS) or {}
-    alive, why = watching(), store.stopped_itself()
+    alive, why = watching(), history.stopped_itself()
     if not alive:
         kind, text = ("off", "Not running, though it is switched on. macOS should start it again within a minute") if on else ("off", "Not switched on")
     elif said.get("kind") == "running":
@@ -243,7 +244,7 @@ def ended(result):
         ask = next((s["question"]["ask"] for s in sections.values() if not s.get("back") and s["question"]["ask"]), "")
         return f"{title}: {groups.tally(sections)}", ask
     if result.get("round"):
-        came = store.last_results().get(task, {}).get("came")
+        came = history.last_results().get(task, {}).get("came")
         return f"The follow-up of {task} {say.told('done' if report else result['status'])}", (say.came(came) if report and came else result.get("error") or "")
     return f"{task} {say.told(result['status'])}", (report.get("question") or {}).get("ask") or report.get("built") or result.get("error") or ""
 
@@ -283,7 +284,7 @@ def on():
         raise store.Refused(f"{missing[0]} isn't on your PATH, and tasks need it")
     kept = {k: os.environ[k] for k in ("PATH", "AUTOPILOT_HOME", "AUTOPILOT_CLAUDE") if k in os.environ}
     AGENTS.mkdir(parents=True, exist_ok=True)
-    if store.lately() is None:
+    if history.lately() is None:
         store.append({"type": "on"})
     for name, label in NAMES.items():
         unload(name)
@@ -304,13 +305,13 @@ def off():
     for name, label in NAMES.items():
         unload(name)
         (AGENTS / f"{label}.plist").unlink(missing_ok=True)
-    if store.lately() is not None:
+    if history.lately() is not None:
         store.append({"type": "off"})
     STATUS.unlink(missing_ok=True)  # or the next `on` would tell of every result in between
     held = store.controls()["held"]
     store.set_controls(held=False)  # or the next `on` would start nothing
-    now, waits = store.running(store.load_config()), [t for t in store.paused() if (store.QUEUE / f"{t}.toml").exists()]
-    said = f"{now['task']} is still running, and ends or pauses by itself." if now else "Nothing is running."
+    now, waits = history.running(store.load_config()), [t for t in history.paused() if (store.QUEUE / f"{t}.toml").exists()]
+    said = " ".join(f"{c['task']} is still running, and ends or pauses by itself." for c in now) or "Nothing is running."
     return {"on": False, "now": said + (f" Still paused: {', '.join(waits)}." if waits else "")} | (
         {"switch": "It was switched off on the page. That is cleared too, so the next `on` starts tasks again."} if held else {})
 
@@ -320,5 +321,5 @@ def off():
 def switch(auto):
     """Whether it starts tasks by itself. The one that runs goes on either way."""
     store.set_controls(held=not auto)
-    if auto and store.stopped_itself():
-        store.go_on()
+    if auto and history.stopped_itself():
+        history.go_on()

@@ -12,10 +12,13 @@ import decisions
 import look
 import merging
 import say
+import history
 import store
 import taskfile
 import tasks
-from data import about, answers, choices, editable, marks, name, stamp
+from common import name
+from data import answers, choices, marks
+from queued import about, editable, stamp
 
 
 def open_task(task_id):
@@ -92,16 +95,20 @@ def set_order(names):
     return change(tasks.order, names=[n for n in names if n in here])
 
 
+def still_running(claim):
+    return f"{name(claim['task'], claim['repo'])} is still running. Only one task runs at a time."
+
+
 def run_now(task_id):
     """Starts the task in a process of its own, which outlives this page. Returns once it has started."""
     config = store.load_config()
-    if now := store.running(config):
-        return f"{name(now['task'], now['repo'])} is still running. Only one task runs at a time."
+    if now := history.running(config):
+        return still_running(now[0])
     with tempfile.TemporaryFile("w+") as said:
         started = subprocess.Popen([sys.executable, store.ROOT / "autopilot.py", "run", "--", task_id], start_new_session=True,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=said)
         while started.poll() is None:
-            if (now := store.running(config)) and now["task"] == task_id:
+            if history.running_task(config, task_id):
                 break
             time.sleep(0.2)
         answers["/queue"].forget()
@@ -125,13 +132,13 @@ def decide(sent):
 def send(sent):
     """Sends the changes to the task's session, and starts them if the owner wants them made `now`."""
     task = sent["task"]
-    if sent["now"] and (now := store.running(store.load_config())):
-        return f"{name(now['task'], now['repo'])} is still running. Only one task runs at a time."
+    if sent["now"] and (now := history.running(store.load_config())):
+        return still_running(now[0])
     if problem := change(decisions.send, task=task, session=sent["session"], asked=sent["asked"]):
         return problem
     if not sent["now"] or not (problem := run_now(task)):
         return None
-    follows = store.sent().get(task)
+    follows = history.sent().get(task)
     if follows and not follows["began"]:  # nothing came of it, so nothing is left waiting that the owner didn't queue
         change(decisions.take_back, task=task)
     return problem
@@ -150,7 +157,7 @@ def merge(sent):
 
 def leave(task_id):
     """Puts away a result that is only a report, once the owner has read it."""
-    result = store.last_results().get(task_id)
+    result = history.last_results().get(task_id)
     if not result or not result.get("only_report"):
         return "There is no report of that task to put away."
     if not any(e["session"] == result["session"] for e in store.events("leave")):
@@ -167,9 +174,9 @@ def press(button, *args):
 
 def pause(task_id, yes):
     """Asks the running task to pause until the owner runs it again, or takes that back."""
-    now = store.running(store.load_config())
+    now = history.running_task(store.load_config(), task_id)
     answers["/queue"].forget()
-    if not now or now["task"] != task_id:
+    if not now:
         return "That task isn't running any more."
     file = store.asked(now["session"])
     if yes:

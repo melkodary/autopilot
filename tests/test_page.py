@@ -261,6 +261,7 @@ print(got, len(made), slow.get())"""
         now = running[1]["running"]
         self.assertEqual((now["id"], now["name"], now["repo"], now["led"], now["task"]),
                          ("one-c", "C", "one", "Opus, high effort", "Build it."))
+        self.assertEqual((running[1]["runs"], now["session"]), ([now], self.ledger("claim")[-1]["session"]))
         os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
         end = time.time() + 20
         while not self.ledger():
@@ -327,11 +328,11 @@ print(got, len(made), slow.get())"""
                 return json.loads(r.read())[0]["headline"]
         self.old_night("n", "x")
         self.assertEqual(headline(), "Nothing ran")
-        data = (copy / "page/data.py").read_text()
-        (copy / "page/data.py").write_text(data + "\ndef half(")
+        nights = (copy / "page/nights.py").read_text()
+        (copy / "page/nights.py").write_text(nights + "\ndef half(")
         time.sleep(3.5)
         self.assertEqual(headline(), "Nothing ran")  # a broken edit is waited out
-        (copy / "page/data.py").write_text(data.replace("nothing ran", "all quiet"))
+        (copy / "page/nights.py").write_text(nights.replace("nothing ran", "all quiet"))
         self.assertIn("starting again", p.stdout.readline())
         self.assertIn("Autopilot is at", p.stdout.readline())
         self.assertEqual(headline(), "All quiet")

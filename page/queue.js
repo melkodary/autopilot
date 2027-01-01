@@ -28,12 +28,9 @@ export function reveal(kind, address) {
 export const blank = () => panel('wide', el('p', {className: 'soft body'}, 'Reading the queue\u2026'),
   el('ul', {className: 'lines blank', ariaHidden: 'true'}, [55, 40, 65, 48].map(wide => el('li', {className: 'line'}, el('i', {style: 'width:64px'}), el('i', {style: `width:${wide}%`})))))
 
-export function runningPanel() {
-  const t = queue.running
-  return t && panel('wide row running', chip(t.pausing ? 'Pausing' : 'Running', 'green'),
-    el('span', {className: 'named'}, link(`row-${t.id}`, taskAt(t.id), {className: 'big'}, t.name), tag(t.type)),
-    el('span', {className: 'mono small soft'}, `${since(t.from)} \u00b7 ${t.repo}`), pauseButton(t), refusal(t.id))
-}
+export const runningPanels = list => list.map(t => panel('wide row running', chip(t.pausing ? 'Pausing' : 'Running', 'green'),
+  el('span', {className: 'named'}, link(`row-${t.id}`, taskAt(t.id), {className: 'big'}, t.name), tag(t.type)),
+  el('span', {className: 'mono small soft'}, `${since(t.from)} \u00b7 ${t.repo}`), pauseButton(t), refusal(t.id)))
 
 const SHORT = {'To read': 'Its answer', Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
 const review = n => n.left.length ? 'Left for you' : n.sent?.failed ? 'Changes not made' : n.came ? 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
@@ -77,7 +74,7 @@ export function queueScreen() {
   const found = Object.fromEntries(Object.entries(groups).map(([kind, list]) => [kind, list.filter(match)])), half = found.paused.length && found.waiting.length ? '' : 'wide'
   const none = !Object.values(found).flat().length
   return screen([title(size ? `${size} ${size === 1 ? 'task' : 'tasks'} in the queue` : 'No task is in line', 'wide'), search,
-    found.running.length ? runningPanel() : null,
+    runningPanels(found.running),
     group('needs', 'Needs you', found.needs, 'alert wide'),
     group('next', 'Next', found.next) || (filtered() ? null : panel('wide', el('div', {className: 'head'}, el('h2', {id: 'group-next', tabIndex: -1}, 'Next')), el('p', {className: 'body'}, 'Nothing is ready to run.'))),
     group('paused', 'Paused', found.paused, half), group('waiting', 'Waiting', found.waiting, half), group('done', 'Recently done', found.done),
