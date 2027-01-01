@@ -3,6 +3,6 @@ import {typedWords} from './decisions.js'
 import {typed} from './form.js'
 import {changes} from './settings.js'
 
-export const unsent = () => typed() || typedWords() || changes().length > 0
+const unsent = () => typed() || typedWords() || changes().length > 0
 
 addEventListener('beforeunload', e => { if (unsent()) e.preventDefault() })

@@ -77,6 +77,15 @@ export const upper = text => text && text[0].toUpperCase() + text.slice(1)
 
 export const STOPPED = 'The page isn\u2019t running any more. Start it again, then try once more.'
 
+// Reads from the server. A lost connection is tried again for some seconds: the page may just be starting again after an update.
+export async function read(path, patience = 15000) {
+  const end = Date.now() + patience
+  for (;;) {
+    try { return await fetch(path) } catch (err) { if (Date.now() >= end) throw err }
+    await new Promise(done => setTimeout(done, 1000))
+  }
+}
+
 export async function post(path, body, done = () => {}) {  // why it was refused, or nothing
   try {
     const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}), said = await r.text()
