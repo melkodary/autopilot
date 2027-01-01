@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 import always
+import asking
 import decisions
 import github
 import history
@@ -16,8 +17,9 @@ from queued import queue, saved_queue
 from usage import usage
 
 
-def marks():
-    """{session: {number: what the owner thinks of that decision}}. A change that is in a new task is marked "task",
+def marks(only=None):
+    """{session: {number: what the owner thinks of that decision}}, or `only` of this one. What was asked about it is its
+    `thread`. A change that is in a new task is marked "task",
     and says which one that is and whether it is done. One that a follow-up was sent is "changed" or "not" after it."""
     config, results, ended = store.load_config(), history.last_results(), decisions.outcomes()
 
@@ -27,8 +29,12 @@ def marks():
             return d
         done = d["task"] in results and results[d["task"]]["status"] == "done"
         return d | {"task": {"id": d["task"], "name": called(config, d["task"]), "done": done}}
-    kept = {f.stem: decisions.read(f.stem) for f in decisions.FOLDER.glob("*.json")}
-    return {session: {n: shown(session, n, all) for n in all} for session, all in kept.items()}
+    kept = {f.stem: decisions.read(f.stem) for f in decisions.FOLDER.glob("*.json") if only in (None, f.stem)}
+    found = {session: {n: shown(session, n, all) for n in all} for session, all in kept.items()}
+    for session, all in found.items():
+        for n, thread in asking.threads(session).items():
+            all.setdefault(n, {"mark": "open"})["thread"] = thread
+    return found
 
 
 def check(id):

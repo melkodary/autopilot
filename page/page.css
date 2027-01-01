@@ -178,6 +178,8 @@ div.fold{padding-left:44px}
 .key.on.change{border-color:var(--amber);color:var(--amber)}
 .talk,.ends{border-top:1px solid var(--line)}
 .talk ol{display:flex;flex-direction:column;gap:14px;max-width:74ch}.talk li>b{display:block;font-size:13px;color:var(--soft)}
+.talk>div:empty{display:none}.talk .sug{margin-top:8px}.talk .link{min-height:32px}
+.waits{display:flex;align-items:center;gap:8px;color:var(--soft)}
 .ends{display:flex;justify-content:space-between;gap:12px;padding:10px 16px}
 .send li{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:12px 16px}
 .send li .grow{flex-basis:260px}
