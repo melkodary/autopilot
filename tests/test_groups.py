@@ -62,7 +62,7 @@ class Groups(Base):
 
     def test_a_task_said_done_without_a_commit_says_so(self):
         self.group("a", "b")
-        result = self.ran(a=section(), b=section(no_commit=True))
+        result = self.ran(a=section(), b=section(no_commit=True, commits=["abc"]))
         self.assertEqual({n: s.get("unmarked", False) for n, s in result["report"]["tasks"].items()}, {"a": False, "b": True})
         self.assertEqual(result["status"], "done")
 
@@ -202,7 +202,7 @@ class Groups(Base):
         url = "https://github.com/o/one/pull/3"
         name = self.group("a", "b")["grouped"]
         self.says(a=section(), b=section())
-        result = self.work(PR=url)
+        result = self.call("run", name, PR=url)
         self.git("one", "push", "-q", "origin", result["branch"])
         self.prs({url: [result["branch"], "OPEN", "main"]})
         about = f"merging.about(store.load_config(), {name!r})"
@@ -275,3 +275,20 @@ class Groups(Base):
         self.assertIn("In d: ", result["misfit"])
         self.assertIn("also changed code.py", result["misfit"])
         self.assertNotIn("In e: ", result["misfit"])
+
+    def test_a_group_that_only_answers_is_read_and_holds_nothing(self):
+        self.add("cu")
+        self.add("bu", type="build")
+        name = self.group("cu", "bu")["grouped"]
+        result = self.ran("blocked", name, cu=section(no_commit=True), bu=section("blocked", "Which?"))
+        self.assertTrue(result["only_report"])
+        self.assertFalse(result["report"]["tasks"]["cu"].get("unmarked"))
+        self.assertEqual(self.ui("__import__('store').last_results()['bu']['task_type']"), "build")
+        self.assertEqual(self.ui("__import__('store').last_results()['cu']['only_report']"), True)
+
+    def test_a_task_after_one_done_in_a_group_can_stack(self):
+        self.group("a", "b")
+        self.ran(a=section(), b=section())
+        config = json.loads((self.home / "config.json").read_text())
+        (self.home / "config.json").write_text(json.dumps(config | {"features": {"stack_by_default": True}}))
+        self.assertTrue(self.add("next", "--after", "a")["stack"])

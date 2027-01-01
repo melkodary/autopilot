@@ -29,16 +29,20 @@ def look(repo, task, result):
 
 def look_group(repo, task, result):
     """The same for a group, where each task is judged by its own commits, not by the whole PR."""
+    sections = result["report"]["tasks"]
+    ran = [m for m in task["group"] if (sections.get(m["id"]) or {}).get("status") in ("done", "partial")]
     try:
-        if all(m.get("type") == "custom" for m in task["group"]) and not result["pr"] and not has_commits(repo, result):
+        # A task that was left out asks its own question, so only what ran counts here.
+        if ran and all(m.get("type") == "custom" for m in ran) and not result["pr"] and not has_commits(repo, result):
             return {"only_report": True}
+        judged = [m for m in ran if sections[m["id"]]["status"] == "done" and m.get("type") in ("build", "spec", "research")]
+        if judged and not result["pr"] and not shell.git(repo, "remote", "get-url", "origin")[0]:
+            return {"misfit": "These tasks should end in a PR. When the group finished, it had none."}
         of_task, found = groups.changed(repo, start_of(repo, result), result["branch"]), []
-        for m in task["group"]:
-            section = result["report"]["tasks"].get(m["id"]) or {}
-            kind, changes = m.get("type"), of_task.get(m["id"])
+        for m in judged:
             # One with no commits at all is marked as that already.
-            if section.get("status") == "done" and kind in ("build", "spec", "research") and changes:
-                if said := judge(kind, section.get("file"), changes):
+            if changes := of_task.get(m["id"]):
+                if said := judge(m["type"], sections[m["id"]].get("file"), changes):
                     found.append(f"In {m['id']}: {said}")
     except (RuntimeError, OSError):
         return {}

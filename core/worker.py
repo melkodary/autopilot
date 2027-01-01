@@ -101,7 +101,7 @@ def tidy_up(config):
                 file.unlink(missing_ok=True)
             cwd = Path(config["root"]) / claim["repo"]
             branch = own_branch(cwd, claim["branch"], None)
-            store.append({"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group") if k in claim},
+            store.append({"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types") if k in claim},
                     **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
                        else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
                     "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
@@ -412,6 +412,7 @@ def run_task(config, run, task):
         same["round"] = sent["round"]
     if task["group"]:
         same["group"] = {m["id"]: m["version"] for m in task["group"]}
+        same["types"] = {m["id"]: m.get("type") or "" for m in task["group"]}
     broke, before, begun = None, going_on["seconds"] if going_on else 0, time.monotonic()
     claim = {"type": "claim", "run": run, "branch": branch, "pid": os.getpid(), **same, "model": task["model"], "effort": task["effort"], "seconds": before}
     if sent:
@@ -440,7 +441,7 @@ def run_task(config, run, task):
         branch, pr = sent["branch"], sent["pr"] or pr
     if grouped:
         try:
-            groups.check_commits(cwd, task["base"]["head"] if task["base"] else github.main_ref(cwd), branch, report)
+            groups.check_commits(cwd, task["base"]["head"] if task["base"] else github.main_ref(cwd), branch, report, same["types"])
         except (RuntimeError, OSError) as err:  # only a hint for the owner
             print(f"can't look at its commits: {err!r}", file=sys.stderr)
     result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,

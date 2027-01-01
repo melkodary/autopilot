@@ -153,7 +153,7 @@ def nights():
 def group_sections(event, result):
     """A section for each task of a group's run, as the page shows it. `event` is its claim or result."""
     found = (result.get("report") or {}).get("tasks") or {}
-    return [{"id": task, "name": name(task, event["repo"]), "word": "Back in line" if s.get("back") else say.label(s["status"]),
+    return [{"id": task, "name": name(task, event["repo"]), "type": event.get("types", {}).get(task, ""), "word": "Back in line" if s.get("back") else say.label(s["status"]),
              # Nothing of a blocked one is in the PR, whatever the worker listed.
              "built": s.get("built") or "", "changes": [] if s["status"] == "blocked" else s.get("changes") or [],
              "commits": [] if s["status"] == "blocked" else s.get("commits") or [],

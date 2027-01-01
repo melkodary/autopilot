@@ -10,7 +10,8 @@ hold for each of them.
   it has to know, and everything under "For all of them". Wait for it, and never end your turn while it runs.
 - **Each task has its type**, and the rules of each type are in your brief. Where they say "the PR", "change nothing
   else" or `file`, read that for a task as its own commits and its own section.
-- **Each task has at least one commit, and no commit holds work of two tasks.** A later fix is one more commit. The
+- **Each task has at least one commit, and no commit holds work of two tasks.** Only a custom task that asks for just
+  an answer has none. A later fix is one more commit. The
   message of each ends with the line `Autopilot-Task: <the task's name>`, so that it can be found, also on `main`.
 - **Push after each task.** If the run is cut off, the next attempt finds the finished tasks on the branch.
 - **A blocked task is left out**: none of its changes stay on the branch. Work worth keeping goes on a branch of its

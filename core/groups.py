@@ -53,16 +53,20 @@ def changed(repo, ref, branch):
         for name in TRAILER.findall(message):
             paths = found.setdefault(name, {})
             for how, path in (line.split("\t", 1) for line in files.splitlines() if "\t" in line):
-                if not (paths.get(path) == "added" and how == "M"):  # a later fix of a new file leaves it new
+                if paths.get(path) == "added" and how == "D":  # its own draft, which is not in the PR
+                    del paths[path]
+                elif not (paths.get(path) == "added" and how == "M"):  # a later fix of a new file leaves it new
                     paths[path] = words.get(how, "modified")
     return {name: [(how, path) for path, how in paths.items()] for name, paths in found.items()}
 
 
-def check_commits(repo, ref, branch, report):
-    """A task that is done has a commit of its own. If not, its section says so, and the status stays."""
+def check_commits(repo, ref, branch, report, types):
+    """A task that is done has a commit of its own. If not, its section says so, and the status stays. A custom task
+    that lists no commit only had an answer to give. `types` is {task: its type}."""
     there = marked(repo, ref, branch)
     for name, s in report["tasks"].items():
-        if s["status"] == "done" and name not in there:
+        answer = types.get(name) in ("", "custom") and not s.get("commits")
+        if s["status"] == "done" and name not in there and not answer:
             s["unmarked"] = True
 
 

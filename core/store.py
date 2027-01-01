@@ -129,6 +129,9 @@ def of_group(e, name, section):
         "task": name, "of": e["task"], "version": e["group"][name], "status": section["status"], "error": None,
         "report": own | {"status": section["status"], "built": section.get("built") or "", "question": section.get("question") or {},
                          "checks": report.get("checks") or [], "split": report.get("split"), "noticed": []}}
+    found["task_type"] = e.get("types", {}).get(name, "")
+    if e.get("only_report") and not blocked:
+        found["only_report"] = True
     if blocked:
         found |= {"branch": section.get("branch") or "", "pr": None, "head": None, "base": None}
     return found
@@ -151,7 +154,7 @@ def whole(before, e, wanted):
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
     kept = {k: before[k] for k in ("misfit", "only_report") if k in before}  # said of the task, when it finished
-    grouped = {"group": before["group"]} if "group" in before else {}
+    grouped = {k: before[k] for k in ("group", "types") if k in before}
     sections = {"tasks": before["report"]["tasks"]} if "tasks" in (before.get("report") or {}) else {}
     return e | kept | grouped | {"status": before["status"], "report": e["report"] | sections | {"decisions": decided + new},
                 "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)}}

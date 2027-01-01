@@ -171,7 +171,8 @@ def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=No
     if after:
         data["after"] = after
         if stack is None:  # not said, so as the owner set it. Only a task in the same repo leaves a branch to start from
-            repos = {e["task"]: e["repo"] for e in store.events("claim")} | {t["id"]: t["repo"] for t in taskfile.load_tasks(config)}
+            claims = store.events("claim")
+            repos = {n: e["repo"] for e in claims for n in (e["task"], *e.get("group", {}))} | {t["id"]: t["repo"] for t in taskfile.load_tasks(config)}
             stack = config["features"]["stack_by_default"] and repo in {repos.get(a) for a in after}
         if stack:
             data["stack"] = True
