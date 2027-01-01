@@ -3,7 +3,7 @@ import {came, editAt, go, here, taskAt} from './address.js'
 import {changed, checking, edited, load, marks, queue, trouble} from './data.js'
 import {draw} from './deck.js'
 import {$, el, icon, link, post, reading, say, title, upper, wrong} from './dom.js'
-import {find, nextList} from './side.js'
+import {find, member, nextList} from './side.js'
 import {NO_TYPE, TYPES} from './types.js'
 
 let adding = null, editing = null, filling = null  // the new task being written, the one edit, and the new task filled in from a finished one
@@ -85,6 +85,7 @@ function chosen(f) {
 }
 
 function follow(f, name) {  // something was typed or chosen
+  if (f.group) return draw()
   if (!name) suggestName(f)
   offerStack(f)
   chosen(f)
@@ -92,7 +93,7 @@ function follow(f, name) {  // something was typed or chosen
 }
 
 function make(id, from) {
-  const f = {id, from, base: null, named: false, sending: false}, at = k => `f-${k}`
+  const f = {id, from, group: !!queue.edit[id]?.group, base: null, named: false, sending: false}, at = k => `f-${k}`
   const field = (k, label, input, ...more) => el('div', {className: 'field'}, el('label', {htmlFor: at(k)}, label), input, more)
   const select = (k, props) => el('select', {id: at(k), name: k, ...props})
   f.taskLabel = el('label', {htmlFor: at('task')})
@@ -109,12 +110,11 @@ function make(id, from) {
   f.send = el('button', {className: 'act', id: 'f-send'}, id ? 'Save' : 'Add to the queue')
   f.said = el('span', {className: 'said'})
   // The types are cards at the top. Then what the task is, and folded under it when and how it runs.
-  f.form = el('form', {className: 'stack', style: 'gap:16px', onsubmit: e => { e.preventDefault(); submit(f) }, oninput: e => {
-    const name = e.target.name === 'name'
-    if (name) f.named = e.target.value !== ''
-    follow(f, name)
-  }},
-    f.news,
+  const parts = f.group ? el('div', {className: 'panel body stack fields'},
+    field('task', 'What holds for all of them', el('textarea', {id: at('task'), name: 'task', rows: 3, 'aria-describedby': 'h-task', dir: 'auto'}),
+      el('span', {className: 'small soft', id: 'h-task'}, 'Optional, such as \u201cThey all change the same menu, so look at it as a whole.\u201d Each task keeps its own text.')),
+    el('div', {className: 'some'}, field('model', 'Model', select('model')), field('effort', 'Effort', select('effort'))),
+    el('p', {className: 'small soft'}, 'The model and the effort are for the worker that leads them.')) : [
     el('fieldset', {}, el('legend', {className: 'sr'}, 'What kind of task'), el('div', {className: 'types'}, Object.entries(TYPES).map(([key, type]) => el('label', {className: 'type'},
       el('input', {type: 'radio', name: 'type', value: key, id: at(`type-${key}`)}), el('span', {className: `tag ${key}`}, icon(key), type.name), el('span', {className: 'small soft'}, type.gives)))), f.unset),
     el('div', {className: 'panel body stack fields'},
@@ -124,8 +124,14 @@ function make(id, from) {
     el('details', {className: 'panel when'}, el('summary', {className: 'fold', id: 'f-when'}, icon('go', 'turn'), el('span', {className: 'grow'}, 'When and how it runs'), f.said),
       el('div', {className: 'inside'},
         el('div', {className: 'some'}, field('after', 'Run after', select('after', {'aria-describedby': 'h-after'}), f.waits), field('model', 'Model', select('model')), field('effort', 'Effort', select('effort'))),
-        f.stack)),
-    id ? el('p', {className: 'small soft'}, 'A change gives the task a fresh start, also when it was stuck.') : null,
+        f.stack))]
+  f.form = el('form', {className: 'stack', style: 'gap:16px', onsubmit: e => { e.preventDefault(); submit(f) }, oninput: e => {
+    const name = e.target.name === 'name'
+    if (name) f.named = e.target.value !== ''
+    follow(f, name)
+  }},
+    f.news, parts,
+    id ? el('p', {className: 'small soft'}, f.group ? 'A change gives the group a fresh start, also when it was stuck.' : queue.inside?.[id] ? 'A change gives its whole group a fresh start, also when that was stuck.' : 'A change gives the task a fresh start, also when it was stuck.') : null,
     f.problem,
     el('div', {className: 'row'}, f.send, el('button', {type: 'button', className: 'key', id: 'f-discard', onclick: () => {
       if (id) editing = null
@@ -141,10 +147,11 @@ function make(id, from) {
 function renew(f) {
   const q = queue.form, task = f.id && queue.edit[f.id], given = f.from?.give(), title = list => list.map(x => [x, upper(x)])
   if (!f.id) choices(f, 'repo', q.repos.map(r => [r, r]))
-  choices(f, 'after', [['', 'Nothing, run it when it\u2019s next'], ...q.earlier.filter(t => t.id !== f.id).map(t => [t.id, t.name])])
-  choices(f, 'model', title(task && !q.models.includes(task.model) ? [...q.models, task.model] : q.models))
-  choices(f, 'effort', title(q.efforts))
-  const {name, repo, stamp, changes, ...values} = f.id ? task || {} : {stamp: JSON.stringify(f.from ? given : [q.repos[0], q.chosen, q.stack]), type: '', task: '', sources: '', after: '', stack: q.stack, model: q.chosen.model, effort: q.chosen.effort, ...given}
+  if (!f.group) choices(f, 'after', [['', 'Nothing, run it when it\u2019s next'], ...q.earlier.filter(t => t.id !== f.id).map(t => [t.id, t.name])])
+  const best = k => f.group ? [['', `The ${k === 'model' ? 'strongest' : 'highest'} of its tasks${task?.best ? `, now ${upper(task.best[k])}` : ''}`]] : []
+  choices(f, 'model', [...best('model'), ...title(task?.model && !q.models.includes(task.model) ? [...q.models, task.model] : q.models)])
+  choices(f, 'effort', [...best('effort'), ...title(q.efforts)])
+  const {name, repo, stamp, changes, group, best: _, ...values} = f.id ? task || {} : {stamp: JSON.stringify(f.from ? given : [q.repos[0], q.chosen, q.stack]), type: '', task: '', sources: '', after: '', stack: q.stack, model: q.chosen.model, effort: q.chosen.effort, ...given}
   const anew = f.id || f.from ? (task || given) && (!f.base || !touched(f).length) : true
   if (anew && stamp !== f.stamp) {
     fill(f, f.id ? values : {repo: repo || q.repos[0], name: name || '', ...values})
@@ -176,6 +183,7 @@ function renew(f) {
   } else {
     f.place.textContent = read(f, 'after') ? 'It waits for that task before it gets a place in line.' : `It would be about number ${queue.tonight.length + 1} in line.`
   }
+  if (f.group) return
   offerStack(f)
   ask(f)
   chosen(f)
@@ -211,7 +219,7 @@ async function submit(f) {
 
 export function formScreen(id, from) {
   shown = null
-  const task = id && find(id)?.t, name = task?.name || queue?.edit[id]?.name || 'A task'
+  const task = id && (find(id)?.t || member(id)?.m), name = task?.name || queue?.edit[id]?.name || 'A task'
   const trail = id ? [['Queue', '#queue'], [name, taskAt(id)], ['Edit', here]] : [['Add a task', from ? here : '#add']]
   const screen = main => ({trail, main, side: [nextList(id)]})
   if (!queue) return screen(trouble ? wrong('The queue can\u2019t be read now, and a task can\u2019t be written without it.') : reading(id ? 'Edit a task' : 'Add a task', 'Reading the queue\u2026'))

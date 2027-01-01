@@ -5,7 +5,7 @@ the results of autopilot's own tasks. Not built yet. Open the [mockups](mockups/
 browser: the screen, and the overview with what is new on it. The mockups are the reference for the look,
 and this spec for the behaviour.
 
-It is built on two others: [task types](2026-12-31-task-types-design.md), for the type `build` and the
+It is built on two others: [task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md), for the type `build` and the
 step after a merge, and [the console](2027-01-01-console-design.md), for the menu and the look.
 
 ## Assumed, for you to check

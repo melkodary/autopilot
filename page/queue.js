@@ -3,13 +3,14 @@ import {checking, countdown, nights, program, queue, running, trouble, upNext} f
 import {taskAt} from './address.js'
 import {draw} from './deck.js'
 import {$, HOW_TO_ADD, ago, chip, clock, count, date, el, icon, label, link, panel, put, reading, several, since, title, upper, wrong} from './dom.js'
+import {aboutGroups, choosing, groupBar, groupButton, tickRow} from './group.js'
 import {grip} from './move.js'
 import {under, word} from './onward.js'
 import {quickPanel} from './quick.js'
 import {rows} from './side.js'
 import {roomPanel} from './room.js'
 import {pauseButton, refusal, starting} from './task.js'
-import {tag} from './types.js'
+import {kindTag} from './types.js'
 import {row} from './unfold.js'
 
 let repo = ''  // what the list is filtered by, with what is in the search field
@@ -19,7 +20,9 @@ const repos = el('div', {className: 'row', role: 'group', ariaLabel: 'Show one r
 const filtered = () => !!(repo || words.value)
 const match = t => (!repo || t.repo === repo) && t.name.toLowerCase().includes(words.value.trim().toLowerCase())
 const inLine = groups => [...groups.running, ...groups.paused, ...groups.next, ...groups.waiting]
-const cut = (kind, list) => LIMIT[kind] && !all[kind] && list.length > LIMIT[kind] + 2  // never hides just one or two
+const cut = (kind, list) => (!choosing() || kind === 'ready') && LIMIT[kind] && !all[kind] && list.length > LIMIT[kind] + 2  // never hides just one or two
+
+export const unfilter = () => { repo = words.value = '' }
 
 // Makes sure that a group, or the task at this address, isn't hidden.
 export function reveal(kind, address) {
@@ -41,7 +44,7 @@ function known(t) {
     fact('Subagents', run?.agents?.length ? `${run.agents.length} started` : ''), fact('Cost so far', run?.cost))
 }
 // The one that runs alone is the largest thing on the overview, with its text and what is known of the run.
-const largest = t => panel('running', el('div', {className: 'row'}, chip(t.pausing ? 'Pausing' : 'Running', 'green live'), el('span', {className: 'named'}, el('h2', {className: 'big'}, t.name), tag(t.type)),
+const largest = t => panel('running', el('div', {className: 'row'}, chip(t.pausing ? 'Pausing' : 'Running', 'green live'), el('span', {className: 'named'}, el('h2', {className: 'big'}, t.name), kindTag(t)),
   pauseButton(t), link(`row-${t.id}`, taskAt(t.id), {className: 'key'}, 'Open', icon('go')), refusal(t.id)),
 t.task ? el('p', {className: 'soft text clamp', dir: 'auto'}, t.task) : null, known(t))
 // A running task's row has its own Pause, and on the overview what is known of the run.
@@ -76,12 +79,12 @@ const CELLS = {  // what stands before a task's name, under it and after it
 
 function group(kind, name, list) {
   if (!list.length) return null
-  const some = cut(kind, list) ? list.slice(0, LIMIT[kind]) : list, movable = kind === 'next' && queue.tonight.filter(t => !t.changes).length > 1
+  const some = cut(kind, list) ? list.slice(0, LIMIT[kind]) : list, movable = kind === 'next' && queue.tonight.filter(t => !t.changes).length > 1, ticks = choosing() && ['next', 'paused', 'waiting'].includes(kind)
   return panel(`group ${kind === 'needs' ? 'alert' : ''}`, el('div', {className: 'head'}, el('h2', {id: `group-${kind}`, tabIndex: -1}, name), count(list.length),
-      movable ? el('span', {className: 'soft push'}, filtered() ? 'Clear the filter to change the order' : 'Drag to change the order') : null),
+      kind === 'next' ? el('span', {className: 'push'}, el('span', {className: 'soft'}, ticks ? 'Tick the tasks that go together' : !movable ? '' : filtered() ? 'Clear the filter to change the order' : 'Drag to change the order'), groupButton()) : null),
     el(kind === 'next' ? 'ol' : 'ul', {className: 'lines', id: kind === 'next' ? 'tonight' : null}, some.map(t => {
       const [first, under, last] = CELLS[kind](t)
-      return row(kind, t, {first, under, last, grip: movable && !filtered() ? grip(t) : null})
+      return ticks ? tickRow(t, {first, under, last}) : row(kind, t, {first, under, last, grip: movable && !filtered() ? grip(t) : null})
     })),
     some.length < list.length ? el('p', {className: 'head'}, el('button', {className: 'link', id: `all-${kind}`, onclick: () => {
       all[kind] = true
@@ -91,7 +94,7 @@ function group(kind, name, list) {
 }
 
 export function queueScreen() {
-  const screen = main => ({trail: [['Queue', '#queue']], main, side: [quickPanel(), roomPanel()]})
+  const screen = main => ({trail: [['Queue', '#queue']], main, side: [choosing() ? aboutGroups() : quickPanel(), roomPanel()]})
   if (!queue) return screen(checking() ? [title('Queue'), blank()] : wrong(trouble ? 'The queue can\u2019t be read now.' : 'There is no queue.'))
   const groups = rows(queue), size = inLine(groups).length, everything = Object.values(groups).flat()
   if (!everything.length) return screen(reading('The queue is empty', HOW_TO_ADD))
@@ -103,7 +106,7 @@ export function queueScreen() {
   return screen([top, repos, el('p', {className: 'soft'}, size ? `${several(size, 'task')} in line` : 'No task is in line', groups.needs.length ? `, and ${groups.needs.length} ${groups.needs.length === 1 ? 'needs' : 'need'} you.` : '.'),
     runningPanel(found.running),
     group('needs', 'Needs you', found.needs),
-    group('next', 'Next', found.next) || (filtered() ? null : panel('', el('div', {className: 'head'}, el('h2', {id: 'group-next', tabIndex: -1}, 'Next')), el('p', {className: 'body'}, 'Nothing is ready to run.'))),
+    group('next', 'Next', found.next) || (filtered() ? null : panel('', el('div', {className: 'head'}, el('h2', {id: 'group-next', tabIndex: -1}, 'Next'), el('span', {className: 'push'}, groupButton())), el('p', {className: 'body'}, 'Nothing is ready to run.'))),
     group('paused', 'Paused', found.paused), group('waiting', 'Waiting', found.waiting), group('ready', 'Ready to spec or build', found.ready), group('done', 'Recently done', found.done),
-    none ? panel('body stack', el('p', {}, 'No task matches.'), el('div', {}, el('button', {className: 'key', id: 'clear', onclick: () => { repo = words.value = ''; draw(); words.focus() }}, 'Clear the filter'))) : null])
+    none ? panel('body stack', el('p', {}, 'No task matches.'), el('div', {}, el('button', {className: 'key', id: 'clear', onclick: () => { repo = words.value = ''; draw(); words.focus() }}, 'Clear the filter'))) : null, groupBar()])
 }

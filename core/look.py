@@ -51,11 +51,16 @@ def look(config):
     """Every task, with its `state`. One that is ready, or waits only for the owner's reviews, is `able` to run
     when they ask for it. So is a paused one, which has its last result as `paused`. It goes on by itself, unless
     the owner paused it."""
+    return survey(config).tasks
+
+
+def survey(config):
+    """The same, with what else this look found."""
     with github.reading():
         seen = Look(config)
         for t in seen.tasks:
             t["state"] = seen.state(t)
-        return seen.tasks
+        return seen
 
 
 class Look:
@@ -123,8 +128,7 @@ class Look:
         absent = self.absent(self.root / t["repo"], ref, [s for s in t["sources"] if not taskfile.LINK.fullmatch(s)])
         missing = waits(f"waits for {', '.join(absent)} to reach main")
         if "members" in t:
-            t["held_by"] = [(m["id"], a) for m in t["members"] for a in m["after"]
-                            if a in t["after"] and not self.is_merged(a) and not (a in t["stacks"] and self.last.get(a, {}).get("pr"))]
+            t["held_by"] = self.held_by(t)
         if absent and not t["stacks"]:  # else the PR it starts from may have them
             return missing
         if found := self.ended(t, tries):
@@ -140,6 +144,11 @@ class Look:
             return missing
         t["able"] = True
         return self.too_many_reviews(t) or State(Kind.READY, "ready")
+
+    def held_by(self, group):
+        """What its tasks wait for outside it: [(the task, what it waits for)]."""
+        return [(m["id"], a) for m in group["members"] for a in m["after"]
+                if a in group["after"] and not self.is_merged(a) and not (a in group["stacks"] and self.last.get(a, {}).get("pr"))]
 
     def add_history(self, t):
         """Its version, and what it was doing if it is paused."""

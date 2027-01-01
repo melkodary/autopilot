@@ -3,7 +3,7 @@ import {taskAt} from './address.js'
 import {draw} from './deck.js'
 import {$, el, icon, keep} from './dom.js'
 import {forgetRefusals, front} from './task.js'
-import {tag} from './types.js'
+import {kindTag} from './types.js'
 
 let unfolded = keep('unfolded')  // the id of its task
 
@@ -21,11 +21,13 @@ function toggle(id) {
 // Beside a name: the repo, and how long ago it asked, how long it runs, or when it starts.
 const meta = (t, last) => el('span', {className: 'meta'}, el('span', {className: 'mono repo'}, t.repo || 'Unknown repo'), el('span', {className: 'mono last'}, last || ''))
 
+// What a row says: `first` before its name, `under` under it and `last` after it.
+export const face = (t, {first, under, last}) => [first, el('span', {className: 'grow'}, el('span', {className: 'name'}, el('b', {}, t.name), kindTag(t)), under ? el('span', {className: 'under small soft'}, under) : null), meta(t, last)]
+
 // `first` stands before the name, `under` under it and `last` after it. `grip` moves the row, and `after` is what stays beside it.
 export function row(kind, t, {first, under, last, grip, after, more, className = ''}) {
   const open = unfolded === t.id
   return el('li', {className: [grip ? 'movable' : '', className].join(' ').trim(), 'data-to': taskAt(t.id)}, el('div', {className: 'held'}, grip,
-    el('button', {className: 'line', id: `row-${t.id}`, ariaExpanded: String(open), onclick: () => toggle(t.id)}, icon('go', 'turn'), first,
-      el('span', {className: 'grow'}, el('span', {className: 'name'}, el('b', {}, t.name), tag(t.type)), under ? el('span', {className: 'under small soft'}, under) : null), meta(t, last)), after), more,
+    el('button', {className: 'line', id: `row-${t.id}`, ariaExpanded: String(open), onclick: () => toggle(t.id)}, icon('go', 'turn'), face(t, {first, under, last})), after), more,
     open ? el('div', {className: 'front stack', id: `front-${t.id}`}, front(kind, t)) : null)
 }

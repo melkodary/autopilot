@@ -171,7 +171,7 @@ line on the bell, one on `local/bell.json`, and the new line in its list of what
 
 ## Needs
 
-Nothing. It is one PR. If [running next to another task](2026-12-31-run-alongside-design.md) is merged
+Nothing. It is one PR. If [running next to another task](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-run-alongside-design.md) is merged
 first, nothing here changes: each task still has its own row.
 
 ## Where this comes from

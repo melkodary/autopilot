@@ -5,7 +5,7 @@
 states, and dark and light. Queueing, "Undo", adding, editing and removing really work there. The mockups are the
 reference for the look, and this spec for the behaviour.
 
-It needs phase 1 of [task types](2026-12-31-task-types-design.md), which isn't built yet. Without it, a check that finds
+It needs phase 1 of [task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md), which isn't built yet. Without it, a check that finds
 nothing has no PR, counts as merged at once, and its answer is easily missed.
 
 ## Assumed, for you to check
@@ -240,7 +240,7 @@ From how the code works:
   until it has started again, some seconds later.
 - **With the other drafts**: in a [group](2026-12-31-group-tasks-design.md),
   [while you work](2026-12-31-start-while-you-work-design.md) or
-  [next to another task](2026-12-31-run-alongside-design.md), it is a task like any other.
+  [next to another task](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-run-alongside-design.md), it is a task like any other.
 
 ## Agent may decide
 

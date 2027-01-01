@@ -10,7 +10,7 @@ later: what it is, what is already known, and what it would be built on.
 ## Working with a running task
 
 Today you can pause a running task, and nothing else. [The session view](specs/2026-12-31-session-view-design.md)
-would let you watch it, and [decision cards](specs/2026-12-31-decision-cards-design.md) let you ask a
+would let you watch it, and [decision cards](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-decision-cards-design.md) let you ask a
 session questions once it is done. The owner wants the session view first. These three go further, from
 the cheapest to the riskiest, and all of them sit on top of it.
 

@@ -1,8 +1,8 @@
 # A limiter that leaves the owner room to work
 
-Research for [this spec](../specs/2026-12-27-usage-limiter-research.md), done on 30 December 2026 with
+Research for [this spec](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-27-usage-limiter-research.md), done on 30 December 2026 with
 Claude Code 2.1.358. The draft spec that follows from it is
-[here](../specs/2026-12-30-usage-limiter-design.md).
+[here](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-30-usage-limiter-design.md).
 
 ## Recommendation
 

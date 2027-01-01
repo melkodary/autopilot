@@ -1,5 +1,6 @@
 """What autopilot keeps in `local/`: the config, the ledger, the page's switch and the owner's order."""
 import fcntl
+import functools
 import json
 import os
 import threading
@@ -17,6 +18,7 @@ FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"
 ORDER = QUEUE / "order.json"  # the owner's own order. Not in the task files: a changed file is a fresh start.
 CONTROLS = LOCAL / "controls.json"  # whether the owner switched it off on the page
 PAUSES = Path(os.path.abspath(LOCAL / "pause"))  # a file here, named after a session, asks that worker to pause. It says why.
+CHANGE = LOCAL / "change.lock"  # the lock of whoever changes the queue's files
 RUNS, START = LOCAL / "running", LOCAL / "start.lock"  # a file for each run, locked while it is alive, and the lock of whoever starts one
 WATCH, WATCHING = LOCAL / "watch.json", LOCAL / "watch.lock"  # what `watch` says, and its lock
 PORT = 8787
@@ -116,6 +118,27 @@ def take_lock(patience=1.0, path=LEDGER, shared=False):
                 lock.close()
                 return None
             time.sleep(0.05)
+
+
+changing = threading.local()  # whether this thread has CHANGE already
+
+
+def alone(command):
+    """A command that reads the queue's files and then writes them: one at a time, or two at once would lose a change."""
+    @functools.wraps(command)
+    def waits(*args, **options):
+        if getattr(changing, "now", False):  # one of these calls another
+            return command(*args, **options)
+        LOCAL.mkdir(exist_ok=True)
+        if not (lock := take_lock(60, CHANGE)):
+            raise Refused("another change to the queue takes too long. Try it again")
+        with lock:
+            changing.now = True
+            try:
+                return command(*args, **options)
+            finally:
+                changing.now = False
+    return waits
 
 
 def own_lock():

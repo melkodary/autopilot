@@ -82,7 +82,9 @@ def edit_task(form):
     file = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
     if file and stamp(file.read_text()) != form["stamp"]:
         return "The task file has changed since this page read it. What you typed is still in the form."
-    problem = change(tasks.edit, name=form["id"], type=form.get("type") or None, task=form["task"].strip(), model=form["model"], effort=form["effort"],
+    grouped = file and "group" in next((t for t in taskfile.load_tasks(store.load_config()) if t["id"] == form["id"]), {}) or "sources" not in form  # a group's form has none
+    problem = change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"]) if grouped else \
+        change(tasks.edit, name=form["id"], type=form.get("type") or None, task=form["task"].strip(), model=form["model"], effort=form["effort"],
                      sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
                      stack=bool(form.get("stack")))
     if not problem:
@@ -90,6 +92,20 @@ def edit_task(form):
         now = [t for t in taskfile.load_tasks(config) if t["id"] == form["id"] and "text" in t]
         form["answer"] = json.dumps({"edit": editable(config, now).get(form["id"]), "about": about(config, now[0]) if now else {}})
     return problem
+
+
+def group(sent):
+    """Makes one group of these tasks. Its answer is the group's name, for the page to open it."""
+    def make():
+        sent["answer"] = tasks.group(sent["tasks"])["grouped"]
+    return change(make)
+
+
+def arrange(sent):
+    """Its answer is the order that the group's tasks got."""
+    def put():
+        sent["answer"] = json.dumps(tasks.arrange(sent["task"], sent["tasks"])["order"])
+    return change(put)
 
 
 def set_order(names):
@@ -169,7 +185,7 @@ def follow_up(sent, how, **what):
 def merge(sent):
     """Merges the task's PR. Its answer is why main was not pulled after it, or nothing."""
     try:
-        sent["answer"] = merging.merge(store.load_config(), sent["task"], sent["head"], bool(sent["failed"]))
+        sent["answer"] = merging.merge(store.load_config(), sent["task"], sent["head"], bool(sent["failed"]), sent.get("how"))
     except store.Refused as err:
         return str(err)
     finally:
@@ -228,7 +244,7 @@ def save_settings(changes):
 
 
 ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
-           "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/add": add_task,
+           "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
            "/merge": merge, "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

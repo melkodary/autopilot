@@ -7,7 +7,7 @@ Open the [mockups](mockups/2027-01-01-console.html) in a browser: the yellow bar
 switches dark and light. The mockups are the reference for the look, and this spec for the behaviour. Where they
 differ, this spec is right, and each screen's yellow line says where that is.
 
-It follows [the flight deck](2026-12-31-flight-deck-design.md). What that spec says still holds, except
+It follows [the flight deck](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-flight-deck-design.md). What that spec says still holds, except
 what is changed here.
 
 ## Assumed, for you to check
@@ -16,11 +16,11 @@ Riskiest first. The last column says what changes if you disagree.
 
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
-| 1 | A task's type tag only shows for a task that has a type. No task has one until [task types](2026-12-31-task-types-design.md) is built, which is queued. Until then no tag shows | That draft says autopilot never guesses a type from the text | The page guesses from how the text starts, for the three starts the form offers |
+| 1 | A task's type tag only shows for a task that has a type. No task has one until [task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md) is built, which is queued. Until then no tag shows | That draft says autopilot never guesses a type from the text | The page guesses from how the text starts, for the three starts the form offers |
 | 2 | A click on a row of the overview or the queue unfolds it in place. "Open" in the unfolded part goes to the task's screen | You asked for things to unfold, and the mockups show it | A click opens the task's screen, as today, and only the arrow at the row's start unfolds |
 | 3 | A quick control and a mark on a room card save at once, without "Save settings" | A switch that waits for a save bar elsewhere is not quick | They count as changes on the settings screen, and its bar saves them |
 | 4 | The one-line tiles in the side are gone. The menu on the left is always there in their place | Both say where you can go | The tiles stay under the right side's panels |
-| 5 | The chips for one state on the queue, the search in the top, the cost of a night and the night's strip are not built here | The first three are new things, and the strip has [its own spec](2026-12-31-night-timeline-design.md) | Each is a task of its own |
+| 5 | The chips for one state on the queue, the search in the top, the cost of a night and the night's strip are not built here | The first three are new things, and the strip has [its own spec](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-night-timeline-design.md) | Each is a task of its own |
 
 ## Why
 
@@ -141,10 +141,10 @@ stand-in for `AUTOPILOT_CLAUDE`, looked at in a browser on every address of the 
 ## Out of scope
 
 - The search in the top, the chips for one state on the queue, and the cost of a night.
-- The night's strip: [its own spec](2026-12-31-night-timeline-design.md) builds it. A night's screen
+- The night's strip: [its own spec](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-night-timeline-design.md) builds it. A night's screen
   keeps room for it between the summary and the rows.
 - Types themselves: the field, the form's choice and what follows a merge are in
-  [task types](2026-12-31-task-types-design.md). This spec only gives a type its tag.
+  [task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md). This spec only gives a type its tag.
 - Anything new from the server, except what "Agent may decide" allows.
 - The menu's entry "Ideas" and its screen: [their own spec](2027-01-01-ideas-design.md) adds them.
 - The two other looks on the canvas, "Workspace" and "Board".
