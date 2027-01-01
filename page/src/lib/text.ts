@@ -26,3 +26,4 @@ export const listed = (all: string[]) => all.map((x, i) => `${i ? i < all.length
 
 export const HOW_TO_ADD = 'Add a task, or say “queue it” about an idea or a spec in any of your repos.'
 export const STOPPED = 'The page isn’t running any more. Start it again, then try once more.'
+export const SECRETS = 'Known kinds of keys are hidden. Others can still show.'

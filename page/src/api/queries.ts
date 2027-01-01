@@ -216,8 +216,8 @@ export function useMockups(task: string, pr: string | undefined, follow: boolean
 export const useWouldBe = (ids: string[], on: boolean) => useQuery({queryKey: ['would-be', ...ids], enabled: on, retry: false, gcTime: 0,
   queryFn: ({signal}) => read<WouldBe>(query('/would-be', {task: ids}), signal).catch((): WouldBe => ({}))}).data ?? {}
 
-/** What the worker does now. None of it is kept in the browser. */
-export const useLive = (session: string) => useQuery({queryKey: ['live', session], retry: false, gcTime: 0, refetchInterval: 5 * SECOND,
+/** What the worker does now, asked for while that is on the screen (`on`). None of it is kept in the browser. */
+export const useLive = (session: string, on: boolean) => useQuery({queryKey: ['live', session], enabled: on && !!session, retry: false, staleTime: 0, gcTime: 0, refetchInterval: 5 * SECOND,
   // After an update the old server says 404 for some seconds, and then nothing changes.
   queryFn: ({signal}) => read<Live>(query('/live', {session}), signal).catch((err): Live => { if (err instanceof Refused && err.status === 500) return {state: 'unread'}; throw err })}).data ?? null
 

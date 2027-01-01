@@ -1,7 +1,7 @@
 // Changes that were sent to the session of a finished task, or its conflicts: what becomes of them, and their buttons.
 import type {ReactNode} from 'react'
 import {countdown, running, useProgram, useQueue} from '../api/queries'
-import type {Program, Queue} from '../api/server'
+import type {Program, Queue, Sent} from '../api/server'
 import {changesAt} from '../lib/place'
 import {clock, several, since} from '../lib/text'
 import {Small, To} from './Basics'
@@ -9,7 +9,7 @@ import type {Decided} from './decisions'
 import {PrLink, MockupButton} from './Report'
 import {PauseButton, RunButton, TakeBack, TaskRefusal, goOn, useNextTo} from './TaskButtons'
 
-export type SentTask = Decided & {sent?: {n: number, conflict: boolean, failed: boolean, error: string}, hindered?: {kind: string, text: string} | null}
+export type SentTask = Decided & {sent?: Sent['sent'], hindered?: {kind: string, text: string} | null}
 /** Whether only a new task can make the changes: the session can't go on. Else what stands in the way is for the owner to solve. */
 export const isAnew = (t: SentTask) => !!t.hindered && t.hindered.kind !== 'switch'
 

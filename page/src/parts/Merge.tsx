@@ -35,7 +35,7 @@ const CheckAgain = ({id}: {id: string}) => <button className="key" id={`check-${
 
 /** The buttons, and under them what GitHub says of the PR. */
 export function MergeParts({t, links}: {t: NeedRow, links?: ReactNode}) {
-  const busy = !!doing.use('merging')[t.id] || !!doing.use('both')[t.id], pr = usePr(t.id, busy), refused = doing.use('notMerged')[t.id]
+  const alone = doing.use('merging')[t.id], both = doing.use('both')[t.id], busy = !!(alone || both), pr = usePr(t.id, busy), refused = doing.use('notMerged')[t.id]
   if (pr?.conflict && !busy) return <><ByItself pr={pr} /><Solve t={t} text={pr.auto && !pr.why ? '' : pr.text} links={<><NotByItself t={t} pr={pr} />{links}</>} /><TaskRefusal id={t.id} /><TypeLines t={t} /></>
   if (pr?.stack?.prs.length && !busy) return <InStack t={t} pr={pr} stack={pr.stack} links={links} />
   return <>{pr && !busy ? <ByItself pr={pr} /> : null}

@@ -1,10 +1,11 @@
 // What the owner said of the decisions of a finished task. The functions that only read it, for every place that shows something of it.
 import {marksNow, useMarks} from '../api/queries'
-import type {Decision, Done, Mark, Need, Queue, Question, Ran, Sent, Step} from '../api/server'
+import type {Decision, Done, Mark, Need, Night, Queue, Question, Ran, Sent, Step} from '../api/server'
 import {decisionsAt} from '../lib/place'
 import {several} from '../lib/text'
+import {rows} from '../tasks'
 import type {IconName} from './Icon'
-import {itsNext} from './steps'
+import {itsNext, offered} from './steps'
 
 export const MARKS: Record<string, [word: string, tone: string, icon: IconName]> = {kept: ['Kept', 'green', 'passed'], change: ['To change', 'amber', 'edit'], changed: ['Changed', 'blue', 'passed'], task: ['In a new task', 'blue', 'go'], open: ['Open', 'soft', 'undecided'], not: ['Not changed', 'red', 'failed']}
 export const OPEN = ['open', 'not']  // what wasn't changed is still to be looked at
@@ -59,3 +60,14 @@ export function notMade(t: {pr: string | null}, queue: Queue | null) {
 
 /** The changes as a task's text has them, each with what was asked about it. */
 export const asText = (list: Card[], before = '') => list.map((c, i) => [`${i + 1}. ${before}${c.late && c.d.was || c.d.what}`, `I want: ${c.want}`, ...answers(c).flatMap(q => [`I asked: ${q.q}`, `The session said: ${q.a}`])].join('\n   ')).join('\n\n')
+
+/** The finished task: from the queue, or from a night when it is long gone there. */
+export function finished(q: Queue | null, nights: Night[] | null, id: string): WithSent | undefined {
+  const now = q && rows(q), ran = () => (nights ?? []).flatMap(n => n.tasks).find(t => t.task === id && t.cards), old = () => { const t = ran(); return t && {...t, id} }
+  return q?.sent[id] ?? (now ? [...now.needs, ...now.ready, ...now.done].find(t => t.id === id) : undefined) ?? old()
+}
+/** Whether a change is to something that has a next step. */
+export function goesOn(t: WithSent) {
+  const numbers = 'next' in t ? offered(t).flatMap(s => s.numbers) : []
+  return (c: {n: number}) => numbers.includes(c.n)
+}
