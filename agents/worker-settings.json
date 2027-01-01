@@ -1,4 +1,5 @@
 {
+  "disableAllHooks": false,
   "permissions": {
     "deny": ["Bash(gh pr merge *)", "Bash(gh workflow run *)", "Bash(gh release *)"]
   },

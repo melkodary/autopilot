@@ -129,6 +129,9 @@ class Mockups(Base):
         rules = headers["Content-Security-Policy"]
         self.assertIn("sandbox allow-scripts;", rules)
         self.assertNotIn("allow-same-origin", rules)
+        self.assertIn("frame-ancestors 'self'", rules)  # the page shows it in a frame, and no other site may
+        self.assertEqual(headers.get_all("X-Frame-Options"), ["SAMEORIGIN"])
+        self.assertEqual(self.get("/")[2]["X-Frame-Options"], "DENY")
         self.assertEqual(self.get("/mockup?task=t&pr=1&blob=nope")[0], 404)
         # What a browser sends for a page in a sandbox: when its frame goes somewhere by itself, and when it posts.
         for path, code in (("/check?task=t", 403), ("/queue", 403), ("/", 200)):

@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import merging
 import mockups
+import peer
 import restart
 import store
 from actions import ACTIONS
@@ -42,20 +43,29 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Version", self.server.changes.version())
-        for name, value in headers.items():
-            self.send_header(name.replace("_", "-"), value)
+        # No other website may show the page inside its own, where a click could land on a button that nobody sees.
+        sent = {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
+                "Cross-Origin-Resource-Policy": "same-origin"}
+        for name, value in (sent | {name.replace("_", "-"): value for name, value in headers.items()}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 
     def local(self):
-        """Refuses other websites that try to reach this page through your browser."""
-        port = self.server.server_port
-        hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
-        origin = self.headers.get("Origin")
-        # Such as a mockup that sends its own frame to one of the page's addresses. A link to the page itself is fine.
-        if self.headers.get("Sec-Fetch-Site") == "cross-site" and self.path != "/":
+        """Refuses other websites that try to reach this page through your browser, and other users of this Mac."""
+        port, host, origin = self.server.server_port, self.headers.get("Host"), self.headers.get("Origin")
+        if host not in (f"localhost:{port}", f"127.0.0.1:{port}") or origin not in (None, f"http://{host}"):
             return False
-        return self.headers.get("Host") in hosts and (not origin or origin.removeprefix("http://") in hosts)
+        # A link to the page is fine. Anything else that another site asks for would only make this Mac work for it, and
+        # a mockup that sends its own frame to one of the page's addresses counts as another site.
+        if self.path != "/" and self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+            return False
+        try:
+            address, theirs = self.client_address
+            return address == "127.0.0.1" and peer.is_mine(theirs, port)
+        except (OSError, AttributeError) as err:
+            self.log_error("can't tell who is asking: %r", err)
+            return False
 
     def answer(self, make):
         if not self.local():
@@ -89,7 +99,9 @@ class Page(BaseHTTPRequestHandler):
                 if text is None:
                     self.reply(404, "This mockup can\u2019t be read now. Go back to the task and open it again.", "text/plain")
                 else:
-                    self.reply(200, text, "text/html", Content_Security_Policy=mockups.SANDBOX)
+                    # The page shows it in a frame, which the headers of every other reply forbid.
+                    self.reply(200, text, "text/html", Content_Security_Policy=f"{mockups.SANDBOX}; frame-ancestors 'self'",
+                               X_Frame_Options="SAMEORIGIN")
             else:
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)
@@ -99,7 +111,7 @@ class Page(BaseHTTPRequestHandler):
             if self.path not in ACTIONS or self.headers.get("Content-Type") != "application/json":
                 return self.reply(404, "Not found", "text/plain")
             sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            if (self.path in ("/merge", "/decide", "/ask", "/stop-asking", "/saw", "/send", "/take-back", "/leave") or "changes" in sent) and not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
+            if not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
                 return self.reply(403, "Only the page can do this", "text/plain")
             problem = ACTIONS[self.path](sent)
             self.reply(409 if problem else 200, problem or sent.get("answer", "Done"), "text/plain")

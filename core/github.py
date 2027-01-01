@@ -9,6 +9,7 @@ import shell
 import store
 
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+ANY_PR = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)", re.I)  # also in a text, and as somebody may write it
 AT_ONCE = 8  # questions to GitHub at the same time
 # {the link of a merged PR: what GitHub said of it}. That stays as it is, so nobody has to ask again. It is kept on disk
 # because a PR that can't be read counts as open: after a restart, a bad connection would bring all of them back.
@@ -104,8 +105,23 @@ def ask_main(repo):
 
 
 def find_pr(repo, branch):
-    code, url = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "url", "-q", ".[0].url")
-    return url if code == 0 and url else None
+    """The link of the branch's latest PR, or None. Anybody can give a branch of their fork the same name, so those don't count."""
+    code, out = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "30", "--json", "url,isCrossRepository,headRepositoryOwner")
+    own = re.search(r"github\.com[:/]([\w.-]+)/", shell.git(repo, "remote", "get-url", "origin")[1])  # the checkout may be a fork itself
+    try:
+        return next((pr["url"] for pr in json.loads(out) if not pr["isCrossRepository"] or own and own[1] == pr["headRepositoryOwner"]["login"]), None) if code == 0 else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def is_ours(repo, pr):
+    """Whether the PR is in the GitHub repo of this checkout. Not if that can't be told."""
+    code, name = shell.gh(repo, "repo", "view", "--json", "nameWithOwner")
+    try:
+        ours = json.loads(name)["nameWithOwner"] if code == 0 else None
+    except (ValueError, KeyError):
+        return False
+    return bool(ours) and ours.lower() == ANY_PR.search(pr)[1].lower()
 
 
 def unnamed_pr(repo, branch):
