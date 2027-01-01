@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import merging
+import peer
 import restart
 import store
 from actions import ACTIONS
@@ -41,15 +42,27 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Version", self.server.changes.version())
+        # No other website may show the page inside its own, where a click could land on a button that nobody sees.
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.end_headers()
         self.wfile.write(data)
 
     def local(self):
-        """Refuses other websites that try to reach this page through your browser."""
-        port = self.server.server_port
-        hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
-        origin = self.headers.get("Origin")
-        return self.headers.get("Host") in hosts and (not origin or origin.removeprefix("http://") in hosts)
+        """Refuses other websites that try to reach this page through your browser, and other users of this Mac."""
+        port, host, origin = self.server.server_port, self.headers.get("Host"), self.headers.get("Origin")
+        if host not in (f"localhost:{port}", f"127.0.0.1:{port}") or origin not in (None, f"http://{host}"):
+            return False
+        # A link to the page is fine. Anything else that another site asks for would only make this Mac work for it.
+        if self.path != "/" and self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+            return False
+        try:
+            return peer.is_mine(self.client_address[1], port)
+        except (OSError, AttributeError) as err:
+            self.log_error("can't tell who is asking: %r", err)
+            return False
 
     def answer(self, make):
         if not self.local():
@@ -82,7 +95,7 @@ class Page(BaseHTTPRequestHandler):
             if self.path not in ACTIONS or self.headers.get("Content-Type") != "application/json":
                 return self.reply(404, "Not found", "text/plain")
             sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            if (self.path in ("/merge", "/decide", "/send", "/take-back", "/leave") or "changes" in sent) and not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
+            if not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
                 return self.reply(403, "Only the page can do this", "text/plain")
             problem = ACTIONS[self.path](sent)
             self.reply(409 if problem else 200, problem or sent.get("answer", "Done"), "text/plain")

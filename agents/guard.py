@@ -266,12 +266,25 @@ class Shell:
         what = self.positional(args, ("-R", "--repo"))
         if what[:2] == ["pr", "merge"]:
             refuse("no merging.")
+        if what[:2] == ["pr", "checkout"] or what[:1] == ["co"]:
+            self.check_out(args, what[2 if what[0] == "pr" else 1:][:1])
         if what[:2] == ["workflow", "run"]:
             refuse("no starting of workflows, which may deploy.", DEPLOYS)
         if what[:1] == ["release"] and what[1:2] not in (["list"], ["view"], ["download"]):
             refuse("no releases.", DEPLOYS)
         if what[:1] == ["api"]:
             self.api(args)
+
+    def check_out(self, args, pr):
+        """Claude Code runs the hooks of what is checked out, and those of a fork are somebody else's."""
+        repo = next((["-R", b] for a, b in zip(args, args[1:]) if a in ("-R", "--repo")), [])
+        try:
+            p = subprocess.run(["gh", "pr", "view", *pr, *repo, "--json", "isCrossRepository"], cwd=self.cwd, capture_output=True, text=True, timeout=30)
+            ours = json.loads(p.stdout)["isCrossRepository"] is False
+        except (OSError, subprocess.TimeoutExpired, ValueError, KeyError):
+            ours = False
+        if not ours:
+            refuse("no checking out of a PR from a fork, or of one that can't be read.", "Read it with gh pr diff.")
 
     def api(self, args):
         said = " ".join(args)

@@ -183,17 +183,18 @@ elif sys.argv[2] == "view":
         branch, state, into = (prs[sys.argv[3]] + ["main"])[:3]
         name, number = sys.argv[3].split("/")[4::2]
         print(json.dumps({"number": int(number), "url": sys.argv[3], "state": state, "isDraft": False, "baseRefName": into, "headRefOid": hub("rev-parse", branch, repo=name),
-                          "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "statusCheckRollup": []} | more.get("pr", {})))
+                          "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "statusCheckRollup": [], "isCrossRepository": False} | more.get("pr", {})))
         sys.exit()
     if "-q" not in sys.argv:
         pr = prs[sys.argv[3]]
         branch, state, into, commit, at = pr + ["main", None, None][len(pr) - 2:]
         print(json.dumps({"state": state, "headRefName": branch, "baseRefName": into, "mergeCommit": commit and {"oid": commit},
-                          "mergedAt": at, "isCrossRepository": False}))
+                          "mergedAt": at, "isCrossRepository": sys.argv[3] in more.get("forks", [])}))
         sys.exit()
     print(prs[sys.argv[3]][1])
 else:
-    print(next((u for u, (b, _) in prs.items() if b == sys.argv[sys.argv.index("--head") + 1]), ""))
+    branch = sys.argv[sys.argv.index("--head") + 1]
+    print(json.dumps([{"url": u, "isCrossRepository": u in more.get("forks", [])} for u, pr in prs.items() if pr[0] == branch]))
 '''
 
 

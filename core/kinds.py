@@ -4,15 +4,24 @@ between them is here, and worker.py treats them all the same.
 import time
 import uuid
 from datetime import datetime
+from functools import cached_property
 from pathlib import Path
 
 import decisions
 import follow_up
+import github
 import history
 import shell
 import store
 
 CUT_OFF = "You were stopped in the middle of a step, and can go on now. Look at what is there, then finish your task and report."
+
+
+FOREIGN = """
+
+A PR in the sources is from a fork, or can't be read on GitHub. So the settings, hooks and guide of this repo were not loaded for
+you: with them, Claude Code would also run the hooks of a branch that you check out. Read the repo's guide (`CLAUDE.md` or
+`AGENTS.md`) on `main` first. Read the fork's code with `gh pr diff`, and don't check it out."""
 
 
 class Lost(str):
@@ -103,9 +112,15 @@ class New:
             return f"can't make a worktree from {base['branch']}"
         return None
 
+    @cached_property
+    def foreign(self):
+        """Whether it is about a PR that somebody else may have written. One that can't be read counts too."""
+        links = [m[0] for s in self.task["sources"] if (m := github.PR_URL.match(s))]
+        return any((github.pr_view(self.repo, link) or {"fork": True})["fork"] for link in links)
+
     def message(self):
         """What the session is told."""
-        return brief(self.task)
+        return brief(self.task) + FOREIGN * self.foreign
 
     def lands(self, branch, pr):
         """Where its work is, from what this run said of it."""

@@ -104,8 +104,12 @@ def ask_main(repo):
 
 
 def find_pr(repo, branch):
-    code, url = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "url", "-q", ".[0].url")
-    return url if code == 0 and url else None
+    """The link of the branch's latest PR, or None. Anybody can give a branch of their fork the same name, so those don't count."""
+    code, out = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "30", "--json", "url,isCrossRepository")
+    try:
+        return next((pr["url"] for pr in json.loads(out) if not pr["isCrossRepository"]), None) if code == 0 else None
+    except (ValueError, KeyError):
+        return None
 
 
 def unnamed_pr(repo, branch):
