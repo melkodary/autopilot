@@ -9,7 +9,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-from base import Base, PATHS, ROOT
+from base import Base, PATHS, PATIENCE, ROOT
 from test_page import Page
 
 
@@ -29,12 +29,7 @@ class Watching(Base):
             p.kill()
             p.communicate()
         (self.home / "finish").touch()
-        for line in subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True).stdout.splitlines():
-            if str(self.dir) in line:
-                try:
-                    os.kill(int(line.split()[0]), signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+        self.end_all()
 
     def use(self, weekly, fable=10, five=16, hours=48):
         draft = self.home / "usage.next"  # in one step, or it could be read half written
@@ -62,7 +57,7 @@ class Watching(Base):
         return p
 
     def until(self, true, what):
-        end = time.time() + 25
+        end = time.time() + PATIENCE
         while not true():
             self.assertLess(time.time(), end, f"never happened: {what}. It said {self.said()}, and the ledger holds "
                             f"{[(e['type'], e.get('task'), e.get('status')) for e in map(json.loads, (self.home / 'ledger.jsonl').read_text().splitlines())]}")
@@ -394,6 +389,32 @@ class Surviving(Watching):
         self.until(lambda: len(self.ledger()) == 2, "the second one")
         self.stays(2)
         self.assertIn("failed to end twice", self.states()["t"])
+        self.call("retry", "t")
+        (self.home / "finish").touch()
+        self.ended("stopped", "stopped", "done")
+
+    def test_one_that_dies_as_it_tidies_up_does_not_make_it_wait(self):
+        """Its script is gone right after `watch` tidied up. Nothing is started for it then, which would find nothing to do."""
+        code = f"""import os, signal, sys, time; sys.path[:0] = {PATHS}; import autopilot, always, worker
+worker.GRACE, always.FRESH, always.AGAIN, tidy, kill = 2, 0.3, 0.3, worker.tidy_up, {str(self.home / 'kill')!r}
+def and_then(config):
+    tidy(config)
+    if os.path.exists(kill):
+        os.kill(int(open(kill).read()), signal.SIGKILL)
+        os.remove(kill)
+        time.sleep(0.5)
+worker.tidy_up = and_then
+autopilot.main()"""
+        self.watchers.append(subprocess.Popen([sys.executable, "-c", code, "watch"], env=self.env | {"AUTOPILOT_TICK": "0.1"}, start_new_session=True,
+                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
+        for n in (1, 2):
+            self.wait_for("working")
+            (self.home / "working").unlink()
+            (self.home / "kill.new").write_text(str(self.ledger("claim")[-1]["pid"]))
+            (self.home / "kill.new").rename(self.home / "kill")
+            self.until(lambda: len(self.ledger()) == n, "it is written down")
+        self.says("Nothing is ready")
+        self.assertNotIn("nothing ready", (self.home / "work.log").read_text())
         self.call("retry", "t")
         (self.home / "finish").touch()
         self.ended("stopped", "stopped", "done")

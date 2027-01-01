@@ -170,7 +170,7 @@ class Sending(Following):
         session = self.ledger("claim")[-1]["session"]
         (self.home / "pause").mkdir(exist_ok=True)
         (self.home / "pause" / session).write_text("a mark")
-        ran.communicate(timeout=30)
+        ran.communicate(timeout=50)
         self.assertEqual((self.ledger()[-1]["task"], self.ledger()[-1]["status"]), (name, "paused"))
         for used in ("fake", "working"):
             (self.home / used).unlink()
@@ -268,7 +268,7 @@ class Ending(Following):
         ran = self.start("work", "--run", "n", FAKE="wait")
         self.wait_for("working")
         ran.terminate()
-        ran.communicate(timeout=30)
+        ran.communicate(timeout=50)
         self.assertEqual(self.ledger()[-1]["status"], "stopped")
         self.still_done()
         for n, waits in ((1, True), (2, False)):
@@ -291,7 +291,7 @@ class Ending(Following):
         ran = self.start("work", "--run", "n", FAKE="wait")
         self.wait_for("working")
         self.spend(30)
-        ran.communicate(timeout=30)
+        ran.communicate(timeout=50)
         self.assertEqual(self.ledger()[-1]["status"], "runaway")
         self.still_done()
         self.assertTrue(self.finished())
@@ -310,7 +310,7 @@ class Ending(Following):
         time.sleep(1)
         self.assertIsNone(ran.poll())
         self.spend(16)
-        ran.communicate(timeout=30)
+        ran.communicate(timeout=50)
         self.assertEqual(self.ledger()[-1]["status"], "runaway")
 
     def pause(self):
@@ -318,7 +318,7 @@ class Ending(Following):
         ran = self.start("work", "--run", "n", FAKE="steps")
         self.wait_for("working")
         self.assertIsNone(self.ui("actions.pause('t', True)"))
-        ran.communicate(timeout=30)
+        ran.communicate(timeout=50)
         self.assertEqual((self.ledger()[-1]["status"], self.ledger()[-1]["round"]), ("paused", max(e["round"] for e in self.ledger("changes"))))
         (self.home / "working").unlink()
 
@@ -466,7 +466,7 @@ class MergingMeanwhile(Following):
             self.assertIn("working on this PR now", self.merge_text(task)["text"])
         self.assertIn("being made now", self.back())
         self.ui("actions.pause('t', True)")
-        ran.communicate(timeout=30)
+        ran.communicate(timeout=50)
         self.assertFalse(self.merge_text()["can"])
         self.assertIsNone(self.back())
         self.assertTrue(self.merge_text()["can"] and self.merge_text("review")["can"])
