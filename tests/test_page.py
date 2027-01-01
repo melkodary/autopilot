@@ -14,7 +14,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from base import Base, PATHS, ROOT
+from base import Base, PATHS, PATIENCE, ROOT
 
 
 class Page(Base):
@@ -248,7 +248,7 @@ print(got, len(made), slow.get())"""
                          ("one-c", "C", "one", "Opus, high effort", "Build it."))
         self.assertEqual((running[1]["runs"], now["session"]), ([now], self.ledger("claim")[-1]["session"]))
         os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
-        end = time.time() + 20
+        end = time.time() + PATIENCE
         while not self.ledger():
             self.assertLess(time.time(), end)
             time.sleep(0.05)

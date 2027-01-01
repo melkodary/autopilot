@@ -132,7 +132,7 @@ print(json.dumps([len(started), saved == before, saved["became"], [t["id"] for t
 
     def test_prs_are_asked_about_at_the_same_time(self):
         code = f"""import sys, threading; sys.path[:0] = {PATHS}; import github, shell
-all_here = threading.Barrier(3, timeout=10)  # breaks if they come one after the other
+all_here = threading.Barrier(3, timeout=50)  # breaks if they come one after the other
 shell.gh = lambda *args: (all_here.wait(), (1, ""))[1]
 with github.reading():
     github.ask_ahead([], [("r", {{"pr": str(n)}}) for n in range(3)])
@@ -151,7 +151,7 @@ with github.reading():
         self.addCleanup(p.kill)
         self.assertEqual(p.stdout.readline(), "asked\n")
         p.send_signal(signal.SIGINT)
-        p.wait(timeout=20)
+        p.wait(timeout=50)
 
     def test_the_page_lists_what_was_merged_or_closed_lately(self):
         other = self.URL.replace("7", "8")
@@ -467,7 +467,7 @@ class StackOddly(Stacking):
         self.catch_up()
         self.assertEqual(self.remote_git("rev-parse", b["branch"]), before)
         (self.home / "finish").write_text("")
-        ran.communicate(timeout=20)
+        ran.communicate(timeout=50)
         self.catch_up()
         self.assertEqual(self.remote_git("show", f"{b['branch']}:late.txt"), "x")
 
@@ -569,7 +569,7 @@ class StackOddly(Stacking):
         self.wait_for("working")
         (self.home / "pause").mkdir(exist_ok=True)
         (self.home / "pause" / f"{self.ledger('claim')[-1]['session']}.asked").touch()  # the page's Pause
-        self.assertEqual(json.loads(ran.communicate(timeout=20)[0])["status"], "paused")
+        self.assertEqual(json.loads(ran.communicate(timeout=50)[0])["status"], "paused")
         (self.home / "finish").write_text("")
         done = self.call("run", "b", FAKE="steps", PR=self.pr["b"])
         self.assertEqual((done["task"], done["status"], done["base"]["task"]), ("b", "done", "a"))

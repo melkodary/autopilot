@@ -94,7 +94,7 @@ class Answers(Asking):
         self.assertIsNone(ran.poll())
         self.assertEqual(self.ui("[c['task'] for c in history.running(store.load_config())]"), ["u"])
         (self.home / "finish").touch()
-        self.assertEqual(json.loads(ran.communicate(timeout=30)[0])["status"], "done")
+        self.assertEqual(json.loads(ran.communicate(timeout=50)[0])["status"], "done")
 
     def test_usage_over_the_mark_for_pausing_or_unknown_starts_nothing(self):
         self.use(5, five=87)

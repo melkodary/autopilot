@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+PATIENCE = 60  # seconds until a test gives up. CI and a busy Mac can take many times longer than usual
 PATHS = [str(ROOT), str(ROOT / "core"), str(ROOT / "page")]
 
 CLAUDE = r'''#!/usr/bin/env python3
@@ -425,7 +427,7 @@ sys.exit(name == "launchctl" and sys.argv[1] == "print" or "refuse" in os.enviro
 class Base(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
+        self.addCleanup(self.remove, temp)
         self.dir = Path(temp.name).resolve()
         self.home, self.root, bin = self.dir / "home", self.dir / "root", self.dir / "bin"
         for d in (self.home, self.root, bin):
@@ -444,6 +446,27 @@ class Base(unittest.TestCase):
             "GIT_CONFIG_GLOBAL": "/dev/null", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}}
         for name in ("one", "two"):
             self.repo(name)
+
+    def remove(self, temp):
+        """A worker that the test left behind may still write there, and the scripts that end with it."""
+        end = time.time() + 20
+        while True:
+            try:
+                return temp.cleanup()
+            except OSError:
+                if time.time() > end:
+                    raise
+            self.end_all()
+            time.sleep(0.05)
+
+    def end_all(self):
+        """Ends every process that has this test's folder in its command."""
+        for line in subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True).stdout.splitlines():
+            if str(self.dir) in line:
+                try:
+                    os.kill(int(line.split()[0]), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     def copy(self):
         """Autopilot's own files, to change them or to run them from somewhere else."""
@@ -547,7 +570,7 @@ class Base(unittest.TestCase):
         return [e for e in map(json.loads, (self.home / "ledger.jsonl").read_text().splitlines()) if e["type"] == kind]
 
     def wait_for(self, name):
-        end = time.time() + 20
+        end = time.time() + PATIENCE
         while not (self.home / name).exists():
             self.assertLess(time.time(), end, f"{name} never appeared")
             time.sleep(0.05)

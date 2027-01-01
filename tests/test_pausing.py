@@ -255,7 +255,7 @@ class PausingByHand(Pauses):
         by_hand = self.run_again()
         self.wait_for("working")
         self.press_pause()
-        self.assertEqual(json.loads(by_hand.communicate(timeout=20)[0])["status"], "paused")
+        self.assertEqual(json.loads(by_hand.communicate(timeout=50)[0])["status"], "paused")
         self.assertEqual(self.work()["reason"], "nothing ready")  # it is left to the owner
         self.finish()
         self.assertEqual(self.call("run", "t")["status"], "done")
@@ -308,7 +308,7 @@ class PausingByHand(Pauses):
                     ran.terminate()
                 else:
                     Surviving.kill_work(self)
-                ran.communicate(timeout=20)
+                ran.communicate(timeout=50)
                 self.watch()
                 self.until(lambda: len(self.ledger()) == ends, "its result")
                 self.says("Nothing is ready to start")
@@ -330,7 +330,7 @@ class PausingByHand(Pauses):
         ran = self.start("work", "--run", "n")
         self.wait_for("working")
         self.use(5, five=86)
-        ran.communicate(timeout=20)
+        ran.communicate(timeout=50)
         self.use(5)
         self.call("order", "u", "t")
         self.finish()

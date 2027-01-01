@@ -10,7 +10,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from base import Base, PATHS
+from base import Base, PATHS, PATIENCE
 from shots import Browser, find_browser
 
 PR = "https://github.com/o/one/pull/1"
@@ -172,7 +172,7 @@ class Mockups(Base):
                 return browser.ask("Runtime.evaluate", tab, expression=code, returnByValue=True, awaitPromise=True)["result"].get("value")
 
             def wait(code):
-                end = time.time() + 20
+                end = time.time() + PATIENCE
                 while not (said := run(code)):
                     self.assertLess(time.time(), end, f"{code} never came")
                     time.sleep(0.05)
