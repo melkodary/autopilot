@@ -246,6 +246,90 @@ if sys.argv[1:3] == ["api", "graphql"]:  # the files in some folders of main, or
         found["ref"]["target"][key] = {"nodes": [{"committedDate": hub("log", "-1", "--format=%cI", "main", "--", json.loads(path), repo=name)}]}
     print(json.dumps({"data": {"repository": found}}))
     sys.exit()
+def kept(name):
+    return json.load(open(home + "/" + name)) if os.path.exists(home + "/" + name) else {}
+def keep(name, what):
+    json.dump(what, open(home + "/" + name, "w"))
+def squash(name, number, below, how):
+    """One PR of a stack goes to main. GitHub goes on naming the branch below as where it went."""
+    pr = prs[f"https://github.com/o/{name}/pull/{number}"]
+    tree = hub("merge-tree", "--write-tree", *([f"--merge-base={below}"] if below else []), "main", pr[0], repo=name)
+    head = hub("rev-parse", pr[0], repo=name)
+    commit = hub("commit-tree", tree, "-p", "main", *(["-p", head] if how == "merge" else []), "-m", f"#{number}", repo=name)
+    hub("update-ref", "refs/heads/main", commit, repo=name)
+    pr[1:] = ["MERGED", (pr + ["main"])[2], commit, "2026-01-01T00:00:0%dZ" % (number % 10), head]
+    return head
+if sys.argv[1:3] == ["api", "-i"]:  # GitHub's stacks, and merging one
+    method, path, fields = sys.argv[4], sys.argv[5], sys.argv[8:]
+    assert sys.argv[6:8] == ["-H", "X-GitHub-Api-Version: 2026-03-10"], sys.argv
+    open(home + "/stack-calls", "a").write(json.dumps([method, path.split("/", 3)[3], *fields[1::2]]) + "\n")
+    def says(code, said=None):
+        print(f"HTTP/2.0 {code} X\nContent-Type: application/json\n" + ("" if said is None else "\n" + json.dumps(said)))
+        sys.exit(code >= 400)
+    def shown(number):
+        out = []
+        for n in there[number]:
+            branch, state, into, commit, at, head = (lambda pr: pr + ["main", None, None, None][len(pr) - 2:])(prs[f"https://github.com/o/{name}/pull/{n}"])
+            out.append({"number": n, "state": "open" if state == "OPEN" else "closed", "merged_at": at, "head": {"ref": branch, "sha": head or hub("rev-parse", branch, repo=name)}})
+        return {"number": int(number), "open": True, "base": {"ref": more.get("stack-base", "main")}, "created_at": made["at"], "pull_requests": out}
+    _, _, name, what, *rest = path.split("/")
+    there, ops, made = kept("stacks.json"), kept("ops.json"), {"at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    if what.startswith("stacks?"):
+        number = int(what.split("=")[1])
+        says(200, [shown(n) for n, all in there.items() if number in all])
+    if what == "stacks" and not rest:
+        if "late-push" in more:  # a worker was faster
+            branch = prs[more["late-push"]][0]
+            hub("update-ref", f"refs/heads/{branch}", hub("commit-tree", branch + "^{tree}", "-p", branch, "-m", "late", repo=name), repo=name)
+        if "stack-refuse" in more or "-f" in fields:
+            says(422, {"message": "Validation Failed", "errors": [more.get("stack-refuse", "Numbers, please.")], "status": "422"})
+        number = str(70 + len(there))
+        there[number] = [int(f.split("=")[1]) for f in fields[1::2]]
+        keep("stacks.json", there)
+        if "make-lost" in more:
+            sys.exit("timeout")
+        says(201, shown(number))
+    if what == "stacks":
+        if "undo-fails" in more or any(op["over"] is None for op in ops.values()):
+            says(409, {"message": "Being modified.", "status": "409"})
+        merged = [n for n in there[rest[0]] if prs[f"https://github.com/o/{name}/pull/{n}"][1] == "MERGED"]
+        there.pop(rest[0])
+        keep("stacks.json", there | ({rest[0]: merged} if merged else {}))
+        there[rest[0]] = merged
+        says(200, shown(rest[0])) if merged else says(204)
+    def state(op):
+        if op["over"] is None and "slow" not in more:  # it is done now
+            below, todo = None, [n for n in op["all"] if prs[f"https://github.com/o/{name}/pull/{n}"][1] == "OPEN"]
+            stop = more.get("stop-after", len(todo))
+            for n in todo[:stop]:
+                below = squash(name, n, below, op["how"])
+            op["over"] = "merged" if stop >= len(todo) else "failed"
+            json.dump(prs, open(file, "w"))
+            keep("ops.json", ops)
+        return {"status": op["over"] or "pending", "details": {"message": more.get("says", "Base branch was modified."), **({"uuid": op["uuid"]} if op["over"] is None else {})}}
+    number = int(rest[0])
+    if method == "PUT":
+        given = dict(f.split("=", 1) for f in fields[1::2])
+        assert given["merge_action"] == "direct_merge"
+        all = next(all for all in there.values() if number in all)
+        if given["sha"] != hub("rev-parse", prs[f"https://github.com/o/{name}/pull/{number}"][0], repo=name):
+            says(422, {"message": "Head branch was modified.", "status": "422"})
+        op = next((op for op in ops.values() if op["over"] is None), None)
+        code = 409 if op else 202
+        if "MERGED" in prs[f"https://github.com/o/{name}/pull/{number}"]:
+            says(200, {"status": "merged", "details": {"message": "x"}})
+        op = op or {"uuid": "u%d" % len(ops), "all": all[:all.index(number) + 1], "how": given["merge_method"], "over": None}
+        ops[op["uuid"]] = op
+        keep("ops.json", ops)
+        if "lost" in more:
+            state(op)
+            if more["lost"] == "all":  # and from now on nothing can be read
+                keep("github.json", more | {"no-prs": True})
+            sys.exit("timeout")
+        said = {"status": "pending", "details": {"message": "x", "uuid": op["uuid"]}}
+        says(code, said)
+    op = ops.get(rest[2])
+    says(200, state(op)) if op else says(404, {"message": "Not Found", "status": "404"})
 if sys.argv[1] == "repo":
     print(json.dumps({"nameWithOwner": more.get("name", "o/" + os.path.basename(os.getcwd())), "viewerDefaultMergeMethod": more.get("method", "SQUASH")}
                      | {f"{w}Allowed": w in more.get("allowed", ["mergeCommit", "rebaseMerge", "squashMerge"]) for w in ("mergeCommit", "rebaseMerge", "squashMerge")}))
@@ -275,6 +359,9 @@ if sys.argv[1] == "api":  # merges it in the way that was asked for
     open(home + "/merges", "a").write(json.dumps(sys.argv) + "\n")
     _, _, name, _, number, _ = sys.argv[4].split("/")
     pr = prs[f"https://github.com/o/{name}/pull/{number}"]
+    if any(int(number) in all for all in kept("stacks.json").values()):
+        print(json.dumps({"message": "This PR is in a stack.", "status": "405"}))
+        sys.exit(1)
     if "refuse" in more or f"sha={hub('rev-parse', pr[0], repo=name)}" not in sys.argv:
         print(json.dumps({"message": more.get("refuse", "Head branch was modified."), "status": more.get("status", "409")}))
         sys.exit(1)
@@ -300,13 +387,13 @@ if sys.argv[2] == "edit":
 elif sys.argv[2] == "view":
     if sys.argv[3].isdigit():
         sys.argv[3] = f"https://github.com/{more.get('name')}/pull/{sys.argv[3]}"
-    if sys.argv[3] not in prs:
+    if sys.argv[3] not in prs or "no-prs" in more:
         sys.exit(1)
     if "mergeStateStatus" in sys.argv[-1]:
         branch, state, into = (prs[sys.argv[3]] + ["main"])[:3]
         name, number = sys.argv[3].split("/")[4::2]
-        print(json.dumps({"number": int(number), "url": sys.argv[3], "state": state, "isDraft": False, "baseRefName": into, "headRefOid": hub("rev-parse", branch, repo=name),
-                          "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "statusCheckRollup": [], "isCrossRepository": False} | more.get("pr", {})))
+        print(json.dumps({"number": int(number), "url": sys.argv[3], "state": state, "isDraft": False, "headRefName": branch, "baseRefName": into, "headRefOid": hub("rev-parse", branch, repo=name),
+                          "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "statusCheckRollup": [], "isCrossRepository": False} | more.get("pr", {}) | more.get("prs", {}).get(number, {})))
         sys.exit()
     if "-q" not in sys.argv:
         pr = prs[sys.argv[3]]

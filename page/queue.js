@@ -11,6 +11,7 @@ import {quickPanel} from './quick.js'
 import {rows} from './side.js'
 import {roomPanel} from './room.js'
 import {pauseButton, refusal, starting} from './task.js'
+import {needRows} from './stack.js'
 import {kindTag} from './types.js'
 import {row} from './unfold.js'
 /** @import {Item, Task} from './server.js' */
@@ -79,9 +80,15 @@ export function turn(t, short) {
 const SHORT = {'To read': 'Its answer', Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
 /** @param {Task} n */
 const review = n => n.conflicts?.some(c => c.yours) ? 'A conflict to decide' : n.left.length ? 'Left for you' : n.sent?.failed ? n.sent.conflict ? 'Conflicts not resolved' : 'Changes not made' : n.came ? n.came.conflict ? n.conflicts.length ? 'Conflicts resolved' : 'No conflict found' : 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
+// What a row says under the name. What is already said there comes before what its PR is built on.
+/** @param {Task} n */
+export function underNeed(n) {
+  const text = n.ask || SHORT[n.kind] || review(n)
+  return !n.on ? text : text === 'Ready to review' ? `Built on ${n.on}` : `${text} \u00b7 Built on ${n.on}`
+}
 /** @type {{[kind: string]: (t: Task) => any[]}} */
 const CELLS = {  // what stands before a task's name, under it and after it
-  needs: n => [label(n.kind), n.ask || SHORT[n.kind] || review(n), n.at ? ago(n.at) : ''],
+  needs: n => [label(n.kind), underNeed(n), n.at ? ago(n.at) : ''],
   next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(/** @type {Item} */ (t)) + 1), t.note || t.group?.map(m => m.name).join(' \u00b7 '), turn(t)], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
   ready: t => [el('span', {className: 'kind soft'}, word(t)), under(t), `merged, ${date(t.at)}`],
   done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
@@ -89,12 +96,13 @@ const CELLS = {  // what stands before a task's name, under it and after it
 function group(kind, name, list) {
   if (!list.length) return null
   const some = cut(kind, list) ? list.slice(0, LIMIT[kind]) : list, movable = kind === 'next' && queue.tonight.filter(t => !t.changes).length > 1, ticks = choosing() && ['next', 'paused', 'waiting'].includes(kind)
+  const draw = t => {
+    const [first, under, last] = CELLS[kind](t)
+    return ticks ? tickRow(t, {first, under, last}) : row(kind, t, {first, under, last, grip: movable && !filtered() ? grip(t) : null})
+  }
   return panel(`group ${kind === 'needs' ? 'alert' : ''}`, el('div', {className: 'head'}, el('h2', {id: `group-${kind}`, tabIndex: -1}, name), count(list.length),
       kind === 'next' ? el('span', {className: 'push'}, el('span', {className: 'soft'}, ticks ? 'Tick the tasks that go together' : !movable ? '' : filtered() ? 'Clear the filter to change the order' : 'Drag to change the order'), groupButton()) : null),
-    el(kind === 'next' ? 'ol' : 'ul', {className: 'lines', id: kind === 'next' ? 'tonight' : null}, some.map(t => {
-      const [first, under, last] = CELLS[kind](t)
-      return ticks ? tickRow(t, {first, under, last}) : row(kind, t, {first, under, last, grip: movable && !filtered() ? grip(t) : null})
-    })),
+    el(kind === 'next' ? 'ol' : 'ul', {className: 'lines', id: kind === 'next' ? 'tonight' : null}, kind === 'needs' ? needRows(some, draw, {merges: true}) : some.map(draw)),
     some.length < list.length ? el('p', {className: 'head'}, el('button', {className: 'link', id: `all-${kind}`, onclick: () => {
       all[kind] = true
       draw()

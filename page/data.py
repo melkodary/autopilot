@@ -14,6 +14,7 @@ import sessions
 import settings
 import store
 import taskfile
+import together
 from common import called, title
 from nights import nights
 from queued import queue, saved_queue
@@ -46,6 +47,7 @@ def check(id):
     config, results = store.load_config(), history.last_results()
     root, queued = Path(config["root"]), {t["id"]: t for t in taskfile.load_tasks(config) if not t["problem"]}
     # A task that is in a group, or was done in one, is opened on its group's screen.
+    together.go_on(config, id)
     done = results.get(id, {})
     id = queued.get(id, {}).get("in_group") or done.get("status") == "done" and done.get("of") or id
     task = queued.get(id)

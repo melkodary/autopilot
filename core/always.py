@@ -30,6 +30,7 @@ import restart
 import say
 import sessions
 import stacking
+import together
 import usage
 
 NAMES = {"watch": "local.autopilot.watch", "page": "local.autopilot.page"}
@@ -123,6 +124,7 @@ class Watch:
         worker.tidy_up(config)  # also while others run: a worker whose script is gone has nobody to watch over it
         busy = self.busy()
         if not controls["held"] and time.time() - self.caught_up > GITHUB:  # also while a task runs, which takes hours
+            together.go_on(config)
             stacking.catch_up(config)
             self.caught_up = time.time()
         if busy:

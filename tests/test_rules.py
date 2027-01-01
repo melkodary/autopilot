@@ -70,7 +70,9 @@ class Guard(Base):
             "gh api graphql -f query='mutation { updateRef(input: {}) { x } }'", "gh api graphql -F b=main -f query='mutation { createCommitOnBranch(input: {}) { x } }'",
             "gh workflow run deploy.yml", "gh -R o/r workflow run deploy.yml", "gh -R o/r release create v1", "gh api repos/o/r/releases -f tag_name=v1", "gh api https://api.github.com/repos/o/r/releases -f tag_name=v1",
             "gh api -X PUT repos/o/r/contents/a.txt --input -", "gh api -X PUT repos/o/r/contents/a.txt --input main.json",
-            "gh api repos/o/r/actions/workflows/1/dispatches -f ref=main", "gh api repos/o/r/dispatches -f event_type=x"], self.tree)
+            "gh api repos/o/r/actions/workflows/1/dispatches -f ref=main", "gh api repos/o/r/dispatches -f event_type=x",
+            "gh api repos/o/r/stacks -F 'pull_requests[]=5' -F 'pull_requests[]=6'", "gh api -X POST repos/o/r/stacks/3/unstack", "gh api --method POST /repos/o/r/stacks/3/add -F 'pull_requests[]=7'",
+            "gh api -X PUT repos/o/r/pulls/5/merge-async -f merge_action=direct_merge"], self.tree)
 
     def test_a_fork_is_not_checked_out(self):
         ours, fork = "https://github.com/o/one/pull/1", "https://github.com/o/one/pull/2"
@@ -118,7 +120,7 @@ class Guard(Base):
             "echo $((1 << 2)) && git push", "B=feat; git push origin $B", 'git push origin "$(git branch --show-current)" 2>&1 | tail -3',
             "for f in *.md; do echo \"$f\"; done", "case x in x) echo main;; esac", "gh release list", "gh -R o/r release view v1",
             "gh api repos/o/r/contents/a.txt", "gh api 'repos/o/r/contents/a.txt?ref=main'", "gh api -X PUT repos/o/r/contents/a.txt -f branch=feat -f content=eA==",
-            "gh api repos/o/r/git/refs/heads/main", "gh api repos/o/r/actions/runs", "gh api repos/o/r/releases --jq '.[0]'",
+            "gh api repos/o/r/git/refs/heads/main", "gh api repos/o/r/actions/runs", "gh api 'repos/o/r/stacks?pull_request=5'", "gh api repos/o/r/releases --jq '.[0]'",
             "gh api repos/o/r/pulls/5/comments -f body='not for main'"], self.tree)
 
     def test_allowed_after_leaving_main(self):
@@ -243,6 +245,12 @@ class Rules(unittest.TestCase):
                 tint = 0.08 * light(pairs[text][look]) + 0.92 * light(pairs["panel"][look])  # close enough to mixing the colours
                 a, b = sorted((light(pairs[text][look]), tint), reverse=True)
                 self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, f"{text} on its tint, {('light', 'dark')[look]}")
+            # The rows of a stack stand on a little blue, and what is merged says so in purple.
+            self.assertIn("var(--blue) 7%,var(--panel)", style)
+            tint = 0.07 * light(pairs["blue"][look]) + 0.93 * light(pairs["panel"][look])
+            for text, ground in (*((t, tint) for t in ("text", "soft", "green", "amber", "blue", "red")), ("purple", light(pairs["panel"][look])), ("purple", light(pairs["raised"][look]))):
+                a, b = sorted((light(pairs[text][look]), ground), reverse=True)
+                self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, f"{text} in a stack, {('light', 'dark')[look]}")
             # The main button's words are in the ground's colour, on the accent.
             a, b = sorted((light(pairs["ground"][look]), light(pairs["green"][look])), reverse=True)
             self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, "the main button")

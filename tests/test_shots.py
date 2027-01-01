@@ -496,6 +496,48 @@ need(asked.startsWith('1 change isn\\u2019t sent. Merge without it? It can still
 await until(() => $('queue-next-one-maps-spec'), 'the offer')
 need(text('#queue-next-one-maps-spec') === 'Build this with 1 change' && location.hash === '#queue/one-maps-spec', 'the change is lost')"""
 
+# PRs that are built on each other: together in the queue, as long as no filter hides one.
+STACK = HELP + """
+const together = () => [...document.querySelectorAll('.together .line b')].map(b => b.textContent).join(), head = () => text('.stack-head')
+await until(() => $('merge-one-remind-one-remind'), 'the button')
+need(together() === 'Carts,Share,Remind' && head().startsWith('3 stacked PRs') && head().endsWith('Merge all 3'), `it has ${together()} under ${head()}`)
+need(text('#row-one-share').includes('Built on Carts') && !$('row-one-footer').closest('.together'), 'what they are built on')
+$('row-one-share').click()
+await until(() => $('merge-one-share-one-share'), 'the button in the row')
+need(text('#merge-one-share-one-share') === 'Merge these 2' && $('merge-one-remind-one-remind'), 'the row has another button')
+$('row-one-share').click()
+type('words', 'remind')
+need(!document.querySelector('.together') && !document.querySelector('[id^=merge-]') && $('row-one-remind'), 'there is a stack where one is hidden')
+type('words', '')
+await until(() => $('merge-one-remind-one-remind'), 'the button again')
+await go('#', () => document.querySelector('.together') && !$('words'))
+need(head() === '3 stacked PRsThey are merged in this order.' && !document.querySelector('.stack-head button'), `the overview has ${head()}`)
+await go('#queue/one-footer', () => $('merge-one-footer'))
+need(!text('#main').includes('Stack '), 'one on its own has a stack')"""
+# Some of them merged from a task, and the last one after them.
+STACK_MERGED = HELP + """
+const states = () => [...document.querySelectorAll('.rail .how')].map(s => s.textContent).join()
+await to('#decisions/one-carts/1', 'other')
+$('other').click()
+await until(() => text('#other').includes('To change'), 'the mark')
+await to('#queue/one-share', 'merge-one-share-one-share')
+need(text('#main').includes('Stack 2 of 3') && states() === 'Ready,Ready,Ready', `the stack has ${states()}`)
+need(text('#merge-one-share-one-remind') === 'Merge all 3', 'all of them')
+window.confirm = q => { asked = q; return false }
+$('merge-one-share-one-remind').click()
+need(asked.startsWith('Merge these 3 PRs into main, in this order?') && /1\\. Carts \\(#61\\).*\\n2\\. Share \\(#62\\).*\\n3\\. Remind \\(#63\\)/.test(asked) && asked.includes('Carts: 1 change isn\\u2019t sent') && asked.includes('its own commit on main'), `it asked ${asked}`)
+window.confirm = q => { asked = q; return true }
+const posts = [], real = window.fetch
+window.fetch = (at, how) => { if (String(at).startsWith('/merge')) posts.push(JSON.parse(how.body)); return real(at, how) }
+const second = $('merge-one-share-one-remind')
+$('merge-one-share-one-share').click()
+second.click()  // as if it was pressed right after
+await until(() => text('#main').includes('Both are merged') || text('#main').includes('2 are merged'), 'they are merged')
+need(posts.length === 1 && Object.keys(posts[0].heads).join() === 'one-carts,one-share', `it sent ${JSON.stringify(posts)}`)
+await until(() => states() === 'Merged,Merged,Ready' || states() === 'Merged,Merged,Goes elsewhere' || states() === 'Merged,Merged,Updating', `the stack after it, not ${states()}`)
+await go('#queue', () => $('row-one-remind'))
+need(!document.querySelector('.together') && $('row-one-carts').closest('section').querySelector('#group-done'), 'where they are now')"""
+
 # The ideas: a row unfolds to its buttons, and one that is built, put off or left goes where it says.
 IDEAS = TOOLS + """const id = name => `one/docs/specs/${name}.md`, lists = id('2026-12-01-lists-design'), tags = id('tags'), filters = id('filters')
 const group = i => $(`row-${i}`)?.closest('section').querySelector('h2').textContent, listed = () => $('menu-ideas').textContent.replace(/\\D/g, '')
@@ -708,6 +750,15 @@ class Shots(unittest.TestCase):
 
     def test_a_merge_says_where_changes_can_still_go(self):
         self.onward("#queue/one-maps-spec", MERGES)
+
+    def test_stacked_prs_are_together(self):
+        code, said, count = self.shoot("--stacked", "#queue", "--look", "dark", "--js", STACK)
+        self.assertEqual((code, count), (0, 1), said)
+
+    def test_stacked_prs_are_merged_together(self):
+        code, said, count = self.shoot("--stacked", "#queue/one-share", "--look", "dark", "--js", STACK_MERGED)
+        self.assertEqual((code, count), (0, 1), said)
+
     def try_out(self, screen, js):
         code, said, count = self.shoot(screen, "--look", "dark", "--js", js)
         self.assertEqual((code, count), (0, 1), said)

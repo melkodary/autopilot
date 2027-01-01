@@ -174,6 +174,11 @@ def refuse_sent(task, what):
                             if sent.get("conflict") else f"the changes are sent, so nothing can be {what} now. Take them back first, or wait until they are made")
 
 
+def refuse_merging(result):
+    if (result.get("pr") or "").lower() in history.being_merged():
+        raise store.Refused("GitHub may be merging its PR now. Wait until that is over")
+
+
 def being_made(task):
     if history.is_busy(store.load_config(), task):
         raise store.Refused("the changes are being made now. Pause that first")
@@ -195,6 +200,7 @@ def send(task, session, asked):
         file, queued = store.FINISHED / f"{task}.toml", store.QUEUE / f"{task}.toml"
         if not file.exists() or queued.exists():
             raise store.Refused("its task file isn't with the finished ones any more. Queue the changes as a new task")
+        refuse_merging(history.last_results()[task])
         if not follow_up.remembered(session):
             raise store.Refused(f"{follow_up.FORGOTTEN}. Queue the changes as a new task")
         decided_now = decided(history.last_results()[task])
@@ -231,6 +237,7 @@ def send_conflicts(task, session, words=""):
         file, queued = store.FINISHED / f"{task}.toml", store.QUEUE / f"{task}.toml"
         if not file.exists() or queued.exists():
             raise store.Refused("its task file isn't with the finished ones any more. Queue a task that links this PR")
+        refuse_merging(result)
         if not follow_up.remembered(session):
             raise store.Refused(f"{follow_up.FORGOTTEN}. Queue a task that links this PR")
         number = next_round(session)

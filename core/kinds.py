@@ -171,6 +171,8 @@ class FollowUp(New):
     def get_ready(self):
         if why := follow_up.bring_back(self.repo, self.task["id"], self.session, self.sent["branch"]):
             return Lost(why)
+        if not self.at_a_step() and (why := follow_up.move_up(self.repo, self.tree, self.sent["branch"], self.sent.get("head"))):
+            return why
         if self.conflict and not self.at_a_step():
             try:  # only now: the other side may have changed since the owner pressed the button
                 self.sides = stacking.sides(self.repo, {"pr": self.sent["pr"], "base": self.task["base"]})

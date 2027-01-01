@@ -80,6 +80,24 @@ def make_tree(repo, tree, branch):
     return f"can't make its worktree again from {branch}" if shell.git(repo, "worktree", "add", "--quiet", *start)[0] else None
 
 
+def move_up(repo, tree, branch, head):
+    """If GitHub rewrote this branch, as it may for what is left of a stack, moves the session's worktree to what is there now. `head` is
+    the last commit of its last result. Returns why it can't be moved, or None."""
+    now = github.fetch_branch(repo, branch)
+    here = shell.git(tree, "rev-parse", "HEAD")[1]
+
+    def within(one, other):
+        return shell.git(repo, "merge-base", "--is-ancestor", one, other)[0] == 0
+    if not now or not head or within(head, now) or within(now, here) or within(now, head):
+        return None
+    code, changed = shell.git(tree, "status", "--porcelain")
+    if code or changed:
+        return "Its branch was rewritten on GitHub, and its worktree has changes that aren\u2019t committed."
+    if here != head:
+        return "Its branch was rewritten on GitHub, and its worktree has commits that aren\u2019t there."
+    return None if shell.git(tree, "reset", "--quiet", "--keep", now)[0] == 0 else "Its branch was rewritten on GitHub, and its worktree can\u2019t be moved there."
+
+
 def half_merged(tree):
     """What the session has to know first if an earlier run left a merge that isn't committed. That may have been of another round."""
     return HALF_MERGED if shell.git(tree, "rev-parse", "--verify", "--quiet", "MERGE_HEAD")[0] == 0 else ""

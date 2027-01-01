@@ -8,6 +8,7 @@
                                                           the page's own questions are answered with yes
   python3 tests/shots.py --file docs/specs/mockups/x.html a file instead of the page, such as a mockup
   python3 tests/shots.py --merged '#queue'                on other tasks: research and specs that were merged, and one to review
+  python3 tests/shots.py --stacked '#queue'               on three PRs that are built on each other, and one on its own
   python3 tests/shots.py --brake stopped '#' '#brake'      with sessions that used something: none close to the brake (quiet), one close, one
                                                           stopped, one over it with the hook off, or while autopilot isn't running
   python3 tests/shots.py --stay                           no screenshots: only serve the page, to click around in it
@@ -309,6 +310,26 @@ class Merged(Demo):
         return done
 
 
+class Stacked(Demo):
+    """A queue with three PRs that are built on each other, and one on its own."""
+
+    def setUp(self):
+        Base.setUp(self)
+        (self.home / "usage").write_text("")
+        self.remote("one")
+        self.limit(unreviewed_per_repo=99)
+        made, chosen = {}, decided(("Keep a cart for 90 days.", "Others do.", "Keep it until it is deleted."))
+        for n, (id, below, task) in enumerate((("one-carts", None, "Save a cart for later."), ("one-share", "one-carts", "Share a saved cart with a link."),
+                                               ("one-remind", "one-share", "Remind people of a saved cart."), ("one-footer", None, "Tidy the footer.")), 61):
+            self.add(id, *(["--after", below, "--stack"] if below else []), task=task, type="build")
+            self.report(built=f"What {id} says.", changes=["One file was added."], decisions=chosen)
+            url = f"https://github.com/o/one/pull/{n}"
+            done = self.call("run", id, PR=url)
+            self.git("one", "push", "-q", "origin", done["branch"])
+            made[url] = [done["branch"], "OPEN", (done.get("base") or {}).get("branch", "main")]
+            self.prs(made)
+
+
 def find_browser():
     """One that can be told what to do, or None. The smallest first: the one that Playwright keeps for screenshots."""
     def version(path):
@@ -447,6 +468,7 @@ def main():
     p.add_argument("--look", action="append", choices=LOOKS, help="only this one. Can be given more than once")
     p.add_argument("--to", type=Path, help="the folder for the screenshots. Left out, a new temporary one")
     p.add_argument("--merged", action="store_true", help="on a queue with merged research and specs")
+    p.add_argument("--stacked", action="store_true", help="on a queue with PRs that are built on each other")
     p.add_argument("--brake", choices=BRAKES, help="how close sessions are to the brake")
     p.add_argument("--stay", action="store_true", help="only serve the page, until this is stopped")
     a = p.parse_args()
@@ -454,7 +476,7 @@ def main():
     program = find_browser()
     if not program and not a.stay:
         sys.exit("No browser found. Set AUTOPILOT_BROWSER to the program of Chrome or one like it.")
-    demo, bad = (Merged if a.merged else Demo)(), False
+    demo, bad = (Merged if a.merged else Stacked if a.stacked else Demo)(), False
     demo.brake = a.brake
     try:
         if a.file:

@@ -192,7 +192,11 @@ With "Start before it is merged" (`stack`), a task starts from the open PR of th
 repo, once that is done. Its own PR goes into that PR's branch, so it shows only its own changes. A stack
 counts as one result waiting for your review, and is at most three PRs high.
 
-Merge from the bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it and
+Once two or more of them wait for you, they are together under "Needs you", in the order they are merged, and [one button merges
+them](#merging-a-stack). Each says what it is built on, and its own screen has a panel with the whole stack. If two are built on the
+same PR, the one that finished first is in the stack, and the other is on its own.
+
+You can also merge them one by one, from the bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it and
 points them at `main`: every five minutes while its switch is on, else when you run a task yourself. The
 page says when to wait before merging the next one. [Conflicts are left to you](#resolving-conflicts). To change what a worker decided, [send the change to its session](#changing-a-decision). For
 anything else in a PR, queue a new task that links it.
@@ -252,6 +256,27 @@ running checks are a warning, so set a rule on GitHub if they must block.
 
 Then `main` is pulled in your checkout. That only moves it forward: your own edits and the branch you are on stay. If it
 can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
+
+### Merging a stack
+
+"Merge all 3" and "Merge these 2" merge a PR with the open ones it is built on, in one go, and pull `main` once. Each
+stays its own commit on `main`. The button goes up to where they can be merged: a draft, a conflict, or one without the latest of
+the PR below holds back those above it too.
+
+- **GitHub's stacks do it.** Autopilot makes the stack when you press the button, with just the PRs that are merged then, as GitHub may
+  rewrite the branches of those that stay in one. What is left of the stack is undone after it.
+- **If something was pushed** since the page read the PRs, to any of them, nothing is merged.
+- **If GitHub refuses the stack**, the page says why, and the button is for the lowest one only. That holds until one of the PRs or
+  `main` changes, and for an hour at most. GitHub wants a linear history, so a merge to `main` in between may be enough. Nobody has
+  tried that with a real stack yet.
+- **If it stops partway**, what was merged shows as merged, and the page says where it stopped. The rest is updated at once, so that you can
+  try again, also while autopilot's switch is off.
+- **If GitHub needs over 2 minutes**, the page says so and has no button. Nothing is pushed to those PRs or sent to their sessions until it is over. Whoever
+  looks next goes on with it: the page, or autopilot itself.
+- **A stack you made on GitHub yourself is left alone.** Only its lowest open PR can be merged here.
+- **With [a group](#groups) in it**, a stack is merged one by one, as a group has its own way to merge.
+- **When GitHub rewrote a PR's branch**, its worktree is moved there before its session goes on. If that has changes that
+  aren't committed, nothing starts, and it says so.
 
 ## The page
 
@@ -334,7 +359,7 @@ Claude Code keeps only for how long.
 - **What it reads**: `taskfile.py` (also the types and their rules), `plan.py` (the agents a spec names), `github.py`, `owner.py` (whether you are working), `transcript.py` (Claude Code's files of a session), `usage.py` (your plan), `sessions.py` (what is open now)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
-- **PRs**: `stacking.py`, `merging.py`
+- **PRs**: `stacking.py`, `merging.py`, `together.py` (a stack in one go), `stacks.py` (GitHub's calls for that)
 - **What comes after merged research and specs**: `onward.py`, and `ideas.py` for all those on `main` that nobody built
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)

@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from base import ROOT
-from shots import Demo, Merged
+from shots import Demo, Merged, Stacked
 
 TSC = "npx --yes --package=typescript@7.1.2 tsc"
 ANSWERS = {"/queue": "Queue", "/queue-saved": "Queue", "/nights": "Night[]", "/program": "Program", "/usage": "Usage", "/settings": "Setting[]",
@@ -62,7 +62,7 @@ class Braked(Demo):
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that it cleans up
     with ThreadPoolExecutor() as both:
-        found = [a for of_one in both.map(answers, (Braked(), Merged())) for a in of_one]
+        found = [a for of_one in both.map(answers, (Braked(), Merged(), Stacked())) for a in of_one]
     with tempfile.TemporaryDirectory() as folder:
         # Written out as values: then TypeScript also refuses a field that the type doesn't have.
         names = ", ".join(sorted({kind.removesuffix("[]") for _, kind, _ in found}))

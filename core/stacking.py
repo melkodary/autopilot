@@ -57,7 +57,7 @@ def taken(result, others):
     """Whether a worker is at this PR, or will go on with it: a push would come between what it commits and pushes."""
     task = result.get("of") or result["task"]  # changes are sent to a group, not to the tasks it did
     sent = history.sent().get(task)  # paused or cut off, with work that isn't pushed yet
-    return bool(sent and sent["began"]) or any(c["task"] == task or result["pr"].lower() in prs for c, prs in others)
+    return bool(sent and sent["began"]) or result["pr"].lower() in history.being_merged() or any(c["task"] == task or result["pr"].lower() in prs for c, prs in others)
 
 
 def catch_up(config):
@@ -138,6 +138,77 @@ def built_on(result):
     that, but the one that made it does."""
     return next((r["base"] for r in (result, *history.last_results().values())
                  if r.get("base") and r.get("pr") == result["pr"] and r["base"]["pr"] != result["pr"]), None)
+
+
+def parent(results, result):
+    """(the result that made the PR this one was built on, what that is built on), or None if it isn't the latest of its task.
+    A task of a group stands for the group, whose PR it is."""
+    base = result.get("base")
+    if not base or base["pr"] == result["pr"]:  # the same: it worked on the PR below itself
+        return None
+    made = results.get(base["task"])
+    if not made or made["session"] != base["session"]:
+        return None
+    row = results.get(made.get("of") or made["task"])
+    if not row or not row.get("pr"):
+        return None
+    # A review of that PR may be what this one came after. The one that made the PR knows what it is built on.
+    return next((r for r in results.values() if own_pr(r) and r["pr"] == row["pr"] and r.get("base") and r["base"]["pr"] != r["pr"]), row)
+
+
+def own_pr(result):
+    return not result.get("of") and result["status"] in ("done", "partial") and bool(result.get("pr"))
+
+
+def family(results, task):
+    """The results whose PRs may be in one stack with that of this task, whatever became of them."""
+    above = {}
+    for r in filter(own_pr, results.values()):
+        if below := parent(results, r):
+            above.setdefault(below["task"], []).append(r["task"])
+    found, todo = set(), [task]
+    while todo:
+        if (name := todo.pop()) in found or name not in results or not own_pr(results[name]):
+            continue
+        found.add(name)
+        todo += above.get(name, [])
+        if below := parent(results, results[name]):
+            todo.append(below["task"])
+    return {name: r for name, r in results.items() if name in found or r.get("of") in found}
+
+
+def stacks(results, state):
+    """{task: the tasks whose PRs are built on each other, the one that is merged first at the front}, for those with at least two
+    of them, of which one is open. `state` gives open, merged, closed or inside for a result: inside is merged, but not into main."""
+    built = [r["task"] for r in filter(own_pr, results.values()) if parent(results, r)]
+    how = {name: state(results[name]) for name in {*built, *(parent(results, results[name])["task"] for name in built)} if own_pr(results[name])}
+    above = {}
+    # If two are built on the same PR, the one that finished first is in the stack.
+    for r in sorted((r for name, r in results.items() if name in how), key=lambda r: r.get("first") or r["at"]):
+        if how[r["task"]] in ("closed", "inside"):
+            continue
+        below = parent(results, r)
+        while below and how.get(below["task"]) == "inside":  # its changes are in the one under it
+            below = parent(results, below)
+        if below and how.get(below["task"]) in ("open", "merged"):
+            above.setdefault(below["task"], r["task"])
+    found = {}
+    for lowest in above.keys() - set(above.values()):
+        line = [lowest]
+        while line[-1] in above:
+            line.append(above[line[-1]])
+        if any(how[name] == "open" for name in line):
+            found |= dict.fromkeys(line, line)
+    return found
+
+
+def standing(repo, result):
+    """open, merged, closed or inside, as stacks() needs it. One that can't be read counts as open."""
+    view = github.pr_view(repo, result["pr"])
+    if not view or view["state"] != "merged" or not result.get("base"):
+        return view["state"] if view else "open"
+    where = github.ground(repo, result)
+    return "merged" if where and where[1]["state"] == "merged" else "inside"
 
 
 def check_ours(repo, result):

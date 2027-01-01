@@ -284,7 +284,7 @@ class StackStarting(Stacking):
         self.build("c")
         self.assertEqual(self.states()["d"], "waits for a to be merged, because 3 PRs are stacked on each other")
         needs = {n["task"]: n["hint"] for n in self.ui("[[data.check(id) for id in 'abc'], data.queue()['needs']][1]")}
-        self.assertEqual((needs["a"], needs["b"]), ("", "Built on A, so merge that one first."))
+        self.assertEqual((needs["a"], needs["b"]), ("", "Built on A, which goes to main first."))
 
     def test_only_an_open_pr_in_the_same_repo_can_be_built_on(self):
         self.build("a")
