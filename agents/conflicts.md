@@ -2,7 +2,9 @@
 
 Your PR conflicts with the branch it goes into, and the owner wants you to solve that. Go on in this session: the same
 worktree, the same branch and the same PR, not a new one. The limits in your brief still hold, and nobody will answer
-questions now either.
+questions now either. The two rules on Fable 5.2 and on the review hold too: if you are Fable 5.2, an agent of another
+model makes the changes, and an agent that made none of them reviews them before you push. It reviews only what this run
+changed. A merge in which you solved nothing by hand needs no review.
 
 - **Merge the other side into your branch.** Never rebase, and never rewrite a commit that is there. Only add commits.
 - **Begin as it says at the end**: first with what the PR's own branch got meanwhile, then with the other side.
