@@ -273,7 +273,14 @@ def need(kind, r, report, repo):
 
 
 def queue():
+    with github.reading():
+        return read_queue()
+
+
+def read_queue():
     config = store.load_config()
+    root, results = Path(config["root"]), [r for r in store.last_results().values() if r["status"] == "done" and r["session"] not in settled]
+    github.ask_ahead([], [(root / r["repo"], r) for r in results])
     queued, now = look.look(config), store.running(config)
     needs, recent, became, sent = cards(config, queued)
     ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
