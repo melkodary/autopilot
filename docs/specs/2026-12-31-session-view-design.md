@@ -346,7 +346,7 @@ a check belongs to:
 - [ ] (2) Given a running session with a step unfolded and text selected, when steps are added, then both stay and
       nothing jumps.
 - [x] (1) The tests of the brake still pass with the shared reader.
-- [ ] (1) By hand, in a terminal: copy the command for a running, a paused and an ended throwaway task. The copy
+- [x] (1) By hand, in a terminal: copy the command for a running, a paused and an ended throwaway task. The copy
       opens in plan mode, and the paused task then goes on in its own session. Only `claude -p` was tried for this
       spec.
 - [ ] (1, 2) In a browser on a throwaway `AUTOPILOT_HOME`: every screen and state of the mockup, by mouse and by

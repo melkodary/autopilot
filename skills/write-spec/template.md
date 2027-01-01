@@ -9,13 +9,20 @@ one PR you can review.
 
 One or two lines.
 
+## The agents
+
+| Phase | Work | Model | Effort | Why |
+|---|---|---|---|---|
+| All of it | Lead and build |  |  |  |
+| All of it | Review: what to look at first |  |  |  |
+
 ## Behaviour
 
 What someone using it sees, including the cases that are easy to get wrong.
 
 ## Acceptance checks
 
-Three to seven. Each is a command, or a Given / When / Then someone could follow.
+Each is a command, or a Given / When / Then someone could follow.
 
 - [ ]
 

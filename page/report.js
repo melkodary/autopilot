@@ -108,12 +108,10 @@ export function sessionPanel(runs) {
   return first ? panel('', head('Session'), opening(first), others.map(t => fold({...t, id: t.session}, 'clock', `Run of ${date(t.from)}, ${clock(t.from)}`, '', opening(t)))) : null
 }
 
-// Whether it knew how to lead agents, how it split the work, and which agents it really started.
-const skill = t => t.skill ? 'Loaded' : t.skill === false ? t.status === 'Running' ? 'Not loaded yet' : 'Not loaded' : ''
-
 export const spent = t => [t.changed, t.cost, t.lead.split(',')[0], t.agents?.length ? several(t.agents.length, 'subagent') : ''].filter(Boolean).join(' \u00b7 ')
+// How it split the work, and which agents it really started.
 export const runFacts = (t, ...more) => facts([...more, ['Repo', t.repo], ['Type', typeName(t.type)], ['Ran', `${date(t.from)}, ${clock(t.from)} to ${ends(t)}${t.by_hand ? ', started by hand' : ''}`], ['Cost', t.cost], ['Led by', t.lead], ['Models', t.models], ['Branch', t.branch],
-    ['Orchestrator skill', skill(t)], ['Why this split', t.split === '' ? 'It gave no reason' : t.split && [t.split, t.resumed ? el('small', {}, 'About the whole run, also before the pause') : null]],
+    ['Why this split', t.split === '' ? 'It gave no reason' : t.split && [t.split, t.resumed ? el('small', {}, 'About the whole run, also before the pause') : null]],
     ['Subagents', t.agents && (t.agents.length ? t.agents.map(a => el('div', {}, a.role, a.on ? el('small', {}, a.on) : null)) : 'None')]])
 // Everything about the run, or each of the runs.
 export const details = (inside, n = 1) => part('clock', 'Run details', n > 1 ? n : '', inside)
