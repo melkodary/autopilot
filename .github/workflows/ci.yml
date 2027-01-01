@@ -1,8 +1,7 @@
 name: CI
 
 on:
-  pull_request:
-    paths-ignore: ['docs/**', '*.md', LICENSE]
+  pull_request:  # every one, also with only docs: main requires these jobs, and one that never starts would block it
   push:
     branches: [main]
     paths-ignore: ['docs/**', '*.md', LICENSE]
