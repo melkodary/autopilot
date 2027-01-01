@@ -1,101 +1,73 @@
-# Ready-made tasks
+# Ready-made tasks, in one click
 
-**Status:** draft, written by a worker on 31 December 2026. Not approved and not built.
+**Status:** draft of 31 December 2026, revised on 1 January 2027 for the console look. Not approved and not built. Open the
+[mockup](mockups/2027-01-01-ready-made-tasks-console.html) in a browser: its screen "The overview" is this spec, and the yellow bar
+switches its states, and dark and light. All tasks in it are invented. It is the reference for the look and the place of
+each part. Where the two differ, this spec is right.
 
-On 1 January 2027 the owner chose [the console](2027-01-01-console-design.md) as the page's look. Open the
-[mockups](mockups/2027-01-01-ready-made-tasks-console.html) in that look in a browser. The yellow bar switches between the
-screens, their states, and dark and light. Queueing, "Undo", adding, editing and removing really work there. They are the
-reference for the look and for where each part stands, and this spec for the behaviour. The rest of the page in them is
-only there to show the place, and its state "Buttons in every state" has made-up names. The
-[first mockups](mockups/2026-12-31-ready-made-tasks.html) show the page as it was before, and aren't a reference any more.
+The mockup's other screens, its "Ready-made" in the menu and its link "Change them" are
+[the next spec](2027-01-01-ready-made-screen-design.md), which is built after this one. Leave them out here.
 
-It needs phase 1 of [task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md), which is built. So a check that finds nothing has no PR, and waits
-under "Needs you" as "To read" until you press "Got it".
+In the owner's words: "sometimes I just want to launch a dependabot check or something. would be nice if there is like
+pre-built custom tasks that I can click it gets queued." Today that takes the form or a chat, and the same words again.
+
+## The agents
+
+| Phase | Work | Model | Effort | Why |
+|---|---|---|---|---|
+| All of it | Lead and build | `opus` | `medium` | A new field goes through the task file, the claims and the results, which every part of autopilot reads |
+| All of it | Review: is the field kept in a group, a follow-up, an edit and a run that was cut off? Can one be queued twice? | `opus` | `medium` | A lost field shows a wrong button and nothing fails, so the tests may miss it |
 
 ## Assumed, for you to check
 
-These were open. Riskiest first. The last column says what changes if you disagree.
+Riskiest first.
 
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
-| 1 | One press queues at once, for the repo that is chosen above the buttons. The page remembers that repo. "Undo" takes the task back until it starts | You asked for one click. The line after it names the repo, so a wrong one is noticed | Each press asks for the repo. Two clicks, and no wrong repo |
-| 2 | "Stale branches" only lists what can go, with the commands to remove it. It deletes nothing | Work that was only on this Mac is hard to get back, and a worktree can hold some that was never committed | Its text says to delete the safe ones. No code changes |
-| 3 | "Doc survey" corrects the docs in a PR, instead of only reporting | A report would be one more document to act on, and the PR shows each correction | Its text asks for a report, or its type becomes `research` and it adds a file |
-| 4 | "Dependency check" makes one PR with the security fixes and the minor and patch updates. Major ones are only named. It leaves Dependabot's own PRs alone | One PR to check instead of many. Dependabot closes its own once the update is on `main` | Another text, such as "Only tell me" or "Go through Dependabot's PRs" |
-| 5 | Only `research`, `spec` and `custom` can be ready-made | A build needs a spec and a review needs a PR, and those differ each time | The button for those two opens the form. One more kind of button |
-| 6 | One at a time for each repo: until the last one is done and you dealt with it, its button opens that task | Two dependency checks at once would make two PRs with the same changes | The button always queues, and you may get doubles |
-| 7 | An example that you edit is yours from then on. A better text in a later version doesn't reach that one | Else an update would change your words | The page says when the example is newer than yours. One more line on its screen |
-| 8 | Each works for every repo | Nothing to set up. What fits only one repo can say so in its name | A field `repos`, and the panel hides the others |
-| 9 | The panel is on the overview only, last in its main part. Its buttons are a grid, two beside each other on a phone | It is where the first mockups had it, and a grid stays short with many of them | It is on the queue too, or a row for each, as in the other panels |
-| 10 | The menu gets no entry. `#ready` and its forms mark "Overview", and the trail says "Overview", then "Ready-made tasks" | You get there from the overview's panel | An entry "Ready-made" in the menu |
-| 11 | Beside the list are "Quick controls" and "Room to run", as beside the queue. Beside its forms are the ready-made tasks, with the open one marked | The side holds what belongs to what is open, and "Your default" is set in the quick controls | Another choice of panels, such as "Next" |
-| 12 | On the list, "Queue" is a plain button, and only "New ready-made task" is green | A green button in every row is loud | "Queue" is green too |
-| 13 | The form is like "Add a task", with the type's cards at the top. Model and effort show without unfolding | There are only those two to fold away | They are in a folded section, as on "Add a task" |
-| 14 | "Keep this as a ready-made task" is on its own line under the buttons of "Add a task". "Made from" is the last of the facts on a task's screen | Neither is used often | Another place in the same screens |
+| 1 | One press queues at once, for the repo chosen above the buttons. "Undo" takes the task back until it starts | You asked for one click. The line after it names the repo, so a wrong one is noticed | Each press asks for the repo. Two clicks, and no wrong repo |
+| 2 | "Stale branches" only lists what can go, with the commands. It deletes nothing | Work that was only on this Mac is hard to get back | Its text says to delete the safe ones |
+| 3 | "Doc survey" corrects the docs in a PR, instead of only reporting | A report would be one more document to act on | Its text asks for a report |
+| 4 | "Dependency check" makes one PR with the security fixes and the minor and patch updates. It installs them to run the checks, so their install scripts run on this Mac. Major ones are only named | One PR to check instead of many | Its text says "Only tell me" |
+| 5 | Only `research`, `spec` and `custom` can be ready-made | A build needs a spec and a review needs a PR, and those differ each time | The button for those two opens the form |
+| 6 | One at a time for each repo: until you dealt with the last one, its button opens that task | Two dependency checks at once would make two PRs with the same changes | The button always queues |
+| 7 | Each works for every repo | Nothing to set up | A field `repos`, and the panel hides the others |
+| 8 | The panel is on the overview only, last in its main part, as a grid of buttons | A grid stays short with many of them | It is on the queue too, or has a row for each |
 
-## Why
+## What it does
 
-Your words: "sometimes I just want to launch a dependabot check or something. would be nice if there is like pre-built
-custom tasks that I can click it gets queued."
+### The panel on the overview
 
-Today that takes the form or a chat, and the same words written again. Good words also matter more here than for a one-off
-task, since they are used again and again: see [what the trials changed](#what-was-looked-at).
+A panel "Ready-made" under "Needs you" and "Next", with a button for each, in the order of their names.
 
-## Behaviour
-
-### On the overview
-
-A panel "Ready-made" in the main part, under "Needs you" and "Next", with a button for each, in the order of their names.
-There is no limit: remove what you don't use.
-
-- **The repo** is chosen in the panel's head. This browser remembers it. The first time none is chosen, unless you have
+- **The repo** is chosen in the panel's head, and this browser remembers it. The first time none is chosen, unless you have
   only one. A press then queues nothing, says "Choose a repo first." and goes to that choice.
-- **Under each name** is what it gives you, or for this repo when it last ran, or where it is now:
+- **Under each name** is one line, for the chosen repo:
 
 | For this repo | The button says | A press |
 |---|---|---|
-| Never ran | What you get, such as "One PR with the safe updates" | Queues it |
+| Never ran | What you get (`gives`), or nothing if the file doesn't say | Queues it |
 | Ran, and you merged it, closed it or pressed "Got it" | "Last ran 3 Dec" | Queues it |
 | In the queue | "Next, number 3", "Waiting" or "Paused" | Opens that task |
 | Runs | "Running" | Opens that task |
 | Needs you | The page's own word for it: "Review", "To read", "Question", "Failed" and so on | Opens that task |
+| In a group | What the group is, in the same words | Opens the group |
 
 - **After a press**, a line under the buttons says "Queued “Doc survey” for my-app. It is number 3 in line.", with "Undo"
-  and "Open it". The focus goes to "Undo". The line stays until the next press, another repo or another screen.
-- **If it can't start yet**, that line gives the reason instead of a number: "Queued “Doc survey” for my-app. It waits: 2 results
-  in my-app wait for your review." That holds for any task there, also one that makes no PR. The button says "Waiting".
-- **"Undo"** removes the task, as "Remove" does, and the button is as before.
-- **It may start within seconds**, if you count as away and your usage allows it. Then the line says "“Doc survey” runs in
-  my-app now, so it can't be taken back. You can pause it there."
-- **If it is refused**, the reason stands there instead and nothing is queued. For example, a repo's guide may not let the
-  chosen model work on it.
-- **It waits its turn** like any other task: behind the ones you put in order. If it ends in a PR, that counts for the two
-  results that may wait for your review.
-
-### The screen "Ready-made tasks"
-
-"Change them" opens it, at `#ready`. It lists each one with its type, what you get, its model and effort, and:
-
-- **"Queue"**, or where it is now, as on the overview.
-- **"Adjust first"** opens "Add a task" with everything filled in, for this one time. What comes out is an ordinary task without `ready_made`. So
-  assumption 6 doesn't hold it back, and "Last ran" doesn't count it. If a new task is being written there already, the page asks which to keep.
-- **Edit**, at `#ready/<name>`, and **Remove**, which asks first. Tasks that are queued already keep the text they got.
-- **"New ready-made task"**, at `#ready/new`. The form has the name, what you get, the type, the text, the sources, the model
-  and the effort. "Your default" follows your settings.
-- **"Put back 2 examples you removed"**, only when you removed some. They come back as you left them.
-
-"Add a task" gets one link at its end, "Keep this as a ready-made task". It opens the form for a new one with what is
-typed. A build or a review becomes `custom` there. That doesn't queue the task itself.
-
-What is typed in these forms stays until you save or discard it, as in the others. If the file was changed elsewhere
-meanwhile, saving is refused and says so.
+  and "Open it". The focus goes to "Undo". The line goes at the next press, another repo or another screen.
+- **If it can't start yet**, the line has the reason instead of a number: "Queued “Doc survey” for my-app. It waits: 2 results
+  in my-app wait for your review."
+- **"Undo"** removes the task, as "Remove" does. If it started meanwhile, the line says "“Doc survey” runs in my-app now, so it
+  can't be taken back. You can pause it there."
+- **If it is refused**, the reason stands there instead, and nothing is queued.
+- **A file that breaks a rule** has no button. Under the buttons it says "1 more can't be used", with its name and why.
 
 ### The files
 
-One file for each, in `local/ready-made/`, such as `dependency-check.toml`:
+One file for each. The examples are in the repo, in `ready-made/`, and yours are in `local/ready-made/`. Both folders are read, and yours
+wins for a file name that is in both. In this step you write and change yours by hand.
 
 ```toml
-name = "Dependency check"                  # at most 40 characters
+name = "Dependency check"                  # at most 40 characters, with a letter a-z or a digit in it
 gives = "One PR with the safe updates"     # optional, at most 60
 type = "custom"                            # or research, or spec
 task = """
@@ -107,40 +79,50 @@ sources = []                               # optional
 effort = "medium"
 ```
 
-- **The examples** are in the repo, in `ready-made/`. Both folders are read, and yours wins for a name that is in both. So editing
-  an example writes your own copy, and the others follow the updates.
-- **The rules** are those of `taskfile.py`, plus: only the three types, and `task` can't be empty. One that breaks a rule has
-  no button on the overview, only "1 more can't be used". The list says why, with "Open the file".
-- **The file's name** stays when you change the name, so "Last ran" stays right. A new one gets it from its name, with "-2"
-  if that is taken; `new` is taken, because of the address. Removing one moves it to `local/ready-made/removed/`,
-  or copies it there if it is an example. An example whose name is in there isn't shown, until you put it back or have one of
-  your own by that name.
+The rules are those of `core/taskfile.py`, plus the limits above, and `task` can't be empty. An unknown field breaks a rule too.
 
 ### The task it queues
 
-It is an ordinary task file, with the text copied and one more field, `ready_made = "dependency-check"`. The ledger gets it
-too, in each claim and result, as with `type`.
+An ordinary task, with the text copied and one more field: `ready_made = "dependency-check"`, which is the file's name.
 
-- **Its name** is the name with the day: "Dependency check 31 dec". A second one that day gets "-2". If a long repo name
-  makes it too long, the name is cut and not the day.
+- **Its name** is the name with the day, "Dependency check 31 dec". A second one that day gets "-2", which the page shows as
+  "Dependency check 31 dec 2". If it gets too long, the name is cut and not the day.
 - **"Last ran"** is the day of the latest result with this `ready_made` and this repo.
-- Editing the queued task keeps the field. Its screen says "Made from: Dependency check".
+- Editing the queued task keeps the field. Its screen says "Made from: Dependency check", last of its facts.
 
 ### The commands and the queue skill
 
-- `autopilot.py ready-made` lists them.
-- `autopilot.py add --repo my-app --ready-made dependency-check` queues one. It takes `--after`, `--stack`, `--model` and
-  `--effort` too. With `--id`, `--type`, `--task` or `--source` it is refused, since those come from the file.
-- It refuses when one for that repo is in the queue. The page uses the same command, so that holds in both. The rest of
-  assumption 6, a result that waits for you, only the page checks: finding out asks GitHub, which takes seconds.
+- `autopilot.py ready-made` lists them, with what is wrong with one that can't be used.
+- `autopilot.py add --repo my-app --ready-made dependency-check` queues one. It takes `--after`, `--stack`, `--no-stack`, `--model` and
+  `--effort` too. With `--id`, `--type`, `--task` or `--source` it is refused, as those come from the file.
 - The queue skill gets one step: if what the user asks for is in that list, use it and say so.
+
+## How it is built
+
+- **A new `core/readymade.py`** reads the two folders and gives each one's fields or its problem, and where it is for a repo.
+- **`tasks.add()` queues it**, from the command and from the page. Looking for one that is there and writing the file happen under one lock,
+  through `store.alone`. It refuses while one is in the queue, or has a result that waits for the owner.
+- **What waits is known without GitHub**, by the same reading as `/queue`, where a PR is as it was last seen. One that was merged on GitHub says "Review" until its
+  task is opened, which the button does.
+- **The page sends `ready_made` and `repo` to `/add`**, not the text, so a tab that was open for long can't queue an old one. `add_task()` in
+  `page/actions.py` takes that form too. The name has to be one in the list, so `../x` is refused.
+- **`/queue` gets the list**, with where each is for each repo.
+- **The field has to get through each of these**, as `task_type` does:
+  - the known fields and `write_task()` in `core/taskfile.py`, which writes a fixed list of keys
+  - the claim in `core/worker.py`, and for a group a map beside `types`, which `history.of_group()` reads for each task's own result
+  - the result of a run that was cut off: `tidy()` in `core/worker.py` copies a fixed list of keys
+  - a follow-up, whose result takes the place of the task's own
+- **An update meets the old version still running.** An old `watch` calls `ready_made` an unknown field and lets the task wait until it has started again. An
+  old page server gives no list in `/queue` and can't take the press. So without that list, the panel isn't shown.
+- **The Origin that every press needs** stops other websites and a plain `curl`. It doesn't stop a worker that sends the header or writes the file, which
+  is so for the queue today too.
+- **`docs/how-it-works.md`** gets the files, the command and the field in the ledger.
 
 ## The examples
 
-Two of the texts below were changed after a [trial](#what-was-looked-at). All three are `custom`: none makes a document worth
-keeping on `main`. "Accessibility check" in the mockup shows one that you added.
+All three are `custom`: none makes a document worth keeping on `main`. They are used as they stand here.
 
-**Dependency check.** One PR with the safe updates. Your default model, medium effort.
+**Dependency check.** "One PR with the safe updates". Your default model, medium effort.
 
 ```
 Check what this repo depends on, and open one PR with the updates that are safe.
@@ -151,7 +133,7 @@ Leave Dependabot's own PRs as they are. Name the ones that this PR makes unneces
 If there is nothing to update, open no PR and say what you checked.
 ```
 
-**Doc survey.** One PR that corrects the docs. Your default model, medium effort.
+**Doc survey.** "One PR that corrects the docs". Your default model, medium effort.
 
 ```
 Compare this repo's docs with its code, and correct the docs that are wrong, in one PR.
@@ -162,7 +144,7 @@ Change docs only, and only what the code proves. Don't restyle, and add no new d
 If nothing is wrong, open no PR and say what you compared.
 ```
 
-**Stale branches.** A list. Deletes nothing. Sonnet, medium effort.
+**Stale branches.** "A list. Deletes nothing". Sonnet, medium effort.
 
 ```
 Find the branches of this repo that can go, on this Mac and on GitHub. Delete nothing, change nothing and open no PR: the answer is your report.
@@ -170,121 +152,64 @@ Find the branches of this repo that can go, on this Mac and on GitHub. Delete no
 Ask GitHub itself which branches and PRs it has. What this Mac remembers of them may be old.
 A branch can go when its PR was merged into main and it has no commit that came after, or when it has no commit that isn't on main. Git doesn't see a squashed branch as merged, so compare it with the last commit of its PR.
 A branch stays when it has work that is nowhere else, when its worktree has files that aren't committed or a session at work in it, or when it has no PR and is less than 7 days old. Files that git ignores count too, unless they are caches.
+A reason to stay wins over a reason to go. A branch of a worktree that autopilot made (worktree-...) also stays while it is less than 7 days old, with or without commits.
 Leave out main, the branch you work on, protected branches, any branch that an open PR comes from or goes into, and any that a workflow, a deployment or the docs name, such as production.
-Say in `built` how many can go and how many stay. Name in `noticed` each one that stays, with what is on it. Give in `left` one command for this Mac and one for GitHub that remove the ones that can go, worktrees first. Leave out a command that has nothing to remove.
+Say in `built` how many can go and how many stay. Name in `noticed` each one that stays, with what is on it. Give in `left` one command for this Mac and one for GitHub that remove the ones that can go, worktrees first. Each command names the commit that you saw and removes nothing if the branch has moved since, and none forces the removal of a worktree. Leave out a command that has nothing to remove.
 ```
 
 ## Acceptance checks
 
 With the tests' stand-ins and a temporary `AUTOPILOT_HOME`:
 
-- [ ] Given no `local/ready-made/`, then the three examples are listed and nothing is written. Given one edit or a file of your
-      own, then the folder holds only that one, and the examples are still listed. Given a removed example, then it stays away
-      after an update, until it is put back.
-- [ ] Given a press, then one task file holds the text, the type, the model, the effort and `ready_made`, and the claim and
-      the result hold `ready_made` too.
-- [ ] Given two results in the repo that wait for review, then a press queues it and the line says what it waits for.
+- [ ] Given no `local/ready-made/`, then the three examples are listed and nothing is written. Given a file of yours named `doc-survey.toml`, then yours is
+      used, and the other two examples are still listed.
+- [ ] Given a press, then one task file holds the text, the type, the model, the effort and `ready_made`, and the claim and the result hold `ready_made` too.
+- [ ] Given a ready-made task that is edited, then its file still has `ready_made`.
+- [ ] Given one that ran in a group, one whose run was cut off, and one that got changes sent, then the latest result of each has `ready_made`.
+- [ ] Given one in a group that is next, then its button opens the group, and a second press of it doesn't queue another.
+- [ ] Given two results in the repo that wait for review, where that is the limit, then a press queues it, and the line says what it waits for.
 - [ ] Given two presses at the same moment, or a press and the command, then one task is queued.
-- [ ] Given one in the queue, stuck, running, or done and waiting for you, then its button opens it for that repo and queues
-      for another one. After a merge, a close or "Got it" it queues again and says when it last ran.
-- [ ] Given "Undo" before it started, then the queue is as before. Given "Undo" after it started, then the task runs on and
-      the page says why.
-- [ ] Given a file with type `build`, an unknown field or no text, then it can't be queued, the list says why, and the others
-      work.
-- [ ] Given a model that the repo doesn't allow, or a source that the repo doesn't have, then nothing is queued and the reason
-      shows.
-- [ ] Given `/ready-made` or a press sent without an `Origin`, as a worker's `curl` would, then it is refused.
-- [ ] Given "Adjust first" with a changed text, then the queued task has it, and the ready-made one is as it was.
+- [ ] Given one that is queued, stuck, running, or done and waiting for you, then its button opens it for that repo and queues for another one. After
+      "Got it", a merge or a close it queues again, and says when it last ran.
+- [ ] Given "Undo" before it started, then the queue is as before. Given "Undo" after, then the task runs on and the page says why.
+- [ ] Given no repo chosen, then a press queues nothing, and the focus is on the choice.
+- [ ] Given a file with the type `build`, one with an unknown field and one with no text, then none can be queued, the panel and the command say why, and the others work.
+- [ ] Given `ready_made` as `../x`, or a name that isn't in the list, then `/add` and the command refuse it.
+- [ ] Given `--ready-made` with `--task` or `--type`, then it is refused.
+- [ ] Given a name of 40 characters, a long repo name and a second one that day, then the task's name still has the day, and "-2".
+- [ ] Given a model that the repo doesn't allow, or a source that the repo doesn't have, then nothing is queued and the reason shows.
+- [ ] Given a `/queue` without the list, then the overview is as before, without the panel.
 - [ ] The rule tests check that each example follows the rules.
-- [ ] In a browser: every screen and state of the mockup, by mouse and by keyboard only, at 375, 1000 and 1280 px, dark and
-      light. A refresh of the page moves neither the focus nor the repo.
-- [ ] By hand, with the real Claude on a throwaway repo: each example once, and once where there is nothing to do.
+- [ ] Each state of "The overview" in the mockup, as `tests/shots.py` takes it: nothing sticks out, and nothing is told by colour alone. A refresh of the page
+      moves neither the focus nor the repo.
 
-**Verify with:** `python3 tests/test_autopilot.py`, then the browser and the real runs by hand.
+**Verify with:** `python3 tests/test_autopilot.py ReadyMade Queue Groups Rules`, where `ReadyMade` is a new group, and the changed tests in `Page` by name. Then
+`python3 tests/shots.py '' '#queue'`, and the full run in CI. `tests/shots.py` needs a ready-made task that ran and one that waits.
 
-## Phases
-
-1. **Queueing them**: the files, the examples, the commands, `ready_made` in the ledger, the panel with "Undo", the skill and
-   the docs. "Change them" isn't there yet. Your own are files that you write.
-2. **Changing them on the page**: the screen, its forms, "Adjust first" and "Keep this as a ready-made task".
-
-Phase 1 gives you the one click, and is useful alone.
-
-## Later: on a schedule
-
-Left out, as you said. It would take about one more PR, because most parts are there by then:
-
-- **What to run when**: a list of ready-made task, repo and interval, with a choice for it on the screen.
-- **Something that looks**: `watch` already looks every 5 seconds. It would queue what is due through the same `add`. It has to
-  keep when it last did. "Last ran" isn't enough: one that you remove before it ran would come back at once. It works only
-  while autopilot is on.
-- **A rule for missed days**: queue it once, however many were missed. Claude's desktop app does the same.
-- **No pile**: assumption 6 covers most of it. `watch` would also have to check for a result that waits for you.
-- **Less noise**: a check that finds nothing each week shouldn't wait under "Needs you" each week. The worker would have to
-  say "nothing found" in a field of its report.
-- **Whose turn it is**: after everything you queued yourself, or it uses the plan before your own tasks do.
-- **A changed promise**: today only you decide to queue. The queue skill says so.
-
-With phase 1, a line in `cron` that runs the `add` command already does the basics.
+**Left to the owner:** each example once with the real Claude, after the merge. A worker can't do that, so the PR says it wasn't done.
 
 ## Out of scope
 
-Schedules. Ready-made tasks for one repo only. One press for several repos at once. Fields to fill in at the press. Sharing
-them with others. Suggesting them. Making one from a finished task. Your own order for the buttons.
+Changing them on the page, which is the next spec. Schedules. One for some repos only. One press for several repos. Fields to fill in at the press. Your own
+order for the buttons.
 
 ## Decided already
 
-By the owner, as a leaning: presets on the page, where one click queues one for a chosen repo; a few examples come with it;
-you can add your own; no schedules yet.
-
-From how the code works:
-
-- **Pressing sends `ready_made` and `repo` to `/add`**, and the server reads the file. If the page sent the text, a tab that
-  was open for long could queue an old one.
-- **Saving, removing and putting back** is one new address, `/ready-made`. It and a press need an `Origin`, as merging does:
-  these texts become orders to later workers, so a worker must not change them with `curl`. A worker can still write the
-  file. That is the same as for the queue today.
-- **Two presses at once**: looking for one in the queue and writing the task happen under one lock, `local/ready-made.lock`.
-- **`/queue` gets the list**, with where each is for each repo. That comes from what it works out already.
-- **An update meets the old version still running.** An old `watch` calls `ready_made` an unknown field and lets the task wait
-  until it has started again, some seconds later.
-- **With the other drafts**: in a [group](2026-12-31-group-tasks-design.md) or
-  [next to another task](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-run-alongside-design.md), it is a task like any other.
+By the owner: presets on the page, where one click queues one for a chosen repo. A few examples come with it, you can add your own, and there are no schedules yet.
+The panel is on the overview, also once the menu has an entry.
 
 ## Agent may decide
 
-Wording outside the examples, the names of functions, and how the panel's parts are split over the scripts.
+Names in the code, and small changes in wording outside the examples.
 
-## Needs
+## What was tried
 
-Nothing new. For security problems, the dependency check is better where Dependabot alerts are switched on in the repo's
-settings on GitHub.
+On 31 December 2026, by Sonnet at medium effort, told to change nothing:
 
-## What was looked at
+| Tried | What happened |
+|---|---|
+| "Stale branches", 74 seconds | The text now says what makes a branch stay, and to ask GitHub itself |
+| "Doc survey", 79 seconds | The text now says that help texts are docs, and that no command may change anything |
+| "Dependency check" | Not tried, for lack of a repo with packages. Where alerts are off, `gh` says so, and the text has a second way |
 
-- **Trials of two examples**, by Sonnet at medium effort, told to change nothing. They were agents of the session that wrote
-  this, not real autopilot tasks. The texts were changed after them and after a review, and the new ones were not tried again:
-  - *Stale branches* took 74 seconds. The text now says what makes a branch stay, that GitHub itself has to be asked since a
-    checkout may list branches that are gone there, and that ignored files count.
-  - *Doc survey* took 79 seconds. The text now says that help texts are docs, that a list may be incomplete, and that no
-    command may change anything.
-  - *Dependency check* was not tried, for lack of a repo with packages. Where alerts are off, `gh` answers "Dependabot alerts
-    are disabled for this repository". So the text has a second way.
-- **Dependabot**, from GitHub's documentation, read on 31 December 2026:
-  - It [closes its PR](https://docs.github.com/en/code-security/dependabot/troubleshooting-dependabot/troubleshooting-dependabot-errors)
-    once the update is on the default branch, with rare exceptions.
-  - It [stops rebasing a PR](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/managing-pull-requests-for-dependency-updates)
-    that somebody else pushed to. So the check makes its own PR.
-  - It [waits 3 days](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference)
-    with a new version, but not with a security fix. The check does the same. Dependabot can also run on a schedule and
-    group its updates, so for only that you may not need autopilot.
-  - Reading [its alerts](https://docs.github.com/en/rest/dependabot/alerts) needs the scope `security_events`, or
-    `public_repo` for a public repo.
-- **Other tools**, from search summaries of their documentation, not tried:
-  - [Claude's desktop app](https://code.claude.com/docs/en/desktop-scheduled-tasks) can keep a task that runs only when you
-    press "Run now", and makes up for missed runs with one.
-  - [Devin](https://docs.devin.ai/product-guides/creating-playbooks) has playbooks, which are reusable prompts, and is moving
-    them to skills. Its [automation templates](https://docs.devin.ai/automation-templates/index) are ready-made and take a
-    few clicks.
-  - [Jules](https://jules.google/docs/scheduled-tasks/) has scheduled tasks for upkeep, and
-    [suggests tasks](https://jules.google/docs/suggested-tasks/) from what it finds in the code.
+None of the texts was tried again after these changes, nor "Stale branches" after its rules on moved branches and on autopilot's own worktrees.

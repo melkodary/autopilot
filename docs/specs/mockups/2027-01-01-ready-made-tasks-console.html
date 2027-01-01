@@ -422,7 +422,8 @@ const P = {go: '<path d="M9 5l7 7-7 7"/>', add: '<path d="M12 5v14M5 12h14"/>', 
   light: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   run: '<path d="M7 4.5v15l12-7.5z"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>', edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9zM14.5 6l3.5 3.5"/>', remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   research: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', spec: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M9 12.5h6M9 16.5h6"/>', build: '<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5"/>',
-  review: '<circle cx="7" cy="5.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="8" r="2.5"/><path d="M7 8v8M17 10.5c0 3.5-5 3-9.5 5.8"/>', custom: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/>'}
+  review: '<circle cx="7" cy="5.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="8" r="2.5"/><path d="M7 8v8M17 10.5c0 3.5-5 3-9.5 5.8"/>', custom: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/>',
+  ready: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>'}
 const icon = (w, c = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${c}">${P[w]}</svg>`
 const TYPES = {research: ['Research', 'Find out about an idea. You get one file with what was found and where.'], spec: ['Spec', 'Turn a clear idea into a spec. You get a spec file, with mockups if it has a screen.'],
   build: ['Build', 'Build a spec you approved. You get a PR with the working change.'], review: ['PR review', 'Check an open PR, or change something in it. The fixes go to its own branch.'], custom: ['Custom', 'Anything else, such as a small change with no spec. You say what you want back.']}
@@ -572,7 +573,7 @@ const SCREENS = {
   edit: ['Edit one', () => make(made.find(m => m.key === edited) || made[0] || START[2]), {'': 'As it is', changed: 'Changed elsewhere: refused'}],
   add: ['Add a task', add, {'': 'With the new link', adjust: 'After “Adjust first”', busy: 'Another one is half written'}],
   task: ['The task it queued', task, {'': 'In line'}]}
-const PLACES = [['overview', 'Overview'], ['queue', 'Queue'], ['ideas', 'Ideas'], ['nights', 'Nights'], ['room', 'Room to run'], ['settings', 'Settings']]
+const PLACES = [['overview', 'Overview'], ['queue', 'Queue'], ['ready', 'Ready-made'], ['ideas', 'Ideas'], ['nights', 'Nights'], ['room', 'Room to run'], ['settings', 'Settings']]
 let at = '', trail = []
 const screen = () => location.hash.slice(1) in SCREENS ? location.hash.slice(1) : 'home'
 function draw() {
@@ -582,8 +583,8 @@ function draw() {
   trail = s.trail || []
   $('main').innerHTML = s.main; $('side').innerHTML = s.side
   $('now').textContent = state === 'runs' ? 'Working on Doc survey 31 dec, for 0 min' : 'Working on Offline mode, for 24 min'
-  const on = now === 'add' || now === 'task' ? 'queue' : 'overview'
-  $('menu').innerHTML = PLACES.map(([k, n]) => `<a class="place" id="m-${k}" href="#home" ${k === on ? 'aria-current="page"' : ''}>${icon(k)}<span class="grow">${n}</span>${k === 'queue' ? `<span class="mono amber">2</span><span class="mono">${5 + added.length}</span>` : k === 'room' ? '<span class="mono">48%</span>' : ''}</a>`).join('')
+  const on = now === 'add' || now === 'task' ? 'queue' : now === 'home' ? 'overview' : 'ready'
+  $('menu').innerHTML = PLACES.map(([k, n]) => `<a class="place" id="m-${k}" href="#${k === 'ready' ? 'ready' : 'home'}" ${k === on ? 'aria-current="page"' : ''}>${icon(k)}<span class="grow">${n}</span>${k === 'queue' ? `<span class="mono amber">2</span><span class="mono">${5 + added.length}</span>` : k === 'room' ? '<span class="mono">48%</span>' : ''}</a>`).join('')
   $('trail').hidden = !trail.length
   $('trail').innerHTML = trail.length ? `<a id="tr-home" href="#home">Overview</a>${trail.map(([n, h], i) => icon('go') + (i < trail.length - 1 ? `<a id="tr-${i}" href="#${h}">${n}</a>` : `<span aria-current="page">${n}</span>`)).join('')}<a class="close" id="close" href="#${trail.at(-2)?.[1] || 'home'}">Close <kbd>Esc</kbd></a>` : ''
   $('mock').innerHTML = `<b>Mockup</b><select id="screen" aria-label="Screen">${Object.entries(SCREENS).map(([k, x]) => `<option value="${k}" ${k === now ? 'selected' : ''}>${x[0]}</option>`).join('')}</select><select id="state" aria-label="State">${Object.entries(states).map(([k, x]) => `<option value="${k}" ${k === state ? 'selected' : ''}>${x}</option>`).join('')}</select><button id="flip">Dark or light</button><button id="again">Start over</button>`
