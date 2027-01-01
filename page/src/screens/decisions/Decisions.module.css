@@ -1,0 +1,26 @@
+/* The decisions of a finished task: how far you are, a card for each, and what you want changed. */
+.strip{display:flex;gap:4px}
+.strip a{flex:1;padding:19px 0;margin:-10px 0}
+.strip i{display:block;height:4px;border-radius:2px;background:var(--line)}
+.strip [aria-current] i{outline:2px solid var(--text);outline-offset:2px}
+.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .task,.strip .changed{background:var(--blue)}.strip .not{background:var(--red)}
+.card{padding:18px 20px 20px;gap:14px}
+.card h1{font-size:22px;max-width:34ch}
+.why{max-width:70ch}
+.way{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised);max-width:74ch}
+.way :global(.label){margin-bottom:4px}
+.way :global(.row),.way :global(.small){margin-top:6px}
+.way :global(.link),.talk :global(.link){min-height:32px}
+.card .on{background:var(--raised);border-color:var(--green);color:var(--green);font-weight:600}
+.card .on.change{border-color:var(--amber);color:var(--amber)}
+.talk,.ends{border-top:1px solid var(--line)}
+.talk ol{display:flex;flex-direction:column;gap:14px;max-width:74ch}.talk li>b{display:block;font-size:13px;color:var(--soft)}
+.suggests{margin-top:8px}
+.waits{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.ends{display:flex;justify-content:space-between;gap:12px;padding:10px 16px}
+.send li{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:12px 16px}
+.send li :global(.grow){flex-basis:260px}
+.mark{flex:none;width:16px}.mark svg{display:block}
+@media(max-width:700px){
+  .card{padding:14px 14px 16px}.card h1{font-size:20px}
+}

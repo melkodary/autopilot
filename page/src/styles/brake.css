@@ -1,0 +1,7 @@
+/* The brake's bars, also beside other screens. The end of a bar is where it stops. */
+.brake i{max-width:100%}.brake.near i{background:var(--amber)}.brake.hit i{background:var(--red)}
+.meter.brake b{right:0;background:var(--red)}
+.braked{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}
+.braked .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.braked>:not(.grow){flex:none}
+.ruled{padding-top:12px;border-top:1px solid var(--line)}

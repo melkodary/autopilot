@@ -308,7 +308,8 @@ def on():
             off()
             raise store.Refused(f"macOS refused to start it (launchctl bootstrap: {code}), so it is switched off again")
     return {"on": True, "page": store.PAGE,
-            "now": "If the page was already running in a terminal, stop that one."}
+            "now": "If the page was already running in a terminal, stop that one."} | (
+        {} if shell.has_node() else {"needs": "The page needs Node 22.22 or later, with npm. Tasks run without it. Install it, then run `on` again."})
 
 
 def off():

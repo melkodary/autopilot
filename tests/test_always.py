@@ -434,7 +434,7 @@ autopilot.main()"""
         time.sleep(1)
         self.assertIsNone(p.poll())
         (copy / "core/always.py").write_text(good)
-        self.assertEqual(p.wait(10), 0)
+        self.assertEqual(p.wait(PATIENCE), 0)
         p = watch()
         self.add("t")
         self.wait_for("working")
@@ -442,7 +442,7 @@ autopilot.main()"""
         time.sleep(1)
         self.assertIsNone(p.poll())  # not while a task runs
         (self.home / "finish").touch()
-        self.assertEqual(p.wait(10), 0)
+        self.assertEqual(p.wait(PATIENCE), 0)
 
     def test_work_waits_for_a_worker_that_is_being_stopped(self):
         self.fake("stubborn")

@@ -1,0 +1,284 @@
+// What the buttons do: each sends one change, says what came of it and reads the queue again.
+import {forgetPr, changed, load, inTurn, prNow, programNow, queueNow, running, settingsNow, showPr, showQueue, usageNow} from './queries'
+import {post} from './client'
+import type {Done, Merged, Need, Queue, Sent, Stack, StackPr, Step, Task} from './server'
+import {asText, mine, notMade} from '../parts/decisions'
+import {approves, picked} from '../parts/steps'
+import {$, ask, decisionsAt, go, here, taskAt} from '../lib/place'
+import {say} from '../lib/say'
+import {listed, several} from '../lib/text'
+import {doing, drafts} from '../state'
+import {find, sentFirst} from '../tasks'
+
+const DONE: Record<string, string> = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it’s next.',
+  '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under “Recently done” now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/dont-merge': 'It will wait for you to merge it.'}
+
+const unfoldedHere = (id: string) => !!$(`front-${id}`)
+/** Whether its button is on the screen: on the task itself, in its unfolded row, or in the head of the stack that ends with it. */
+const shown = (id: string) => here() === taskAt(id) || here() === decisionsAt(id) || unfoldedHere(id) || !!$(`stack-${id}`)
+
+/** Returns whether it was done. `said` is what to say then, if not the usual. */
+export async function act(path: string, id: string, on?: boolean, said?: string) {
+  if (doing.get('busy')[id]) return false
+  doing.put('busy', id, true)
+  doing.put('refused', id)
+  const {problem} = await post(path, {task: id, on})
+  doing.put('busy', id)
+  if (problem) {
+    doing.put('refused', id, problem)
+    say(here() === taskAt(id) || unfoldedHere(id) ? '' : problem)  // else nothing here says it
+  } else if (path !== '/open') {
+    const q = queueNow(), next = alongside(id)
+    say(said || (path === '/pause' ? on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'
+      : path === '/run' ? `It ${next ? 'runs' : 'is running'} now${next}.`
+        : path === '/take-back' && (q?.sent[id] ?? q?.needs.find(n => n.task === id))?.sent?.conflict ? 'Taken back.' : DONE[path]))
+    const gone = path === '/remove' || path === '/ungroup' && !said, read = changed(gone ? id : undefined)
+    if (said || ['/run', '/take-back', '/leave'].includes(path)) {  // until then its button would look as if it can be pressed again
+      if (said || path === '/take-back') doing.put('busy', id, true)
+      await read
+      doing.put('busy', id)
+    }
+    if (gone && here() === taskAt(id)) go('/queue')
+  }
+  return !problem
+}
+
+// Starting one
+
+// Those that run next to this one, or are about to.
+const others = (id: string): Task[] => {
+  const now = running(queueNow())
+  return [...now, ...Object.values(doing.get('starting')).filter(t => !now.some(r => r.id === t.id))].filter(t => t.id !== id)
+}
+const quoted = (t: {name: string}) => `“${t.name}”`
+const named = (list: Task[]) => list.length > 1 ? `${list.length} other tasks` : quoted(list[0])
+export const alongside = (id: string) => others(id).length ? `, next to ${named(others(id))}` : ''
+/** Which of them work in the same repo. */
+const too = (t: {repo: string}, list: {name: string, repo: string}[]) => {
+  const same = list.filter(o => o.repo === t.repo)
+  return same.length ? `${listed(same.map(quoted))} ${same.length > 1 ? 'are' : 'is'} in ${t.repo} too.` : ''
+}
+/** What runs now, next to which this one can. */
+export const beside = (t: {repo: string}, list: {name: string, repo: string}[], can = 'You can run this one') => !list.length ? ''
+  : `${list.length > 1 ? `${list.length} other tasks run` : `${quoted(list[0])} runs`} now. ${can} next to ${list.length > 1 ? 'them' : 'it'}. ${too(t, list)}`.trim()
+
+/** What is asked before a task starts. `what` is what it does, and `alone` what to know of it when nothing else runs. */
+export function question(t: Task, what: string, alone = 'It starts a worker, which uses your Claude usage.') {
+  const list = others(t.id), pause = settingsNow()?.find(s => s.key === 'limits.pause_at_5_hour_percent')?.value, usage = usageNow(), five = usage?.limits.find(l => l.key === 'five_hour')
+  if (!list.length) return `${what} ${quoted(t)} now?\n\n${alone} You can pause it from this page.`
+  return [`${what} ${quoted(t)} now, next to ${named(list)}?`,
+    `That makes ${list.length + 1} tasks at once, so your Claude usage goes up faster.${five && pause ? ` The 5-hour limit ${usage?.live ? `is ${five.used}% used now` : `was ${five.used}% used at the last reading`}, and tasks pause at ${pause}%.` : ''}`,
+    too(t, list) ? `${too(t, list)} They share ports and the simulator, and their PRs may conflict.` : 'They share this Mac’s ports and simulator.',
+    'Nothing else starts by itself while any of them runs. You can pause each one from this page.'].join('\n\n')
+}
+
+export async function runNow(t: Task) {
+  if (doing.get('starting')[t.id] || doing.get('busy')[t.id]) return
+  if (!ask(question(t, t.sent?.conflict ? 'Resolve the conflicts of' : t.sent ? `Make ${several(t.sent.n, 'change')} to` : 'Run'))) return
+  say('Starting it…')
+  doing.put('starting', t.id, t)
+  await act('/run', t.id)
+  doing.put('starting', t.id)
+}
+
+// The order
+
+let moves = 0
+/** `to` is its place among the other tasks that are ready. */
+export function move(id: string, to: number) {
+  const q = queueNow(), at = q?.tonight.findIndex(t => t.id === id) ?? -1
+  if (!q || at < 0) return
+  to = Math.max(to, sentFirst(q))
+  if (at === to) return
+  const line = [...q.tonight], [t] = line.splice(at, 1)
+  line.splice(to, 0, t)
+  say(`${t.name} is now number ${to + 1}.`)
+  sendOrder('/order', now => ({...now, tonight: line}), {tasks: line.filter(x => !x.changes).map(x => x.id)})
+}
+
+/** The same for a task in a group. */
+export function arrange(group: string, id: string, to: number) {
+  const q = queueNow(), t = find(q, group)?.t, list = Array.isArray(t?.group) ? [...t.group] : [], at = list.findIndex(m => m.id === id)
+  if (at < 0 || at === to) return
+  const [m] = list.splice(at, 1)
+  list.splice(to, 0, m)
+  const tasks = list.map(x => x.id), put = <T extends {id?: string, task?: string}>(all: T[]) => all.map(x => x.id === group || x.task === group ? {...x, group: list} : x)
+  say(`${m.name} is now number ${to + 1} of ${list.length}.`)
+  sendOrder('/arrange', now => ({...now, tonight: put(now.tonight), waiting: put(now.waiting), paused: put(now.paused), needs: put(now.needs)}), {task: group, tasks}, said => {
+    const got: string[] = JSON.parse(said)
+    if (got.join() !== tasks.join()) say(`What one of them runs after goes first, so the order is: ${got.map(x => list.find(m => m.id === x)?.name || x).join(', ')}.`)
+  })
+}
+
+// Shown at once: working out the queue again takes seconds. What is being read still has the old order, so nothing comes of it.
+function sendOrder(path: string, change: (q: Queue) => Queue, body: object, done: (said: string) => void = () => {}) {
+  const mine = ++moves
+  const sent = inTurn(async () => {
+    const {problem, said} = await post(path, body)
+    if (problem) say(problem)
+    else if (mine === moves) done(said)
+  })
+  void load()  // it waits for its turn, and what was asked for before is dropped
+  showQueue(change)
+  void sent
+}
+
+// Merging
+
+const HOW = {squash: 'It is squashed into one commit on GitHub.', merge: 'It gets a merge commit on GitHub.', rebase: 'Its commits are put on top of main on GitHub.'}
+const EACH = {squash: 'Each is squashed into its own commit on main.', merge: 'Each gets a merge commit on GitHub.', rebase: 'The commits of each are put on top of main on GitHub.'}
+
+/** Shown as merged at once: reading the queue again takes seconds. */
+const asMerged = (ids: string[]) => showQueue(q => {
+  const gone = q.needs.filter(n => ids.includes(n.task))
+  return {...q, needs: q.needs.filter(n => !ids.includes(n.task)), became: {...q.became, ...Object.fromEntries(gone.map(n => [n.task, 'merged']))},
+    recent: [...gone.map(n => ({...n, id: n.task, built: n.text, how: 'merged', at: Date.now(), next: n.next ?? []}) as unknown as Done).reverse(), ...q.recent]}
+})
+
+export async function merge(t: Need & {id: string}) {
+  const pr = prNow(t.id)
+  if (!pr?.can || doing.get('merging')[t.id]) return
+  const first = notMade(t, queueNow())
+  if (!ask(`${first && `${first}\n\n`}Merge “${t.name}” (#${pr.number}) into main?\n\n${pr.text}\n\n${pr.way ? `${pr.way.text}\n\n` : ''}${HOW[pr.how!]} Then main is pulled in your ${t.repo} checkout.`)) return
+  doing.put('merging', t.id, true)
+  doing.put('notMerged', t.id)
+  const {problem, said: left} = await post('/merge', {task: t.id, head: pr.head, failed: pr.failed, how: pr.how}), open = shown(t.id)
+  if (problem) {
+    if (open) doing.put('notMerged', t.id, problem)
+    else say(`${t.name}: ${problem}`)
+    forgetPr(t.id)
+    doing.put('merging', t.id)
+    void changed()
+    return
+  }
+  const text = left ? `Merged, but main was not pulled: ${left}` : 'Merged, and main is up to date in your checkout.'
+  if (open || left && here() === '/') doing.put('merged', t.id, [left ? 'amber' : 'green', text, t.name])
+  say(here() === taskAt(t.id) || here() === decisionsAt(t.id) ? left ? '' : text : `${t.name}: ${text}`)  // an unfolded row goes to another group, or out of sight
+  void changed()
+  asMerged([t.id])
+  doing.put('merging', t.id)
+}
+
+/** The open ones of this stack up to this task, if they can be merged now. */
+export function upTo(stack: Stack, id: string) {
+  const open = stack.prs.filter(p => p.state !== 'merged'), n = open.findIndex(p => p.task === id) + 1
+  return stack.can.includes(id) ? open.slice(0, n) : []
+}
+// What the owner is asked first: everything that is asked for one PR, for each.
+function asks(stack: Stack, list: StackPr[]) {
+  const q = queueNow(), many = list.length > 1, tasks = list.map(p => ({p, t: find(q, p.task)?.t as Task | undefined}))
+  const each = tasks.flatMap(({p, t}) => [t?.kind === 'Review' ? notMade(t as Need & {id: string}, q) : '', t?.misfit ? `${t.misfit} Look at that before you merge.` : '', t && approves(t) ? 'Merging it means that you approve it.' : '']
+    .filter(Boolean).map(x => many ? `${p.name}: ${x}` : x))
+  return [many ? `Merge these ${list.length} PRs into main, in this order?` : `Merge “${list[0].name}” (#${list[0].number}) into main?`,
+    many ? list.map((p, i) => `${i + 1}. ${p.name} (#${p.number}). ${p.text}`).join('\n') : list[0].text, each.join('\n'), stack.way?.text,
+    `${(many ? EACH : HOW)[stack.how!]} Then main is pulled in your ${tasks[0].t?.repo || ''} checkout.`.replace('  ', ' ')].filter(Boolean).join('\n\n')
+}
+
+/** Merges this task's PR with the open ones below it. `at` is the task that the page read the stack for. */
+export async function mergeStack(at: string, id: string) {
+  const stack = prNow(at)?.stack, list = stack ? upTo(stack, id) : []
+  if (!stack || !list.length || stack.prs.some(p => doing.get('both')[p.task]) || !ask(asks(stack, list))) return
+  const all = stack.prs.map(p => p.task)
+  for (const task of all) doing.put('both', task, true)
+  doing.put('merging', at, true)
+  doing.put('notMerged', at)
+  const {problem, said} = await post('/merge-stack', {task: id, heads: Object.fromEntries(list.map(p => [p.task, p.head])), failed: Object.fromEntries(list.map(p => [p.task, p.failed])), how: stack.how}), open = shown(at)
+  for (const task of all) {
+    doing.put('both', task)
+    forgetPr(task)
+  }
+  doing.put('merging', at)
+  let gone: string[] = []
+  if (problem) {
+    if (open) doing.put('notMerged', at, problem)
+    else say(problem)
+  } else {
+    const made: Merged = JSON.parse(said)
+    gone = made.merged
+    if (made.left || gone.includes(at)) doing.put('merged', at, [made.left || made.rest.length ? 'amber' : 'green', made.text, listed(list.slice(0, gone.length).map(p => p.name))])
+    say(made.text)
+  }
+  void changed()
+  if (gone.length) asMerged(gone)
+}
+
+/** The conflicts of its PR go to the session that made it, now or when it's next. */
+export async function solve(t: Need & {id: string}, now: boolean) {
+  if (doing.get('solving')[t.id] || now && !ask(question(t, 'Resolve the conflicts of', 'It goes on in the session that made this PR, which uses your Claude usage.'))) return
+  doing.put('solving', t.id, true)
+  if (now) doing.put('starting', t.id, t)
+  doing.put('notMerged', t.id)
+  const words = drafts.get('answers')[t.id] ?? t.answer ?? '', {problem} = await post('/solve', {task: t.id, session: t.session, words, now})
+  forgetPr(t.id)  // either way it is different by now
+  if (!problem) {
+    drafts.put('answers', t.id)
+    say(now ? `Its session is resolving the conflicts now${alongside(t.id)}.` : 'Queued. It goes before new tasks.')
+  } else if (shown(t.id)) doing.put('notMerged', t.id, problem)
+  else say(`${t.name}: ${problem}`)
+  await changed()  // until then its buttons would look as if they can be pressed again
+  doing.put('solving', t.id)
+  doing.put('starting', t.id)
+}
+
+/** Turns off that it merges by itself. */
+export const dontMerge = async (t: {id: string}) => { if (await act('/dont-merge', t.id)) showPr(t.id, pr => ({...pr, auto: undefined})) }
+
+// What comes after research or a spec
+
+/** From the ideas: what the task says `also`, and what else can be done with the file. */
+export type FromIdea = {also: string, more: React.ReactNode}
+type Merges = Done | Sent | (Need & {id: string})
+
+/** The text of the new task, which the owner can still edit. */
+export function nextText(t: Merges, s: Step, phase: number) {
+  const spec = s.from === 'spec', list = mine(t, s, 'change'), more = (drafts.get('next')[s.task] || '').trim(), part = phase ? s.phases[phase - 1] : ''
+  return [part ? `Build this spec. ${part}${/[.!?]$/.test(part) ? '' : '.'} I approved the spec by merging it.` : `${spec ? 'Build this spec' : 'Write a spec for the idea in this research'}. I approved it by merging it.`,
+    list.length ? `I want some of what it decided changed. My words win over the file${spec ? '. Where the file still says otherwise, change it too' : ''}:\n\n${asText(list, 'It says: ')}` : '',
+    more ? `Also: ${more}` : ''].filter(Boolean).join('\n\n')
+}
+export const askedOf = (t: Merges, s: Step) => Object.fromEntries(mine(t, s, 'change').map(c => [c.n, c.want!]))
+/** Forgets what was typed for it. What was typed while it was on its way to the queue stays. */
+export function nextAdded(task: string, sent = drafts.get('next')[task]) {
+  if (drafts.get('next')[task] === sent) drafts.put('next', task)
+  drafts.put('off', task)
+  doing.put('notAdded', task)
+}
+
+export async function addNext(t: Merges, s: Step, idea?: FromIdea) {
+  if (doing.get('adding')[s.task]) return
+  const at = here(), typed = drafts.get('next')[s.task], phases = s.phases.length ? picked(s, drafts.get('off')) : [0]
+  doing.put('adding', s.task, true)
+  doing.put('notAdded', s.task)
+  const {problem, said: id} = await post('/next', {task: s.task, session: s.session, asked: askedOf(t, s), tasks: phases.map(phase => ({phase, text: [nextText(t, s, phase), idea?.also].filter(Boolean).join('\n\n')}))})
+  if (problem) {
+    doing.put('adding', s.task)
+    if (here() === at) doing.put('notAdded', s.task, problem)
+    else say(`${s.name}: ${problem}`)
+    void load()  // it may have changed elsewhere
+    return
+  }
+  nextAdded(s.task, typed)
+  say(phases.length > 1 ? 'Added to the queue, one task for each phase.' : 'Added to the queue.')
+  const read = changed()
+  if (here() === at && !idea) go(taskAt(id))
+  await read  // until then the button would look as if it can be pressed again
+  doing.put('adding', s.task)
+}
+
+export async function leaveNext(s: Step, last: boolean, idea?: FromIdea) {
+  if (doing.get('adding')[s.task]) return
+  const at = here()
+  doing.put('adding', s.task, true)
+  doing.put('notAdded', s.task)
+  const {problem} = await post('/leave', {task: s.task})
+  if (problem && here() === at) doing.put('notAdded', s.task, problem)
+  else say(problem || (idea ? 'It is under “Built or left” now.' : last ? 'It is under “Recently done” now.' : 'Left. The rest of the group is still offered.'))
+  await changed()
+  doing.put('adding', s.task)
+}
+
+/** The switch: whether it starts tasks by itself. */
+export async function switchAuto() {
+  const program = programNow(), on = !program?.auto, {problem} = await post('/auto', {on}), n = running(queueNow()).length
+  say(problem || (on ? 'Autopilot is on.' : `Autopilot is off.${n ? ` The running ${n > 1 ? 'tasks go' : 'task goes'} on.` : ''}`))
+}

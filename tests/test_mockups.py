@@ -19,9 +19,9 @@ ATTACK = """<!doctype html><meta charset=utf-8><title>x</title><p id=p>\u00e9</p
 window.attack = async base => {
   const tried = {}, attempt = async (name, what) => { try { tried[name] = await what() } catch (err) { tried[name] = 'refused' } }
   const json = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({on: false, task: 't'})}
-  await attempt('reads', async () => (await fetch(base + '/queue')).status)
-  await attempt('posts', async () => (await fetch(base + '/remove', json)).status)
-  await attempt('posts blindly', async () => (await fetch(base + '/remove', {method: 'POST', mode: 'no-cors', body: json.body})).type)
+  await attempt('reads', async () => (await fetch(base + '/api/queue')).status)
+  await attempt('posts', async () => (await fetch(base + '/api/remove', json)).status)
+  await attempt('posts blindly', async () => (await fetch(base + '/api/remove', {method: 'POST', mode: 'no-cors', body: json.body})).type)
   await attempt('loads', () => new Promise((done, no) => { const i = new Image(); i.onload = () => done('loaded'); i.onerror = no; i.src = base + '/icon.svg' }))
   await attempt('storage', () => { localStorage.theme = 'x'; return 'stored' })
   return tried
@@ -123,8 +123,8 @@ class Mockups(Base):
     def test_it_is_served_in_a_sandbox(self):
         self.finish({"docs/mockups/x.html": "<p>x</p>"})
         self.serve()
-        listed = json.loads(self.get("/mockups?task=t&pr=1")[1])
-        code, text, headers = self.get(f"/mockup?task=t&pr=1&blob={listed[0]['blob']}")
+        listed = json.loads(self.get("/api/mockups?task=t&pr=1")[1])
+        code, text, headers = self.get(f"/api/mockup?task=t&pr=1&blob={listed[0]['blob']}")
         self.assertEqual((code, text), (200, "<p>x</p>"))
         rules = headers["Content-Security-Policy"]
         self.assertIn("sandbox allow-scripts;", rules)
@@ -132,9 +132,9 @@ class Mockups(Base):
         self.assertIn("frame-ancestors 'self'", rules)  # the page shows it in a frame, and no other site may
         self.assertEqual(headers.get_all("X-Frame-Options"), ["SAMEORIGIN"])
         self.assertEqual(self.get("/")[2]["X-Frame-Options"], "DENY")
-        self.assertEqual(self.get("/mockup?task=t&pr=1&blob=nope")[0], 404)
+        self.assertEqual(self.get("/api/mockup?task=t&pr=1&blob=nope")[0], 404)
         # What a browser sends for a page in a sandbox: when its frame goes somewhere by itself, and when it posts.
-        for path, code in (("/check?task=t", 403), ("/queue", 403), ("/", 200)):
+        for path, code in (("/api/check?task=t", 403), ("/api/queue", 403), ("/", 200)):
             request = urllib.request.Request(self.url + path, headers={"Sec-Fetch-Site": "cross-site"})
             try:
                 with urllib.request.urlopen(request) as r:
@@ -142,7 +142,7 @@ class Mockups(Base):
             except urllib.error.HTTPError as err:
                 err.close()
                 self.assertEqual(err.code, code, path)
-        request = urllib.request.Request(f"{self.url}/remove", b'{"task": "t"}', {"Content-Type": "application/json", "Origin": "null"})
+        request = urllib.request.Request(f"{self.url}/api/remove", b'{"task": "t"}', {"Content-Type": "application/json", "Origin": "null"})
         with self.assertRaises(urllib.error.HTTPError) as refused:
             urllib.request.urlopen(request)
         self.assertEqual(refused.exception.code, 403)
@@ -151,11 +151,11 @@ class Mockups(Base):
     @unittest.skipUnless(find_browser(), "needs a browser")
     def test_a_hostile_mockup_gets_nowhere(self):
         self.finish({"docs/mockups/x.html": ATTACK + TELL.replace("BASE", self.url),
-                     "docs/mockups/y.html": f"<script>location.href = '{self.url}/check?task=t'</script>"})
+                     "docs/mockups/y.html": f"<script>location.href = '{self.url}/api/check?task=t'</script>"})
         (self.home / "seen.json").unlink(missing_ok=True)
         self.add("keep")
         self.serve()
-        blob = json.loads(self.get("/mockups?task=t&pr=1")[1])[0]["blob"]
+        blob = json.loads(self.get("/api/mockups?task=t&pr=1")[1])[0]["blob"]
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         browser = Browser(find_browser(), folder.name)
@@ -179,13 +179,13 @@ class Mockups(Base):
                 return said
             return run, wait
 
-        run, wait = open_tab(f"{self.url}/#mockup/t/1/2")  # goes to one of the page's addresses by itself
+        run, wait = open_tab(f"{self.url}/mockup/t/1/2")  # goes to one of the page's addresses by itself
         wait("!!document.getElementById('mockup')")
         time.sleep(2)
         self.assertFalse((self.home / "seen.json").exists())
-        run, wait = open_tab(f"{self.url}/#mockup/t/1/1")
+        run, wait = open_tab(f"{self.url}/mockup/t/1/1")
         self.assertEqual(wait("window.told"), REFUSED | {"parent": "refused", "opens": "refused"})
-        self.assertEqual(run("location.href"), f"{self.url}/#mockup/t/1/1")
+        self.assertEqual(run("location.href"), f"{self.url}/mockup/t/1/1")
         self.assertNotEqual(run("document.title"), "mine")
         self.assertEqual(run("document.getElementById('mockup').getAttribute('sandbox')"), "allow-scripts")  # holds wherever the frame goes
         frame = "document.getElementById('mockup').getBoundingClientRect()"
@@ -193,9 +193,9 @@ class Mockups(Base):
         run("document.getElementById('mockup').focus()")
         wait("getComputedStyle(document.querySelector('#close kbd')).display === 'none'")
         run("document.getElementById('close').click()")
-        wait("location.hash === '#queue/t'")
+        wait("location.pathname === '/queue/t'")
         # By its own address in a tab, there is no frame around it: what the server sends has to do.
-        wait = open_tab(f"{self.url}/mockup?task=t&pr=1&blob={blob}")[1]
+        wait = open_tab(f"{self.url}/api/mockup?task=t&pr=1&blob={blob}")[1]
         self.assertEqual({k: v for k, v in wait("window.tried").items() if k in REFUSED}, REFUSED)
         self.assertIn("keep", self.states())
         # The same attempts do work for the page itself, so it is the sandbox that stops them.

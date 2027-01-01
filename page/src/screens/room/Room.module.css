@@ -1,0 +1,3 @@
+/* A card for each session under the brake. */
+.card :global(.brakes li){padding:14px 20px;border-top:1px solid var(--line)}
+.card :global(.brakes .braked){flex-wrap:wrap}.card :global(.brakes .braked .grow){flex-basis:180px}

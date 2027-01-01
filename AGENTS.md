@@ -17,15 +17,14 @@
 - **An update meets the old version still running.** `watch` and the page go on for some seconds with the
   old code while the new files are there. To notice the update, an older one imports `autopilot.py` and then every
   `page/*.py`, with only those two folders on its path. So `autopilot.py` stays in the root, puts `core/` on the
-  path itself, and `page/` stays where it is.
+  path itself, and `page/` stays where it is. `page/building.py` imports nothing beyond `core/`.
 
 ## Settled, so leave these alone unless asked
 
 - Workers start with `claude -p`, because autopilot runs outside the Claude app, with no tool for starting app sessions.
 - The base branch is always `main`, with no detection and no setting.
-- Only the standard library, so it runs from the checkout with nothing to install. The page is native
-  modules without a framework, so there is nothing to build either. `ruff` runs in CI only. TypeScript only checks the page's
-  `.js` files, whose types are in comments: there are no `.ts` files to build.
+- Python uses only the standard library. The page is React and TypeScript, built by Vite where autopilot runs. Nothing
+  built is committed. Add a package only if the owner agrees. `ruff` runs in CI only.
 - The queue skill uses `~/.claude/skills/queue/../../` only in shell commands. File tools shorten that
   path before following the link, and miss.
 
@@ -38,8 +37,9 @@ loads the owner's Mac. This holds too where a spec says to verify with that comm
   `python3 tests/test_autopilot.py Queue Page.test_reset_times_are_read`.
 - To look at the page or a mockup, use `python3 tests/shots.py` instead of a script of your own. It takes the screenshots, on
   made-up tasks, and `--help` says how to click first. For a small change, give it only the screens you changed.
-- After changing `page/*.js` or what the server answers, run `python3 tests/check_types.py`. It needs Node, and takes some
-  seconds. A new field of an answer also goes in `page/server.d.ts`.
+- While you change how the page looks, `python3 tests/shots.py --dev` shows it on made-up tasks, and each change at once.
+- After changing `page/src/` or what the server answers, run `python3 tests/check_types.py`. It takes some
+  seconds. A new field of an answer also goes in `page/src/api/server.ts`.
 - Before every push, run `python3 tests/test_autopilot.py Rules`, which takes seconds. Only on the owner's Mac does it
   know the private repo names, so CI can't catch them, and after a push they are public.
 - Then push and open a PR, as CI runs on PRs and not on other branches. `gh pr checks --watch` waits for the

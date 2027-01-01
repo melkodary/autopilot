@@ -1,0 +1,21 @@
+/* What several screens use. In this order: where two rules weigh the same, the later one counts. So narrow.css stays last. What only one
+   screen uses is in a module beside it, with its own rules for a narrow window at its end. */
+@import './page.css';
+@import './top.css';
+@import './controls.css';
+@import './shell.css';
+@import './panel.css';
+@import './unfold.css';
+@import './live.css';
+@import './types.css';
+@import './room.css';
+@import './report.css';
+@import './onward.css';
+@import './form.css';
+@import './group.css';
+@import './move.css';
+@import './brake.css';
+@import './graph.css';
+@import './stack.css';
+@import './whole.css';
+@import './narrow.css';

@@ -1,0 +1,15 @@
+/* A screen that gets all the room there is, such as a mockup. */
+.full{display:flex;flex-direction:column;height:100dvh}
+/* What the page draws in takes no part, so that the lines below fill the body. */
+.full #page{display:contents}
+.full .shell{flex:1;display:flex;align-items:stretch;min-height:0;max-width:none;margin:0;padding:0}
+.full #menu,.full aside{display:none}
+.full .center{flex:1;gap:0}
+.full .trail,.full #notices{padding:4px 20px}
+.full main{flex:1;min-height:0;gap:0}
+/* One with nothing beside it. */
+.no-side aside{display:none}
+.no-side .shell{grid-template-columns:200px minmax(0,1fr)}
+@media(max-width:900px){.no-side .shell{grid-template-columns:minmax(0,1fr)}}
+/* The frame of a mockup takes the keys once it is clicked, so Escape does nothing then. */
+[data-keys=mockup] .full .trail kbd{display:none}

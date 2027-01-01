@@ -198,34 +198,42 @@ class Rules(unittest.TestCase):
                     [node.module] if isinstance(node, ast.ImportFrom) else []
                 self.assertLessEqual({m.partition(".")[0] for m in found}, allowed, name)
 
-    def test_the_scripts_of_the_page_find_each_other(self):
-        """A browser shows nothing at all when one name is missing."""
-        scripts = {f.name: f.read_text() for f in (ROOT / "page").glob("*.js")}
-        given = {name: {n for line in re.findall(r"^export (?:async function|function|const|let) (.*)", text, re.M)
-                        for n in re.findall(r"(?:^|, )([\w$]+)(?= = |\()", line)} for name, text in scripts.items()}
-        for name, text in scripts.items():
-            for wanted, where in re.findall(r"^import \{(.*)\} from '\./(.*)'$", text, re.M):
-                self.assertLessEqual(set(wanted.split(", ")), given[where], f"{name} from {where}")
-
     def test_every_type_has_a_brief_and_a_name_and_an_icon_on_the_page(self):
         sys.path[:0] = PATHS
         import taskfile
-        names = (ROOT / "page" / "types.js").read_text()
-        icons = re.search(r"const ICONS = \{(.*?)\}\n\n", (ROOT / "page" / "dom.js").read_text(), re.S)[1]
+        names = (ROOT / "page/src/parts/types.ts").read_text()
+        icons = re.search(r"const ICONS = \{(.*?)\n\}\n", (ROOT / "page/src/parts/Icon.tsx").read_text(), re.S)[1]
         for kind in taskfile.TYPES:
             self.assertTrue((ROOT / "agents" / "types" / f"{kind}.md").is_file(), kind)
             self.assertRegex(names, rf"(?m)^  {kind}: \{{name: '")
-            self.assertRegex(icons, rf"(?m)^  {kind}: '<")
+            self.assertRegex(icons, rf"(?m)^  {kind}: <")
 
-    def test_the_page_loads_all_its_styles(self):
-        """The colours come first. What a narrow window changes comes last, or the other files would win over it."""
-        loaded = re.findall(r'<link rel="stylesheet" href="/(\w+\.css)">', (ROOT / "page" / "page.html").read_text())
-        self.assertEqual(sorted(loaded), sorted(f.name for f in (ROOT / "page").glob("*.css")))
-        self.assertEqual((loaded[0], loaded[-1]), ("page.css", "narrow.css"))
+    def test_the_page_never_puts_text_in_as_html(self):
+        """Names and texts come from tasks and PRs."""
+        files = self.files("page/src", "page/index.html")
+        self.assertIn("page/src/main.tsx", files)
+        for name, text in files.items():
+            self.assertNotRegex(text, r"dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML|document\.write", name)
+
+    def test_the_packages_of_the_page_have_exact_versions(self):
+        """And each one has its checksum, and runs nothing as it is installed."""
+        asked = json.loads((ROOT / "page/package.json").read_text())
+        for name, version in (asked["dependencies"] | asked["devDependencies"]).items():
+            self.assertRegex(version, r"^\d+\.\d+\.\d+$", name)
+        packages = json.loads((ROOT / "page/package-lock.json").read_text())["packages"]
+        self.assertTrue(packages.keys() > {""})
+        for name, of in packages.items():
+            if name:
+                self.assertTrue(of["integrity"].startswith("sha512-") and of["resolved"].startswith("https://registry.npmjs.org/"), name)
+        self.assertLessEqual({"ignore-scripts=true", "save-exact=true"}, set((ROOT / "page/.npmrc").read_text().splitlines()))
+
+    def test_nothing_that_is_built_or_installed_is_committed(self):
+        names = subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard", "page"], cwd=ROOT, text=True).splitlines()
+        self.assertEqual([n for n in names if n.endswith(".js") or n.startswith(("page/built/", "page/node_modules/"))], [])
 
     def test_every_colour_of_the_page_can_be_read(self):
         """Each colour that text has, on each ground it can stand on, by night and by day: a contrast of 4.5 to 1."""
-        style = "".join(f.read_text() for f in (ROOT / "page").glob("*.css"))
+        style = "".join(f.read_text() for f in (ROOT / "page/src").rglob("*.css"))
         pairs = {name: both for name, *both in re.findall(r"--(\w+):light-dark\((#\w+),(#\w+)\)", style)}
 
         def light(colour):
@@ -265,5 +273,5 @@ class Rules(unittest.TestCase):
         self.assertLessEqual({"limited", "paused", "runaway", "stopped"}, given)
         given |= set(worker.REPORT["properties"]["status"]["enum"])
         self.assertLessEqual(given, set(say.STATUSES))
-        colours = re.search(r"const TONE = \{(.*?)\}", (ROOT / "page" / "dom.js").read_text())[1]
+        colours = re.search(r"const TONE\b.*? = \{(.*?)\}", (ROOT / "page/src/lib/text.ts").read_text())[1]
         self.assertLessEqual({say.label(s) for s in say.STATUSES}, {a or b for a, b in re.findall(r"(?:'([^']+)'|(\w+)): '", colours)})

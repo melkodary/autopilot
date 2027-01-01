@@ -1,4 +1,4 @@
-# <img src="page/icon.svg" alt="" width="64" align="middle"> Autopilot
+# <img src="page/public/icon.svg" alt="" width="64" align="middle"> Autopilot
 
 Works through the tasks you queued while you are away. Each one ends in a PR, and you merge it, or let a task merge by itself.
 
@@ -56,6 +56,7 @@ effort = "high"
 ## Set up
 
 You need a Mac with Claude Code 2.1.349 or later, `gh`, and Python 3.14 or later (the one in macOS is too old).
+Its page also needs Node 22.22 or later, with npm. Without it, tasks still run.
 
 1. `mkdir -p local && cp config.example.json local/config.json`, then name your repos and their folder in it.
 2. Link the skills, from this folder: `mkdir -p ~/.claude/skills && ln -sfn "$PWD"/skills/* ~/.claude/skills/`
@@ -63,4 +64,4 @@ You need a Mac with Claude Code 2.1.349 or later, `gh`, and Python 3.14 or later
 4. Optional: `python3 autopilot.py hook on` lets it stop your own runaway sessions too. It adds a hook to
    `~/.claude/settings.json`, and `hook off` removes it.
 
-Then open http://localhost:8787. `python3 autopilot.py --help` lists the commands.
+Then open http://localhost:8787. The first time, the page needs up to a minute to build itself. `python3 autopilot.py --help` lists the commands.

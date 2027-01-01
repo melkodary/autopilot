@@ -2,24 +2,28 @@
 """Screenshots of the page with made-up tasks, in a browser that is already on this computer:
 
   python3 tests/shots.py                                  the main screens
-  python3 tests/shots.py '#queue' '#queue/one-dark'       these screens
-  python3 tests/shots.py '#session/two-search/2'          the session of this task, or its subagent
-  python3 tests/shots.py '#queue' --js "$('theme').click()" after this ran on the page. It may use `await`, and
-                                                          the page's own questions are answered with yes
+  python3 tests/shots.py /queue /queue/one-dark           these screens
+  python3 tests/shots.py /session/two-search/2            the session of this task, or its subagent
+  python3 tests/shots.py /queue --js "$('theme').click()" after this ran on the page. It may use `await`, and
+                                                          the page's own questions are answered with yes. What a press
+                                                          changes is there a moment later
   python3 tests/shots.py --file docs/specs/mockups/x.html a file instead of the page, such as a mockup
-  python3 tests/shots.py --merged '#queue'                on other tasks: research and specs that were merged, and one to review
-  python3 tests/shots.py --stacked '#queue'               on three PRs that are built on each other, and one on its own
-  python3 tests/shots.py --brake stopped '#' '#brake'      with sessions that used something: none close to the brake (quiet), one close, one
+  python3 tests/shots.py --merged /queue                  on other tasks: research and specs that were merged, and one to review
+  python3 tests/shots.py --stacked /queue                 on three PRs that are built on each other, and one on its own
+  python3 tests/shots.py --brake stopped / /brake         with sessions that used something: none close to the brake (quiet), one close, one
                                                           stopped, one over it with the hook off, or while autopilot isn't running
   python3 tests/shots.py --stay                           no screenshots: only serve the page, to click around in it
+  python3 tests/shots.py --dev                            the same through Vite's own server, where a saved file of the page
+                                                          shows at once
 
 Each screen is taken whole, in dark and light, and as on a tablet and a phone. --look takes only some of these. It also says what went
 wrong on the page and what sticks out of the screen, and then ends with 1.
 
-Everything is in a temporary folder, with the stand-ins of the tests, so nothing reaches the real queue or Claude.
+The page is built first, if its files have no build yet. Everything else is in a temporary folder, with the stand-ins of the tests, so nothing reaches the real queue or Claude.
 """
 import argparse
 import base64
+import contextlib
 import fcntl
 import json
 import os
@@ -35,9 +39,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from base import Base, PATHS
+from base import Base, PATHS, ROOT
 
-SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#session/one-dark", "#session/two-search", "#session/two-search/2", "#decisions/one-dark/1", "#ideas", "#nights", "#sessions", "#room", "#brake", "#stats", "#settings", "#add")
+SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 # For each state of the brake, what sessions used: {who: [(minutes ago, dollars, by how many subagents)]}. The task is two-search.
 BRAKES = {"quiet": {"task": [(22, 1, 0), (4, 2, 0), (2, 1.1, 2)], "Checkout ideas": [(47, 2, 0), (6, 1.4, 0)]},
@@ -137,10 +141,10 @@ class Demo(Base):
 
     def address(self, screen):
         """A session is asked for by its task, as its ID is another one each time."""
-        place, _, rest = screen.partition("/")
-        task, *more = rest.split("/")
+        place, task, *more = [*screen.strip("/").split("/"), ""]
+        more = [m for m in more if m]
         found = [c["session"] for c in self.ledger("claim") if c["task"] == task]
-        return "/".join([place, found[-1], *more]) if place == "#session" and found else screen
+        return "/".join(["", place, found[-1], *more]) if place == "session" and found else screen
 
     def open_sessions(self):
         """One in each state, as `watch` reads them. They count as read in an hour, so that they don't get old while this runs."""
@@ -259,15 +263,37 @@ class Demo(Base):
         self.prs({url: [done["branch"], "OPEN", "main"]})
 
     def serve(self):
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
+        port = free_port()
         page = self.start("page", "--port", str(port), FAKE="wait")  # what is started there goes on running
         self.addCleanup(page.communicate)
         self.addCleanup(page.terminate)
         if not page.stdout.readline():
             sys.exit(page.stderr.read())
         return f"http://localhost:{port}/"
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def build():
+    """The page is a real one, so its files need a build before anything opens it."""
+    made = subprocess.run([sys.executable, str(ROOT / "page/building.py")], env=os.environ | {"PYTHONPATH": str(ROOT / "core")}, capture_output=True, text=True)
+    if made.returncode:
+        sys.exit(f"The page couldn\u2019t be built. {made.stderr}")
+
+
+def develop(url):
+    """Vite's own server, which hands what it doesn't know on to this page. Returns its address and the process."""
+    port = free_port()
+    vite = subprocess.Popen([str(ROOT / "page/node_modules/.bin/vite"), "--host", "localhost", "--port", str(port)], cwd=ROOT / "page", env=os.environ | {"AUTOPILOT_PAGE": url.rstrip("/")})
+    while vite.poll() is None:
+        with contextlib.suppress(OSError), socket.create_connection(("localhost", port)):
+            return f"http://localhost:{port}/", vite
+        time.sleep(0.1)
+    sys.exit("Vite\u2019s own server ended.")
 
 
 def decided(*all):
@@ -401,11 +427,11 @@ class Browser:
             self.events.append(said)
         raise RuntimeError(f"{method}: no answer")
 
-    def settle(self, loading):
-        """Waits until nothing is loading any more."""
+    def settle(self, loading, first=""):
+        """Waits until nothing is loading any more, and not before the `first` request, as the page's script may take a moment to start."""
         end, quiet = time.monotonic() + PATIENCE, time.monotonic()
         while time.monotonic() < end:
-            if not loading and time.monotonic() - quiet > QUIET:
+            if not first and not loading and time.monotonic() - quiet > QUIET:
                 return
             said = self.events.pop(0) if self.events else self.read(0.1)
             if not said:
@@ -413,6 +439,8 @@ class Browser:
             method, params = said.get("method", ""), said.get("params", {})
             if method == "Network.requestWillBeSent":
                 loading[params["requestId"]] = params.get("frameId")
+                if first and params["request"]["url"].endswith(first):
+                    first = ""
                 quiet = time.monotonic()
             elif method in ("Network.loadingFinished", "Network.loadingFailed"):
                 loading.pop(params["requestId"], None)
@@ -447,7 +475,7 @@ class Browser:
         self.ask("Emulation.setEmulatedMedia", tab, features=[{"name": "prefers-color-scheme", "value": scheme}])
         if problem := self.ask("Page.navigate", tab, url=url).get("errorText"):
             self.wrong.append(problem)
-        self.settle(loading)
+        self.settle(loading, "/api/queue" if url.startswith("http") else "")
         if js:
             run(f"const $ = id => document.getElementById(id); (async () => {{ {js}\n }})()")
             self.settle(loading)
@@ -469,7 +497,7 @@ class Browser:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("screens", nargs="*", help="what the address ends with, such as #queue")
+    p.add_argument("screens", nargs="*", help="what the address ends with, such as /queue")
     p.add_argument("--js", help="what to run on each screen before its screenshot. `$` finds by id")
     p.add_argument("--file", type=Path, help="a file to show instead of the page")
     p.add_argument("--look", action="append", choices=LOOKS, help="only this one. Can be given more than once")
@@ -478,10 +506,11 @@ def main():
     p.add_argument("--stacked", action="store_true", help="on a queue with PRs that are built on each other")
     p.add_argument("--brake", choices=BRAKES, help="how close sessions are to the brake")
     p.add_argument("--stay", action="store_true", help="only serve the page, until this is stopped")
+    p.add_argument("--dev", action="store_true", help="only serve the page with Vite's own server, until this is stopped")
     a = p.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that it cleans up
     program = find_browser()
-    if not program and not a.stay:
+    if not program and not (a.stay or a.dev):
         sys.exit("No browser found. Set AUTOPILOT_BROWSER to the program of Chrome or one like it.")
     demo, bad = (Merged if a.merged else Stacked if a.stacked else Demo)(), False
     demo.brake = a.brake
@@ -489,9 +518,14 @@ def main():
         if a.file:
             url = a.file.resolve(strict=True).as_uri()
         else:
+            build()
             demo.setUp()
             url = demo.serve()
-        if a.stay:
+        if a.dev:
+            url, vite = develop(url)
+            demo.addCleanup(vite.wait)
+            demo.addCleanup(vite.terminate)
+        if a.stay or a.dev:
             print(f"The page is at {url} until this is stopped.", flush=True)
             while True:
                 time.sleep(60)
@@ -503,7 +537,7 @@ def main():
                 for screen in a.screens or ([""] if a.file else SCREENS):
                     for look in a.look or LOOKS:
                         file = to / f"{re.sub(r'\W+', '-', screen).strip('-') or 'home'}-{look}.png"
-                        wrong = browser.shoot(url + (screen if a.file else demo.address(screen)), look, a.js, file)
+                        wrong = browser.shoot(url + screen if a.file else url.rstrip("/") + demo.address(screen), look, a.js, file)
                         bad |= bool(wrong)
                         print(file, *(f"  WRONG: {w}" for w in wrong), sep="\n", flush=True)
             finally:
