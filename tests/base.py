@@ -445,11 +445,12 @@ class Base(unittest.TestCase):
         for name in ("one", "two"):
             self.repo(name)
 
-    def copy(self):
-        """Autopilot's own files, to change them or to run them from somewhere else."""
+    def copy(self, *without):
+        """Autopilot's own files, to change them or to run them from somewhere else. The page in it is built already,
+        so a test that changes what the page is made of needs stand-ins for npm and Vite."""
         copy = self.dir / "copy"
         for folder in ("core", "page"):
-            shutil.copytree(ROOT / folder, copy / folder, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / folder, copy / folder, ignore=shutil.ignore_patterns("__pycache__", "node_modules", *without))
         shutil.copy(ROOT / "autopilot.py", copy)
         return copy
 

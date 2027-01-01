@@ -1,6 +1,0 @@
-/* The open sessions: a row for each. */
-.open-session .kind{width:96px;justify-content:center}
-.open-session .meta .last{width:92px}
-.open-session .whose{flex:none;width:112px;display:flex;justify-content:flex-end}
-.open-session a.chip{text-decoration:underline;text-underline-offset:3px}
-.foot-note{padding:10px 16px 14px;border-top:1px solid var(--line)}

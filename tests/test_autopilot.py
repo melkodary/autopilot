@@ -2,9 +2,10 @@
 """Every check: python3 tests/test_autopilot.py. Or some of them: python3 tests/test_autopilot.py Queue Page.test_reset_times_are_read
 Or the second of four parts, as CI runs them on a machine each: python3 tests/test_autopilot.py --part 2/4
 
-Everything runs in temporary folders, with stand-ins for `claude` and `gh`.
+Everything runs in temporary folders, with stand-ins for `claude` and `gh`. The page is built first, if its files have no build yet.
 """
 import importlib
+import os
 import subprocess
 import sys
 import unittest
@@ -30,8 +31,15 @@ def dealt(part, parts):
     return found
 
 
+def build():
+    """The page that the tests open is the real one. Without it, those that don't need it still run, and the others fail."""
+    root = HERE.parent.parent
+    subprocess.run([sys.executable, str(root / "page/building.py")], env=os.environ | {"PYTHONPATH": str(root / "core")})
+
+
 if __name__ == "__main__":
     globals().update(kinds)  # so that they can be asked for by name
+    build()
     part, parts = 1, 1
     if sys.argv[1:2] == ["--part"]:
         part, parts = map(int, sys.argv[2].split("/"))

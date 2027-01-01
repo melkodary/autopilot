@@ -372,7 +372,7 @@ print(got, len(made), slow.get())"""
         self.assertIn("Autopilot is at", p.stdout.readline())
 
         def headline():
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/nights") as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/nights") as r:
                 return json.loads(r.read())[0]["headline"]
         self.old_night("n", "x")
         self.assertEqual(headline(), "Nothing ran")
@@ -390,6 +390,13 @@ print(got, len(made), slow.get())"""
         ui = copy / "page/ui.py"
         ui.write_text(ui.read_text().replace("def serve(", "class Slow:\n    def get(self):\n        time.sleep(4)\n        return 'done'\n\n\n"
                                              "answers['/slow'] = Slow()\n\n\ndef serve("))
+        css = copy / "page/src/styles/whole.css"
+        was, newer = css.read_text(), "/* new */"
+        css.write_text(newer)  # its build is there before it's wanted, so this needs no Vite
+        key = subprocess.check_output([sys.executable, "-c", f"import sys; sys.path[:0] = {[str(copy / 'core'), str(copy / 'page')]}; import building; print(building.key())"], env=self.env, text=True).strip()
+        (copy / "page/built" / key).mkdir()
+        (copy / "page/built" / key / "index.html").write_text("a new page")
+        css.write_text(was)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -402,37 +409,25 @@ print(got, len(made), slow.get())"""
         def get(path):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=60) as r:
                 return r.read().decode(), r.headers["X-Version"]
-        first = get("/program")[1]
-        (copy / "page/page.css").write_text("/* new */")
-        text, second = get("/page.css")
-        self.assertEqual(text, "/* new */")  # without starting again
-        self.assertNotEqual(first, second)
+        first = get("/api/program")[1]
+        css.write_text(newer)
+        while (second := get("/api/program")[1]) == first:
+            time.sleep(0.05)
+        self.assertEqual(get("/")[0], "a new page")  # without starting again
         with ThreadPoolExecutor() as pool:
-            slow = pool.submit(get, "/slow")
+            slow = pool.submit(get, "/api/slow")
             time.sleep(0.5)
             (copy / "page/data.py").write_text((copy / "page/data.py").read_text() + "\n")
-            self.assertEqual(get("/program")[1], second)  # the old program still answers
+            self.assertEqual(get("/api/program")[1], second)  # the old program still answers
             versions = set()
             while not slow.done():  # some of these arrive while it starts again, and wait
-                versions.add(get("/program")[1])
+                versions.add(get("/api/program")[1])
                 time.sleep(0.05)
             self.assertEqual(slow.result()[0], '"done"')
-        while (now := get("/program")[1]) == second:
+        while (now := get("/api/program")[1]) == second:
             time.sleep(0.05)
         self.assertLessEqual(versions, {second, now})
-        self.assertIn("starting again", p.stdout.readline())  # only now, so not for the .css file
-
-    @unittest.skipUnless(shutil.which("node"), "needs Node")
-    def test_a_lost_connection_is_tried_again(self):
-        code = f"""const {{read}} = await import({json.dumps((ROOT / "page/dom.js").as_uri())})
-            let calls = 0
-            globalThis.fetch = async () => {{ if (++calls < 3) throw new TypeError('Failed to fetch'); return 'there' }}
-            const said = [await read('/queue'), calls]
-            globalThis.fetch = async () => {{ throw new TypeError('gone') }}
-            await read('/queue', 0).catch(err => said.push(err.message))
-            console.log(JSON.stringify(said))"""
-        p = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True)
-        self.assertEqual(p.stdout.strip(), '["there",3,"gone"]', p.stderr)
+        self.assertIn("starting again", p.stdout.readline())  # only now, so not for the new build
 
     def test_a_broken_page_stops_no_other_command(self):
         copy = self.copy()
@@ -481,16 +476,23 @@ print(got, len(made), slow.get())"""
             except urllib.error.HTTPError as err:
                 return err.code, ""
         self.assertIn("<title>Autopilot</title>", get("/")[1])
-        loaded = re.findall(r'"/(\w+\.(?:css|js))"', get("/")[1])
-        self.assertLessEqual({"page.css", "narrow.css", "page.js"}, set(loaded))
+        built = ROOT / "page/built" / (ROOT / "page/built/current").read_text()
+        loaded = re.findall(r'"/(assets/[^"]+)"', get("/")[1])
+        self.assertEqual({path.rpartition(".")[2] for path in loaded}, {"css", "js"})
         for path in loaded:
-            self.assertEqual(get(f"/{path}"), (200, (ROOT / "page" / path).read_text()))
-        self.assertEqual(get("/icon.svg"), (200, (ROOT / "page/icon.svg").read_text()))
-        for path in ("/ui.py", "/data.py", "/page.html", "/../core/store.py", "/page/page.js"):
+            self.assertEqual(get(f"/{path}"), (200, (built / path).read_text()))
+        self.assertEqual(get("/icon.svg"), (200, (ROOT / "page/public/icon.svg").read_text()))
+        whole = (200, (built / "index.html").read_text())
+        # What isn't there gets the page, which says so. It never gets a file's own text.
+        for path in ("/queue/one-dark", "/nope", "/ui.py", "/building.py", "/src/main.tsx", "/package.json", "/../core/store.py", "/%2e%2e/core/store.py"):
+            self.assertEqual(get(path), whole, path)
+        for path in ("/assets/nope.js", "/assets/../index.html", "/assets/../../../ui.py", "/assets/..%2f..%2fcurrent", "/assets/", "/api/nope", "/api/"):
             self.assertEqual(get(path)[0], 404, path)
-        self.assertEqual(len(json.loads(get("/queue")[1])["tonight"]), 1)
-        self.assertEqual(get("/nights", Host="evil.example")[0], 403)
-        for site, path, code in (("cross-site", "/queue", 403), ("same-site", "/check?task=t", 403), ("same-origin", "/queue", 200), ("cross-site", "/", 200)):
+        self.assertEqual(len(json.loads(get("/api/queue")[1])["tonight"]), 1)
+        self.assertEqual(get("/api/nights", Host="evil.example")[0], 403)
+        self.assertEqual(get("/", Host="evil.example")[0], 403)
+        for site, path, code in (("cross-site", "/api/queue", 403), ("same-site", "/api/check?task=t", 403), ("same-origin", "/api/queue", 200), ("cross-site", "/", 200),
+                                 ("cross-site", "/queue/one-dark", 200)):
             self.assertEqual(get(path, **{"Sec-Fetch-Site": site})[0], code, (site, path))
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as r:
             self.assertEqual((r.headers["X-Frame-Options"], r.headers["Content-Security-Policy"]), ("DENY", "frame-ancestors 'none'"))
@@ -499,7 +501,7 @@ print(got, len(made), slow.get())"""
             return post("/retry", {"task": task}, **headers)
 
         def post(path, body, **headers):
-            request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body).encode(),
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/api{path}", json.dumps(body).encode(),
                                              {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"} | headers)
             try:
                 with urllib.request.urlopen(request) as r:
@@ -514,7 +516,7 @@ print(got, len(made), slow.get())"""
         self.assertIn("blocked", self.states()["t"])
         self.assertEqual(retry("t"), 200)
         self.assertEqual(self.states()["t"], "ready")
-        self.assertEqual(json.loads(get("/queue")[1])["needs"], [])  # not the answer from before
+        self.assertEqual(json.loads(get("/api/queue")[1])["needs"], [])  # not the answer from before
         form = {"repo": "two", "name": "new", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low"}
         for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form)):
             for other in ("http://evil.example", "null", f"http://localhost:{port}", f"https://127.0.0.1:{port}", ""):  # "" is a worker's `curl`
@@ -522,15 +524,15 @@ print(got, len(made), slow.get())"""
             self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
         sent = {"task": "t", "head": "x", "failed": False}
         self.assertEqual([post("/merge", sent, Origin=""), post("/merge", sent, Origin="http://evil.example"), post("/merge", sent)], [403, 403, 409])
-        self.assertFalse(json.loads(get("/pr?task=t")[1])["can"])
+        self.assertFalse(json.loads(get("/api/pr?task=t")[1])["can"])
         self.assertEqual(set(self.states()), {"t"})
         self.assertEqual((post("/settings", {"limits.worker_hours": 99}), post("/settings", {"limits.worker_hours": 3})), (409, 200))
-        self.assertEqual({s["key"]: s["value"] for s in json.loads(get("/settings")[1])}["limits.worker_hours"], 3)
+        self.assertEqual({s["key"]: s["value"] for s in json.loads(get("/api/settings")[1])}["limits.worker_hours"], 3)
         self.assertEqual(post("/add", form), 200)
         self.assertEqual(said[-1], "two-new")  # for the page to open it
-        self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"t", "two-new"})
+        self.assertEqual({t["id"] for t in json.loads(get("/api/queue")[1])["tonight"]}, {"t", "two-new"})
         self.assertEqual(post("/remove", {"task": "t"}), 200)
-        self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"two-new"})
+        self.assertEqual({t["id"] for t in json.loads(get("/api/queue")[1])["tonight"]}, {"two-new"})
 
     def test_other_users_of_this_mac_are_refused(self):
         code = f"""import os, sys; sys.path[:0] = {PATHS}; import socket, peer

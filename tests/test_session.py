@@ -253,7 +253,7 @@ print(json.dumps(lines))""")
             self.write(self.said(50, secret), self.step(40, str(n), command=secret), self.result(30, str(n), secret))
             self.agent(f"a{n}", secret, self.step(5, "1", command=secret))
         url = self.serve()
-        said = self.get(url, "/live?session=s")[1]
+        said = self.get(url, "/api/live?session=s")[1]
         self.assertIn("[hidden]", said)
         self.assertNotIn(SECRET[:6], said)
 
@@ -268,11 +268,11 @@ print(json.dumps(lines))""")
         self.write(self.step(5, "1", command="make"))
         self.write(self.step(5, "1", command="make"), file="mine.jsonl")
         url = self.serve()
-        self.assertEqual(self.get(url, "/live?session=s")[0], 200)
+        self.assertEqual(self.get(url, "/api/live?session=s")[0], 200)
         for id in ("mine", "", "*", "../p/s", "s/../s", "S"):
-            self.assertEqual(self.get(url, f"/live?session={urllib.parse.quote(id)}")[0], 404, id)
+            self.assertEqual(self.get(url, f"/api/live?session={urllib.parse.quote(id)}")[0], 404, id)
         for site in ("cross-site", "same-site", "none", ""):
-            self.assertEqual(self.get(url, "/live?session=s", **{"Sec-Fetch-Site": site})[0], 403, site)
+            self.assertEqual(self.get(url, "/api/live?session=s", **{"Sec-Fetch-Site": site})[0], 403, site)
 
     def test_an_error_says_nothing(self):
         copy = self.copy()
@@ -284,7 +284,7 @@ print(json.dumps(lines))""")
         p = subprocess.Popen([sys.executable, copy / "autopilot.py", "page", "--port", str(port)], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             self.assertIn("Autopilot is at", p.stdout.readline())
-            code, said = self.get(f"http://localhost:{port}", "/live?session=s")
+            code, said = self.get(f"http://localhost:{port}", "/api/live?session=s")
         finally:
             p.terminate()
             log = p.communicate()[1]
@@ -308,7 +308,7 @@ print(json.dumps(lines))""")
         self.assertEqual((run["session"], run["command"], run["kept"]), ("s", "", None))
 
     def test_the_policy_knows_the_pages_own_scripts(self):
-        text = (ROOT / "page/page.html").read_text()
+        text = (ROOT / "page/index.html").read_text()
         own = [*re.findall(r"<script>(.*?)</script>", text, re.S), *re.findall(r'\son\w+="(.*?)"', text, re.S)]
         rule = re.search(r'Content-Security-Policy" content="(.*?)"', text)[1]
         hashes = {base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for s in own}
@@ -439,7 +439,7 @@ class WholeSession(Made):
             self.assertFalse(SECRET[:6] in line and line[max(0, line.index(SECRET[:6]) - 90):][:200])
         self.write(self.said(9, f"The key is ghp_{SECRET}"), self.step(8, "1", command="x"), self.result(7, "1", f"ghp_{SECRET}"))
         url = self.serve()
-        said = self.get(url, "/session?id=s")[1] + self.get(url, "/step?id=s&n=1&all=1")[1]
+        said = self.get(url, "/api/session?id=s")[1] + self.get(url, "/api/step?id=s&n=1&all=1")[1]
         self.assertEqual(said.count("[hidden]"), 2)
         self.assertNotIn(SECRET[:6], said)
 
@@ -448,7 +448,7 @@ class WholeSession(Made):
         self.write(self.step(5, "1", command="make"), file="mine.jsonl")
         self.agent("a", "x", self.step(5, "1", command="make"))
         url = self.serve()
-        for path in ("/session?", "/step?n=0&"):
+        for path in ("/api/session?", "/api/step?n=0&"):
             self.assertEqual(self.get(url, f"{path}id=s")[0], 200)
             self.assertEqual(self.get(url, f"{path}id=s&agent=a")[0], 200)
             for asked in ("id=mine", "id=", "id=*", "id=../p/s", "id=s&agent=../agent-a", "id=s&agent=*", "id=s/subagents/agent-a"):
@@ -456,7 +456,7 @@ class WholeSession(Made):
             for site in ("cross-site", "same-site", "none", ""):
                 self.assertEqual(self.get(url, f"{path}id=s", **{"Sec-Fetch-Site": site})[0], 403, site)
         for n in ("", "-1", "x", "99", "\u0663"):
-            self.assertEqual(self.get(url, f"/step?id=s&n={urllib.parse.quote(n)}")[0], 404, n)
+            self.assertEqual(self.get(url, f"/api/step?id=s&n={urllib.parse.quote(n)}")[0], 404, n)
 
     def test_what_cannot_be_read(self):
         self.ends(1, "failed")
@@ -515,7 +515,7 @@ class SessionPage(Made):
         tab = browser.ask("Target.attachToTarget", targetId=browser.ask("Target.createTarget", patience=60, url="about:blank")["targetId"], flatten=True)["sessionId"]
         browser.ask("Page.enable", tab)
         browser.ask("Emulation.setFocusEmulationEnabled", tab, enabled=True)
-        browser.ask("Page.navigate", tab, url=f"{url}/#queue/one-t")
+        browser.ask("Page.navigate", tab, url=f"{url}/queue/one-t")
 
         def run(code):
             return browser.ask("Runtime.evaluate", tab, expression=code, returnByValue=True, awaitPromise=True)["result"].get("value")
@@ -533,11 +533,12 @@ class SessionPage(Made):
         self.write(self.step(0, "1", command="npm test"), file=file)
         run, wait = self.open()
         wait("document.querySelector('.now-panel .big')?.textContent === 'Running the tests'")
-        run("window.panel = document.querySelector('.now-panel'); getSelection().selectAllChildren(panel.querySelector('.step .under')); window.row = panel.querySelector('.step')")
+        run("window.panel = document.querySelector('.now-panel'); getSelection().selectAllChildren(panel.querySelector('.step .under')); window.row = panel.querySelector('.step'); 0")
         self.now = time.time()
         self.write(self.result(0, "1"), self.step(0, "2", "Read", file_path="a.ts"), file=file)
         wait("document.querySelector('.now-panel .big').textContent === 'Reading a.ts'")
-        run("import('/data.js').then(d => d.load())")
+        run("document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))")
+        wait("panel.querySelectorAll('.step').length === 2")
         self.assertEqual(run("[panel === document.querySelector('.now-panel'), row === panel.querySelector('.step'), getSelection().toString(), panel.querySelectorAll('.step').length]"), [True, True, "npm test", 2])
         self.assertTrue(run("document.querySelector('#side').textContent.includes('--fork-session')"))
         self.assertEqual(run("Object.values({...localStorage, ...sessionStorage}).some(v => v.includes('npm test'))"), False)
@@ -576,7 +577,7 @@ class SessionPage(Made):
         run("window.row = [...document.querySelectorAll('#log details')].at(-1); row.firstChild.click()")
         wait("row.querySelector('pre')?.textContent === 'npm test' && row.textContent.includes('shows when it ends')")
         run("scrollTo(0, 0); getSelection().selectAllChildren(document.querySelector('#main .stack .soft')); window.meta = getSelection().toString()")
-        run("import('/deck.js').then(d => d.draw())")
+        run("document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))")
         self.assertTrue(run("meta.includes('31 steps') && getSelection().toString() === meta"))
         run("getSelection().selectAllChildren(row.querySelector('pre')); window.was = scrollY")
         self.now = time.time()
@@ -584,6 +585,7 @@ class SessionPage(Made):
         wait("row.textContent.includes('all fine')")
         self.assertEqual(run("[row.isConnected, row.open, row.querySelector('.chip').hidden, getSelection().toString(), scrollY === was, document.querySelector('#news').textContent]"), [True, True, True, "npm test", True, "1 new step"])
         run("document.querySelector('#news').click()")
+        wait("document.querySelector('#news').hidden")
         self.assertEqual(run("[document.querySelector('#news').hidden, document.querySelector('#log').getBoundingClientRect().bottom <= innerHeight]"), [True, True])
         self.write(self.step(0, "v", command="make"), self.step(0, "w", command="make"), file=file)
         wait("document.querySelectorAll('#log .entry').length === 34")
@@ -603,14 +605,15 @@ class SessionPage(Made):
         wait("row.querySelectorAll('pre')[1].textContent.endsWith('<b>49</b>')")
         self.assertEqual(run("[row.querySelectorAll('pre b, pre script, img').length, window.ran ?? null, document.activeElement === row.querySelectorAll('pre')[1]]"), [0, None, True])
         run("document.querySelector('#only').click()")
-        self.assertEqual(run("[...document.querySelectorAll('#log .log > *')].filter(e => e.getClientRects().length).map(e => e.className)"), ["entry wrote"])
+        wait("document.querySelector('#only').getAttribute('aria-pressed') === 'true'")
+        self.assertEqual(run("[...document.querySelectorAll('#log [data-log] > *')].filter(e => e.getClientRects().length).map(e => e.className)"), ["entry wrote"])
         run("document.querySelector('#every').click(); key('ArrowRight')")
-        wait("location.hash.endsWith('/a') && document.querySelector('#title').textContent === 'Builder' && !!document.querySelector('#log .entry')")
+        wait("location.pathname.endsWith('/a') && document.querySelector('#title').textContent === 'Builder' && !!document.querySelector('#log .entry')")
         run("key('Escape')")
-        wait("location.hash.split('/').length === 2 && document.activeElement.id === 'agent-a'")
+        wait("location.pathname.split('/').length === 3 && document.activeElement.id === 'agent-a'")
         self.assertTrue(run("document.querySelectorAll('#log details')[1].open"))  # as it was left
         run("key('Escape')")
-        wait("location.hash === '#queue/one-t'")
+        wait("location.pathname === '/queue/one-t'")
 
     def test_from_a_night_and_back_with_a_pause_and_a_retry(self):
         old = [{"type": "claim", "run": "2026-12-30", "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": s, "at": self.at(ago)} for s, ago in (("s", 9000), ("s", 7000), ("r", 5000), ("gone", 4000), ("odd", 3000))]
@@ -622,7 +625,7 @@ class SessionPage(Made):
         (self.folder / "odd.jsonl").write_text('{"type": "new"}\n')
         run, wait = self.open()
         wait("!!document.querySelector('#side-queue')")
-        run("location.hash = '#nights/2026-12-30/2'")
+        run("history.pushState({}, '', '/nights/2026-12-30/2'); dispatchEvent(new PopStateEvent('popstate'))")
         wait("!!document.querySelector('#whole-s')")
         run("document.querySelector('#whole-s').click()")
         wait("!!document.querySelector('#log .entry')")
@@ -630,6 +633,7 @@ class SessionPage(Made):
         self.assertRegex(run("document.querySelector('#log .still').textContent"), r"^Paused at .*, because the 5-hour limit is 86% used\. It went on at [^.]*\.$")
         self.assertEqual(run("[document.querySelector('#log .still').nextSibling.textContent.includes('didn\u2019t finish'), document.querySelectorAll('#side [id^=other-]').length, document.querySelector('#menu [aria-current=page]').id]"), [True, 3, "menu-nights"])
         run("window.first = document.querySelector('#log .entry'); window.top0 = first.getBoundingClientRect().top; document.querySelector('#earlier').click()")
+        wait("document.querySelector('#earlier').hidden")
         self.assertEqual(run("[document.querySelectorAll('#log .entry').length, document.querySelector('#earlier').hidden, Math.abs(first.getBoundingClientRect().top - top0) < 60]"), [211, True, True])
         for other, words in (("gone", "This session is gone"), ("odd", "This session can\u2019t be read")):
             run(f"document.querySelector('#other-{other}').click()")
@@ -638,4 +642,4 @@ class SessionPage(Made):
             run("history.back()")
             wait("!!document.querySelector('#log .entry')")
         run("document.querySelector('#close').click()")
-        wait("location.hash === '#nights/2026-12-30/2' && document.querySelector('#title').textContent !== ''")
+        wait("location.pathname === '/nights/2026-12-30/2' && document.querySelector('#title').textContent !== ''")

@@ -1,5 +1,5 @@
 // The screen of a whole session. New steps are added every 5 seconds while it works, and what you unfolded, selected or focused stays.
-import {memo, useEffect, useLayoutEffect, useRef, type ReactNode} from 'react'
+import {Fragment, memo, useEffect, useLayoutEffect, useRef, type ReactNode} from 'react'
 import {useParams} from 'react-router'
 import {running, useChecking, useNights, useQueue} from '../../api/queries'
 import type {Agent, Break, Entry, Ran, Run} from '../../api/server'
@@ -84,7 +84,7 @@ function stood(b: Break) {
 function Log({v, task}: {v: Whole, task: string}) {
   const items = v.use('items'), breaks = v.use('breaks'), from = v.use('from'), only = v.use('only'), made = v.use('made'), first = items.find(i => i.kind === 'task')
   const still = (at: number | null) => breaks.map((b, i) => b.before >= from && (at === null ? b.before >= items.length : b.before === at) ? <p key={`still-${i}`} className="still small soft">{stood(b)}</p> : null)
-  return <div className={`${s.log} ${only ? s.only : ''}`} data-log="">{items.slice(from).map(x => [still(x.n), <Row key={`${made}-${x.n}`} v={v} x={x} first={x === first} task={task} />])}{still(null)}</div>
+  return <div className={`${s.log} ${only ? s.only : ''}`} data-log="">{items.slice(from).map(x => <Fragment key={`${made}-${x.n}`}>{still(x.n)}<Row v={v} x={x} first={x === first} task={task} /></Fragment>)}{still(null)}</div>
 }
 
 /** The session, oldest first. */

@@ -134,7 +134,7 @@ class Decisions(Base):
 
         def post(path, body, **headers):
             try:
-                with urllib.request.urlopen(urllib.request.Request(page + path, json.dumps(body).encode(), {"Content-Type": "application/json"} | headers)) as r:
+                with urllib.request.urlopen(urllib.request.Request(page + "/api" + path, json.dumps(body).encode(), {"Content-Type": "application/json"} | headers)) as r:
                     return r.status, r.read().decode()
             except urllib.error.HTTPError as err:
                 return err.code, err.read().decode()
@@ -155,5 +155,5 @@ class Decisions(Base):
             t.join()
         self.assertEqual(sorted(said), [200, 409])
         self.assertEqual(set(self.states()), {"one-n"})
-        with urllib.request.urlopen(page + "/decisions") as r:
+        with urllib.request.urlopen(page + "/api/decisions") as r:
             self.assertEqual(json.load(r)[self.session]["1"]["mark"], "task")
