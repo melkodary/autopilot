@@ -12,6 +12,7 @@ peaks.py how close they came in the last 30 days, and actions.py is what its but
 import html
 import json
 import os
+import signal
 import socket
 import sys
 import threading
@@ -228,6 +229,7 @@ class Server(ThreadingHTTPServer):
 def serve(port):
     server = Server(port)
     print(f"Autopilot is at http://localhost:{port}", flush=True)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # as `off` ends it, so that what is below still runs
     server.builder.start()
     try:
         while True:
