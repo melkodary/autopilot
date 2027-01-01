@@ -2,12 +2,13 @@
 import {taskAt} from './address.js'
 import {queue, trouble} from './data.js'
 import {HOW_TO_ADD, el, head, label, link, panel, title} from './dom.js'
-import {blank, runningPanel} from './queue.js'
+import {blank, runningPanels} from './queue.js'
 import {roomPanel} from './room.js'
 import {doneTile, nightsList, rows} from './side.js'
+import {typeMark} from './types.js'
 
 const MOST = 3
-const row = (t, ...first) => el('li', {}, link(`row-${t.id}`, taskAt(t.id), {className: 'line'}, ...first, el('span', {className: 'grow'}, t.name)))
+const row = (t, ...first) => el('li', {}, link(`row-${t.id}`, taskAt(t.id), {className: 'line'}, ...first, el('span', {className: 'grow'}, t.name), typeMark(t.type)))
 const count = (n, tone = '') => el('span', {className: `count ${tone}`}, n)
 const more = (kind, text) => link(`more-${kind}`, '#queue', {'data-aim': kind}, text)
 
@@ -28,6 +29,6 @@ function next({next: list, paused, waiting, ...rest}, wide) {
 
 export function home() {
   const q = queue && rows(queue)
-  return {main: [title('Everything in brief', 'sr'), ...(q ? [runningPanel(), needs(q.needs), next(q, !q.needs.length)] : trouble ? [] : [blank()])],
+  return {main: [title('Everything in brief', 'sr'), ...(q ? [runningPanels(q.running), needs(q.needs), next(q, !q.needs.length)] : trouble ? [] : [blank()])],
     side: [roomPanel(), nightsList(), doneTile()]}
 }

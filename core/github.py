@@ -1,16 +1,103 @@
 """Where a task's work is: its PR on GitHub, or its branch in the repo."""
 import json
 import re
+import threading
+from concurrent.futures import Future
+from contextlib import contextmanager
 
 import shell
+import store
 
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+AT_ONCE = 8  # questions to GitHub at the same time
+# {the link of a merged PR: what GitHub said of it}. That stays as it is, so nobody has to ask again. It is kept on disk
+# because a PR that can't be read counts as open: after a restart, a bad connection would bring all of them back.
+MERGED = store.LOCAL / "merged.json"
+SEEN = store.LOCAL / "seen.json"  # {the link of a PR: what GitHub last said of it}. Only for the page to show
+FOUND = store.LOCAL / "found.json"  # {repo: {branch: the link of its PR}}, where the result doesn't name it. Only for that too
+GIT = store.LOCAL / "git.json"  # what git answered when the page last worked out the queue, so that it can show that without git
+writing = threading.Lock()
+here = threading.local()  # the reading that this thread is in
+
+
+@contextmanager
+def reading(shown=False, saved=False):
+    """Until this ends, each PR and each main is asked about only once, and what ask_ahead() named is asked at the same
+    time. Only for looking: what changes meanwhile doesn't show. One inside another is part of it.
+
+    `shown` is only for showing, never for what starts or pushes something. Then GitHub is asked nothing: each PR is as it
+    was last seen, and one that nobody looked at yet counts as open. With `saved` too, what git answered last time is used
+    again, because on a busy Mac each program takes seconds to start."""
+    if getattr(here, "asked", None) is not None:
+        yield
+        return
+    here.asked, here.room, here.shown = {}, threading.Semaphore(AT_ONCE), shown
+    shell.here.known, shell.here.heard = (store.read_json(GIT) or {}) if saved else None, {} if shown and not saved else None
+    try:
+        yield
+        if shown and not saved:
+            keep(GIT, shell.here.heard)
+    finally:
+        shell.here.known = shell.here.heard = None
+        for answer in here.asked.values():
+            answer.cancel()  # unless it is on its way already
+        here.asked = here.room = None
+        here.shown = False
+
+
+def from_disk():
+    return getattr(here, "shown", False)
+
+
+def begin(ask, repo, *args):
+    """Its answer in this reading, which may still be on its way."""
+    key = ask, repo, *args
+    if key not in here.asked:
+        here.asked[key] = Future()
+        # Not a ThreadPoolExecutor: Python waits for its threads, so a call that hangs would keep autopilot from stopping.
+        threading.Thread(target=find, args=(here.asked[key], here.room, *key), daemon=True).start()
+    return here.asked[key]
+
+
+def find(answer, room, ask, *args):
+    with room:
+        if answer.set_running_or_notify_cancel():
+            try:
+                answer.set_result(ask(*args))
+            except BaseException as err:  # for whoever needs the answer
+                answer.set_exception(err)
+
+
+def once(ask, *args):
+    return ask(*args) if getattr(here, "asked", None) is None else begin(ask, *args).result()
+
+
+def ask_ahead(mains, results):
+    """Begins to read the main of these repos, and the PRs of these results with those below them: [(repo, result)]."""
+    if from_disk():
+        return
+    for repo in mains:
+        begin(ask_main, repo)
+    merged = known()
+    for repo, r in results:
+        while r:
+            if r.get("pr") and r["pr"] not in merged:
+                begin(ask_pr, repo, r["pr"])
+            r = r.get("base")
 
 
 def main_ref(repo):
     """The latest main: GitHub's, or the local one in a repo with no remote."""
+    return ask_main(repo) if from_disk() else once(ask_main, repo)
+
+
+def ask_main(repo):
     if shell.git(repo, "remote", "get-url", "origin")[0]:
         return "main"
+    if from_disk():
+        if shell.git(repo, "rev-parse", "--verify", "--quiet", "origin/main")[0]:
+            raise RuntimeError("its main was never fetched")
+        return "origin/main"
     if shell.git(repo, "fetch", "--quiet", "origin", "main")[0]:
         raise RuntimeError("git fetch failed")
     return "origin/main"
@@ -19,6 +106,20 @@ def main_ref(repo):
 def find_pr(repo, branch):
     code, url = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "url", "-q", ".[0].url")
     return url if code == 0 and url else None
+
+
+def unnamed_pr(repo, branch):
+    """The link of the PR of a result that doesn't name one."""
+    found = store.read_json(FOUND) or {}
+    kept = found.get(repo.name, {}).get(branch)
+    if from_disk():
+        return kept
+    pr = find_pr(repo, branch)
+    if pr and pr != kept:
+        with writing:
+            found = store.read_json(FOUND) or {}
+            keep(FOUND, found | {repo.name: found.get(repo.name, {}) | {branch: pr}})
+    return pr
 
 
 def is_on(repo, ref, commit):
@@ -32,13 +133,45 @@ def is_on(repo, ref, commit):
 def pr_view(repo, pr):
     """{state, branch, into, commit, at, fork}: the branch it is on and the one it goes into, its merge commit and
     when it was merged. None if it can't be read."""
+    if view := known().get(pr):
+        return view
+    if from_disk():
+        return seen().get(pr)
+    return once(ask_pr, repo, pr)
+
+
+def keep(path, what):
+    try:
+        store.write_whole(path, json.dumps(what, indent=1) + "\n")
+    except OSError:  # such as a full disk
+        pass
+
+
+def known():
+    return store.read_json(MERGED) or {}
+
+
+def seen():
+    return store.read_json(SEEN) or {}
+
+
+def remember(pr, view):
+    with writing:  # two programs at the same time may lose one, which is then as it was until it is asked about again
+        if view["state"] == "merged" and view["commit"]:
+            keep(MERGED, known() | {pr: view})
+        keep(SEEN, seen() | {pr: view})
+
+
+def ask_pr(repo, pr):
     code, out = shell.gh(repo, "pr", "view", pr, "--json", "state,headRefName,baseRefName,mergeCommit,mergedAt,isCrossRepository")
     try:
         found = json.loads(out) if code == 0 else {}
-        return {"state": found["state"].lower(), "branch": found["headRefName"], "into": found["baseRefName"],
+        view = {"state": found["state"].lower(), "branch": found["headRefName"], "into": found["baseRefName"],
                 "commit": (found["mergeCommit"] or {}).get("oid"), "at": found["mergedAt"] or "", "fork": found["isCrossRepository"]}
     except (ValueError, KeyError):
         return None
+    remember(pr, view)
+    return view
 
 
 def ground(repo, base):
@@ -60,16 +193,17 @@ def ground(repo, base):
 
 def review_state(repo, ref, event):
     """merged | open | closed, for a result that left a PR or a branch."""
+    if event.get("only_report"):  # there is nothing to merge
+        return "merged"
     branch = event.get("branch")
-    pr = event.get("pr") or (find_pr(repo, branch) if branch and ref == "origin/main" else None)
+    pr = event.get("pr") or (unnamed_pr(repo, branch) if branch and ref == "origin/main" else None)
     if pr and event.get("base"):
         state = (ground(repo, event) or (None, {"state": "open"}))[1]["state"]
         if state != "stranded":
             return state
         pr = None  # GitHub calls it merged, but only its branch can tell when it is on main
     if pr:
-        code, state = shell.gh(repo, "pr", "view", pr, "--json", "state", "-q", ".state")
-        return state.lower() if code == 0 and state else "open"
+        return (pr_view(repo, pr) or {"state": "open"})["state"]
     exists = branch and shell.git(repo, "rev-parse", "--verify", "--quiet", branch)[0] == 0
     commit = branch if exists else event.get("head")
     if commit and is_on(repo, ref, commit):
@@ -80,7 +214,7 @@ def review_state(repo, ref, event):
 def fetch_branch(repo, branch):
     """The commit GitHub has for this branch, or None."""
     ref = f"refs/remotes/origin/{branch}"
-    if shell.git(repo, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}")[0]:
+    if not from_disk() and shell.git(repo, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}")[0]:
         return None
     return shell.git(repo, "rev-parse", "--verify", "--quiet", ref)[1] or None
 

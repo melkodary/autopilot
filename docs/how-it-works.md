@@ -5,17 +5,46 @@ commands. The numbers here are the defaults. Most are settings: the sliders icon
 
 ## What to queue
 
-- **An approved spec** gets built. It can be in the repo's own format or from [spec-template.md](../skills/queue/spec-template.md).
-- **An idea** comes back as a spec with mockups, and the answers the worker assumed. It is built only when you queue that too.
-  For example `task = "Research the 'saved searches' idea and write a spec with mockups. Don't build it."` and `sources = ["ideas.md"]`.
-- **A PR to review** gets its fixes pushed to its own branch. For example `task = "Review this PR and fix the real problems."`,
-  with the PR's link in `sources`.
+Each task has a type, which says what you get back. The page shows it as a tag.
 
-How ideas and specs look, and where they live, is up to each repo.
+| Type | You give | You get |
+|---|---|---|
+| `research` | A question | A PR that adds one file in `docs/research/`: what was found, and where |
+| `spec` | A clear idea, or research you approved | A PR with a spec file, and mockups if it has a screen |
+| `build` | A spec you approved, in the sources | A PR with the working change |
+| `review` | The link of an open PR, in the sources | Fixes pushed to that PR's own branch |
+| `custom` | Anything else | What the task says |
+
+- `add --type` is required. The text can be left out for a build, a review and a spec with sources.
+- A spec can be in the repo's own format or from [spec-template.md](../skills/queue/spec-template.md). It is built only
+  when you queue that too. How ideas and specs look, and where they live, is up to each repo.
+- A task file from before there were types has none. It runs as a `custom` one, and nothing rewrites it.
+- When a worker says it is done, autopilot looks once at the files the PR changes. If they don't fit the type, such as a
+  research task that also changed code, the task is still done, and the page says what is off beside "Merge".
+- A `custom` task that ends with no PR and no commits has only its report. It waits under "Needs you" as "To read" until
+  you press "Got it". Tasks that run after it don't wait for that.
+
+## Groups
+
+Several queued tasks of one repo can be one group: **one worker, one PR**. Say "queue these as one PR", or run
+`python3 autopilot.py group NAME NAME`. It is for fewer PRs. It doesn't promise to use less of your plan.
+
+- The worker does them one after another, by default each with a fresh agent on the model you set for it. The one
+  that leads gets the strongest model and the highest effort of them, unless you give the group its own with `--model`.
+- Each task has commits of its own, which end with `Autopilot-Task: <name>`. The tasks are merged together or not
+  at all. Where your repo's default is to squash, they become one commit on `main`.
+- A task that is blocked is left out, and asks its question alone. One that needed it goes back in line. The group
+  ends with that first report.
+- A group is one place in line, and one result that waits for your review. The time a worker gets is for the whole
+  group, as are its attempts.
+- A task that works on a PR that is there already, such as a review, can't be in a group.
+- The tasks can be of different types. Each is checked against its type by its own commits.
+- `ungroup NAME` breaks a group up, or takes one task out. The page can break it up.
 
 ## The workers
 
-- Each follows [this brief](../agents/worker.md) in its own worktree and branch, and chooses its own agents.
+- Each follows [this brief](../agents/worker.md), with the [rules of its task's type](../agents/types), in its own
+  worktree and branch, and chooses its own agents.
 - They can't merge or push to `main`: [guard.py](../agents/guard.py) refuses it, for workers only. It catches mistakes. It is not a sandbox.
 - They get none of your connectors (Drive, 1Password and so on). They can open public pages and what `gh` can reach.
 - The Mac must be awake with its lid open. On power, a running task keeps it awake.
@@ -47,16 +76,21 @@ the marks for pausing, or what the task waits for.
 
 A running task pauses when:
 
-- your usage reaches 85% of the 5-hour limit or 90% of the weekly one, or can't be read. This also holds for a task you ran yourself.
+- your usage reaches 85% of the 5-hour limit or 90% of the weekly one, or can't be read (see below). This also holds for a task you ran yourself.
 - you are back, and at the last hour's rate the 5-hour limit would run out before it resets. This holds only for a task
   that autopilot started, and you can switch it off.
 - you press Pause.
+
+When a usage reading fails, `local/usage.log` says why, and it is read again a minute later. A running task pauses
+only after three failures in a row, and only if the last reading is over 30 minutes old or was within 10% of a pause
+mark. Autopilot does not start a task by itself without a reading; one you run yourself does start.
 
 It pauses at its next step, once the agents and commands it started are done, so it can take ten minutes or more.
 
 A paused task goes on by itself, in the same session, once a task may start again. One that you paused waits
 until you run it. Until then you can only run or remove it. A pause isn't a failure, and doesn't count towards the
-longest a task may work. If the session is lost, the task starts again on its branch.
+longest a task may work. One that hits a usage limit as it goes on stays paused, with its session. If the session is
+lost, the task starts again on its branch.
 
 ## Stopping what uses too much too fast
 
@@ -126,7 +160,8 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
   it in the list at the side.
 - What you type or change stays until you send or discard it, but not when the tab is closed or reloaded.
 - It reads your usage from `claude /usage`, and shows what the last run saved when it can't.
-- It starts again by itself when its files change.
+- It starts again by itself when its Python files change, once the requests it is answering are done, or after a minute.
+  Until you refresh, an open tab keeps the old version and says that there is a new one.
 - Run details, on a night's task and on the same task in the queue, show the cost, the subagents, why the work was split that way, and whether the worker loaded the
   orchestrator skill. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All but
   that reason go when Claude Code deletes the session, after 30 days by default. The page keeps the latest 14 nights, so a task
@@ -140,7 +175,10 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - Besides `/queue`, three [skills](../skills) work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, and each time you send changes or take them back.
+- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", and each time you send changes or take them back.
+- PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
+- The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
+- Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
 - What you said of each decision is in `local/decisions/`, one file per session. Nothing removes them.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
 
@@ -148,13 +186,17 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 `autopilot.py` has the commands and starts everything else. Each file says at its top what it is for. In `core/`:
 
-- **What the rest builds on**: `store.py` (what is kept in `local/`), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
-- **What it reads**: `taskfile.py`, `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
-- **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next)
+- **What the rest builds on**: `store.py` (what is kept in `local/`), `history.py` (what the ledger says
+  of each run, task and follow-up), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
+- **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
+- **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
+  group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session)
-- **A run**: `worker.py`, `pausing.py`, `brake.py` (stops what uses too much too fast)
+- **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
-In `page/`, `ui.py` serves the page, `data.py` works out what it shows, `actions.py` is what its buttons do, and
-`spent.py` reads what a run cost. The rest runs in the browser.
+In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
+buttons do. The answers come from `nights.py` (what ran, with `spent.py` for what it cost), `queued.py` (the queue and
+its form) and `cards.py` (what needs you, and what was done). `common.py` has what these share. The rest runs in
+the browser.

@@ -1,6 +1,6 @@
 // The decisions of a finished task: a card for each, and what the owner wants changed.
 import {ask, changesAt, decisionsAt, go, here, taskAt} from './address.js'
-import {changed, checking, countdown, load, marked, marks, nights, program, queue, trouble} from './data.js'
+import {changed, checking, countdown, load, marked, marks, nights, program, queue, running, trouble} from './data.js'
 import {draw} from './deck.js'
 import {chip, clock, el, icon, link, panel, post, put, reading, say, several, since, title, wrong} from './dom.js'
 import {mergedNote, mergeParts} from './merge.js'
@@ -49,7 +49,8 @@ const canSend = t => queue?.became?.[t.id] === 'open' && !anew(t)
 // Where the changes can still go: what the overview says of it, and how the new task begins.
 function place(t) {
   const became = {merged: 'merged', closed: 'closed'}[t.hindered?.kind] || queue?.became?.[t.id]
-  if (!became) return ['Checking GitHub\u2026', '']
+  if (!became) return ['Reading the queue\u2026', '']
+  if (t.only_report) return ['A new task makes these changes.', 'An earlier task answered with a report only, and changed no files. Make these changes to its answer.']
   if (anew(t) && became === 'open') return [`${t.hindered.text}. A new task can still make these changes${t.pr ? ' in the same PR' : ''}.`, t.pr ? 'Make these changes in this PR, on its own branch.' : `Make these changes on the branch ${t.branch}, which has no PR.`]
   if (t.pr) return {merged: ['The PR is merged, so these need a PR of their own.', 'This PR is merged. Make these changes in a new PR.'],
     closed: ['The PR was closed without a merge. A new task can start from its branch, and open a new PR.', 'This PR was closed. Start from its branch, make these changes, and open a new PR.'],
@@ -61,7 +62,8 @@ function place(t) {
 // What the form of a new task is filled in with, or nothing if there is nothing to change.
 export function filled(id) {
   const t = finished(id), list = t?.cards ? those(t, 'change') : []
-  return list.length ? {repo: t.repo, name: `${t.name.slice(0, 42).trim()} changes`, sources: t.pr || '',
+  // Changes to an open PR are a review of it. Anything else is custom.
+  return list.length ? {repo: t.repo, name: `${t.name.slice(0, 42).trim()} changes`, sources: t.pr || '', type: t.pr && queue?.became?.[t.id] === 'open' ? 'review' : 'custom',
     task: `${place(t)[1]} They are about decisions its worker made.\n\n${list.map((c, i) => `${i + 1}. ${c.d.what}\n   I want: ${c.want}`).join('\n\n')}`,
     changes: {task: id, session: t.cards, asked: Object.fromEntries(list.map(c => [c.n, c.want]))}} : null
 }
@@ -147,7 +149,7 @@ function answer(c, m, t) {  // what else it could be, or what will be
 
 function buttons(c, m, t) {
   if (m.mark === 'task') return soft(m.task.done ? 'That task is done.' : 'The new task makes this change. To change your mind, edit or remove that task.')
-  if (held(t)) return soft(queue.running?.id === t.id ? 'Your changes are being made now, so this can only be read. It can be marked again after that.' : 'Your changes are sent, so this can only be read. Take them back to change your mind.')
+  if (held(t)) return soft(running(queue).some(r => r.id === t.id) ? 'Your changes are being made now, so this can only be read. It can be marked again after that.' : 'Your changes are sent, so this can only be read. Take them back to change your mind.')
   const kept = m.mark === 'kept', change = m.mark === 'change'
   return el('div', {className: 'row'}, el('button', {className: `key ${kept ? 'on' : ''}`, id: 'keep', ariaPressed: String(kept), onclick: () => keep(c, t)}, icon('passed'), kept ? 'Kept' : 'Keep it'),
     c.d.other_way ? el('button', {className: `key ${change ? 'on change' : ''}`, id: 'other', ariaPressed: String(change), onclick: () => change ? decide(c, 'open') : decide(c, 'change', c.d.other_way)}, icon('edit'), change ? 'To change' : c.d.was ? 'Put it back' : 'Do it the other way') : null)
@@ -157,7 +159,7 @@ function buttons(c, m, t) {
 function chosen(id) {
   const t = finished(id), crumbs = [['Queue', '#queue'], [t?.name || 'A task', taskAt(id)], ['Decisions', decisionsAt(id)]], other = main => ({other: {trail: crumbs, main, side: [tiles()]}})
   if (t?.cards) return marks ? {t, crumbs, lines: [decisionsAt(id), ...t.decisions.map((_, i) => decisionsAt(id, i + 1)), decisionsAt(id)]} : other(reading('Decisions', 'Reading what you said of them\u2026'))
-  if (!t && (checking() || !nights && !trouble)) return other(reading('Decisions', 'Checking GitHub\u2026'))
+  if (!t && (checking() || !nights && !trouble)) return other(reading('Decisions', 'Reading the queue\u2026'))
   return other(wrong(t ? 'Only a finished task that reported decisions has cards for them.' : 'That task isn\u2019t here any more, or isn\u2019t finished.', t ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
 }
 
@@ -217,7 +219,7 @@ const unsent = {}  // why the changes of a task weren't sent
 
 // What the owner can do with changes that aren't sent.
 function sendParts(t) {
-  const busy = sending === t.id, runs = queue.running, away = 'once autopilot may start a task', cost = t.reading ? ` It reads the session again, about $${t.reading.toFixed(2)} at API prices, and then does the work.` : ' It reads the session again, and then does the work.'
+  const busy = sending === t.id, [runs] = running(queue), away = 'once autopilot may start a task', cost = t.reading ? ` It reads the session again, about $${t.reading.toFixed(2)} at API prices, and then does the work.` : ' It reads the session again, and then does the work.'
   const off = runs || sending || t.hindered
   return [unsent[t.id] ? el('p', {className: 'small red', role: 'alert'}, unsent[t.id]) : null, el('div', {className: 'row'},
     el('button', {className: 'act', id: 'send-now', ariaDisabled: off ? 'true' : null, onclick: () => off ? null : send(t, true)}, icon(busy ? 'spin' : 'run', busy ? 'spin' : ''), busy ? 'Sending\u2026' : t.sent?.failed ? 'Try again' : 'Make them now'),
@@ -230,13 +232,14 @@ function sendParts(t) {
 export function starts() {
   if (!program?.on) return 'They wait until you press \u201cMake them now\u201d: autopilot isn\u2019t set up to start tasks by itself.'
   if (!program.auto) return 'Autopilot is switched off, so they wait until you switch it on or press \u201cMake them now\u201d.'
-  if (queue.running) return `They go once \u201c${queue.running.name}\u201d has ended, before new tasks.`
+  const [runs] = running(queue)
+  if (runs) return `They go once \u201c${runs.name}\u201d has ended, before new tasks.`
   return countdown() ? `They start ${countdown()}, before new tasks.` : `They go before new tasks.${program.kind === 'waiting' ? ` ${program.text}.` : ''}`
 }
 
 // Changes that wait, are being made or are paused: what is said of them, and their buttons.
 export function sentParts(t) {
-  const q = queue, runs = q.running?.id === t.id && q.running, paused = q.paused.find(p => p.id === t.id)
+  const q = queue, runs = running(q).find(r => r.id === t.id), paused = q.paused.find(p => p.id === t.id)
   if (runs) return {state: runs.pausing ? 'Pausing' : 'Running', name: 'Your changes are being made', text: `Started at ${clock(runs.from)}, ${since(runs.from)} ago. The same session${t.pr ? ', in the same PR' : ''}.`, tools: [pauseButton(runs), refusal(t.id)]}
   if (t.hindered) return {state: 'Waiting', name: 'Your changes wait', text: anew(t) ? place(t)[0] : `${t.hindered.text}. Then they go on by themselves.`,
     tools: [anew(t) ? link('queue-changes', changesAt(t.id), {className: 'act'}, 'Queue as a new task') : null, sentButtons.back(t), refusal(t.id)]}

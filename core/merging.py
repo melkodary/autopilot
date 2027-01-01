@@ -10,6 +10,7 @@ from pathlib import Path
 import github
 import shell
 import stacking
+import history
 import store
 
 SEEN = "number,url,state,isDraft,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup"
@@ -53,14 +54,14 @@ def about(config, task):
     If it can be merged, also its number and head, how it is merged, and whether a check failed."""
     def no(text, tone="amber", **more):
         return {"can": False, "text": text, "tone": tone, **more}
-    result = store.last_results().get(task)
+    result = history.last_results().get(task)
     if not result or result["status"] != "done" or not github.PR_URL.fullmatch(result.get("pr") or ""):
         return no("This task has no finished PR to merge.")
-    now, links = stacking.at_work(config)
-    if now and (now["task"] == task or result["pr"] in links):
-        return no(f"The task {now['task']} is working on this PR now. Wait until it has ended.")
-    last = store.last_results()
-    for other in store.sent():
+    for busy, links in stacking.at_work(config).items():
+        if busy == task or result["pr"] in links:
+            return no(f"The task {busy} is working on this PR now. Wait until it has ended.")
+    last = history.last_results()
+    for other in history.sent():
         if (last.get(other, {}).get("pr") or "").lower() == result["pr"].lower():
             return no(f"What you want changed was sent to the session of {other}, and goes into this PR. Wait until that is done, or take it back first.")
     repo = Path(config["root"]) / result["repo"]
@@ -75,6 +76,7 @@ def about(config, task):
     if not pr["url"].lower().startswith(f"https://github.com/{home['nameWithOwner']}/pull/".lower()):
         return no("This PR isn\u2019t in the GitHub repo of your checkout, so it can\u2019t be merged here.")
     if pr["state"] != "OPEN":
+        github.pr_view(repo, result["pr"])  # for the queue, which shows it as it was last seen
         return no(f"It is {pr['state'].lower()} already.", "soft")
     if pr["baseRefName"] != "main":  # of a stacked one, the page already says which to merge first
         return no("" if result.get("base") else f"It goes into {pr['baseRefName']}, not into main.", "soft")
@@ -92,6 +94,8 @@ def about(config, task):
         return no(f"A rule of the repo on GitHub blocks it. {text}", again=True)
     if state == "UNSTABLE" and how in ("none", "passed"):  # two runs with one name look like one that ran again
         how, text = "failed", "GitHub says that a check failed or is still running."
+    if "group" in result and home["viewerDefaultMergeMethod"] == "SQUASH":
+        text += " Its tasks become one commit on main, so you can\u2019t take one of them back on its own after that."
     return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed",
             "number": pr["number"], "head": pr["headRefOid"], "how": home["viewerDefaultMergeMethod"].lower(), "repo": home["nameWithOwner"]}
 
@@ -107,7 +111,7 @@ def merge(config, task, head, failed):
             raise store.Refused("Not merged: something was pushed to it since this page read it. Look at it again first.")
         if pr["failed"] and not failed:
             raise store.Refused(f"Not merged, because of what changed since this page read it: {pr['text']}")
-        result = store.last_results()[task]
+        result = history.last_results()[task]
         repo = Path(config["root"]) / result["repo"]
         _, out = shell.gh(repo, "api", "-X", "PUT", f"repos/{pr['repo']}/pulls/{pr['number']}/merge", "-f", f"merge_method={pr['how']}", "-f", f"sha={head}")
         try:
@@ -127,6 +131,10 @@ def merge(config, task, head, failed):
                                     "GitHub didn\u2019t answer clearly, so it may be merged or not. Open the PR to see.")
             commit = now["commit"]
         store.append({"type": "merge", "task": task, "repo": result["repo"], "session": result["session"], "pr": result["pr"]})
+        # So that it is known to be merged at once, also by what is shown without asking.
+        if (github.pr_view(repo, result["pr"]) or {}).get("state") != "merged":  # GitHub can't be read now, or is behind
+            github.remember(result["pr"], {"state": "merged", "branch": result["branch"], "into": "main", "commit": commit,
+                                           "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fork": False})
         try:
             return pull(repo, commit)
         except Exception as err:  # it is merged, whatever goes wrong here

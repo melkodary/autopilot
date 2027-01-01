@@ -64,6 +64,12 @@ class Pulling(Merging):
         self.assertIn("merged already", self.merge()[0])
         self.assertEqual(len(self.ledger("merge")), 1)
 
+    def test_it_shows_as_merged_also_when_github_cannot_be_read_after_it(self):
+        sent = {"task": "t", "head": self.head, "failed": False}
+        self.assertEqual(self.ui(f"[setattr(data.github, 'ask_pr', lambda *a: None), actions.merge({sent!r}), data.queue()['became']][1:]"), [None, {"t": "merged"}])
+        (self.home / "merged.json").unlink()  # such as by hand
+        self.assertEqual(self.ui("data.queue()['became']"), {"t": "merged"})
+
     def test_an_old_result_that_was_just_merged_is_still_shown(self):
         ledger = self.home / "ledger.jsonl"
         old = [e | {"at": "2026-01-01T00:00:00+00:00"} for e in map(json.loads, ledger.read_text().splitlines())]

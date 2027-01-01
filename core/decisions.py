@@ -10,6 +10,7 @@ import json
 from contextlib import contextmanager
 
 import follow_up
+import history
 import store
 
 FOLDER = store.LOCAL / "decisions"
@@ -17,7 +18,8 @@ FOLDER = store.LOCAL / "decisions"
 
 def cards_of(result):
     """The session whose decisions the owner can go through, or None. Only a finished task has them."""
-    return result["session"] if result["status"] == "done" and decided(result) else None
+    # A task of a group has none of its own: they are numbered through on the group, which has the session.
+    return result["session"] if result["status"] == "done" and decided(result) and not result.get("of") else None
 
 
 def decided(result):
@@ -68,7 +70,7 @@ def changing(session):
 
 def check(task, session):
     """The report the page showed must still be the latest. This also keeps odd names out of the file's path."""
-    result = store.last_results().get(task)
+    result = history.last_results().get(task)
     if not result or cards_of(result) != session or not session:
         raise store.Refused("this task has another report by now. Reload the page")
     return result
@@ -83,7 +85,7 @@ def decide(task, session, number, mark, want=""):
     if mark == "change" and not want.strip():
         raise store.Refused("say how you want it")
     with changing(session) as kept:
-        if task in store.sent():
+        if task in history.sent():
             raise store.Refused("the changes are sent, so nothing can be marked now. Take them back first, or wait until they are made")
         if new := kept.get(str(number), {}).get("task"):
             raise store.Refused(f"the task {new} makes this change already. Edit or remove that one")
@@ -107,7 +109,7 @@ def hand_over(task, session, asked, add):
         new = add()
         for d in found:
             d["task"] = new
-        while (sent := store.follow_ups().get(task)) and sent["over"] in (None, "failed"):  # its session couldn't make them
+        while (sent := history.follow_ups().get(task)) and sent["over"] in (None, "failed"):  # its session couldn't make them
             back(sent)
 
 
@@ -122,8 +124,7 @@ def let_go(task):
 
 
 def being_made(task):
-    now = store.running(store.load_config())
-    if now and now["task"] == task:
+    if history.running_task(store.load_config(), task):
         raise store.Refused("the changes are being made now. Pause that first")
 
 
@@ -132,7 +133,7 @@ def send(task, session, asked):
     puts its task back in the queue. Returns the number of this round."""
     check(task, session)
     with changing(session) as kept:
-        if task in store.sent():
+        if task in history.sent():
             raise store.Refused("the changes are sent already")
         ended = outcomes()
         mine = {n: d for n, d in kept.items() if mark_of(session, n, kept, ended) == "change"}
@@ -143,7 +144,7 @@ def send(task, session, asked):
             raise store.Refused("its task file isn't with the finished ones any more. Queue the changes as a new task")
         if not follow_up.remembered(session):
             raise store.Refused(f"{follow_up.FORGOTTEN}. Queue the changes as a new task")
-        decided_now = decided(store.last_results()[task])
+        decided_now = decided(history.last_results()[task])
         number = 1 + sum(e["session"] == session for e in store.events("changes"))
         store.append({"type": "changes", "task": task, "session": session, "round": number, "changes": [
             {"decision": int(n), "what": decided_now[int(n) - 1]["what"], "want": mine[n]["want"]} for n in sorted(mine, key=int)]})
@@ -156,7 +157,7 @@ def send(task, session, asked):
 def take_back(task):
     """The changes aren't made, or not again after they failed. Marks and words stay."""
     with locked():
-        sent = store.follow_ups().get(task)
+        sent = history.follow_ups().get(task)
         if not sent or sent["over"] in ("made", "back"):
             raise store.Refused("there are no changes to take back")
         being_made(task)

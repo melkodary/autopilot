@@ -1,5 +1,6 @@
 """How much of the owner's plan is used: read from Claude Code now, or else saved by the last run."""
 import json
+import os
 import re
 import subprocess
 from datetime import datetime, timedelta
@@ -14,6 +15,7 @@ LIMITS = (("five_hour", "5-hour limit", "stop_at_5_hour_percent", "Current sessi
           ("weekly", "Weekly limit", "stop_at_weekly_percent", "Current week (all models)", "Nothing starts"),
           ("fable", "Weekly Fable limit", "stop_at_fable_weekly_percent", "Current week (Fable)", "Fable tasks don't start"))
 RESETS = re.compile(r"resets (?:(\w{3} \d+) at )?(\d+)(?::(\d\d))?(am|pm) \(([\w/+-]+)\)")
+LOG_SIZE = 200_000  # bytes, then the log starts over and the one before is kept
 
 
 def on(moment):
@@ -49,13 +51,40 @@ def parse(text, now):
     return found if {"five_hour", "weekly"} <= found.keys() else None
 
 
-def live(now):
+def read(now):
+    """(what `parse` found, None), or (None, why not)."""
     try:
         p = subprocess.run([*shell.claude(), "/usage", "--strict-mcp-config", "--no-session-persistence"], env=shell.clean_env(),
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
-        return parse(json.loads(p.stdout)["result"], now)
-    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
-        return None
+    except (OSError, ValueError, subprocess.TimeoutExpired) as err:  # ValueError: output that isn't text
+        return None, repr(err)
+    try:
+        said = json.loads(p.stdout)["result"]
+        if found := parse(said, now):
+            return found, None
+    except (ValueError, KeyError, TypeError):
+        said = p.stdout
+    return None, f"exit code {p.returncode}, said {said[:500]!r}, errors {p.stderr[-500:]!r}"
+
+
+def note(line):
+    """Appends to local/usage.log. A log that can't be written must not fail the reading."""
+    file = store.LOCAL / "usage.log"
+    try:
+        if file.exists() and file.stat().st_size > LOG_SIZE:
+            file.replace(file.with_suffix(".log.old"))
+        with file.open("a") as log:
+            log.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} pid {os.getpid()}: {line}\n")
+    except OSError:
+        pass
+
+
+def live(now):
+    """What `parse` found, or None. One try: whoever needs it tries again later, so nothing is held up."""
+    found, why = read(now)
+    if not found:
+        note(f"reading failed: {why}")
+    return found
 
 
 def save(found):

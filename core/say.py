@@ -34,6 +34,17 @@ def lower(text):
     return text[:1].lower() + text[1:]
 
 
+def title(task, repo):
+    """What the owner reads for a task's name: "my-app-dark-mode" in my-app is "Dark mode"."""
+    return upper(task.removeprefix(f"{repo}-").replace("-", " "))
+
+
+def group_title(tasks, repo):
+    """"Dark mode, and 2 more", from the tasks that are in the group."""
+    tasks = list(tasks)
+    return title(tasks[0], repo) + (f", and {len(tasks) - 1} more" if len(tasks) > 1 else "")
+
+
 def came(counts):
     """What a follow-up did with the changes: "1 changed, 1 not changed, 1 new decision"."""
     new = counts["new"]
