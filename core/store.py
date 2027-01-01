@@ -91,6 +91,11 @@ def events(kind=None):
     return [e for e in log if kind in (None, e["type"])]
 
 
+def spent():
+    """{(session, when this run of it was claimed): what it cost}, as costs.py saved it. Of two for one run the last one counts."""
+    return {(e["session"], e["since"]): e for e in events("spent")}
+
+
 def append(event):
     event["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     cut_short = LEDGER.exists() and LEDGER.stat().st_size and not LEDGER.read_bytes().endswith(b"\n")

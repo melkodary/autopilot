@@ -246,9 +246,10 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - It reads your usage from `claude /usage`, and shows what the last run saved when it can't.
 - It starts again by itself when its Python files change, once the requests it is answering are done, or after a minute.
   Until you refresh, an open tab keeps the old version and says that there is a new one.
-- Run details, on a night's task and on the same task in the queue, show the cost, the subagents and why the work was split that way. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All but
-  that reason go when Claude Code deletes the session, after 30 days by default. The page keeps the latest 14 nights, so a task
-  that last ran before them shows none.
+- Run details, on a night's task and on the same task in the queue, show the cost, the subagents and why the work was split that way. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All
+  of it stays when Claude Code deletes the session, because autopilot saves the numbers when a run ends. "About" means that autopilot
+  counted the cost itself, as for a run that was killed, and "At least" that Claude Code didn't know every price. The page keeps the
+  latest 14 nights, so a task that last ran before them shows none.
 
 ## Sessions
 
@@ -264,7 +265,8 @@ what each does now, and "Autopilot task" leads to the task of one that autopilot
 
 - **Of your own sessions** it reads times, token counts, their name and their folder, to tell whether you are
   away and to stop one that uses too much. For [the list](#sessions) also whether it is open and working. Never what was said.
-- **Of a worker's session** the page also shows what it wrote and ran, when you open that task. It reads this from Claude Code's own file each time, keeps no copy and sends it nowhere.
+- **Of a worker's session** the page also shows what it wrote and ran, when you open that task. It reads this from Claude Code's own file each time, keeps no copy and sends it nowhere. Only what a run cost, its tokens and its subagents, each with the few words the worker started it with, are
+  saved in autopilot's own history.
 - **Known kinds of keys are hidden** there. Others can still show, so look before you share your screen.
 - **Claude Code deletes a session** after 30 days by default. Then it is gone here too. `cleanupPeriodDays` in your Claude
   settings changes that, for all your sessions.
@@ -287,7 +289,7 @@ Claude Code keeps only for how long.
 - Besides `/queue`, three [skills](../skills) work in any repo: `write-spec` for a spec that says who should build and review it, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
+- The history is `local/ledger.jsonl`: one line per start, per result, per run for what it cost, per merge on the page, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
 - The [open sessions](#sessions) in your repos are in `local/sessions.json`, with their names and folders. Of others only the number is there.
@@ -309,10 +311,10 @@ Claude Code keeps only for how long.
 - **What comes after merged research and specs**: `onward.py`, and `ideas.py` for all those on `main` that nobody built
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)
-- **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
+- **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast, and knows the prices), `costs.py` (saves what a run cost)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
 In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
-buttons do. The answers come from `nights.py` (what ran, with `spent.py` for what it cost), `queued.py` (the queue and
+buttons do. The answers come from `nights.py` (what ran, with `spent.py` for how its cost is worded), `queued.py` (the queue and
 its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR) and `session.py` (what a worker does now, with `hide.py` for what must not show). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
 the browser.
