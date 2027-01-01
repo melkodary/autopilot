@@ -285,7 +285,7 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
 - It reads your usage from `claude /usage`, and shows what the last run saved when it can't.
 - It starts again by itself when its Python files change, once the requests it is answering are done, or after a minute.
   Until you refresh, an open tab keeps the old version and says that there is a new one.
-- Run details, on a night's task and on the same task in the queue, show the cost, the subagents and why the work was split that way. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All
+- Run details, on a night's task and on the same task in the queue ("Details" while it runs), show the cost, the subagents and why the work was split that way. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All
   of it stays when Claude Code deletes the session, because autopilot saves the numbers when a run ends. "About" means that autopilot
   counted the cost itself, as for a run that was killed, and "At least" that Claude Code didn't know every price. The page keeps the
   latest 14 nights, so a task that last ran before them shows none.
@@ -313,7 +313,9 @@ what each does now, and "Autopilot task" leads to the task of one that autopilot
 Every task that ran has a "Session" panel with the session's ID, the way to everything it wrote and ran, and a command that opens a copy of it in Claude Code. The copy
 starts in plan mode. Don't open the session of a paused task itself: autopilot couldn't go on with it.
 
-"Now", on a running task, lags a few seconds behind. It can't tell thinking from writing, or how far a command is, and a long
+A running task has two tabs. "Details" has everything about it in one list, with its earlier runs folded under it.
+
+"Now", the other one, lags a few seconds behind. It can't tell thinking from writing, or how far a command is, and a long
 command is quiet. So it says how long nothing new has come, and leaves it to you what that means.
 
 "Everything it wrote and ran" has each text in full and a line for each step, which unfolds to what was asked and what came back: the

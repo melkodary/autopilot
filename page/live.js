@@ -1,7 +1,7 @@
 // What the running worker does now. It asks every 5 seconds while this is on the screen, and changes only the words that differ, so that
 // what is selected stays. None of it is kept in the browser.
 import {sessionAt} from './address.js'
-import {chip, clock, count, el, head, icon, link, panel} from './dom.js'
+import {chip, clock, count, el, head, icon, link} from './dom.js'
 /** @import {Live, Now as Doing} from './server.js' */
 
 export const ASK = 5000
@@ -44,7 +44,7 @@ class Now {
     const {quiet, line, long, code, more, note, count: n, agents, steps} = this.parts
     this.busy = el('div', {}, head('Subagents at work', n), agents)
     this.past = el('div', {}, head('Its last five steps'), steps)
-    this.at = panel('now-panel', head('Now', quiet), el('div', {className: 'body stack'}, el('p', {className: 'doing'}, line, long), code, more, note), this.busy, this.past,
+    this.at = el('section', {className: 'now-panel'}, el('div', {className: 'body stack'}, el('p', {className: 'doing'}, line, long, quiet), code, more, note), this.busy, this.past,
       el('div', {className: 'secrets row'}, link('now-whole', sessionAt(session), {className: 'key'}, 'Everything it wrote and ran', icon('go')), el('p', {className: 'grow small soft'}, SECRETS)))
     this.at.ariaLabel = 'What it does now'
     this.at.id = 'now-panel'
@@ -110,7 +110,12 @@ let shown = null
 export function livePanel({session}) {
   if (!session) return null  // the server from before an update doesn't say it
   if (shown?.session !== session) shown = new Now(session)
-  if (!shown.at.isConnected) shown.ask()
+  // Asked once it is on the screen. While the other tab is open, it isn't.
+  if (!shown.at.isConnected) queueMicrotask(() => {
+    if (!shown.at.isConnected) return
+    shown.draw()
+    shown.ask()
+  })
   return shown.at
 }
 
