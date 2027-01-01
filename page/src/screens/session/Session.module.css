@@ -1,0 +1,23 @@
+/* A whole session: a line for each step, which unfolds, and its texts in full. The names in it are global, as the tests look for them. */
+.log>*{border-top:1px solid var(--line)}.log>:first-child{border-top:0}
+.log.only>:not(:global(.wrote)){display:none}
+.log :global(.entry),.log :global(.entry)>summary{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 16px}
+.log details:global(.entry){display:block;min-height:0;padding:0}
+.log :global(.entry)>summary{cursor:pointer;list-style:none}
+.log :global(.entry)>summary:hover,.log a:global(.entry):hover{background:var(--raised)}
+.log :global(.entry)>summary:focus-visible,.log a:global(.entry):focus-visible,.earlier:focus-visible{outline-offset:-2px}
+.log :global(.entry) svg{color:var(--soft)}
+.log time{flex:none;width:44px}.log :global(.took){flex:none;text-align:right}
+.blank{flex:none;width:16px}
+.log :global(.wrote){display:block;padding:12px 16px 12px 88px}.log :global(.wrote .text){margin-top:2px;max-width:78ch}
+.inside{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0 16px 14px 44px}.inside :global(.code){align-self:stretch}
+.log :global(.still){padding:10px 16px;background:var(--raised);text-align:center}
+.earlier{display:block;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--line);border-radius:9px 9px 0 0;background:none;color:var(--soft);font-weight:500}.earlier:hover{background:var(--raised)}
+/* It floats over the end of the window, and takes no room. */
+.newer{position:sticky;z-index:1;bottom:64px;display:flex;justify-content:center;height:0}.newer :global(.act){flex:none;box-shadow:0 6px 24px var(--shadow)}
+@media(max-width:700px){
+  .top :global(#copy-command){margin-left:0}
+  .log :global(.wrote){padding-left:16px}.inside{padding-left:16px}
+  .log :global(.entry),.log :global(.entry)>summary{gap:10px;padding-left:12px;padding-right:12px}
+  .log :global(.wrote){padding-left:16px}.log details:global(.entry){padding:0}
+}

@@ -1,0 +1,7 @@
+/* A mockup, which gets all the room there is. */
+.shown{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 20px}
+.shown :global(.key){flex:none;margin-bottom:8px}.shown [aria-current]{border-color:var(--green);color:var(--green)}
+.frame{flex:1;display:block;width:100%;min-height:0;border:0;border-top:1px solid var(--line)}
+@media(max-width:700px){
+  .shown{padding-left:14px;padding-right:14px}
+}

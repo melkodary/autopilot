@@ -1,0 +1,11 @@
+/* The brake's screen: which session is in colour, and the last hour as a table. */
+.keys{display:flex;flex-wrap:wrap;gap:8px;padding:8px 20px 18px}
+.keys button{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:none;text-align:left}
+.keys button>*{min-width:0}.keys button>:global(.mono){flex:none}
+.keys button:hover{border-color:var(--soft)}.keys [aria-pressed=true]{background:var(--raised);border-color:var(--soft);font-weight:600}
+.keys i{flex:none;width:16px;height:3px;border-radius:2px;background:var(--edge)}.keys [aria-pressed=true] i{background:var(--blue)}
+.wide{overflow-x:auto}.wide:focus-visible{outline-offset:-2px}
+.wide table{width:100%;border-collapse:collapse;font-size:13px}
+.wide th,.wide td{padding:6px 16px;border-top:1px solid var(--line);text-align:right}
+.wide th:first-child,.wide td:first-child{position:sticky;left:0;background:var(--panel);text-align:left}
+.wide th{font-weight:500;color:var(--soft);overflow-wrap:break-word}.wide th span{width:7em;margin-left:auto}.wide th:first-child{overflow-wrap:normal}.wide td{font-family:var(--mono);font-size:12px;white-space:nowrap}

@@ -25,6 +25,6 @@ fieldset p{margin-top:8px}
 details.when>.fold{font-weight:600}
 details.when>.fold .grow{flex:none}
 details.when>.fold .said{flex:1;min-width:0;color:var(--soft);font-weight:400;text-align:right}
-.when .inside{display:flex;flex-direction:column;gap:18px;padding:4px 20px 20px 44px}
+.when .inside{display:flex;flex-direction:column;align-items:flex-start;gap:18px;padding:4px 20px 20px 44px}
 .foot{position:sticky;z-index:1;bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow)}
 .foot .grow{flex-basis:180px;font-weight:500}
