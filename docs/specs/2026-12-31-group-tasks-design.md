@@ -187,12 +187,8 @@ The group's own status is worked out by autopilot, not said by the worker:
 | `blocked` | All are blocked |
 | `failed`, `limited`, `stopped`, `paused`, `runaway` | As today: there is no report |
 
-**The [statistics](2027-01-01-statistics-design.md) save the cost in a line of its own (`spent`). If that is built first, use it instead of what
-follows.** After a pause, Claude Code gives the total so far.
-
-From phase 1 on, results also keep `cost`, for any task. Claude Code gives it at the end of a run. Today it is only in the
-transcript, which is deleted after 30 days, so nobody could tell later whether groups save anything. A run that is
-killed has none. For a session that was paused, check when building whether it is the total so far or only that part.
+**What a run cost is in a line of its own, `spent`**, for any task: see the [statistics](2027-01-01-statistics-design.md). A group's run has
+one. Until that was built, each result had it as `cost`, which was the session's total so far. That is now `session_cost`.
 
 ## Making and changing a group
 
@@ -458,7 +454,7 @@ With the tests' stand-ins and throwaway repos:
    merging that keeps the commits.
 3. **Reviews in a group, and "Ask for its removal"**, each once you have wanted it.
 
-**Between 1 and 3, look at the cost.** After five groups, compare the `cost` per task with that of tasks on their own. If
+**Between 1 and 3, look at the cost.** After five groups, compare the `cost` in the `spent` lines per task with that of tasks on their own. If
 groups cost more, they are still fewer PRs. You then know the price.
 
 ## Out of scope

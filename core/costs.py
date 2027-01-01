@@ -136,10 +136,10 @@ def part(main, agents, start, end):
 
     def spent_by(who):
         return round(sum(r.cost * share(r.model) for whose, r in mine if whose == who), 4)
-    at_work, ever = {who for who, _ in mine}, {who for who, _ in requests.values()}
+    at_work = {who for who, _ in mine}
     # One that never got an answer is in the part that it began in.
     listed = [(a.file.began, who, a) for who, a in enumerate(agents, 1) if a.about and a.file.began
-              and (who in at_work or who not in ever and inside(a.file.began))]
+              and (who in at_work or not a.file.requests and inside(a.file.began))]
     return {"cost": round(cost, 4), "how": how, "models": {m: of | {"cost": round(of["cost"], 4)} for m, of in models.items()},
             "lead": spent_by(0), "agents": [{**a.about, "cost": spent_by(who)} for _, who, a in sorted(listed, key=lambda one: one[:2])]}
 

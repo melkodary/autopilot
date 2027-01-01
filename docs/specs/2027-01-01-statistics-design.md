@@ -1,6 +1,7 @@
 # Statistics: what the workers cost, and what came of it
 
-**Status:** draft, written by a worker on 1 January 2027. Not approved and not built. Open the
+**Status:** written by a worker on 1 January 2027. Phase 1, saving the numbers, is built, the same day: see
+[Decided while building phase 1](#decided-while-building-phase-1). Phases 2 and 3 are not built. Open the
 [mockups](mockups/2027-01-01-statistics.html) in a browser. The yellow bar switches between the screens, how much
 history there is, and dark and light. The choices on the screen really work there. All tasks in it are invented. The
 mockups are the reference for the look of phases 2 and 3, and this spec for the behaviour.
@@ -79,13 +80,13 @@ You see nothing new, except that "Run details" keep their cost and subagents aft
 | `session` and `since` | Which run: the session, and the `at` of its claim. A session that paused has a line for each part |
 | `cost` | Dollars at API prices for this part alone |
 | `how` | `told` by Claude Code, `least` if it told a cost but didn't know every model's price, or `counted` by autopilot |
-| `models` | The cost and tokens for each model. Tokens, so that it can be worked out again if a price was wrong |
+| `models` | The cost and tokens for each model. `write` is all that was written to the cache, and `write_1h` the part of it kept for an hour. Tokens, so that it can be worked out again if a price was wrong |
 | `lead`, `agents` | What the worker itself spent, and each subagent. Claude Code's own small helpers belong to neither, so these can add up to a few cents less than `cost` |
 
 It is a line of its own and not part of the result, so that the same code serves three cases: a run that just ended,
 one whose script was killed, and the runs from before this.
 
-**One function, `save()`**, in a new `core/spent.py`-like file (not that name, because `page/spent.py` has it). It
+**One function, `save()`**, in `core/costs.py`. It
 goes through all runs that have ended and have no `spent` line, and saves what is still there. A claim without a result has ended too
 once a later claim of the same task took its place: its script died, and nobody wrote a result. It is called:
 
@@ -113,7 +114,7 @@ once a later claim of the same task took its place: its script died, and nobody 
 - **The run also keeps `session_cost` in its result**: `total_cost_usd` from what `claude -p` prints. That is documented, and the
   session's file [is not](https://code.claude.com/docs/en/sessions): it "changes between versions". If the file
   can't be read any more, the cost is still known: that total, less what is known to have been told before it, from an earlier
-  `session_cost` or the session's `told` lines. The line then says `told`, without `lead` and `agents`. If an earlier part has neither, no line is saved.
+  `session_cost` or the session's `told` lines. The line then says `told`, without `models`, `lead` and `agents`. If an earlier part has neither, no line is saved.
 - **A mistake here never costs a run.** It is caught, and `watch.log` says what went wrong. The result is written before it.
 - **If a run gets two lines**, because two programs saved at once, the last one counts.
 
@@ -220,21 +221,21 @@ This is last because today it would have one column. Build it when there are fou
 
 Phase 1, with the tests' stand-ins:
 
-- [ ] Given a run that ends as done, failed, paused or at a limit, then one `spent` line follows its result, with its cost, models and subagents.
-- [ ] Given a run that was stopped from outside, then its line is there too.
-- [ ] Given a first try for which no worktree could be made and a second that costs $5, then the task costs $5.
-- [ ] Given a claim without a result and a later claim of the same task, then both runs get a line.
-- [ ] Given a session with a told cost of $2 at its pause and $5 at its end, then its two lines say $2 and $3.
-- [ ] Given a session that was killed before it told a cost, then its line is `counted`. When it goes on and tells $5 after $2 before the
+- [x] Given a run that ends as done, failed, paused or at a limit, then one `spent` line follows its result, with its cost, models and subagents.
+- [x] Given a run that was stopped from outside, then its line is there too.
+- [x] Given a first try for which no worktree could be made and a second that costs $5, then the task costs $5.
+- [x] Given a claim without a result and a later claim of the same task, then both runs get a line.
+- [x] Given a session with a told cost of $2 at its pause and $5 at its end, then its two lines say $2 and $3.
+- [x] Given a session that was killed before it told a cost, then its line is `counted`. When it goes on and tells $5 after $2 before the
       kill, then that part costs $3.
-- [ ] Given a subagent that started before a pause and spent after it, then its cost is in the second part.
-- [ ] Given a model with a wrong price in `PRICES` and a told cost, then lead and subagents still add up to the told cost.
-- [ ] Given a ledger from before this and its sessions, when `watch` starts, then each ended run gets one line. When it
+- [x] Given a subagent that started before a pause and spent after it, then its cost is in the second part.
+- [x] Given a model with a wrong price in `PRICES` and a told cost, then lead and subagents still add up to the told cost.
+- [x] Given a ledger from before this and its sessions, when `watch` starts, then each ended run gets one line. When it
       starts again, then none is added.
-- [ ] Given a session's file that is gone, is empty or has an unknown form, then the run ends as it would have, and
+- [x] Given a session's file that is gone, is empty or has an unknown form, then the run ends as it would have, and
       its cost comes from `session_cost` if there is one.
-- [ ] Given a session that Claude Code deleted, then "Run details" still show the cost and the subagents.
-- [ ] Given a ledger with `spent` lines, then the queue, the nights and what runs next are the same as without them.
+- [x] Given a session that Claude Code deleted, then "Run details" still show the cost and the subagents.
+- [x] Given a ledger with `spent` lines, then the queue, the nights and what runs next are the same as without them.
 
 Phases 2 and 3:
 
@@ -295,9 +296,24 @@ On 1 January 2027, with Claude Code 2.1.358. A trial of `save()` ran outside the
 | Counting the tokens, against what Claude Code told | Within 1% in 17 of the 19 sessions. One was 4% too low, because a request is missing in its file. One was 17% too high, because of a price |
 | A tiny session: twice resumed, then stopped, resumed, killed hard, and resumed | The cost is always the total so far. A stop still wrote it. After the hard kill that part was missing, and in every later total too |
 
-**Three prices in `brake.py` are out of date**, against the [price list](https://platform.claude.com/docs/en/about-claude/pricing) of 1 January 2027:
-Sonnet 5.5 and 5.6 read the cache for $0.10, not $0.20. Fable 5.1 reads it for $0.25, not $1. Haiku 5.5 costs a fifth of what is there
-for prompts up to 100,000 tokens. The brake counts them too high, so it could stop such a session too early.
+**Three prices in `brake.py` were out of date**, and phase 1 corrected them, against the [price list](https://platform.claude.com/docs/en/about-claude/pricing) of 1 January 2027:
+Sonnet 5.5 and 5.6 read the cache for $0.10, not $0.20. Fable 5.1 reads it for $0.25, not $1. Haiku 5.5 costs a fifth of what was there
+for prompts up to 100,000 tokens. The brake counted them too high, so it could stop such a session too early.
+
+## Decided while building phase 1
+
+On 1 January 2027, after the spec was written. Riskiest first.
+
+| Decided | Why | If you disagree |
+|---|---|---|
+| A part that was `counted` is taken as never told, when a later cost has to be worked out from `session_cost` alone | Claude Code leaves such a part out of every later total. The rule above would save nothing for the later part, though its cost is known | `told_before` in `core/costs.py` gives up at a `counted` line |
+| "Run details" say "About $4.00" for a cost that autopilot counted | It can be some percent off, and such a run showed no cost before | One word in `page/spent.py` |
+| A subagent that never got an answer is listed with $0, in the part it began in | "Run details" showed it until now | It is left out |
+| A total that is lower than the one before is not used, and the part is counted | It can't be a total so far | Nothing is saved then |
+| A result's `cost`, which came with groups, is now `session_cost`. The old name is still read | `cost` in a `spent` line is for one run, and this is for the whole session | Both are called `cost` again |
+
+Tried on a copy of the real ledger, which had grown: 48 ended runs got 48 lines in 1.2 seconds, 27 KB together, and all were `told`. Their sum was
+$248.84, the same as what the sessions told. A second time added none, and the rest of the ledger read the same as before.
 
 ## Not certain
 

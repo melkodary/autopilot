@@ -105,24 +105,18 @@ class Sending(Following):
         self.assertEqual(self.marks(), {"1": "changed", "3": "not"})
 
     def test_two_in_a_row_keep_the_numbers_and_their_own_cost(self):
-        lines = []
-
-        def cost(total):
-            """What Claude Code keeps when the session ends."""
-            lines.extend([{"type": "user", "timestamp": datetime.now(timezone.utc).isoformat()}, {"type": "cost-state", "totalCostUSD": total}])
-            (self.dir / f"transcripts/p/{self.session}.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
-        cost(5)
+        lines = [{"type": "user", "timestamp": datetime.now(timezone.utc).isoformat()}, {"type": "cost-state", "totalCostUSD": 5}]
+        (self.dir / f"transcripts/p/{self.session}.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+        (self.home / "spends").write_text(json.dumps([{"told": 7}, {"told": 10}]))  # of the two that follow
         time.sleep(1.1)  # the ledger's times are whole seconds
         self.send()
         self.follow()
-        cost(7)
         time.sleep(1.1)
         self.want({4: "Newer", 1: "Back"})
         self.want({3: ""}, "kept")
         self.assertIsNone(self.send({"1": "Back", "4": "Newer"}))
         self.answers({4: "Now 4"}, [decision("Newest")], left=())  # and says nothing of 1
         self.follow()
-        cost(10)
         self.assertFalse(any(t["resumed"] for t in self.ui("data.nights()")[0]["tasks"]))
         self.assertIn("Decision 4: New\nThe owner wants: Newer", self.calls()[-1]["said"])
         self.assertNotIn("Third", self.calls()[-1]["said"])
