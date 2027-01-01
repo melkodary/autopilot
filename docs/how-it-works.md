@@ -357,6 +357,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 - **Until the first one is built**, the address says so, and then shows the page by itself.
 - **After an update**, the page before it stays until the new one is there. An open tab then offers to load it.
 - **If it can't be built**, the page before it stays too, and says why. It is tried again after a minute, and at once when the files change.
+  If that fails too, the packages are installed again once.
 - **Without Node 22.22 or later**, there is no page, only what to do about it. Tasks run all the same.
 - **Its files** are in `page/built/`, which keeps the last two builds, and its packages in `page/node_modules/`. Git ignores both, and
   without them they are made again.
@@ -399,6 +400,6 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 In `page/`, `building.py` builds the page, `ui.py` serves it, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for how its cost is worded), `queued.py` (the queue and
 its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `climbs.py` (how close each session is to the brake, which `screens/brake/` draws) and
-`peaks.py` (how close they came in the last 30 days, which `screens/stats/` draws). `common.py` has what these share. `peer.py` tells whether you are the one who asks. 
+`peaks.py` (how close they came in the last 30 days, which `screens/stats/` draws). `common.py` has what these share. `peer.py` tells whether you are the one who asks.
 
 `page/src/` runs in the browser: `screens/` has a folder for each screen, `parts/` what several of them show, `shell/` the menu and the top bar, and `api/` what it asks the server.
