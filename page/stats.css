@@ -1,0 +1,7 @@
+/* Statistics. Its graph goes by the rules of the brake's: a dot for each session, and a cross for one that was stopped. */
+.graph .spot{fill:var(--blue);stroke:var(--panel);stroke-width:1}
+.graph .picked{fill:none;stroke:var(--text);stroke-width:2}
+/* It has nothing beside it. */
+.no-side aside{display:none}
+.no-side .shell{grid-template-columns:200px minmax(0,1fr)}
+@media(max-width:900px){.no-side .shell{grid-template-columns:minmax(0,1fr)}}

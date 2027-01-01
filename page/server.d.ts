@@ -107,6 +107,14 @@ export interface Braking {
 }
 export interface Brake { at: number, limit: number, close: number, watching: boolean, hook: boolean, sessions: Braking[] }
 
+// The brake in the last 30 days: the most that each session used in any 10 minutes. The stopped ones first, the latest of them first.
+export interface Past {
+  session: string, name: string, task: string | null  // `task` is null for one of the owner's own
+  at: number, used: number | null, agents: number | null  // `used` is null if a stopped one's file was gone before it was read
+  stopped: boolean, then: string  // what came of the stop
+}
+export interface Stats { reading: boolean, failed: boolean, days: number, at: number, limit: number, under: number | null, sessions: Past[] }
+
 // What a worker does now.
 interface Doing { line: string, code: string, more: number, from: number, unsure: boolean }
 type How = 'cut' | 'held' | 'running' | 'passed' | 'failed'

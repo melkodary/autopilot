@@ -93,13 +93,13 @@ const lined = () => brake.sessions.filter(s => s.points?.length)
 const coloured = all => all.find(s => s.session === chosen) || all[0]
 
 // A step between round numbers, for about `most` lines up to `top`.
-function step(top, most) {
+export function step(top, most) {
   const rough = top / most, ten = 10 ** Math.floor(Math.log10(rough))
   return ten * [1, 2, 5, 10].find(n => n * ten >= rough)
 }
 
 // Only numbers and fixed words go into these, and names only as attributes and text.
-function shape(tag, props, text) {
+export function shape(tag, props, text) {
   const e = document.createElementNS('http://www.w3.org/2000/svg', tag)
   for (const [k, v] of Object.entries(props)) e.setAttribute(k, v)
   if (text !== undefined) e.textContent = text

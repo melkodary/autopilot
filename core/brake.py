@@ -7,7 +7,8 @@ nine in ten sessions stayed under $9 in any ten minutes, and $20 would have stop
 
 `autopilot.py work` looks at its own worker, and `watch` at every other session on this Mac. A worker is
 killed. The owner's own session gets a file in `STOPPED`, which agents/stopped.py sees at its next step.
-The page shows how close each session is (page/climbs.py), with a `Meter` of its own.
+The page shows how close each session is (page/climbs.py), and how close they came in the last 30 days
+(page/peaks.py), each with a `Meter` of its own.
 """
 import json
 import math
@@ -79,6 +80,7 @@ class Meter:
                 back *= 4
             return max(0, size - back)
         for line in self.reader.new(path, begin)[0]:
+            self.seen(line, path)
             if b'"usage"' not in line or b'"assistant"' not in line:
                 continue
             try:
@@ -91,6 +93,9 @@ class Meter:
                 self.requests[message["id"]] = (old[0], max(old[1], cost(message)), *old[2:])
             except (ValueError, KeyError, TypeError, AttributeError):
                 pass  # cut off, or not a request
+
+    def seen(self, line, path):
+        """Every new line, for a meter that notes more of it."""
 
     @staticmethod
     def begins(path, at):
@@ -244,16 +249,26 @@ class Titles:
                         if not line.endswith(b"\n"):
                             break  # it is still being written
                         at += len(line)
-                        if b'"custom-title"' in line or b'"cwd"' in line and not folder:
-                            try:
-                                entry = json.loads(line)
-                                title, folder = entry.get("customTitle") or title, folder or os.path.basename(entry.get("cwd") or "")
-                            except (ValueError, AttributeError, TypeError):
-                                pass
+                        title, folder = named(line, title, folder)
                 self.known[session] = path, at, title, folder
         except OSError:
             pass
-        return title or (f"A session in {folder}" if folder else "A session")
+        return called(title, folder)
+
+
+def named(line, title, folder):
+    """(what the owner called the session, its folder), with what this line of its file says of them."""
+    if b'"custom-title"' in line or b'"cwd"' in line and not folder:
+        try:
+            entry = json.loads(line)
+            return entry.get("customTitle") or title, folder or os.path.basename(entry.get("cwd") or "")
+        except (ValueError, AttributeError, TypeError):
+            pass
+    return title, folder
+
+
+def called(title, folder):
+    return title or (f"A session in {folder}" if folder else "A session")
 
 
 def keep_looking(notify):

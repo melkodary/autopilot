@@ -36,7 +36,7 @@ from pathlib import Path
 
 from base import Base, PATHS
 
-SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#session/one-dark", "#session/two-search", "#session/two-search/2", "#decisions/one-dark/1", "#ideas", "#nights", "#sessions", "#room", "#brake", "#settings", "#add")
+SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#session/one-dark", "#session/two-search", "#session/two-search/2", "#decisions/one-dark/1", "#ideas", "#nights", "#sessions", "#room", "#brake", "#stats", "#settings", "#add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 # For each state of the brake, what sessions used: {who: [(minutes ago, dollars, by how many subagents)]}. The task is two-search.
 BRAKES = {"quiet": {"task": [(22, 1, 0), (4, 2, 0), (2, 1.1, 2)], "Checkout ideas": [(47, 2, 0), (6, 1.4, 0)]},
@@ -196,12 +196,20 @@ class Demo(Base):
                 for a in range(agents):
                     request(f"{session}/subagents/agent-u{a}.jsonl", ago, dollars * .8 / agents)
                 request(f"{session}.jsonl", ago, dollars * (.2 if agents else 1))
+        # Sessions from earlier days, for the statistics.
+        for n, (days, dollars) in enumerate([(2 + k * .9, .5 + k * k % 11 * .8) for k in range(30)] + [(11, 23.5), (6, 15), (19, 17)]):
+            session = f"{n:02}e3a75c8-d9cd-43fe-a95a-57d2037a2510"
+            write(f"{session}.jsonl", {"type": "user", "cwd": "/a/shop"})
+            request(f"{session}.jsonl", days * 24 * 60, dollars)
         code = f"import sys; sys.path[:0] = {PATHS}; import time, brake; "
         if self.brake != "hook-off":
             code += "brake.connect(True); "
         if self.brake == "stopped":
             code += ("s = '1d3a75c8-d9cd-43fe-a95a-57d2037a2510'; kept = {'dollars': 21.3, 'agents': 14, 'helped': 17.04}; time.time = lambda now=time.time(): now - 12.9 * 60; "
                      "at = brake.stop(s, 'Checkout ideas', brake.spending(21.3, 14), **kept); brake.note('brake', s, 'Checkout ideas', what='stopped', moment=at, **kept)")
+        # One from last week that was stopped and let go on.
+        code += ("\nold = '00e3a75c8-d9cd-43fe-a95a-57d2037a2510'; then = time.time() - 9 * 86400; brake.note('brake', old, 'Docs cleanup', what='stopped', moment=then, dollars=31.0, agents=24, helped=28.0)"
+                 "; brake.note('let_go', old, 'Docs cleanup', forgotten=False, moment=then + 600)")
         subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
         if self.brake != "not-running":  # as `watch` does while it runs
             lock = (self.home / "watch.lock").open("a")

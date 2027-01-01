@@ -13,7 +13,7 @@ from shots import SCREENS, find_browser
 PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run|Brake(|Recently done)?'], queue: ['menu-queue', 'Quick controls|Room to run|Brake'],
   'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run|Brake'], sessions: ['menu-sessions', 'Room to run'],
   'session/': ['menu-queue', 'Who worked in it|Open a copy in Claude Code|This task’s other sessions'],
-  room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
+  room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], stats: ['menu-stats', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
 const at = location.hash.slice(1)
 const need = (ok, what) => { if (!ok) throw new Error(`${at || 'the overview'}: ${what}`) }
 if (at.startsWith('mockup/')) {  // it gets all the room there is
@@ -23,12 +23,12 @@ if (at.startsWith('mockup/')) {  // it gets all the room there is
 }
 const [marked, side] = SIDES[at] || SIDES[at.split('/')[0] + '/']
 const places = [...document.querySelectorAll('#menu > a')].map(a => a.textContent.replace(/[\\d%].*/, '').trim())
-need(places.join('|') === 'Overview|Queue|Ideas|Nights|Sessions|Room to run|Settings', `the menu has ${places}`)
+need(places.join('|') === 'Overview|Queue|Ideas|Nights|Statistics|Sessions|Room to run|Settings', `the menu has ${places}`)
 const open = [...document.querySelectorAll('#menu [aria-current=page]')].map(a => a.id)
 need(open.join() === marked, `the menu marks ${open}`)
 const heads = [...document.querySelectorAll('#side .head h2')].map(h => h.textContent).join('|')
 need(new RegExp(`^(${side.replaceAll('|', '\\\\|')})$`).test(heads), `the side has ${heads}`)
-need(document.querySelector('#side .panel'), 'the side is empty')
+need(at === 'stats' ? !$('side').getClientRects().length : document.querySelector('#side .panel'), 'the side is empty')
 need(!document.querySelector('.tile, #gear'), 'a tile or the gear is still there')
 need($('add-task').nextElementSibling === $('theme'), 'the theme button is not right of "Add a task"')
 need(getComputedStyle(document.body).fontFamily.startsWith('Inter'), 'the text is not in Inter')
@@ -600,6 +600,25 @@ location.hash = '#brake'
 await until(() => text('#main').includes('This can\u2019t be read now. It is tried again by itself.'), 'the screen says so')"""
 
 
+# The dots of Statistics, by keyboard alone, and the way there and back from the Brake screen.
+DOTS = TOOLS + """await until(() => document.querySelector('#past circle'), 'the dots are there')
+const plot = $('past'), tip = () => document.querySelector('.graph .tip:not([hidden])')?.textContent || ''
+const press = key => plot.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
+plot.focus()
+press('ArrowRight')
+const first = tip()
+need(/\\$\\d/.test(first), `the right arrow picks no dot: ${first}`)
+press('ArrowRight')
+need(tip() && tip() !== first, 'it does not go on to the next')
+await fresh()
+need(document.activeElement === $('past') && tip(), 'the focus or what is pointed at is lost when the page reads again')
+press('Escape')
+need(!tip() && location.hash === '#stats', 'Escape does not end the pointing first')
+need(text('#main .lines').includes('You let it go on') && text('#main .lines').includes('Waits for you'), text('#main .lines'))
+$('stats-live').click()
+await until(() => $('stats-open'), 'the Brake screen, with the way back')"""
+
+
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
     def shoot(self, *args):
@@ -619,6 +638,10 @@ class Shots(unittest.TestCase):
 
     def test_the_graph_of_the_brake_keeps_what_is_pointed_at(self):
         code, said, count = self.shoot("#brake", "--brake", "close", "--look", "dark", "--js", GRAPH)
+        self.assertEqual((code, count), (0, 1), said)
+
+    def test_the_dots_of_the_statistics_are_reached_by_keyboard(self):
+        code, said, count = self.shoot("#stats", "--brake", "stopped", "--look", "dark", "--js", DOTS)
         self.assertEqual((code, count), (0, 1), said)
 
     def test_the_brake_follows_and_the_rest_works_without_it(self):

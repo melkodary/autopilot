@@ -6,7 +6,7 @@ import {el, icon, link} from './dom.js'
 import {howMany} from './ideas.js'
 import {nightLine, rows} from './side.js'
 
-const PLACES = [['home', '#', 'Overview', 'overview'], ['queue', '#queue', 'Queue', 'queue'], ['ideas', '#ideas', 'Ideas', 'ideas'], ['nights', '#nights', 'Nights', 'dark'], ['sessions', '#sessions', 'Sessions', 'sessions'], ['room', '#room', 'Room to run', 'room'], ['settings', '#settings', 'Settings', 'settings']]
+const PLACES = [['home', '#', 'Overview', 'overview'], ['queue', '#queue', 'Queue', 'queue'], ['ideas', '#ideas', 'Ideas', 'ideas'], ['nights', '#nights', 'Nights', 'dark'], ['stats', '#stats', 'Statistics', 'stats'], ['sessions', '#sessions', 'Sessions', 'sessions'], ['room', '#room', 'Room to run', 'room'], ['settings', '#settings', 'Settings', 'settings']]
 const UNDER = {add: 'queue', next: 'queue', edit: 'queue', decisions: 'queue', mockup: 'queue', brake: 'room'}  // the screens that belong to another place
 
 // What the one-line tiles said: how many tasks run, if several do, how many need you, how many are in the queue, how many ideas wait, how many sessions are open, and the fullest limit.

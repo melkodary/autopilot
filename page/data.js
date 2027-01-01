@@ -4,7 +4,7 @@ import {STOPPED, length, read} from './dom.js'
 import {dragging, moves} from './move.js'
 import './unsent.js'
 
-/** @import {Brake, Ideas, Marks, Night, Program, Queue, Run, Sessions, Setting, Usage} from './server.js' */
+/** @import {Brake, Ideas, Marks, Night, Program, Queue, Run, Sessions, Setting, Stats, Usage} from './server.js' */
 
 /** @type {Program} */
 export let program = null
@@ -95,6 +95,26 @@ export async function readBrake() {
   if (now === shownBrake && !lines) return  // the graph moves on also while the numbers stay
   shownBrake = now
   draw()
+}
+
+/** @type {Stats} */
+export let stats = null  // the brake in the last 30 days
+export let statsFailed = false  // whether the last asking failed
+let asksStats = 0
+// The server answers with what it has. While it reads for the first time, it is asked again.
+export async function readStats() {
+  const mine = ++asksStats
+  let said = null
+  try {
+    const r = await read('/stats', 5000)
+    said = r.ok ? await r.json() : null  // the server from before an update doesn't know it
+  } catch {}  // load() says so when the page is gone
+  if (mine !== asksStats) return
+  stats = said || stats
+  statsFailed = !said
+  draw()
+  // Soon, as it takes seconds at most, and the screen should follow it.
+  if (said?.reading && location.hash === '#stats') setTimeout(() => { if (mine === asksStats) readStats() }, 300)
 }
 
 // What git says takes a moment, and seconds on a busy Mac. Until then the page shows the queue as it was last worked out.
