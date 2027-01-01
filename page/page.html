@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Only the page's own files run here, and the two small scripts below by their hashes, which a test works out. It is here and not in a
+  header, so that it also holds while the server from before an update still runs. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-hashes' 'sha256-hdOC5yGcj8iuhn/9IOsTkYoFSky/lv98u1nM/n19efY=' 'sha256-baJXpTVdfOJLo48drf8NuJHPeqd94ovpTqCzaNl0DU4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Autopilot</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">

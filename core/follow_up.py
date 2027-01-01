@@ -10,6 +10,7 @@ import github
 import owner
 import shell
 import store
+import transcript
 
 FORGOTTEN = "Claude Code deleted the session that made this"
 CUT_OFF = "You were cut off while you made these changes. Look at what is there, then finish them and report.\n\n"
@@ -26,13 +27,9 @@ def tree_of(repo, task, session):
     return repo / ".claude" / "worktrees" / tree_name(task, session)
 
 
-def transcript(session):
-    return next(owner.TRANSCRIPTS.glob(f"*/{session}.jsonl"), None)
-
-
 def remembered(session):
     """Whether Claude Code still has the session. Without its folder that can't be told, so the run has to find out."""
-    return not owner.TRANSCRIPTS.is_dir() or transcript(session) is not None
+    return not owner.TRANSCRIPTS.is_dir() or transcript.of(session) is not None
 
 
 def hindrance(repo, result):
@@ -122,7 +119,7 @@ def solve(sent, pr, sides, cut):
 def reading(session):
     """What it costs to read the session again, in dollars at API prices, or None. Its last request tells how long it is."""
     try:
-        with transcript(session).open("rb") as f:
+        with transcript.of(session).open("rb") as f:
             f.seek(max(0, f.seek(0, 2) - 1_000_000))
             for line in reversed(f.read().splitlines()):
                 if b'"usage"' in line and b'"assistant"' in line:

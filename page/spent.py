@@ -1,11 +1,11 @@
 """What a worker cost, which subagents it started and whether it loaded the orchestrator skill, read from what Claude Code keeps of its session.
 
-Claude Code deletes that after a while (30 days, unless the owner set another time). Then nothing is known.
+What a worker does now is in session.py. Claude Code deletes that after a while (30 days, unless the owner set another time). Then nothing is known.
 """
 import json
 from datetime import datetime
 
-import owner
+import transcript
 
 PLAIN = ("general-purpose", "claude", "fork")  # kinds of agent that say nothing about the role
 SKILL = "orchestrator"
@@ -52,7 +52,7 @@ def agent(meta):
     about = json.loads(meta.read_text())
     if not about.get("description"):
         return None
-    at = next(filter(None, map(time_of, lines(meta.with_name(meta.name.replace(".meta.json", ".jsonl"))))), None)
+    at = next(filter(None, map(time_of, lines(transcript.lines_of(meta)))), None)
     kind, model, effort = about.get("agentType"), about.get("model"), about.get("effort")
     on = [kind if kind not in PLAIN else None, model_name(model) if model else None, f"{effort} effort" if effort else None]
     return at and (at, about["description"], ", ".join(filter(None, on)))
@@ -72,11 +72,11 @@ def spent(session, start, end):
     on after a pause, or None. The cost is empty until the worker ends, and the subagents are None if
     nothing is left to read. So is `skill`, which else says whether the orchestrator skill was loaded by then."""
     try:
-        path = next(owner.TRANSCRIPTS.glob(f"*/{session}.jsonl"), None)
+        path = transcript.of(session)
         if not path:
             return {"cost": "", "agents": None, "skill": None}
         costs, skill = cached(told, path)
-        agents = [cached(agent, m) for m in path.with_suffix("").glob("subagents/**/*.meta.json")]
+        agents = [cached(agent, m) for m in transcript.agents(path)]
         # What it loaded before a pause it still knows after it.
         return part(costs, agents, start, end) | {"skill": bool(skill and (not end or skill < end))}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

@@ -1,7 +1,7 @@
 // What a worker reported, the same for a night and for the queue.
 import {progress} from './decisions.js'
 import {draw} from './deck.js'
-import {clock, count, date, el, head, icon, keep, outside, panel, link, several} from './dom.js'
+import {clock, count, date, el, head, icon, keep, outside, panel, link, say, several} from './dom.js'
 import {typeName} from './types.js'
 
 export const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
@@ -94,6 +94,19 @@ export const runPanels = (t, day) => !t ? [] : [
   panel('', head('This run'), el('div', {className: 'body'}, facts([['Ran', el('span', {className: 'mono'}, `${day ? `${date(t.from)}, ` : ''}${clock(t.from)} to ${ends(t)}`)], ['Cost', t.cost],
     ['Led by', t.lead], ['Branch', t.branch && el('span', {className: 'mono'}, t.branch)], ['Changes', t.changed]]))),
   t.agents?.length ? panel('', head('Subagents', count(t.agents.length)), el('ul', {className: 'body stack'}, t.agents.map(a => el('li', {}, a.role, a.on ? el('small', {}, a.on) : null)))) : null]
+
+// The sessions of these runs, each one once: how to open a copy of it, and until when it is there. The first is open, the others are folded.
+const copied = text => navigator.clipboard.writeText(text).then(() => say('Copied. Paste it in a terminal.'), () => say('It couldn\u2019t be copied. Select the command and copy it yourself.'))
+const opening = t => el('div', {className: 'body stack'}, el('p', {className: 'mono'}, t.session),
+  !t.command ? el('p', {className: 'small soft'}, 'Claude Code has deleted it. What it reported and its work are still there.') : [
+    el('button', {className: 'key', id: `copy-${t.session}`, onclick: () => copied(t.command)}, 'Copy the command to open a copy'),
+    el('pre', {className: 'code', tabIndex: 0, ariaLabel: 'The command'}, t.command),
+    el('p', {className: 'small soft'}, 'Run it in a terminal to ask the copy things. It starts in plan mode, which changes nothing, and the session itself stays as it is.'),
+    t.kept ? el('p', {className: 'small soft'}, `Claude Code keeps the session until about ${date(t.kept)}.`) : null])
+export function sessionPanel(runs) {
+  const [first, ...others] = [...new Map(runs.filter(t => t.session && t.command !== undefined).map(t => [t.session, t])).values()]
+  return first ? panel('', head('Session'), opening(first), others.map(t => fold({...t, id: t.session}, 'clock', `Run of ${date(t.from)}, ${clock(t.from)}`, '', opening(t)))) : null
+}
 
 // Whether it knew how to lead agents, how it split the work, and which agents it really started.
 const skill = t => t.skill ? 'Loaded' : t.skill === false ? t.status === 'Running' ? 'Not loaded yet' : 'Not loaded' : ''

@@ -12,6 +12,9 @@ doing it all yourself: the owner only wants to see that you weighed it.
 how hard that piece is. Leaving them to the default wastes the owner's limited usage or gets weak
 work.
 
+**Give every command a short description**, such as "Running the tests", and tell your agents to do so too. The owner sees
+it while you work.
+
 The task is at the end, with its sources: files in the repo or links. The result is what your type of task
 says below: what the task asks for and nothing more. How you get there is up to you, within the repo's own guide
 and conventions. If earlier attempts are named, build on what is sound in them.

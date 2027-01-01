@@ -4,10 +4,11 @@ import {asking, changed, checking, countdown, nights, program, queue, running, s
 import {draw} from './deck.js'
 import {chip, clock, count, date, el, head, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
+import {livePanel} from './live.js'
 import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
 import {mockupButton} from './mockups.js'
 import {move, sentFirst} from './move.js'
-import {details, facts, fold, prLink, report, reported, runFacts, runPanels, spent} from './report.js'
+import {details, facts, fold, prLink, report, reported, runFacts, runPanels, sessionPanel, spent} from './report.js'
 import {find, taskLines, tasksList} from './side.js'
 import {tag} from './types.js'
 import {unfoldedHere} from './unfold.js'
@@ -168,7 +169,7 @@ const SCREENS = {
   needs: n => [lead(n, n.kind), panel('alert body stack', needed(n)), report(n, reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.' + goOn(t))),
-  inside(t), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
+  livePanel(t), inside(t), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
   paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(beside(t)), gone(t)), inside(t), about(t, t.note, goesOn(t)), report(t, ran(t.id))],
   next: t => {
     const n = queue.tonight.findIndex(x => x.id === t.id) + 1
@@ -181,7 +182,7 @@ const SCREENS = {
 export function taskScreen(id) {
   // A task that is in a group, or was done in one, is on its group's screen.
   if (!find(id) && queue?.inside?.[id] && find(queue.inside[id])) id = queue.inside[id]
-  const found = find(id), queueLevel = ['Queue', '#queue'], side = [runPanels(runs(id)[0], true), queue ? tasksList(id) : null]
+  const found = find(id), queueLevel = ['Queue', '#queue'], ran = runs(id), side = [runPanels(ran[0], true), sessionPanel(ran.length ? ran : running().filter(t => t.id === id)), queue ? tasksList(id) : null]
   if (found) {
     const all = taskLines().map(l => taskAt(l.t.id))
     return {trail: [queueLevel, [found.t.name, taskAt(id)]], main: found.t.changes && queue.sent[id] ? SCREENS.sent(queue.sent[id]) : SCREENS[found.kind](found.t), side, lines: {all, at: all.indexOf(taskAt(id))}}
