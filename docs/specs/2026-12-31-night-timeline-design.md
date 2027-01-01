@@ -1,6 +1,6 @@
 # The shape of a night, in one strip
 
-**Status:** approved by the owner on 31 December 2026, not built yet. The
+**Status:** built on 1 January 2027, after the owner approved it on 31 December 2026. The
 [mockup](mockups/2026-12-31-night-timeline.html) shows four nights, at desktop and phone width, dark
 and light. It is the reference for the look, and this spec for the behaviour.
 
