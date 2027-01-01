@@ -1,7 +1,8 @@
 # Solve conflicts, in the session that made the PR
 
 **Status:** a draft, written and built in the same PR on 1 January 2027. You haven't approved the answers below yet. Open the
-[mockup](mockups/2027-01-01-solve-conflicts.html) in a browser for the look and the texts. This spec decides the behaviour.
+[mockup](mockups/2027-01-01-solve-conflicts.html) in a browser for the texts and what goes where. It was drawn just
+before the page got [the console look](2027-01-01-console-design.md), which the page follows. This spec decides the behaviour.
 
 ## Assumed, for you to check
 

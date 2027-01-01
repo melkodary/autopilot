@@ -1,6 +1,6 @@
 // What a worker reported, the same for a night and for the queue.
 import {progress} from './decisions.js'
-import {clock, date, el, icon, outside, panel, link, several} from './dom.js'
+import {clock, count, date, el, head, icon, outside, panel, link, several} from './dom.js'
 import {typeName} from './types.js'
 
 export const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
@@ -76,10 +76,16 @@ export const prLink = (t, className = 'act') => t.pr ? outside(t.id ? `pr-${t.id
 
 export function report(...sections) {
   const parts = sections.flat().filter(Boolean)
-  return parts.length ? panel('wide report', parts) : null
+  return parts.length ? panel('report', parts) : null
 }
 
 export const ends = t => t.status === 'Running' ? 'now' : clock(t.to)
+
+// The side of a task: the run it is about, and the subagents that run started. `day` is whether to say which day it was.
+export const runPanels = (t, day) => !t ? [] : [
+  panel('', head('This run'), el('div', {className: 'body'}, facts([['Ran', el('span', {className: 'mono'}, `${day ? `${date(t.from)}, ` : ''}${clock(t.from)} to ${ends(t)}`)], ['Cost', t.cost],
+    ['Led by', t.lead], ['Branch', t.branch && el('span', {className: 'mono'}, t.branch)], ['Changes', t.changed]]))),
+  t.agents?.length ? panel('', head('Subagents', count(t.agents.length)), el('ul', {className: 'body stack'}, t.agents.map(a => el('li', {}, a.role, a.on ? el('small', {}, a.on) : null)))) : null]
 
 // Whether it knew how to lead agents, how it split the work, and which agents it really started.
 const skill = t => t.skill ? 'Loaded' : t.skill === false ? t.status === 'Running' ? 'Not loaded yet' : 'Not loaded' : ''
