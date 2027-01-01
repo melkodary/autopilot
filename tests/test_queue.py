@@ -302,6 +302,12 @@ class Stopping(Base):
             self.assertEqual(self.ledger()[-1]["status"], "stopped")
         self.assertEqual(self.work(run="next")["attempt"], 1)
 
+    def test_a_worker_waits_an_hour_for_its_agents(self):
+        """Claude Code stops those in the background after 10 minutes, and a review takes longer."""
+        self.env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "1"  # of the session that autopilot was started from
+        self.work()
+        self.assertEqual(json.loads((self.home / "calls").read_text())["waits"], "3600000")
+
     def test_what_a_worker_started_ends_with_it(self):
         self.limit(worker_hours=3 / 3600)
         self.assertEqual(self.work("stubborn", grace=1)["status"], "failed")

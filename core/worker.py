@@ -27,6 +27,7 @@ import together
 import usage
 
 GRACE = 10  # seconds a worker gets to clean up before it is killed
+WAIT = 60 * 60  # seconds Claude Code waits for agents in the background once a worker has nothing else to do. By itself it stops them after 10 minutes
 IN_TURN = 120  # seconds to wait while another task is being started
 LOOK = min(2, float(os.environ.get("AUTOPILOT_TICK", 2)))  # seconds between looks at whether a worker should pause
 USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
@@ -226,8 +227,9 @@ def launch(kind, hours, pause):
            # Claude Code takes up the hooks of whatever is checked out, and runs them.
            *(["--setting-sources", "user"] if kind.foreign else [])]
     try:
-        p = subprocess.Popen(cmd, cwd=kind.repo, env=shell.clean_env(), text=True, start_new_session=True,
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        p = subprocess.Popen(cmd, cwd=kind.repo, text=True, start_new_session=True,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             env=shell.clean_env() | {"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": str(WAIT * 1000)})
     except OSError as err:  # a failure, not a stop: trying again and again would not help
         return None, [], f"the worker can't start: {err}"
     del task["session_cost"]
