@@ -1,7 +1,9 @@
 // Changing the order of the tasks that are next.
+import {here} from './address.js'
 import {load, queue} from './data.js'
 import {draw} from './deck.js'
-import {$, post, say} from './dom.js'
+import {$, el, icon, post, say} from './dom.js'
+import {MOST} from './home.js'
 import {LIMIT, all} from './queue.js'
 
 export let moves = 0, sending = Promise.resolve(), dragging = false
@@ -28,7 +30,7 @@ export function move(id, to) {  // to: its place among the other tasks that are 
   })
 }
 
-export function drag(id, event) {
+function drag(id, event) {
   if (event.button || dragging) return
   const grip = event.currentTarget, row = grip.closest('li'), list = $('tonight'), others = [...list.children].filter(li => li !== row)
   const at = place(id), from = event.clientY + scrollY
@@ -66,9 +68,17 @@ export function drag(id, event) {
   follow()
 }
 
-export function moveByKey(id, event) {
+function moveByKey(id, event) {
   const by = {ArrowUp: -1, ArrowDown: 1}[event.key], at = place(id)
   if (!by || dragging) return
   event.preventDefault()
+  if (here === '#' && at + by >= MOST && queue.tonight[at + by]) return say('The overview shows only the first ones. Open the queue to move it further down.')
   if (queue.tonight[at + by]) move(id, at + by)
+}
+
+// The handle of a row, if its task can be moved: it is ready, and there is another one that can.
+export function grip(t) {
+  if (!t.ready || t.changes || queue.tonight.filter(x => !x.changes).length < 2) return null
+  const label = `Move ${t.name}: drag it, or use the up and down arrow keys`
+  return el('button', {className: 'icon grip', id: `move-${t.id}`, title: label, ariaLabel: label, onpointerdown: e => drag(t.id, e), onkeydown: e => moveByKey(t.id, e)}, icon('move'))
 }

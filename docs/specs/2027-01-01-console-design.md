@@ -1,7 +1,8 @@
 # The page as a console
 
-**Status:** the owner chose this look from three on 1 January 2027 and asked for it to be built. Phase 1, the look
-and the parts, was built the same day: see [Decided while building](#decided-while-building). Phase 2 is not built.
+**Status:** the owner chose this look from three on 1 January 2027 and asked for it to be built. It is built: phase 1, the
+look and the parts, and phase 2, unfolding, quick controls and tabs, both the same day. See
+[Decided while building](#decided-while-building).
 Open the [mockups](mockups/2027-01-01-console.html) in a browser: the yellow bar jumps between the seven screens and
 switches dark and light. The mockups are the reference for the look, and this spec for the behaviour. Where they
 differ, this spec is right, and each screen's yellow line says where that is.
@@ -116,22 +117,22 @@ Everything the page does today, in the new look and the new parts. No address ch
 
 ## Acceptance checks
 
-- [ ] Given a running task, 2 that need you, 24 queued and a 1280 × 900 window, when the page opens, then
+- [x] Given a running task, 2 that need you, 24 queued and a 1280 × 900 window, when the page opens, then
       the top, the menu, the three panels and the whole side show without scrolling.
-- [ ] Given any address of the table, then the menu marks where you are, and the side holds what the
+- [x] Given any address of the table, then the menu marks where you are, and the side holds what the
       table says.
-- [ ] Given 375 px, 800 px and 1440 px windows, then no screen scrolls sideways, in dark and in light,
+- [x] Given 375 px, 800 px and 1440 px windows, then no screen scrolls sideways, in dark and in light,
       and every text has a contrast of at least 4.5 to 1.
 - [ ] After phase 1, each of these works as before, by mouse and by keyboard only: the switch, pausing
       and taking a pause back, adding and editing a task, reordering by dragging and by the arrow keys,
       the search and the repo buttons, "Let it go on", the theme button, merging, and the decisions.
-- [ ] Phase 2: given the overview, when you click a task that needs you, then its question shows under
+- [x] Phase 2: given the overview, when you click a task that needs you, then its question shows under
       its row and its buttons work there. When the page refreshes, it is still unfolded.
-- [ ] Phase 2: given "Wait until I'm away" is on, when you switch it off in the quick controls, then
+- [x] Phase 2: given "Wait until I'm away" is on, when you switch it off in the quick controls, then
       `local/config.json` has it off without another press, and the settings screen shows it off.
-- [ ] Phase 2: given a 5-hour start mark of 70 and a pause mark of 85, when you set the pause mark to 60
+- [x] Phase 2: given a 5-hour start mark of 70 and a pause mark of 85, when you set the pause mark to 60
       on its card, then it is refused under that card and the field is 85 again.
-- [ ] Phase 2: given a finished task with a failed check, then its Checks tab says so in red before it
+- [x] Phase 2: given a finished task with a failed check, then its Checks tab says so in red before it
       is opened, and a part with nothing in it has no tab.
 
 **Verify with:** `python3 tests/test_autopilot.py`, then the page on a throwaway `AUTOPILOT_HOME` with a
@@ -171,7 +172,9 @@ Nothing.
 
 ## Decided while building
 
-Phase 1. Riskiest first.
+### In phase 1
+
+Riskiest first. Phase 2 has since replaced the first two.
 
 1. **Quick controls show, and don't change yet.** The side of the overview and the queue has the panel the table
    names, with the five settings as they are now. A press on one goes to that setting on the settings screen.
@@ -197,3 +200,26 @@ Phase 1. Riskiest first.
 12. **A notice has a coloured dot**, not a coloured edge, as no panel has one.
 13. **The screenshots got a fourth look**, `tablet`, 800 px wide, for the width where the menu is a row. The two
     pictures in `docs/images/` are new, from `tests/shots.py`.
+
+### In phase 2
+
+Riskiest first. The last sentence of each is what changes if you disagree.
+
+1. **The unfolded part has all the buttons of the task's screen**, also "Merge", "Remove" and "Resolve conflicts", with
+   the same questions before them. Only "Move to the top" and the like could go to the task's screen alone. Then
+   `front` in `page/task.js` leaves them out.
+2. **Rows of Next can be dragged on the overview too**, as its mockup shows. It has only the first three, so the arrow
+   key stops there and says to open the queue. Without it, the overview's rows lose their handle.
+3. **The mark of the Fable limit stays text.** It is not one of the settings the page can change, and this spec asks for
+   nothing new from the server. As a field, it needs an entry in `core/settings.py`.
+4. **Unfolding a row doesn't ask GitHub about the task**, as opening it does. Only a PR that waits for review is read,
+   for its "Merge". Asking for each would make the queue be read again at every press.
+5. **Two parts of a report have a tab that this spec doesn't name**: Conflicts, before "Left for you", and Tasks, for a
+   group, after it. Several runs of a task are lines that unfold in "Run details".
+6. **Model and effort are lists to choose from**, as on the settings screen, not the mockup's row of buttons. There are
+   up to five to choose from, which don't fit beside the name.
+7. **The running tasks' rows unfold too.** Their "Pause" stays beside the row. The one that runs alone on the overview
+   shows its text already, so it has only "Open".
+8. **What is unfolded and which tab is open also stay when the page is loaded again**, until its tab in the browser is
+   closed. They are kept in the browser.
+9. **A long text is cut after eight lines** in an unfolded row. "Open" shows the rest.

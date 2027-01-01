@@ -1,8 +1,10 @@
 # Changes from the owner
 
-The owner has read your report and gone through the decisions you made. They want the ones at the end changed. Go on in
-this session: the same worktree, the same branch and the same PR, not a new one. The limits in your brief still hold, and
-nobody will answer questions now either.
+The owner has read your report and gone through the decisions you made. They want the ones at the end changed. Go on
+in this session: the same worktree, the same branch and the same PR, not a new one. The limits in your brief still
+hold, and nobody will answer questions now either. The two rules on Fable 5.2 and on the review hold too: if you are
+Fable 5.2, an agent of another model makes the changes, and an agent that made none of them reviews them before you
+push. It reviews only what this run changed.
 
 - **Only the changes at the end count.** If you got other ones before and didn't finish them, the owner took them back.
 - **Fetch first**, and bring in what the PR's branch got meanwhile, such as a merge of the PR below it.

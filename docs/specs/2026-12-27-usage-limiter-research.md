@@ -46,7 +46,7 @@ will end up, and slows or pauses the workers in time, without cutting them off a
 - what is still uncertain, and the decisions that are the owner's
 
 Then a draft spec for the simplest version, in `docs/specs/`, from
-[the template](../../skills/queue/spec-template.md). Its first line says "Draft, not approved".
+[the template](../../skills/write-spec/template.md). Its first line says "Draft, not approved".
 
 ## Acceptance checks
 

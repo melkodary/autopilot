@@ -2,7 +2,7 @@
 import {nightAt} from './address.js'
 import {nights, trouble} from './data.js'
 import {HOW_TO_ADD, chip, clock, count, el, head, icon, label, length, link, panel, reading, several, title, wrong} from './dom.js'
-import {details, ends, point, prLink, report, reported, runPanels, section} from './report.js'
+import {details, ends, part, point, prLink, report, reported, runFacts, runPanels} from './report.js'
 import {roomPanel} from './room.js'
 import {mockupButton} from './mockups.js'
 import {isLit, shape, summary} from './shape.js'
@@ -44,7 +44,7 @@ export function ranScreen(id, n) {
   return {trail: [up, [`Task ${n} of ${night.tasks.length}`]], side, lines: {all: night.tasks.map((_, i) => nightAt(night, i + 1)), at}, main: [
     panel('lead stack', el('div', {className: 'row'}, chip(t.status), tag(t.type), el('span', {className: 'mono soft'}, `${t.repo} \u00b7 ${clock(t.from)} to ${ends(t)} \u00b7 ${length(t.to - t.from)}${t.by_hand ? ' \u00b7 started by hand' : ''}`)),
       title(t.name), el('p', {}, t.built), t.pr ? el('div', {className: 'row'}, prLink(t), mockupButton(t)) : null),
-    report(question(t), reported(t), details(t))]}
+    report(t, question(t), reported(t), details([runFacts(t, ['Changes', t.changed])]))]}
 }
 
-const question = ({question: q, ...t}) => section(t, 'question', 'It needs your answer', '', q.ask ? [point('question', 'amber', q.ask, q.why), q.recommend ? point('dot', 'soft', `It recommends: ${q.recommend}`) : null].filter(Boolean) : [], true)
+const question = ({question: q}) => part('question', 'It needs your answer', '', q.ask ? [point('question', 'amber', q.ask, q.why), q.recommend ? point('dot', 'soft', `It recommends: ${q.recommend}`) : null].filter(Boolean) : [])
