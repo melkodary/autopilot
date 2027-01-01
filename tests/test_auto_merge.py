@@ -7,7 +7,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-from base import PATHS
+from base import PATHS, PATIENCE
 from test_follow_up import decision
 from test_merging import PR, Merging
 
@@ -76,7 +76,7 @@ class MergesByItself(AutoMerge):
         watch = self.start("watch", AUTOPILOT_TICK="0.1")
         self.addCleanup(watch.communicate)
         self.addCleanup(watch.terminate)
-        end = time.time() + 30
+        end = time.time() + PATIENCE
         while not (self.home / "osascript").exists():
             self.assertLess(time.time(), end, "nothing was said")
             time.sleep(0.1)

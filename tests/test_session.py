@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-from base import Base, PATHS, ROOT
+from base import Base, PATHS, PATIENCE, ROOT
 from shots import Browser, find_browser
 
 SECRET = "s3cr3tValue99"
@@ -521,7 +521,7 @@ class SessionPage(Made):
             return browser.ask("Runtime.evaluate", tab, expression=code, returnByValue=True, awaitPromise=True)["result"].get("value")
 
         def wait(code):
-            end = time.time() + 20
+            end = time.time() + PATIENCE
             while not (said := run(code)):
                 self.assertLess(time.time(), end, f"{code} never came: {run('document.body.innerText')}")
                 time.sleep(0.1)

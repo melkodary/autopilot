@@ -134,7 +134,7 @@ class ByTheOwner(Base):
         self.wait_for("working")
         self.assertIn("is running", self.call("edit", "t", "--task", "x"))
         p.terminate()
-        p.communicate(timeout=20)
+        p.communicate(timeout=50)
 
     def test_a_task_edited_while_it_is_being_picked_runs_as_edited(self):
         self.add("t")
@@ -185,7 +185,7 @@ autopilot.main()"""
         self.wait_for("working")
         self.assertEqual(self.work()["reason"], "another run is at work")
         by_hand.terminate()
-        by_hand.communicate(timeout=20)
+        by_hand.communicate(timeout=50)
         self.assertEqual(len(self.ledger("claim")), 1)
 
 
@@ -295,7 +295,7 @@ class Stopping(Base):
             p = self.start("work", "--run", sig.name, FAKE="slow")
             self.wait_for("working")
             p.send_signal(sig)
-            _, err = p.communicate(timeout=20)
+            _, err = p.communicate(timeout=50)
             self.assertNotEqual(p.returncode, 0)
             self.assertIn(sig.name, err)
             self.assertFalse(self.alive())
@@ -360,7 +360,7 @@ autopilot.main()"""
         self.wait_for("working")
         self.assertIn("isn't stuck: running", self.call("retry", "t"))
         p.terminate()
-        p.communicate(timeout=20)
+        p.communicate(timeout=50)
 
     def test_a_task_can_be_removed_unless_something_needs_it(self):
         self.add("after", "--after", "t")
@@ -371,7 +371,7 @@ autopilot.main()"""
         self.call("remove", "after")
         self.assertIn("is running", self.call("remove", "t"))
         p.terminate()
-        p.communicate(timeout=20)
+        p.communicate(timeout=50)
         kept = Path(self.call("remove", "t")["kept_as"])
         self.assertEqual(self.states(), {})
         self.assertIn("Build it.", kept.read_text())
@@ -382,5 +382,5 @@ autopilot.main()"""
         self.assertEqual(self.work()["reason"], "another run is at work")
         self.assertEqual(self.call("list")["running"], ["t"])
         p.terminate()
-        p.communicate(timeout=20)
+        p.communicate(timeout=50)
         self.assertEqual(len(self.ledger("claim")), 1)

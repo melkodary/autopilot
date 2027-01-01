@@ -299,7 +299,7 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
 ## The page
 
 - It works on this Mac only, for your own user, and loads its two fonts from Google.
-- Every screen has its own address. Escape goes one level up, and left and right go to the one before and after
+- Every screen has its own address, such as `/queue/one-dark`. Escape goes one level up, and left and right go to the one before and after
   it in the list at the side.
 - A build that is queued, running or paused shows its “Phases”: the table of agents in its spec on `main`, in [the form of
   write-spec](../skills/write-spec/SKILL.md#the-agents), with the model and effort of each. It only shows the plan: the
@@ -349,6 +349,18 @@ command is quiet. So it says how long nothing new has come, and leaves it to you
 first 40 lines, and up to 200 KB when you ask for the rest. Subagents have a view of their own. What it thought isn't there, because
 Claude Code keeps only for how long.
 
+### How the page is built
+
+It is made with React, and Vite turns its files into what the browser loads. Autopilot does that by itself, as the page starts and
+whenever its files changed, such as after an update. It takes some seconds, and longer when packages have to be installed first.
+
+- **Until the first one is built**, the address says so, and then shows the page by itself.
+- **After an update**, the page before it stays until the new one is there. An open tab then offers to load it.
+- **If it can't be built**, the page before it stays too, and says why. It is tried again after a minute, and at once when the files change.
+- **Without Node 22.22 or later**, there is no page, only what to do about it. Tasks run all the same.
+- **Its files** are in `page/built/`, which keeps the last two builds, and its packages in `page/node_modules/`. Git ignores both, and
+  without them they are made again.
+
 ## Your files
 
 - `local/` holds your config, queue and history. Git ignores it, so back it up yourself. Only your user can open it.
@@ -384,8 +396,9 @@ Claude Code keeps only for how long.
 - **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast, and knows the prices), `costs.py` (saves what a run cost)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
-In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
+In `page/`, `building.py` builds the page, `ui.py` serves it, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for how its cost is worded), `queued.py` (the queue and
-its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `climbs.py` (how close each session is to the brake, which `brake.js` draws) and
-`peaks.py` (how close they came in the last 30 days, which `stats.js` draws). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
-the browser.
+its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `climbs.py` (how close each session is to the brake, which `screens/brake/` draws) and
+`peaks.py` (how close they came in the last 30 days, which `screens/stats/` draws). `common.py` has what these share. `peer.py` tells whether you are the one who asks. 
+
+`page/src/` runs in the browser: `screens/` has a folder for each screen, `parts/` what several of them show, `shell/` the menu and the top bar, and `api/` what it asks the server.

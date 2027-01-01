@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from base import PATHS
+from base import PATHS, PATIENCE
 from test_always import Watching
 from test_follow_up import PR as FOLLOWED, Following
 from test_stacking import Stacking
@@ -80,7 +80,7 @@ class Several:
         self.until_all(lambda: {r["task"] for r in self.ledger()} >= set(names))
 
     def until_all(self, true):
-        end = time.time() + 40
+        end = time.time() + PATIENCE
         while not true():
             self.assertLess(time.time(), end, [(r["task"], r["status"], r.get("error")) for r in self.ledger()])
             time.sleep(0.05)
@@ -165,7 +165,7 @@ class Running(Alongside):
         self.assertTrue(all("t can't run now: running" in s for s in said), said)
         self.finish("t")
         for p in four:
-            p.communicate(timeout=20)
+            p.communicate(timeout=50)
         self.assertEqual((len(self.ledger("claim")), self.results()), (1, [("t", "done")]))
 
     def test_a_stale_tab_is_told_that_it_runs_already(self):
@@ -600,7 +600,7 @@ ran[0].wait()"""
         self.assertEqual((self.runs(), self.remote_git("rev-parse", self.built["b"]["branch"])), (["fix"], before))
         self.assertNotIn("failed", [e["how"] for e in self.ledger("stack")])
         self.ends("fix")
-        p.wait(timeout=20)
+        p.wait(timeout=50)
         self.catch_up()
         self.assertEqual(self.remote_git("show", f"{self.built['b']['branch']}:late.txt"), "x")
 

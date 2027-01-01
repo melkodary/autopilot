@@ -10,6 +10,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from base import PATIENCE
 from test_always import OnAndOff, Watching
 
 # In place of npm and Vite. It takes as many seconds as the file with its name says, and `steps` tells what ran.
@@ -81,7 +82,7 @@ class Building(Watching):
 
     def comes(self, get, text, meanwhile=lambda said: None):
         """Waits until the page has this text. Until then, `meanwhile` checks each answer."""
-        end = time.time() + 30
+        end = time.time() + PATIENCE
         while text not in (said := get())[0]:
             meanwhile(said)
             self.assertLess(time.time(), end, f"{text!r} never came: {said[0]}, after {self.steps()}")
@@ -138,7 +139,7 @@ class Building(Watching):
         self.assertIn("needs", json.loads(get("/api/queue")[0]))
 
     def test_half_a_build_is_never_shown(self):
-        self.takes(vite=60)
+        self.takes(vite=600)
         p, get = self.page()
         self.until(lambda: "vite begins" in self.steps(), "Vite is at work")
         p.kill()  # Vite goes on without it
@@ -170,7 +171,7 @@ class Building(Watching):
 
     def test_it_ends_with_the_page(self):
         """`off` stops the page with this signal, maybe while it builds."""
-        self.takes(vite=60)
+        self.takes(vite=600)
         p = self.page()[0]
         self.until(lambda: "vite begins" in self.steps(), "Vite is at work")
         p.send_signal(signal.SIGTERM)

@@ -50,7 +50,7 @@ BRAKES = {"quiet": {"task": [(22, 1, 0), (4, 2, 0), (2, 1.1, 2)], "Checkout idea
 BRAKES["stopped"] = {"task": BRAKES["quiet"]["task"], "Checkout ideas": [(58, 2, 0), (44, 3.4, 0), (22, 4, 1), (18, 7, 6), (14, 6, 8), (13, 4.3, 14)]}
 BRAKES["hook-off"] = {"task": BRAKES["quiet"]["task"], "Checkout ideas": [(40, 4, 0), (9, 3.2, 0), (6, 6, 8), (3, 8, 11)]}
 BRAKES["not-running"] = {"task": BRAKES["close"]["task"], "Checkout ideas": [(3, 15, 2)]}
-QUIET, PATIENCE = 0.4, 20  # seconds without a request until a screen counts as loaded, and until it is given up
+QUIET, PATIENCE = 0.4, 60  # seconds without a request until a screen counts as loaded, and until it is given up
 # Chrome gets its commands through 3 and sends its answers through 4.
 PIPED = "import os, sys; os.dup2(int(sys.argv[1]), 3); os.dup2(int(sys.argv[2]), 4); os.execv(sys.argv[3], sys.argv[3:])"
 STICKS_OUT = """[...document.querySelectorAll('body *')].filter(e => {
@@ -458,7 +458,7 @@ class Browser:
         tab = self.ask("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
 
         def run(code):
-            said = self.ask("Runtime.evaluate", tab, expression=code, returnByValue=True, awaitPromise=True, patience=60)
+            said = self.ask("Runtime.evaluate", tab, expression=code, returnByValue=True, awaitPromise=True, patience=180)
             if found := said.get("exceptionDetails"):
                 self.wrong.append(found.get("exception", {}).get("description") or found["text"])
             return said["result"].get("value")

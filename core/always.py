@@ -122,8 +122,8 @@ class Watch:
         """One look. Returns what to say, or the arguments to start a task with."""
         self.starts = None
         config, controls = store.load_config(), store.controls()
+        busy = self.busy()  # first: a run that dies after the tidying would look as if its task can start again
         worker.tidy_up(config)  # also while others run: a worker whose script is gone has nobody to watch over it
-        busy = self.busy()
         if not controls["held"] and time.time() - self.caught_up > GITHUB:  # also while a task runs, which takes hours
             together.go_on(config)
             stacking.catch_up(config)

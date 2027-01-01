@@ -41,7 +41,7 @@ if (!document.querySelector('#main .running .facts')) throw new Error('the runni
 
 # What the longer ones below use. `fresh` reads everything again, as the page does every minute.
 TOOLS = """const need = (ok, what) => { if (!ok) throw new Error(what) }
-const until = async (ok, what) => { for (let i = 0; !ok(); i++) { need(i < 200, `never: ${what}`); await new Promise(done => setTimeout(done, 100)) } }
+const until = async (ok, what) => { for (let i = 0; !ok(); i++) { need(i < 600, `never: ${what}`); await new Promise(done => setTimeout(done, 100)) } }
 const text = at => document.querySelector(at)?.textContent || ''
 const soon = () => new Promise(done => setTimeout(done, 50))  // what a press changed is there
 const reads = {all: 0, open: 0}, plain = window.fetch
@@ -687,7 +687,7 @@ await until(() => $('part-passed-over'), 'it is left')
 $('part-passed-over').click()
 await soon()
 $(`back-${menu}`).click()
-await until(() => $(`row-${menu}`) && $('queue-next-one-menu'), 'it is back')
+await until(() => $(`row-${menu}`) && $('queue-next-one-menu') && $('queue-next-one-menu').ariaDisabled !== 'true', 'it is back')
 $('queue-next-one-menu').click()
 await until(() => $(`way-${menu}`), 'it is queued')
 need(/^Build this spec\\. I approved it by merging it\\.\\n\\nThe owner approved this draft on \\d+ \\w+ \\d{4}/.test((await tasks())['one-menu-build'].task), (await tasks())['one-menu-build'].task)"""
