@@ -11,7 +11,7 @@ from shots import SCREENS, find_browser
 
 # For each screen: the menu's entry that is marked, and the headings of the side's panels. A run and what was done are only there if there are any.
 PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run(|Recently done)?'], queue: ['menu-queue', 'Quick controls|Room to run'],
-  'queue/': ['menu-queue', '(This run|)?(Session|)?(Subagents|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], nights: ['menu-nights', 'Nights|Room to run'],
+  'queue/': ['menu-queue', '(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], nights: ['menu-nights', 'Nights|Room to run'],
   room: ['menu-room', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
 const at = location.hash.slice(1)
 const need = (ok, what) => { if (!ok) throw new Error(`${at || 'the overview'}: ${what}`) }
