@@ -1,6 +1,7 @@
 // The menu: where you can go, with what each place holds now, and the last three nights.
 import {where} from './address.js'
 import {nights, queue, usage} from './data.js'
+import {trail} from './deck.js'
 import {el, icon, link} from './dom.js'
 import {nightLine, rows} from './side.js'
 
@@ -20,7 +21,7 @@ function told(place) {
 }
 
 export function menu() {
-  const {screen, id} = where(), open = UNDER[screen] || screen, night = screen === 'nights' && (id || nights?.[0]?.id)
+  const {screen, id} = where(), open = screen === 'session' ? trail[0][1].startsWith('#nights') ? 'nights' : 'queue' : UNDER[screen] || screen, night = screen === 'nights' && (id || nights?.[0]?.id)
   return [PLACES.map(([place, href, name, what]) => link(`menu-${place}`, href, {className: 'place', 'aria-current': place === open ? 'page' : null}, icon(what), el('span', {className: 'grow'}, name), told(place))),
     nights?.length ? el('div', {className: 'recent'}, el('h2', {}, 'Recent nights'), nights.slice(0, 3).map(n => nightLine(n, `menu-night-${n.id}`, 'place night', n.id === night))) : null]
 }

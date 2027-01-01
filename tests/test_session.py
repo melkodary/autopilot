@@ -79,7 +79,7 @@ class Made(Base):
         meta.write_text(json.dumps({"description": role, "model": "sonnet", "toolUseId": f"t-{id}"}))
 
     def python(self, code):
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import session, hide, data, store\n{code}"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import session, hide, inside, data, store\n{code}"
         return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True, cwd=self.dir)
 
     def live(self, session="s"):
@@ -316,6 +316,162 @@ print(json.dumps(lines))""")
         self.assertNotIn("'unsafe-inline'", re.search(r"script-src ([^;]*)", rule)[1])
 
 
+class WholeSession(Made):
+    """Everything that a worker wrote and ran."""
+
+    def whole(self, agent="", after=0, session="s"):
+        return json.loads(self.python(f"print(json.dumps(session.whole({session!r}, {agent!r}, {after})))"))
+
+    def inside(self, n, whole=False, agent=""):
+        return json.loads(self.python(f"print(json.dumps(session.step('s', {agent!r}, {n}, {whole})))"))
+
+    def ends(self, ago, status, error=None, session="s", **more):
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write(json.dumps({"type": "result", "task": "t", "repo": "one", "session": session, "status": status, "error": error, "at": self.at(ago), "branch": "b"} | more) + "\n")
+
+    def test_what_shows_and_what_does_not(self):
+        self.write(self.said(100, "<system-reminder>own</system-reminder>\nBuild it", "user"), self.said(99, "I build it."), {**self.said(98, "own", "user"), "isMeta": True},
+                   {**self.said(97, "a summary", "user"), "isCompactSummary": True}, {"type": "a-new-kind", "timestamp": self.at(97)}, self.over(96, "x"),
+                   {"type": "assistant", "timestamp": self.at(40), "thinkingDurationMs": 46000, "message": {"content": [{"type": "thinking", "thinking": ""}]}},
+                   {"type": "assistant", "timestamp": self.at(39), "thinkingDurationMs": 29000, "message": {"content": [{"type": "thinking", "thinking": ""}]}},
+                   self.step(30, "1", command="npm test"), self.result(20, "1", "bad", True), self.said(10, "More", "user"))
+        said = self.whole()
+        self.assertEqual([(i["n"], i["kind"], i.get("line") or i.get("text") or i.get("took")) for i in said["items"]],
+                         [(0, "task", None), (1, "text", "I build it."), (2, "thought", 46000), (3, "step", "Running the tests"), (4, "task", None)])
+        self.assertEqual((said["items"][3]["how"], said["items"][3]["took"], self.ago(said["items"][2]["at"])), ("failed", 10000, 86))
+        self.assertEqual(self.inside(0)["parts"][0]["text"], "Build it")
+        self.assertEqual([(p["name"], p["text"]) for p in self.inside(3)["parts"]], [("What was asked", "npm test"), ("What came back", "bad")])
+        self.assertIsNone(self.inside(1))
+        self.assertIsNone(self.inside(9))
+
+    def test_only_what_is_new_is_given_and_what_ended_since(self):
+        self.write(self.step(50, "0", command="ls"), self.result(49, "0"), self.step(30, "1", command="npm test"))
+        first = self.whole()
+        self.assertEqual([i["how"] for i in first["items"]], ["passed", "running"])
+        self.write(self.result(5, "1"), self.step(4, "2", command="make"))
+        then = self.whole(after=first["at"])
+        self.assertEqual(([(i["n"], i["how"]) for i in then["changed"]], [(i["n"], i["how"]) for i in then["items"]], then["anew"]), ([(1, "passed")], [(2, "running")], False))
+        last = self.whole(after=then["at"])
+        self.assertEqual(([i["n"] for i in last["changed"]], last["items"]), ([2], []))
+        self.assertTrue(self.whole(after=10**9)["anew"])
+
+    def test_a_step_that_was_stopped_and_one_that_it_paused_at(self):
+        self.write(self.step(50, "1", command="npm test"), {"type": "attachment", "timestamp": self.at(49), "attachment": {"type": "hook_deferred_tool", "toolUseID": "1"}})
+        self.ends(48, "stopped")
+        self.assertEqual(self.whole()["items"][0]["how"], "cut")
+        self.ends(48, "paused", "the 5-hour limit is 86% used")
+        said = self.whole()
+        self.assertEqual((said["items"][0]["how"], said["breaks"][0]["on"], said["breaks"][0]["before"]), ("held", None, 1))
+        self.claim(30)
+        self.write(self.result(20, "1"), self.step(10, "2", command="make"))
+        said = self.whole()
+        self.assertEqual([(i["how"], i["took"]) for i in said["items"]], [("passed", 10000), ("running", None)])
+        stood = said["breaks"]
+        self.assertEqual((len(stood), stood[0]["how"], stood[0]["why"], self.ago(stood[0]["at"]), self.ago(stood[0]["on"]), stood[0]["before"]), (1, "paused", "the 5-hour limit is 86% used", 48, 30, 1))
+
+    def test_a_subagent_has_its_own_view(self):
+        self.write(self.step(90, "t-a", "Agent", description="Builder", prompt="Build the sync"), self.result(89, "t-a", isAsync=True))
+        self.agent("a", "Builder", self.said(80, "Build the sync", "user"), self.step(70, "1", "Edit", file_path="a.ts", old_string="x = 1", new_string="x = 2"), self.result(69, "1", "ok"))
+        row = self.whole()["items"][0]["agent"]
+        self.assertEqual((row["id"], row["role"], row["on"], row["steps"], row["how"]), ("a", "Builder", "Sonnet", 1, "working"))
+        said = self.whole("a")
+        self.assertEqual(([i["kind"] for i in said["items"]], said["steps"], said["all"], said["breaks"]), (["task", "step"], 1, 1, []))
+        self.assertEqual([(p["name"], p["text"]) for p in self.inside(1, agent="a")["parts"]], [("Changed from", "x = 1"), ("To", "x = 2"), ("What came back", "ok")])
+        self.write(self.over(5, "a"))
+        self.assertEqual(self.whole()["items"][0]["agent"]["how"], "ended")
+        self.assertEqual(self.python("print(session.whole('s', '../a', 0), session.step('s', 'b', 0, False))").strip(), "None None")
+
+    def test_long_results(self):
+        lines = "\n".join(f"line {n}" for n in range(252))
+        folder = self.folder / "s/tool-results"
+        folder.mkdir(parents=True)
+        (folder / "b1.txt").write_text("whole\n" * 50_000)
+        (self.dir / "private.txt").write_text("not yours")
+        (folder / "b2.txt").symlink_to(self.dir / "private.txt")
+
+        def kept(name, end="end"):
+            return f"<persisted-output>\nOutput too large (1MB). Full output saved to: {folder}/{name}\n\nPreview (first 2KB):\n{'p' * 300}{end}\n...\n</persisted-output>"
+        image = self.result(1, "5")
+        image["message"]["content"][0]["content"] = [{"type": "text", "text": "a"}, {"type": "image", "source": {}}]
+        results = [lines, kept("b1.txt"), kept("b2.txt"), kept("gone.txt", "ghp_abc"), "x" * 300_000]
+        for n, text in enumerate(results):
+            self.write(self.step(9, str(n), command="x"), self.result(8, str(n), text))
+        self.write(self.step(9, "5", command="x"), image)
+        part = self.inside(0)["parts"][1]
+        self.assertEqual((part["text"].count("\n"), part["lines"], part["more"]), (39, 212, True))
+        part = self.inside(0, True)["parts"][1]
+        self.assertEqual((part["text"], part["more"], part["cut"]), (lines, False, False))
+        part = self.inside(1, True)["parts"][1]
+        self.assertEqual((part["text"][:6], len(part["text"]) <= 200_000, len(part["text"]) > 190_000, part["cut"]), ("whole\n", True, True, True))
+        for n in (2, 3):  # a link, and one that is gone: what Claude Code showed of it, without its end
+            self.assertEqual(self.inside(n, True)["parts"][1]["text"], "p" * (103 if n == 2 else 107))
+        part = self.inside(4)["parts"][1]
+        self.assertEqual((len(part["text"]), part["lines"], part["more"]), (8000, 0, True))
+        self.assertIn("[An image", self.inside(5)["parts"][1]["text"])
+
+    def test_no_secret_is_in_a_step_or_a_text(self):
+        texts = [before + s for s in SECRETS for before in ("", "echo a; ")]
+        cut = [f"{'a' * 300} sk-ant-api03-{SECRET}"[:-4] + f"\n\n... [999 characters truncated] ...\n\n{SECRET}{'b' * 300} c", f"a{' b' * 300}\n... [9 characters truncated] ...\n{'c' * 400}{SECRET}\n-----END RSA PRIVATE KEY-----\nd",
+               "a\n" * 39 + f"token = '{SECRET}'", "a" * 7990 + f" ghp_{SECRET}", "a " * 99_996 + f"ghp_{SECRET}", "a " * 129_990 + f"ghp_{SECRET}{'1' * 50}"]
+        found = self.python(f"""for t in {texts + cut!r}:
+    for whole in (False, True):
+        print(json.dumps([inside.back(t, store.LOCAL / 'none', whole)] + [inside.part(n, x, whole) for tool, given in (('Bash', {{'command': t}}), ('Write', {{'content': t}}), ('Other', {{'a': t, 'b': [t]}})) for n, x in inside.asked(tool, given) if 'characters truncated' not in t]))""")
+        for line in found.replace("S3CR3T", "s3cr3t").splitlines():
+            self.assertFalse(SECRET[:6] in line and line[max(0, line.index(SECRET[:6]) - 90):][:200])
+        self.write(self.said(9, f"The key is ghp_{SECRET}"), self.step(8, "1", command="x"), self.result(7, "1", f"ghp_{SECRET}"))
+        url = self.serve()
+        said = self.get(url, "/session?id=s")[1] + self.get(url, "/step?id=s&n=1&all=1")[1]
+        self.assertEqual(said.count("[hidden]"), 2)
+        self.assertNotIn(SECRET[:6], said)
+
+    def test_only_the_page_gets_it_and_only_of_workers(self):
+        self.write(self.step(5, "1", command="make"))
+        self.write(self.step(5, "1", command="make"), file="mine.jsonl")
+        self.agent("a", "x", self.step(5, "1", command="make"))
+        url = self.serve()
+        for path in ("/session?", "/step?n=0&"):
+            self.assertEqual(self.get(url, f"{path}id=s")[0], 200)
+            self.assertEqual(self.get(url, f"{path}id=s&agent=a")[0], 200)
+            for asked in ("id=mine", "id=", "id=*", "id=../p/s", "id=s&agent=../agent-a", "id=s&agent=*", "id=s/subagents/agent-a"):
+                self.assertEqual(self.get(url, path + asked), (404, "No worker has this session or subagent"), asked)
+            for site in ("cross-site", "same-site", "none", ""):
+                self.assertEqual(self.get(url, f"{path}id=s", **{"Sec-Fetch-Site": site})[0], 403, site)
+        for n in ("", "-1", "x", "99", "\u0663"):
+            self.assertEqual(self.get(url, f"/step?id=s&n={urllib.parse.quote(n)}")[0], 404, n)
+
+    def test_what_cannot_be_read(self):
+        self.ends(1, "failed")
+        self.assertEqual(self.whole()["state"], "gone")
+        (self.folder / "s.jsonl").write_text("")
+        self.assertEqual(self.whole()["state"], "unread")
+        (self.folder / "s.jsonl").write_text('{"kind": "new"}\n[]\n')
+        self.assertEqual(self.whole()["state"], "unread")
+        (self.folder / "s.jsonl").unlink()
+        self.claim(0)
+        self.assertEqual(self.whole()["state"], "starting")
+        (self.folder / "s.jsonl").write_text("")
+        self.assertEqual(self.whole()["state"], "starting")
+
+    def test_a_large_session_opens_within_a_second(self):
+        for n in range(2000):
+            self.write(self.step(3000 - n, str(n), command=f"make part-{n}"), self.result(2999 - n, str(n), "some words " * 2300))
+        file = self.folder / "s.jsonl"
+        self.assertGreater(file.stat().st_size, 50_000_000)
+        more = json.dumps(self.step(1, "new", command="ls")) + "\n"
+        took, again, read, steps = json.loads(self.python(f"""import time, transcript
+begin = time.process_time(); first = session.whole('s', '', 0); took = time.process_time() - begin
+open({str(file)!r}, 'a').write({more!r})
+lines, new = [], transcript.Reader.new
+def count(self, path, *more):
+    found = new(self, path, *more); lines.append(len(found[0])); return found
+transcript.Reader.new = count
+begin = time.process_time(); then = session.whole('s', '', first['at']); again = time.process_time() - begin
+print(json.dumps([took, again, sum(lines), [len(first['items']), len(then['items'])]]))"""))
+        self.assertEqual((read, steps), (1, [2000, 1]))
+        self.assertLess(took, 1)
+        self.assertLess(again, 0.2)
+
+
 @unittest.skipUnless(find_browser(), "needs a browser")
 class SessionPage(Made):
     """The same in a browser. Its worker really runs, as a stand-in."""
@@ -385,3 +541,80 @@ class SessionPage(Made):
         run("document.body.insertAdjacentHTML('beforeend', '<div class=meter><i id=m style=\"width:40%\"></i></div>')")
         self.assertEqual(run("[$m = document.getElementById('m'), $m.style.width, getComputedStyle($m).backgroundColor !== 'rgba(0, 0, 0, 0)'].slice(1)"), ["40%", True])
 
+    def whole(self):
+        """Opens the full view of the running worker."""
+        run, wait = self.open()
+        wait("!!document.querySelector('#now-whole')")
+        run("document.querySelector('#now-whole').click()")
+        wait("!!document.querySelector('#log .entry')")
+        return run, wait
+
+    def test_the_whole_session_follows_and_keeps_what_is_unfolded(self):
+        file = f"{self.session}.jsonl"
+        self.write(*(part for n in range(30) for part in (self.step(0, f"r{n}", "Read", file_path=f"{n}.ts"), self.result(0, f"r{n}", "x"))), self.step(0, "t", command="npm test"), file=file)
+        run, wait = self.whole()
+        wait("document.querySelector('#log').getBoundingClientRect().bottom <= innerHeight")  # a running one opens at its end
+        run("window.row = [...document.querySelectorAll('#log details')].at(-1); row.firstChild.click()")
+        wait("row.querySelector('pre')?.textContent === 'npm test' && row.textContent.includes('shows when it ends')")
+        run("scrollTo(0, 0)")
+        run("getSelection().selectAllChildren(row.querySelector('pre')); window.was = scrollY")
+        self.now = time.time()
+        self.write(self.result(0, "t", "all fine"), self.step(0, "u", command="make"), file=file)
+        wait("row.textContent.includes('all fine')")
+        self.assertEqual(run("[row.isConnected, row.open, row.querySelector('.chip').hidden, getSelection().toString(), scrollY === was, document.querySelector('#news').textContent]"), [True, True, True, "npm test", True, "1 new step"])
+        run("document.querySelector('#news').click()")
+        self.assertEqual(run("[document.querySelector('#news').hidden, document.querySelector('#log').getBoundingClientRect().bottom <= innerHeight]"), [True, True])
+        self.write(self.step(0, "v", command="make"), self.step(0, "w", command="make"), file=file)
+        wait("document.querySelectorAll('#log .entry').length === 34")
+        self.assertEqual(run("[document.querySelector('#news').hidden, document.querySelector('#log').getBoundingClientRect().bottom <= innerHeight + 1]"), [True, True])  # at the end, so it follows
+        self.assertEqual(run("Object.values({...localStorage, ...sessionStorage}).some(v => v.includes('npm test') || v.includes('all fine'))"), False)
+
+    def test_by_keyboard_through_the_session_and_back(self):
+        self.write(self.said(0, "Build it", "user"), self.said(0, "I **build** it, see https://example.com"), self.step(0, "t-a", "Agent", description="Builder", prompt="x"), self.result(0, "t-a", isAsync=True),
+                   self.step(0, "1", "<img src=x onerror=window.ran=1>", command="<script>window.ran=1</script>"), self.result(0, "1", "\n".join(f"<b>{n}</b>" for n in range(50))), file=f"{self.session}.jsonl")
+        self.write(self.step(0, "1", "Read", file_path="a.ts"), file=f"{self.session}/subagents/agent-a.jsonl")
+        (self.folder / f"{self.session}/subagents/agent-a.meta.json").write_text(json.dumps({"description": "Builder", "model": "sonnet", "toolUseId": "t-a"}))
+        run, wait = self.whole()
+        self.assertEqual(run("[document.querySelectorAll('#log .wrote a').length, document.querySelector('#log .wrote .text').textContent]"), [0, "I **build** it, see https://example.com"])
+        run("window.key = k => document.body.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true})); window.row = [...document.querySelectorAll('#log details')].at(-1); row.firstChild.click()")
+        wait("row.querySelector('button')?.textContent === 'Show the other 10 lines'")
+        run("row.querySelector('button').click()")
+        wait("row.querySelectorAll('pre')[1].textContent.endsWith('<b>49</b>')")
+        self.assertEqual(run("[row.querySelectorAll('pre b, pre script, img').length, window.ran ?? null, document.activeElement === row.querySelectorAll('pre')[1]]"), [0, None, True])
+        run("document.querySelector('#only').click()")
+        self.assertEqual(run("[...document.querySelectorAll('#log .log > *')].filter(e => e.getClientRects().length).map(e => e.className)"), ["entry wrote"])
+        run("document.querySelector('#every').click(); key('ArrowRight')")
+        wait("location.hash.endsWith('/a') && document.querySelector('#title').textContent === 'Builder' && !!document.querySelector('#log .entry')")
+        run("key('Escape')")
+        wait("location.hash.split('/').length === 2 && document.activeElement.id === 'agent-a'")
+        self.assertTrue(run("document.querySelectorAll('#log details')[1].open"))  # as it was left
+        run("key('Escape')")
+        wait("location.hash === '#queue/one-t'")
+
+    def test_from_a_night_and_back_with_a_pause_and_a_retry(self):
+        old = [{"type": "claim", "run": "2026-12-30", "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": s, "at": self.at(ago)} for s, ago in (("s", 9000), ("s", 7000), ("r", 5000), ("gone", 4000), ("odd", 3000))]
+        ends = [{"type": "result", "task": "t", "repo": "one", "session": c["session"], "status": "paused" if n == 0 else "failed", "error": "the 5-hour limit is 86% used", "at": self.at(ago), "branch": "b"} for n, (c, ago) in enumerate(zip(old, (8000, 6000, 4500, 3500, 2500), strict=True))]
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write("".join(json.dumps(e) + "\n" for pair in zip(old, ends, strict=True) for e in pair))
+        self.write(*(part for n in range(210) for part in (self.step(8900 - n, f"r{n}", "Read", file_path=f"{n}.ts"), self.result(8900 - n, f"r{n}", "x"))), self.step(6900, "2", command="make"))
+        self.write(self.step(4900, "1", command="make"), file="r.jsonl")
+        (self.folder / "odd.jsonl").write_text('{"type": "new"}\n')
+        run, wait = self.open()
+        wait("!!document.querySelector('#side-queue')")
+        run("location.hash = '#nights/2026-12-30/2'")
+        wait("!!document.querySelector('#whole-s')")
+        run("document.querySelector('#whole-s').click()")
+        wait("!!document.querySelector('#log .entry')")
+        self.assertEqual(run("[scrollY, document.querySelectorAll('#log .entry').length, document.querySelector('#earlier').textContent]"), [0, 200, "Show the 11 steps before these"])
+        self.assertRegex(run("document.querySelector('#log .still').textContent"), r"^Paused at .*, because the 5-hour limit is 86% used\. It went on at [^.]*\.$")
+        self.assertEqual(run("[document.querySelector('#log .still').nextSibling.textContent.includes('didn\u2019t finish'), document.querySelectorAll('#side [id^=other-]').length, document.querySelector('#menu [aria-current=page]').id]"), [True, 3, "menu-nights"])
+        run("window.first = document.querySelector('#log .entry'); window.top0 = first.getBoundingClientRect().top; document.querySelector('#earlier').click()")
+        self.assertEqual(run("[document.querySelectorAll('#log .entry').length, document.querySelector('#earlier').hidden, Math.abs(first.getBoundingClientRect().top - top0) < 60]"), [211, True, True])
+        for other, words in (("gone", "This session is gone"), ("odd", "This session can\u2019t be read")):
+            run(f"document.querySelector('#other-{other}').click()")
+            wait(f"document.querySelector('#title').textContent === {words!r}")
+            self.assertTrue(run("!!document.querySelector('#menu').children.length"))
+            run("history.back()")
+            wait("!!document.querySelector('#log .entry')")
+        run("document.querySelector('#close').click()")
+        wait("location.hash === '#nights/2026-12-30/2' && document.querySelector('#title').textContent !== ''")

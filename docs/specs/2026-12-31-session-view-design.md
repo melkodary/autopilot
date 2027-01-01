@@ -1,8 +1,8 @@
 # The session view, and a live check
 
 **Status:** approved by the owner on 1 January 2027, with the assumed answers as written. Written by a worker
-on 31 December 2026. Phase 1, the live check, is built: see [Decided while building](#decided-while-building). Phases 2
-and 3 are not. Open the
+on 31 December 2026. Phases 1 and 2, the live check and the full view, are built: see
+[Decided while building](#decided-while-building). Phase 3 is not. Open the
 [mockups](mockups/2026-12-31-session-view.html) in a browser: the yellow bar switches between the screens, their
 states, and dark and light. The mockups are the reference for the look, and this spec for the behaviour. They show
 fewer steps than a real session has.
@@ -326,11 +326,11 @@ a check belongs to:
 - [x] (1) Given a task that paused at a test command and went on two hours later, then the live check counts from
       when it went on. Given one that was cut off with a subagent at work, then that subagent doesn't show as at
       work.
-- [ ] (2) Given a step that runs when the view opens, when its result is added, then its row shows the outcome and
+- [x] (2) Given a step that runs when the view opens, when its result is added, then its row shows the outcome and
       can be unfolded. Given a session that was stopped during a step, then that step says "Didn't finish".
-- [ ] (2) Given a merged task that the queue no longer shows, when its session is opened from its night and closed,
+- [x] (2) Given a merged task that the queue no longer shows, when its session is opened from its night and closed,
       then you are back at that night's run.
-- [ ] (2) Given a paused, continued and retried task, then both sessions are listed, and the first shows its pause.
+- [x] (2) Given a paused, continued and retried task, then both sessions are listed, and the first shows its pause.
 - [x] (1) Given each kind of secret listed above in a command, a result, a text and a one-line step, also where the
       line is cut, and in an error, then none of the answers holds it, and neither does the log. Phase 2 repeats
       this for results.
@@ -339,11 +339,11 @@ a check belongs to:
       the page by hand, then the policy stops it, and the meters still have their colours.
 - [x] (1) Given the ID of a session that isn't in the ledger, `../` in either part, or a request from another
       website, then nothing is given.
-- [ ] (2) Given a deleted session, an empty one, and one with only unknown lines, then each says what the table
+- [x] (2) Given a deleted session, an empty one, and one with only unknown lines, then each says what the table
       says, and the rest of the page works.
-- [ ] (2) Given 2,000 steps and a file of 50 MB, then the view opens within a second, and a refresh reads only what
+- [x] (2) Given 2,000 steps and a file of 50 MB, then the view opens within a second, and a refresh reads only what
       is new.
-- [ ] (2) Given a running session with a step unfolded and text selected, when steps are added, then both stay and
+- [x] (2) Given a running session with a step unfolded and text selected, when steps are added, then both stay and
       nothing jumps.
 - [x] (1) The tests of the brake still pass with the shared reader.
 - [x] (1) By hand, in a terminal: copy the command for a running, a paused and an ended throwaway task. The copy
@@ -418,3 +418,15 @@ Phase 1, on 1 January 2027. None of it was settled above.
 | A subagent that was sent another message after its end counts as at work again | It does work again, in the same file | It stays away once it ended |
 | A hidden value shows as `[hidden]`, and everything up to its end goes, also the quotes around it | Hiding too much is the safe side | A mark of its own look needs more than plain text from the server |
 | Also hidden: keys of Stripe, npm, PyPI and Hugging Face, cookies, and the rest of an `Authorization` line | They are as easily recognised | Fewer rules in `hide.py` |
+
+Phase 2, on 1 January 2027:
+
+| Decided | Why | If you disagree |
+|---|---|---|
+| Of a long finished session the last 200 lines show first too, from the top of those | The spec says both "the last 200" and "opens at its start" | It draws the first 200, with a button for the later ones under them |
+| A pressed "Show the steps before these" shows all of them | One press is enough, and 2,000 lines are no problem | It shows 200 more each time |
+| A follow-up with your changes, and a stop, get a line like a pause | The session stood still there too, and the next steps make no sense without it | Only pauses get a line |
+| What Claude Code cut out of the middle of a result also loses the first 200 characters after the cut | The rest of a key can stand there | Those characters show, and a part of a key may too |
+| The first part of a text is at most 8,000 characters, also if it has fewer than 40 lines | One line can be very long | One number in `inside.py` |
+| The arrow keys also go through the task's other sessions | They are in the same side list | They stay within one session |
+| What a worker was told later, such as your changes, shows folded as "What it was told next" | It explains what comes after it | It is left out |

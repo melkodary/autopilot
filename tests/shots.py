@@ -3,6 +3,7 @@
 
   python3 tests/shots.py                                  the main screens
   python3 tests/shots.py '#queue' '#queue/one-dark'       these screens
+  python3 tests/shots.py '#session/two-search/2'          the session of this task, or its subagent
   python3 tests/shots.py '#queue' --js "$('theme').click()" after this ran on the page. It may use `await`, and
                                                           the page's own questions are answered with yes
   python3 tests/shots.py --file docs/specs/mockups/x.html a file instead of the page, such as a mockup
@@ -33,7 +34,7 @@ from pathlib import Path
 
 from base import Base, PATHS
 
-SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
+SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#session/one-dark", "#session/two-search", "#session/two-search/2", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 QUIET, PATIENCE = 0.4, 20  # seconds without a request until a screen counts as loaded, and until it is given up
 # Chrome gets its commands through 3 and sends its answers through 4.
@@ -94,6 +95,13 @@ class Demo(Base):
         self.wait_for("working")
         self.remember()
 
+    def address(self, screen):
+        """A session is asked for by its task, as its ID is another one each time."""
+        place, _, rest = screen.partition("/")
+        task, *more = rest.split("/")
+        found = [c["session"] for c in self.ledger("claim") if c["task"] == task]
+        return "/".join([place, found[-1], *more]) if place == "#session" and found else screen
+
     def remember(self):
         """What Claude Code keeps of the sessions. The running one waits for its tests, with two subagents at work."""
         folder, now = self.dir / "transcripts" / "a-project", time.time()
@@ -109,19 +117,32 @@ class Demo(Base):
         def step(ago, id, tool, **asked):
             return line(ago, "assistant", {"type": "tool_use", "id": id, "name": tool, "input": asked})
 
-        def result(ago, id, failed=False, **more):
-            return line(ago, "user", {"type": "tool_result", "tool_use_id": id, "content": "x", "is_error": failed}, toolUseResult=more)
-        sessions = [c["session"] for c in self.ledger("claim")]
-        for session in sessions[:-1]:
-            write(f"{session}.jsonl", line(0, "user", {"type": "text", "text": "x"}))
-        running = sessions[-1]
-        write(f"{running}.jsonl", line(0, "user", {"type": "text", "text": "x"}), step(0, "1", "Read", file_path="src/search/store.ts"), result(0, "1"),
+        def result(ago, id, text="x", failed=False, **more):
+            return line(ago, "user", {"type": "tool_result", "tool_use_id": id, "content": text, "is_error": failed}, toolUseResult=more)
+        claims = {c["task"]: c["session"] for c in self.ledger("claim")}
+        write(f"{claims['one-dark']}.jsonl", *self.long_session(line, step, result))
+        write(f"{claims['one-dark']}/subagents/agent-r.meta.json", {"description": "Review the dark mode", "model": "opus", "toolUseId": "9"})
+        write(f"{claims['one-dark']}/subagents/agent-r.jsonl", line(1100, "user", {"type": "text", "text": "Review the change on this branch."}), step(1090, "a", "Bash", command="git diff origin/main...HEAD"),
+              result(1089, "a"), line(1000, "assistant", {"type": "text", "text": "One chart is hard to read by night."}), step(990, "b", "SubagentHandback", report="One chart."), result(990, "b"))
+        write(f"{claims['one-export']}.jsonl", {"type": "a-new-kind"})
+        running = claims["two-search"]  # that of two-flaky is gone
+        write(f"{running}.jsonl", line(0, "user", {"type": "text", "text": "# Worker brief\n\nSearch in the titles too."}), line(0, "assistant", {"type": "text", "text": "A builder takes the sync while I do the menu. A tester checks the cache alone."}),
+              step(0, "1", "Read", file_path="src/search/store.ts"), result(0, "1"),
               *(part for n, role in ((2, "Builder"), (3, "Tester")) for part in (step(0, str(n), "Agent", description=role), result(0, str(n), isAsync=True))),
-              step(0, "4", "Edit", file_path="src/search/menu.ts"), result(0, "4"), step(0, "5", "Bash", command="npx tsc --noEmit"), result(0, "5", failed=True),
-              step(0, "6", "Bash", command="cd /tmp && SEARCH_TOKEN=made-up npm test -- --run src/search"))
+              step(0, "4", "Edit", file_path="src/search/menu.ts", old_string="const all = []", new_string="const all = new Map()"), result(0, "4"), step(0, "5", "Bash", command="npx tsc --noEmit"),
+              result(0, "5", "\n".join(f"src/search/sync.ts({n},7): error TS2322: Type 'null' is not assignable to type 'Title'." for n in range(1, 55)), failed=True),
+              line(0, "assistant", {"type": "thinking", "thinking": ""}, thinkingDurationMs=46000), step(0, "6", "Bash", command="cd /tmp && SEARCH_TOKEN=made-up npm test -- --run src/search"))
         for n, (role, model, tool, path) in enumerate((("Builder", "sonnet", "Edit", "src/search/sync.ts"), ("Tester", "haiku", "Read", "src/search/cache.test.ts")), 2):
             write(f"{running}/subagents/agent-{n}.meta.json", {"description": role, "model": model, "toolUseId": str(n)})
             write(f"{running}/subagents/agent-{n}.jsonl", step(0, "a", tool, file_path=path))
+
+    def long_session(self, line, step, result):
+        """More steps than are drawn at first."""
+        yield line(2000, "user", {"type": "text", "text": "# Worker brief\n\nAdd a dark mode that follows the system."})
+        for n in range(230):
+            yield from (step(1900 - 3 * n, f"s{n}", "Read", file_path=f"src/screens/{n}.css"), result(1899 - 3 * n, f"s{n}"))
+        yield from (step(1110, "9", "Agent", description="Review the dark mode"), result(980, "9", "One chart."), line(900, "assistant", {"type": "text", "text": "The review found one chart. Its colours work on both, so it stays."}),
+                    step(800, "r", "StructuredOutput", status="done"), result(800, "r"))
 
     def report(self, **said):
         (self.home / "report.json").write_text(json.dumps(said))
@@ -356,7 +377,7 @@ def main():
                 for screen in a.screens or ([""] if a.file else SCREENS):
                     for look in a.look or LOOKS:
                         file = to / f"{re.sub(r'\W+', '-', screen).strip('-') or 'home'}-{look}.png"
-                        wrong = browser.shoot(url + screen, look, a.js, file)
+                        wrong = browser.shoot(url + (screen if a.file else demo.address(screen)), look, a.js, file)
                         bad |= bool(wrong)
                         print(file, *(f"  WRONG: {w}" for w in wrong), sep="\n", flush=True)
             finally:

@@ -132,7 +132,7 @@ const lead = (t, word, tone, ...more) => panel('lead stack',
   title(t.name), ...more)
 const said = (t, text = t.task) => text ? el('p', {className: 'text', dir: 'auto'}, text) : null
 // The runs of this task that the nights still hold, the latest first.
-const runs = id => (nights || []).flatMap(n => n.tasks).filter(t => t.task === id || t.tasks_of?.includes(id)).sort((a, b) => b.from - a.from)
+export const runs = id => (nights || []).flatMap(n => n.tasks).filter(t => t.task === id || t.tasks_of?.includes(id)).sort((a, b) => b.from - a.from)
 function ran(id) {
   const all = runs(id)
   return details(all.length > 1 ? all.map(t => fold({...t, id: t.from}, 'clock', `Run of ${date(t.from)}, ${clock(t.from)}`, spent(t), [runFacts(t, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed])])) : all.map(t => runFacts(t, ['Changes', t.changed])), all.length)
