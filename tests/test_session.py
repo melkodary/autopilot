@@ -33,7 +33,8 @@ SECRETS = [f"ghp_{SECRET}", f"github_pat_{SECRET}", f"sk-ant-api03-{SECRET}", f"
            f'token += "{SECRET}"', f'token ||= "{SECRET}"', f'token ??= "{SECRET}"', f'os.environ.setdefault("API_TOKEN", "{SECRET}")', f'headers.set("X-Api-Key", "{SECRET}")', f'headers.set("Authorization", "{SECRET}")',
            f"['--token', '{SECRET}']", f'{{"name":"API_TOKEN","value":"{SECRET}"}}', f"<password>{SECRET}</password>", f"password%3D{SECRET}", f"ALTER USER x PASSWORD '{SECRET}'", f"gh secret set FOO --body {SECRET}",
            f"fly secrets set FOO={SECRET}", f"git config x.token {SECRET}", f"setenv API_TOKEN {SECRET}", f"set -gx API_TOKEN {SECRET}", f"curl -H 'Authorization: Digest a=\"{SECRET}\"'", f"curl -H 'Cookie: a=b; sid=\"{SECRET}\"'",
-           f"pass\u00adword={SECRET}"]
+           f"pass\u00adword={SECRET}", f"DB_PASSWORD=p]{SECRET}", f"cat > .env <<E\nDB_PASSWORD=p){SECRET}\nE", f"curl -u me:p}}{SECRET} x", f'#define API_TOKEN "{SECRET}"', f"ENV API_TOKEN {SECRET}",
+           f"(x --token {SECRET})", f"gh secret set FOO --repo=a/b --body {SECRET}", f"cookie={SECRET}", f"sort -u a; curl -u me:{SECRET} x"]
 
 
 class Made(Base):
@@ -64,7 +65,7 @@ class Made(Base):
         return {"type": kind, "timestamp": self.at(ago), "message": {"content": [{"type": "text", "text": text}]}}
 
     def step(self, ago, id, tool="Bash", **asked):
-        return {"type": "assistant", "timestamp": self.at(ago), "message": {"content": [{"type": "tool_use", "id": id, "name": tool, "input": asked}]}}
+        return {"type": "assistant", "timestamp": self.at(ago), "message": {"id": f"m{ago}", "content": [{"type": "tool_use", "id": id, "name": tool, "input": asked}]}}
 
     def result(self, ago, id, text="", failed=False, **more):
         return {"type": "user", "timestamp": self.at(ago), "message": {"content": [{"type": "tool_result", "tool_use_id": id, "content": text, "is_error": failed}]}, "toolUseResult": more}
@@ -130,7 +131,8 @@ class Session(Made):
         calls = [({"command": "x", "description": "Checking the links"}, "Checking the links"), ({"command": "A=1 npx vitest run"}, "Running the tests"),
                  ({"command": "git add . && git commit -m 'x'"}, "Committing its work"), ({"command": "git push -q origin HEAD"}, "Pushing its work"),
                  ({"command": "gh pr create --fill"}, "Opening a PR"), ({"command": "npx tsc --noEmit"}, "Running the type check"), ({"command": "rg -n x"}, "Searching the files"),
-                 ({"command": "cat > a.sh <<'E'\nnpm test\nE"}, "Running cat > a.sh <<'E' npm test E"), ({"command": "echo npm test"}, "Running echo npm test"), ({}, "Running ")]
+                 ({"command": "cat > a.sh <<'E'\nnpm test\nE"}, "Running cat > a.sh <<'E' npm test E"), ({"command": "echo npm test"}, "Running echo npm test"), ({}, "Running "),
+                 ({"command": 'grep -rnE "vitest|jest" package.json'}, "Searching the files"), ({"command": "cat a | pytest"}, "Running the tests"), ({"command": "false || npm test"}, "Running the tests")]
         said = json.loads(self.python(f"print(json.dumps([session.called('Bash', asked, '/tree')[0] for asked in {[c[0] for c in calls]!r}]))"))
         self.assertEqual([s.strip() for s in said], [c[1].strip() for c in calls])
         long = self.python("print(session.called('Bash', {'command': 'x' * 300}, '/tree')[0])").strip()
@@ -204,6 +206,15 @@ print(json.dumps(lines))""")
         now = self.live()
         self.assertEqual((now["line"], [s["how"] for s in now["steps"]]), ("Thinking, or writing its next step", ["cut", "passed"]))
 
+    def test_the_rest_of_an_answer_can_come_after_the_pause(self):
+        later = self.step(88, "2", command="make")
+        later["message"]["id"] = "m90"
+        self.write(self.step(90, "1", command="npm test"), {"type": "attachment", "timestamp": self.at(89), "attachment": {"type": "hook_deferred_tool", "toolUseID": "1"}},
+                   later, self.result(87, "2", "A PreToolUse hook deferred this call, but", True))
+        self.claim(60)
+        now = self.live()
+        self.assertEqual((now["line"], [s["how"] for s in now["steps"]]), ("Running the tests", ["running", "cut"]))
+
     def test_a_subagent_that_is_sent_a_message_is_at_work_at_once(self):
         self.write(self.step(300, "t-a", "Agent", description="a"), self.result(299, "t-a", "Fork started", isAsync=False), self.over(50, "a"))
         self.agent("a", "Builder", self.step(60, "1", "SubagentHandback", report="x"), self.result(59, "1"))
@@ -212,10 +223,9 @@ print(json.dumps(lines))""")
         self.assertEqual([a["role"] for a in self.live()["agents"]], ["Builder"])
 
     def test_odd_commands_are_read_at_once(self):
-        for text in ("x" + "\n" * 20000, "token=" + "\\" * 30000, "://" * 20000, "basic " * 10000, "<<E\n" * 3000):
-            began = time.monotonic()
-            self.python(f"session.called('Bash', {{'command': {text!r}}}, '/t')")
-            self.assertLess(time.monotonic() - began, 5, text[:9])
+        for text in ("x" + "\n" * 20000, "token=" + "\\" * 30000, "://" * 20000, "basic " * 10000, "<<E\n" * 3000, "-u (" * 5000, "-u (" * 5000 + ")" * 5000, "cookie " * 5000):
+            took = self.python(f"import time; session.called('Bash', {{'command': {text!r}}}, '/t'); print(time.process_time())")  # not by the clock, as other tests run beside it
+            self.assertLess(float(took), 5, text[:9])
 
     def test_its_report_is_the_end(self):
         self.write(self.step(5, "1", "StructuredOutput", status="done"))
@@ -249,7 +259,9 @@ print(json.dumps(lines))""")
 
     def test_plain_words_stay(self):
         for text in ("git push -u origin feat", "python3 tests/test_autopilot.py Rules", "cat docs/the-task-description-of-it.md", "curl http://localhost:8787/a", "Add basic auth to the page", "cat docs/glossary-terms.md", "cd gltf-loader-main",
-                     "ls sk-learn-examples hf_model_config.json", "npm_config_cache=x npm ci", "date -u +%H:%M:%S", "docker run -u 1000:1000 x", "x --max-tokens 4096"):
+                     "ls sk-learn-examples hf_model_config.json", "npm_config_cache=x npm ci", "date -u +%H:%M:%S", "docker run -u 1000:1000 x", "x --max-tokens 4096",
+                     "npx jest src/highlight_changes.test.js tests/test_weight_scaling2.py", "cat linuxapp-config.json task-ant-build", "diff -u <(git show HEAD:a.py) a.py", 'rg -n token "src/app"',
+                     "cat src/token.py 'src/b.py'"):
             self.assertEqual(self.python(f"print(hide.hide({text!r}))").strip(), text)
 
     def test_only_the_page_gets_it_and_only_of_workers(self):

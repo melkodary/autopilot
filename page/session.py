@@ -28,8 +28,8 @@ IN_BACKGROUND = re.compile(r"(?:Command running in background with ID: |Command 
 NOT_RUN = "A PreToolUse hook deferred this call"  # what it gets for the steps beside the one it paused at
 GO_THERE = re.compile(r"""\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*""")
 
-# What a command is called, if the worker didn't say. Only what stands where a command begins counts. The first that fits is taken.
-BEGINS = r"(?:^|[&|;\n(]|\bdo\s|\bthen\s)\s?(?:\w+=\S*\s+)*(?:(?:timeout|time|nice)\s+(?:[\d.]+\w?\s+)?)?(?:(?:uv|poetry|pipx)\s+run\s+|npx\s+|bunx\s+)?"
+# What a command is called, if the worker didn't say. Only what stands where a command begins counts, and not `a|b` in a search. The first that fits is taken.
+BEGINS = r"(?:^|[&;\n(]|\|\||\|(?=\s)|\bdo\s|\bthen\s)\s?(?:\w+=\S*\s+)*(?:(?:timeout|time|nice)\s+(?:[\d.]+\w?\s+)?)?(?:(?:uv|poetry|pipx)\s+run\s+|npx\s+|bunx\s+)?"
 COMMANDS = [(re.compile(BEGINS + rf"(?:{what})(?![\w-])"), line) for what, line in (
     (r"gh pr create", "Opening a PR"),
     (r"gh pr checks|gh run watch", "Waiting for the checks of its PR"),
@@ -57,8 +57,8 @@ def cut(text):
 class Step:
     """One thing that a worker or a subagent did."""
 
-    def __init__(self, id, name, at, asked, tree):
-        self.id, self.name, self.at = id, name, at
+    def __init__(self, id, name, at, asked, tree, answer):
+        self.id, self.name, self.at, self.answer = id, name, at, answer
         self.ended, self.failed, self.not_run = None, False, False
         self.stops = asked.get("task_id") if name == "TaskStop" else None
         self.line, self.code = called(name, asked, tree)
@@ -162,10 +162,11 @@ class File:
         for part in said:
             if part["type"] == "tool_use" and part["id"] not in self.by_id:
                 self.said = max(self.said, at)
-                step = self.by_id[part["id"]] = Step(part["id"], str(part["name"]), at, part["input"] if isinstance(part["input"], dict) else {}, self.tree)
+                step = self.by_id[part["id"]] = Step(part["id"], str(part["name"]), at, part["input"] if isinstance(part["input"], dict) else {}, self.tree, line["message"].get("id"))
                 self.steps.append(step)
                 held = self.by_id.get(self.paused_at)
-                if held and not held.ended and at > self.paused:  # a subagent's report woke it, and it went on with something else
+                # A subagent's report woke it, and it went on with something else. The rest of the same answer can also come after the pause.
+                if held and not held.ended and at > self.paused and step.answer != held.answer:
                     held.not_run, self.paused_at = True, None
             elif part["type"] == "tool_result" and part["tool_use_id"] in self.by_id:
                 self.last = at

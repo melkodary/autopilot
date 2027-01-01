@@ -17,15 +17,15 @@ TURNS = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")  # these tu
 WHOLE = [
     re.compile(r"-----BEGIN [^-]*PRIVATE KEY.*?(?:-----END[^-]*-----|\Z)", re.S),
     # Keys with a known beginning: GitHub, Anthropic, AWS, Google, GitLab and Slack. What stands before one may be anything, such as `\n`.
-    re.compile(r"gh[a-z]_[A-Za-z0-9]{6,}|github_pat_\w+|sk-ant-[\w-]+|(?:AKIA|ASIA|ABIA|ACCA|AROA|AIDA)[A-Z0-9]{8,}|AIza[\w-]{6,}|ya29\.[\w.-]+|GOCSPX-[\w-]+"
-               r"|gl(?:pat|dt|rt|rtr|cbt|ptt|ft|imt|agent|oas|soat|ffct)-[\w.-]{6,}|xox[a-z]-[\w-]+|xapp-[\w-]+"),
+    re.compile(r"gh[pousr]_(?=[A-Za-z0-9]{0,200}\d)[A-Za-z0-9]{6,}|github_pat_\w+|sk-ant-(?=[\w-]{0,200}\d)[\w-]+|(?:AKIA|ASIA|ABIA|ACCA|AROA|AIDA)[A-Z0-9]{8,}|AIza[\w-]{6,}|ya29\.[\w.-]+|GOCSPX-[\w-]+"
+               r"|gl(?:pat|dt|rt|rtr|cbt|ptt|ft|imt|agent|oas|soat|ffct)-[\w.-]{6,}|xox[a-z]-[\w-]+|xapp-\d[\w-]+"),
     # And those whose beginning is also in plain words, so they need a digit: OpenAI, Stripe, npm, PyPI and Hugging Face.
     re.compile(r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt])|(?<=%[0-9A-Fa-f]{2})|(?<=-H))(?:sk-(?=[\w-]{0,200}\d)[\w-]{6,}|[srp]k_(?:live|test)_\w+|whsec_\w+"
                r"|npm_(?=\w{0,200}\d)[A-Za-z0-9]{6,}|pypi-(?=[\w-]{0,200}\d)[\w-]{6,}|hf_(?=\w{0,200}\d)[A-Za-z0-9]{6,})"),
     re.compile(r"(?<=hooks\.slack\.com/services/)[\w/-]+"),
     re.compile(r"eyJ[\w-]{5,}(?:\.[\w-]*)*"),  # a signed token
 ]
-HEADER = r"(?:(?:proxy-)?authorization|(?:set-)?cookie)"
+HEADER = r"(?:(?:proxy-)?authorization|(?:set-)?cookie(?!\\?[\"']?\s*=))"  # a variable called cookie is a name as below
 AFTER = [
     re.compile(rf"(([\"']){HEADER}\s*:\s*)(?:\\.|(?!\2)[^\\\n])+", re.I),  # a header in quotes, which may have others inside
     re.compile(rf"(\b{HEADER}\\?[\"']?\s*[:=]\s*\\?[\"']?)[^\"'\\\n]+", re.I),
@@ -36,13 +36,14 @@ AFTER = [
 ]
 # A name that says its value is a secret, and what can stand between the two.
 NAME = re.compile(r"(?i:token|secret|passw(?:or)?d|passphrase|passcode|pwd|pass(?![a-z])|credential|authorization|api[ _-]?key|(?:access|private|signing|encryption)key"
-                  r"|[_-]key(?![a-z0-9]))[\w.-]{0,60}")
-BETWEEN = re.compile(r"\\{0,8}[\"'`]?[\])]{0,3}\s*(?:[!=:+|?&]{0,3}={1,3}>?|=>|:|%3[AaDd])\s*|\\{0,8}[\"'`]\s*,\s*(?=\\{0,8}[\"'`$])|>(?=[^\s=])|\s+(?=[\"'])")
-# Where a name takes its value after a space: `--token abc`, `config set token abc`, `setenv TOKEN abc`.
-TAKES = re.compile(r"(?:(?<!\S)--[\w-]*|\b(?:set|setenv|config)\s+(?:--?[\w-]+\s+)*[^\s;|&]*)$")
+                  r"|[_-]key(?![a-z0-9])|cookie(?=\s*=))[\w.-]{0,60}")
+BETWEEN = re.compile(r"\\{0,8}[\"'`]?[\])]{0,3}\s*(?:[!=:+|?&]{0,3}={1,3}>?|=>|:|%3[AaDd])\s*|\\{0,8}[\"'`]\s*,\s*(?=\\{0,8}[\"'`$])|>(?=[^\s=])")
+# Where a name takes its value after a space: `--token abc`, `config set token abc`, `setenv TOKEN abc`, `#define TOKEN "abc"`.
+TAKES = re.compile(r"(?:(?<![\w-])--[\w-]*|\b(?:set|setenv|config|define|ENV)\s+(?:--?[\w-]+\s+)*[^\s;|&]*)$")
+SQL = re.compile(r"passw(?:or)?d\s{1,20}[\"']", re.I)  # `ALTER USER me PASSWORD 'abc'`
 # What says it without such a name: `curl -u name:password`, and the secrets that `gh` and others are given.
-USER = re.compile(r"(?<![\w-])(?:-[A-Za-z0-9]{0,10}[uU]|--(?:proxy-)?user)(?:[\"']\s*,)?[\s=\\]*")
-GIVEN = re.compile(r"\bsecrets?\s+set\b[^\n|;&]{0,200}?(?:(?:--body|-b)[\s=]+|=)")
+USER = re.compile(r"(?<![\w-])(?:-[A-Za-z0-9]{0,10}[uU]|--(?:proxy-)?user)(?:[\"']\s*,)?[\s=\\]*(?!<\(|\+)")  # not `diff -u <(…)` or `date -u +%H:%M`
+GIVEN = re.compile(r"\bsecrets?\s+set\b[^\n|;&]{0,200}?\s(?:(?:--body|-b)[\s=]*|\w+=)")
 # After a value, what says that another one follows: its type came first, as in `token: str = "abc"`, or it is what else to take.
 MORE = re.compile(r"(?:\s*\|\s*[\w\[\]]+){0,4}\s*=\s*(?=\S)|\s*(?:\|\||\?\?|\bor\b|:)\s*(?=\\{0,8}[\"'`])")
 BLOCK = re.compile(r"[|>][-+\d]*[ \t]*\n.*?(?:\n[ \t]*\n|\Z)", re.S)  # a value on the lines below, in YAML
@@ -66,8 +67,8 @@ def hide(text):
 
 
 def is_login(value):
-    """Whether it may be a name with a password, and not the numbers of a user and a group or a time."""
-    return ":" in value and not re.fullmatch(r"\d+:\d+|\+.*", value)
+    """Whether it may be a name with a password, and not the numbers of a user and a group."""
+    return ":" in value and not re.fullmatch(r"\d+:\d+", value)
 
 
 def hide_after(what, text, counts=bool):
@@ -75,8 +76,14 @@ def hide_after(what, text, counts=bool):
     while begins := what.search(text, at):
         end = end_of_value(text, begins.end())
         hides = counts(text[begins.end():end])
-        found += [text[at:begins.end()], HIDDEN * hides]
-        at = end if hides else begins.end()
+        found.append(text[at:begins.end()])
+        at = begins.end()
+        if hides:
+            found.append(HIDDEN)
+            at = end
+        elif end - at > 200:  # reading a long one again for each `-u` inside it would take too long
+            found.append(text[at:end])
+            at = end
     return "".join(found) + text[at:]
 
 
@@ -87,7 +94,7 @@ def hide_named(text):
         begin = name.end()
         if between := BETWEEN.match(text, begin):
             begin = between.end()
-        elif text[begin:begin + 1].isspace() and TAKES.search(text[max(0, name.start() - 60):name.start()]):
+        elif text[begin:begin + 1].isspace() and (TAKES.search(text[max(0, name.start() - 60):name.start()]) or SQL.match(text, name.start())):
             begin += len(text[begin:]) - len(text[begin:].lstrip())
         else:
             found.append(text[at:begin])
@@ -120,7 +127,7 @@ def end_of_value(text, at):
         if text[at] in "([{":
             depth += 1
         elif text[at] in ")]}":
-            if not depth and at > first:
+            if not depth and at > first and (at + 1 == len(text) or text[at + 1].isspace() or text[at + 1] in "\"'`\\,;)]}"):  # else it is part of a password
                 return at
             depth = max(0, depth - 1)
         at += 2 if text[at] == "\\" else 1
