@@ -36,7 +36,7 @@ export function runningPanel() {
 const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
 const review = n => n.left.length ? 'Left for you' : n.sent?.failed ? 'Changes not made' : n.came ? 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
 const CELLS = {  // what stands before a task's name, under it and after it
-  needs: n => [label(n.kind), n.ask, n.unread ? `Not checked${n.unread.since ? ` for ${since(n.unread.since)}` : ''}` : SHORT[n.kind] || review(n)],
+  needs: n => [label(n.kind), n.ask, n.unread ? `Not checked${n.unread.since === null ? ' yet' : ''}${n.unread.since ? ` for ${since(n.unread.since)}` : ''}` : SHORT[n.kind] || review(n)],
   next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), t.note, t.led], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
   done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
 

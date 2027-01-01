@@ -74,23 +74,22 @@ print(json.dumps([read(), read()]))"""
         code = f"import sys, json; sys.path[:0] = {PATHS}; import data; print(json.dumps([n['task'] for n in data.queue()['needs']]))"
         self.assertEqual(json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)), ["d"])
 
-    def test_the_page_shows_what_it_knows_without_asking_anybody(self):
+    def test_the_page_shows_what_it_knows_without_starting_any_program(self):
         other = self.URL.replace("7", "8")
         self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"], other: ["feat/d", "CLOSED"]})
         self.work(PR=self.URL)
         self.work(PR=other)
         self.add("new")
         code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
-real, network = shell.run, []
+real, started = shell.run, []
 def run(*cmd, cwd=None):
-    if cmd[0] == "gh" or "fetch" in cmd:
-        network.append(cmd)
+    started.append(cmd)
     return real(*cmd, cwd=cwd)
 data.queue()
 data.settled.clear()  # as after a restart
 shell.run = run
 saved = data.saved_queue()
-print(json.dumps([len(network), len(data.settled), saved == data.queue(), len(network) > 0, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
+print(json.dumps([len(started), len(data.settled), saved == data.queue(), len(started) > 0, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
         said = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
         self.assertEqual(said, [0, 0, True, True, {"p": "merged", "d": "closed"}, ["new"]])
 
@@ -105,6 +104,10 @@ print(json.dumps([len(network), len(data.settled), saved == data.queue(), len(ne
 
         def read():
             return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        for file in ("merged.json", "seen.json"):
+            (self.home / file).unlink(missing_ok=True)
+        saved = json.loads(subprocess.check_output([sys.executable, "-c", code.replace("queue()", "saved_queue()")], env=self.env, text=True))
+        self.assertEqual({n["task"]: n["unread"] for n in saved["needs"]}, {"p": {"since": None}, "o": {"since": None}})  # nobody looked yet
         self.assertEqual([(n["task"], n.get("unread")) for n in read()["needs"]], [("p", None)])
         self.prs({})
         queue = read()

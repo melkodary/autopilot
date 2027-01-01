@@ -274,18 +274,22 @@ def need(kind, r, report, repo):
 
 def queue():
     with github.reading(last=True):
-        found, unread = read_queue(), github.unread()
-        seen = github.seen()
-        for n in found["needs"]:
-            if n.get("pr") in unread:
-                n["unread"] = {"since": seen.get(n["pr"], {}).get("seen")}
-        return found
+        return marked(read_queue())
+
+
+def marked(found):
+    """With a mark on each card whose PR could not be read, or never was."""
+    unread, seen = github.unread(), github.seen()
+    for n in found["needs"]:
+        if n.get("pr") in unread:
+            n["unread"] = {"since": seen.get(n["pr"], {}).get("seen")}
+    return found
 
 
 def saved_queue():
     """The queue at once, from what is on this Mac. The page shows it until queue() has asked GitHub."""
     with github.reading(saved=True):
-        return read_queue()
+        return marked(read_queue())
 
 
 def read_queue():
@@ -390,17 +394,21 @@ class Cached:
     """Keeps a slow answer for a while. One request works it out, the others wait for it."""
 
     def __init__(self, make, seconds):
-        self.make, self.seconds, self.at, self.lock = make, seconds, 0, threading.Lock()
+        self.make, self.seconds, self.at, self.began, self.lock = make, seconds, 0, 0, threading.Lock()
 
     def get(self):
+        asked = time.monotonic()
         with self.lock:
-            if time.time() - self.at > self.seconds:
+            # One that was begun after this was asked for is new enough. So those that wait don't each work it out again.
+            if self.began <= asked and time.time() - self.at > self.seconds:
+                began = time.monotonic()
                 self.answer, self.at = self.make(), time.time()
+                self.began = began
             return self.answer
 
     def forget(self):
         with self.lock:  # after an answer being made now, which may be out of date already
-            self.at = 0
+            self.at = self.began = 0
 
 
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/queue-saved": Cached(saved_queue, 0), "/usage": Cached(usage, 180),
