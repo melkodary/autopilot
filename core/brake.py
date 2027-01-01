@@ -34,17 +34,22 @@ KEPT = 7 * 24 * 3600  # seconds until a stopped session that the owner left is f
 # Dollars per million tokens: input, written to the cache for 5 minutes, for an hour, read from it, output.
 # From platform.claude.com/docs/en/about-claude/pricing. The first name that fits counts, and a model that
 # isn't here counts as the dearest.
-PRICES = (("fable-5-2", (8, 10, 16, .2, 40)), ("fable", (10, 12.5, 20, 1, 50)),
+DEAREST = (10, 12.5, 20, 1, 50)
+PRICES = (("fable-5-2", (8, 10, 16, .2, 40)), ("fable-5-1", (10, 12.5, 20, .25, 50)), ("fable", DEAREST),
           ("opus-5-5", (4, 5, 8, .2, 20)), ("opus-5-6", (4, 5, 8, .2, 20)), ("opus", (5, 6.25, 10, .5, 25)),
-          ("sonnet-5", (2, 2.5, 4, .2, 10)), ("sonnet", (3, 3.75, 6, .3, 15)), ("haiku-5", (.5, .625, 1, .05, 2.5)), ("haiku", (1, 1.25, 2, .1, 5)))
+          ("sonnet-5-5", (2, 2.5, 4, .1, 10)), ("sonnet-5-6", (2, 2.5, 4, .1, 10)), ("sonnet-5", (2, 2.5, 4, .2, 10)), ("sonnet", (3, 3.75, 6, .3, 15)),
+          ("haiku-5", (.5, .625, 1, .05, 2.5)), ("haiku", (1, 1.25, 2, .1, 5)))
+SHORT, SHORT_PRICES = 100_000, {"haiku-5": (.1, .125, .2, .01, .5)}  # a prompt of up to so many tokens, all it read from the cache included
 
 
 def cost(message):
     used, model = message["usage"], message.get("model") or ""
-    price = next((p for name, p in PRICES if name in model), PRICES[1][1])
+    name, price = next(((name, p) for name, p in PRICES if name in model), ("", DEAREST))
     hour = (used.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0
     tokens = (used.get("input_tokens") or 0, (used.get("cache_creation_input_tokens") or 0) - hour, hour,
               used.get("cache_read_input_tokens") or 0, used.get("output_tokens") or 0)
+    if sum(tokens[:4]) <= SHORT:
+        price = SHORT_PRICES.get(name, price)
     return sum(t * p for t, p in zip(tokens, price, strict=True)) / 1e6 * (2 if used.get("speed") == "fast" else 1)
 
 

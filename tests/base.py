@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PATHS = [str(ROOT), str(ROOT / "core"), str(ROOT / "page")]
 
 CLAUDE = r'''#!/usr/bin/env python3
-import json, os, signal, subprocess, sys, time
+import datetime, json, os, signal, subprocess, sys, time
 a, home, mode = sys.argv, os.environ["AUTOPILOT_HOME"], os.environ.get("FAKE", "done")
 if os.path.exists(home + "/fake"):
     mode = open(home + "/fake").read()
@@ -64,6 +64,32 @@ if "--tools" in a:  # a copy that answers a question
         print(json.dumps({"structured_output": {"answer": "To " + said.splitlines()[-1], "change": "Do so"}}))
     sys.exit()
 
+def spend():
+    """Writes what this run uses to its session, as Claude does: what comes first in `spends`, if a test wrote that. Opus 5.6 costs
+    $20 per million tokens written. Returns what it prints of it."""
+    if not os.path.exists(home + "/spends") or not (spends := json.load(open(home + "/spends"))):
+        return {}
+    now, session = spends.pop(0), a[a.index("--resume" if "--resume" in a else "--session-id") + 1]
+    json.dump(spends, open(home + "/spends", "w"))
+    path = os.environ["AUTOPILOT_TRANSCRIPTS"] + "/p/" + session
+    os.makedirs(path + "/subagents", exist_ok=True)
+    at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+    def write(file, *lines):
+        open(file, "a").write("".join(json.dumps(line) + "\n" for line in lines))
+
+    def asked(dollars):
+        return {"type": "assistant", "timestamp": at, "message": {"id": os.urandom(4).hex(), "model": "claude-opus-5-6", "usage": {"output_tokens": round(dollars * 50000)}}}
+    write(path + ".jsonl", {"type": "user", "timestamp": at}, *([asked(now["lead"])] if "lead" in now else []))
+    for role, dollars in now.get("agents", {}).items():
+        open(path + f"/subagents/agent-{role}.meta.json", "w").write(json.dumps({"agentType": "general-purpose", "description": role, "model": "opus", "effort": "high"}))
+        write(path + f"/subagents/agent-{role}.jsonl", asked(dollars))
+    if "told" in now:
+        write(path + ".jsonl", {"type": "cost-state", "totalCostUSD": now["told"], "modelUsage": {"claude-opus-5-6": {"costUSD": now["told"], "outputTokens": 9}}})
+    return {"total_cost_usd": now["says"]} if "says" in now else {}
+
+spent = spend()
+
 def step(tool, **who):
     """Asks the hook in the settings, as Claude does before each step. False if it is held back."""
     hook = json.loads(a[a.index("--settings") + 1])["hooks"]["PreToolUse"][0]
@@ -80,7 +106,7 @@ def steps(name, branch):
         if not step("Read"):
             if step("Read", agent_id="a1"):  # Claude waits for these before it ends
                 open(home + "/agent", "w").write("finished")
-            print(json.dumps({"is_error": False, "stop_reason": "tool_deferred", "result": "", "modelUsage": {"n": {}}}))
+            print(json.dumps(spent | {"is_error": False, "stop_reason": "tool_deferred", "result": "", "modelUsage": {"n": {}}}))
             sys.exit()
     while mode == "report" and not os.path.exists(home + "/pause/" + session):
         mark("working")
@@ -113,11 +139,11 @@ if "--resume" in a:
         git("commit", "-q", "--no-edit")
         git("push", "-q", "origin", "HEAD:" + branch)
     if mode == "done":
-        print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
+        print(json.dumps(spent | {"modelUsage": {"m": {}}, "structured_output": {
             "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "split": "Alone: small", "changes": [], "checks": [], "decisions": [], "noticed": [],
             "left": [], "question": {"ask": "", "why": "", "recommend": ""}} | more}))
     else:
-        print(json.dumps({"is_error": True, "result": mode.removeprefix("error:")}))
+        print(json.dumps(spent | {"is_error": True, "result": mode.removeprefix("error:")}))
     sys.exit()
 open(home + "/brief", "w").write(said)
 open(home + "/args", "w").write(" ".join(a))
@@ -183,11 +209,11 @@ if mode.startswith("held:"):  # so that several end together
         time.sleep(0.05)
     mode = mode[5:]
 if mode.startswith("error:"):
-    print(json.dumps({"is_error": True, "result": mode[6:]}))
+    print(json.dumps(spent | {"is_error": True, "result": mode[6:]}))
 elif mode == "empty":
     print(json.dumps({"result": "hi"}))
 else:
-    print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
+    print(json.dumps(spent | {"modelUsage": {"m": {}}, "structured_output": {
         "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "split": "Alone: small", "changes": [], "checks": [], "decisions": [], "noticed": [],
         "left": list(filter(None, [os.environ.get("LEFT")])), "question": {"ask": "", "why": "", "recommend": ""}} | more}))
 '''
