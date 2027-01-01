@@ -21,7 +21,7 @@ import store
 import taskfile
 import tasks
 from data import answers, choices, marks
-from queued import about, editable, stamp
+from queued import about, editable, spec_reader, stamp
 
 
 def open_task(task_id):
@@ -91,7 +91,9 @@ def edit_task(form):
     if not problem:
         config = store.load_config()
         now = [t for t in taskfile.load_tasks(config) if t["id"] == form["id"] and "text" in t]
-        form["answer"] = json.dumps({"edit": editable(config, now).get(form["id"]), "about": about(config, now[0]) if now else {}})
+        with github.reading(shown=True, saved=True):  # without git's fetch, and keeping what is kept of the other tasks
+            said = about(config, now[0], spec_reader(config)) if now else {}
+        form["answer"] = json.dumps({"edit": editable(config, now).get(form["id"]), "about": said})
     return problem
 
 
