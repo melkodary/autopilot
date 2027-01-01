@@ -52,7 +52,7 @@ class Several:
     """What the groups below share."""
 
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, decisions, merging, stacking, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, decisions, history, merging, stacking, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def go(self, *names, fake="steps", **env):
@@ -353,7 +353,7 @@ class InARow(Alongside):
         for task, what in (step.split(" ", 1) for step in steps):
             log.append({"type": what, "task": task, "session": task} if what in ("claim", "go_on") else {"type": "result", "status": what, "task": task, "session": task})
         (self.home / "ledger.jsonl").write_text("".join(json.dumps(e | {"at": at}) + "\n" for e in log))  # all in the same second
-        return self.ui("store.stopped_itself()")
+        return self.ui("history.stopped_itself()")
 
     def waits(self):
         """Whether it waits for a reset."""
@@ -375,7 +375,7 @@ class InARow(Alongside):
         self.assertEqual({r["status"] for r in self.ledger()}, {"limited"})
         self.says("a task hit a usage limit. Starts again on")
         self.stays(3)
-        self.assertIsNone(self.ui("store.stopped_itself()"))
+        self.assertIsNone(self.ui("history.stopped_itself()"))
 
     def test_one_that_ends_well_first_hides_no_failure_after_it(self):
         beside = ("a claim", "b claim", "a done", "b failed")
@@ -561,12 +561,12 @@ print(*found)"""
         self.commit_to(self.open["a"][0], "late.txt", "x\n")
         before = self.remote_git("rev-parse", self.built["b"]["branch"])
         # It starts right before the push, when everything was looked at already.
-        code = f"""import sys, subprocess, time; sys.path[:0] = {PATHS}; import shell, stacking, store
+        code = f"""import sys, subprocess, time; sys.path[:0] = {PATHS}; import history, shell, stacking, store
 git, ran = shell.git, []
 def slow(repo, *args):
     if args[0] == "commit-tree" and not ran:
         ran.append(subprocess.Popen([sys.executable, str(store.ROOT / "autopilot.py"), "run", "fix"], stdout=subprocess.DEVNULL))
-        while not store.running(store.load_config()):
+        while not history.running(store.load_config()):
             time.sleep(0.05)
     return git(repo, *args)
 shell.git = slow
@@ -623,7 +623,7 @@ class ChangesAlongside(Several, Following):
         said = self.send(now=True)
         self.assertEqual(said, "\u201cReview\u201d is working on the same PR, #1. Run this one when that no longer runs.")
         self.assertTrue(self.finished())  # nothing is left waiting that the owner didn't queue
-        self.assertEqual(self.ui("list(store.sent())"), [])
+        self.assertEqual(self.ui("list(history.sent())"), [])
         self.ends("review")
         (self.home / "fake-t").write_text("steps")
         self.assertIsNone(self.send(now=True))

@@ -281,7 +281,9 @@ class Base(unittest.TestCase):
         (self.home / "prs.json").write_text(json.dumps(prs))
 
     def save_config(self):
-        (self.home / "config.json").write_text(json.dumps(self.config))
+        draft = self.home / "config.draft"
+        draft.write_text(json.dumps(self.config))
+        draft.replace(self.home / "config.json")  # in one step: `watch` may be reading it
 
     def assertGone(self, pid):
         end = time.time() + 5

@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 import shell
+import history
 import store
 import tasks
 import worker
@@ -97,7 +98,7 @@ class Watch:
 
     def after_a_limit(self, config):
         """Until when nothing starts because the last worker hit a usage limit, or one that ran beside it, or 0."""
-        last = next((r for r in reversed(([[]] + store.in_a_row())[-1]) if r["status"] == "limited"), None)
+        last = next((r for r in reversed(([[]] + history.in_a_row())[-1]) if r["status"] == "limited"), None)
         if not last:
             return 0
         this = last["session"], last["at"]  # a session that goes on may hit another one
@@ -126,7 +127,7 @@ class Watch:
             return "running", ""
         if controls["held"]:
             return "held", "Switched off by you"
-        if why := store.stopped_itself():
+        if why := history.stopped_itself():
             return "stopped", f"Stopped itself: {why}"
         ready = self.look(config)
         if not ready:
@@ -206,7 +207,7 @@ def now_running():
     """The ids of the running tasks, so the page sees that one of them started or ended. None while config.json can't be
     read: then `watch` says what is wrong, and the page has to show that."""
     try:
-        return [c["task"] for c in store.running(store.load_config())]
+        return [c["task"] for c in history.running(store.load_config())]
     except (Exception, SystemExit):  # as it is being edited
         return None
 
@@ -215,7 +216,7 @@ def program():
     """What the page says about it."""
     starts = None
     on, controls, said = (AGENTS / f"{NAMES['watch']}.plist").exists(), store.controls(), store.read_json(STATUS) or {}
-    alive, why = store.watching(), store.stopped_itself()
+    alive, why = store.watching(), history.stopped_itself()
     if not alive:
         kind, text = ("off", "Not running, though it is switched on. macOS should start it again within a minute") if on else ("off", "Not switched on")
     elif said.get("kind") == "running":
@@ -245,7 +246,7 @@ def ended(result):
         ask = next((s["question"]["ask"] for s in sections.values() if not s.get("back") and s["question"]["ask"]), "")
         return f"{title}: {groups.tally(sections)}", ask
     if result.get("round"):
-        came = store.last_results().get(task, {}).get("came")
+        came = history.last_results().get(task, {}).get("came")
         return f"The follow-up of {task} {say.told('done' if report else result['status'])}", (say.came(came) if report and came else result.get("error") or "")
     return f"{task} {say.told(result['status'])}", (report.get("question") or {}).get("ask") or report.get("built") or result.get("error") or ""
 
@@ -285,7 +286,7 @@ def on():
         raise store.Refused(f"{missing[0]} isn't on your PATH, and tasks need it")
     kept = {k: os.environ[k] for k in ("PATH", "AUTOPILOT_HOME", "AUTOPILOT_CLAUDE") if k in os.environ}
     AGENTS.mkdir(parents=True, exist_ok=True)
-    if store.lately() is None:
+    if history.lately() is None:
         store.append({"type": "on"})
     for name, label in NAMES.items():
         unload(name)
@@ -306,12 +307,12 @@ def off():
     for name, label in NAMES.items():
         unload(name)
         (AGENTS / f"{label}.plist").unlink(missing_ok=True)
-    if store.lately() is not None:
+    if history.lately() is not None:
         store.append({"type": "off"})
     STATUS.unlink(missing_ok=True)  # or the next `on` would tell of every result in between
     held = store.controls()["held"]
     store.set_controls(held=False)  # or the next `on` would start nothing
-    now, waits = [c["task"] for c in store.running(store.load_config())], [t for t in store.paused() if (store.QUEUE / f"{t}.toml").exists()]
+    now, waits = [c["task"] for c in history.running(store.load_config())], [t for t in history.paused() if (store.QUEUE / f"{t}.toml").exists()]
     said = "Nothing is running." if not now else f"{now[0]} is still running, and ends or pauses by itself." if len(now) == 1 else \
         f"{say.listed(now)} are still running, and end or pause by themselves."
     return {"on": False, "now": said + (f" Still paused: {', '.join(waits)}." if waits else "")} | (
@@ -323,5 +324,5 @@ def off():
 def switch(auto):
     """Whether it starts tasks by itself. Those that run go on either way."""
     store.set_controls(held=not auto)
-    if auto and store.stopped_itself():
-        store.go_on()
+    if auto and history.stopped_itself():
+        history.go_on()

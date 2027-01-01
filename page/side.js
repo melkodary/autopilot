@@ -7,7 +7,7 @@ import {starting} from './task.js'
 import {typeMark} from './types.js'
 
 const KINDS = ['needs', 'running', 'paused', 'next', 'waiting', 'done']
-export const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, ask: n.title === n.name ? '' : n.title})), running: q.runs,
+export const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, ask: n.title === n.name ? '' : n.title})), running: running(q),
   paused: q.paused, next: q.tonight, waiting: q.waiting, done: q.recent})
 
 export function find(id) {

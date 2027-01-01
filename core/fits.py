@@ -41,8 +41,8 @@ def look_group(repo, task, result):
         of_task, found = groups.changed(repo, start_of(repo, result), result["branch"]), []
         for m in judged:
             # One with no commits at all is marked as that already.
-            if changes := of_task.get(m["id"]):
-                if said := judge(m["type"], sections[m["id"]].get("file"), changes):
+            if m["id"] in of_task:  # also when its commits leave nothing changed, such as a file added and then deleted
+                if said := judge(m["type"], sections[m["id"]].get("file"), of_task[m["id"]], True):
                     found.append(f"In {m['id']}: {said}")
     except (RuntimeError, OSError):
         return {}
@@ -81,9 +81,10 @@ def misfit(repo, kind, sources, result):
     return "" if changes is None else judge(kind, report.get("file"), changes)
 
 
-def judge(kind, file, changes):
-    """The same for a build, a spec or research, from the file it names and what it changed."""
-    has_pr, file = bool(changes), file and os.path.normpath(file) or ""
+def judge(kind, file, changes, has_pr=None):
+    """The same for a build, a spec or research, from the file it names and what it changed. Without `has_pr`, there is
+    a PR if something changed."""
+    has_pr, file = bool(changes) if has_pr is None else has_pr, file and os.path.normpath(file) or ""
     if kind == "build":
         return "" if has_pr else "A build should end in a PR. When it finished, this one had none."
     if kind == "spec":

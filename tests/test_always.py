@@ -484,8 +484,8 @@ class OnAndOff(Base):
         self.assertEqual(self.ui_program(), [False, True])
 
     def ui_program(self):
-        code = (f"import sys, json; sys.path[:0] = {PATHS}; import always, store; "
-                "print(json.dumps([always.program()['on'], store.lately() is None]))")
+        code = (f"import sys, json; sys.path[:0] = {PATHS}; import always, history; "
+                "print(json.dumps([always.program()['on'], history.lately() is None]))")
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def test_on_leaves_nothing_behind_when_it_cannot_work(self):

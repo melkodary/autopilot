@@ -1,0 +1,157 @@
+"""What the page shows of finished and stuck tasks: what needs the owner, what was done lately, and the changes that were sent."""
+from pathlib import Path
+
+import decisions
+import follow_up
+import github
+import history
+import look
+import say
+import stacking
+import store
+from common import PARTS, group_sections, ms, name, sections, title, when
+
+RECENT = 5
+
+
+def outcome(root, refs, result):
+    """merged | open | closed, for a finished result."""
+    repo = result["repo"]
+    if (not result.get("pr") or result.get("base")) and repo not in refs:
+        try:
+            refs[repo] = github.main_ref(root / repo)
+        except (RuntimeError, OSError):
+            return "open"  # can't tell now, so keep showing it
+    return github.review_state(root / repo, refs.get(repo), result)
+
+
+def stacked(repo, result):
+    """What the owner should know about the PR this one was built on, or nothing."""
+    if not result.get("base") or result["pr"] == result["base"]["pr"]:
+        return ""
+    pr, where, said = github.pr_view(repo, result["pr"]), github.ground(repo, result["base"]), stacking.latest(result)
+    if not pr or not where:
+        return f"Built on {name(result['base']['task'], result['repo'])}. Nobody has looked at it on GitHub yet, so check that one before you merge."
+    now, below = where
+    title = name(now["task"], result["repo"])
+    if pr["state"] == "merged":
+        state = (github.ground(repo, result) or (now, {"state": "open"}))[1]
+        return {"merged": "It is merged.", "open": f"It was merged into {title}, and gets to main with that one."}.get(
+            state["state"], "It was merged into a branch that doesn't get to main any more, so it is not on main. Open a new PR from its branch. To give it up, remove its worktree and its branch on this Mac.")
+    if below["state"] in ("closed", "stranded"):
+        text = f"Built on {title}, " + ("which you closed without merging" if below["state"] == "closed" else "which never got to main") + ", so its changes are in here too."
+        return text + (" Point it at main on GitHub before you merge it, or it won't get there." if pr["into"] in stacking.chain(result["base"]) else "")
+    target = "main" if below["state"] == "merged" else below["branch"]
+    text = f"Built on {title}, " + ("which is merged." if target == "main" else "so merge that one first.")
+    if pr["into"] != target and pr["into"] in stacking.chain(result["base"]):
+        text = f"Don't merge it yet: it still goes into the branch of a PR that is merged already. Autopilot points it at {'main' if target == 'main' else title} within minutes, unless it is off."
+    how = said and said["how"]
+    if how == "conflict":
+        text += " It conflicts with what changed there since. Queue a task that links this PR to solve it."
+    elif how == "failed":
+        text += f" Autopilot could not update it: {said['onto']}."
+    elif how == "updated" and when(said) >= when(result):  # a follow-up reports on what it found
+        text += " Autopilot has merged what changed there into it since, so the reported checks are from before that."
+    return text
+
+
+def where(repo, result):
+    """Where the work is, if the PR doesn't say it all."""
+    return stacked(repo, result) if result.get("pr") else f"On the branch {result['branch']}." if result.get("branch") else ""
+
+
+def cards(config, queued):
+    """What needs the owner, what was merged or closed lately, what became of each finished task: {task: merged, open or closed},
+    and the finished ones whose changes were sent: {task: its card}."""
+    root, states, refs, needs, recent = Path(config["root"]), {t["id"]: t["state"] for t in queued}, {}, [], []
+    became, sent, follow_ups = {}, {}, history.follow_ups()
+    states_of = {t["id"]: t for t in queued}
+    left = {e["session"] for e in store.events("leave")}  # the reports the owner has read and put away
+    stuck = {t["id"]: {"task": t["id"], "task_type": t.get("type", ""), "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
+             | ({"group": {m["id"]: "" for m in t["members"]}} if "members" in t else {})
+             for t in queued if t["state"].kind in look.STUCK}
+    for r in (stuck | history.last_results()).values():
+        report = sections(r)
+        told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch"), "type": r.get("task_type", ""),
+                "only_report": bool(r.get("only_report"))}
+        if "group" in r:
+            told |= {"group": True, "sections": group_sections(r, r), "changes": []}  # each task has its own
+        called_it = title(r)
+        only_report = r.get("only_report") and r["status"] == "done"  # nothing to merge, and no need to ask anyone
+        ended = r["status"] == "done" and ("merged" if only_report else outcome(root, refs, r))
+        if ended and r.get("of"):  # it is in its group's row
+            became[r["task"]] = ended
+            continue
+        if ended:
+            became[r["task"]] = ended
+            told["cards"] = decisions.cards_of(r)
+            follows = follow_ups.get(r["task"])
+            if follows and follows["over"] in (None, "failed"):
+                told["sent"] = about_sent(follows)
+            if r.get("came"):
+                told["came"] = {"text": say.came(r["came"]), "at": ms(when(r))}
+            if follows and not follows["over"]:
+                t = states_of.get(r["task"], {})
+                sent[r["task"]] = {"id": r["task"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "built": report["built"], **told,
+                                   "hindered": hindered(t.get("hindered"), t["state"].text) if t.get("hindered") else None}
+                continue
+        unread = only_report and r["session"] not in left
+        if ended in ("merged", "closed") and not unread:
+            left_work = r.get("pr") or r.get("branch")
+            recent.append({"id": r["task"], "built": report["built"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
+                           "how": "done" if only_report else "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
+        elif ended or r["task"] in stuck:
+            card = {"task": r["task"], "repo": r["repo"], "name": called_it, "title": called_it, "pr": r.get("pr"), **told}
+            if unread:
+                needs.append(card | {"kind": "To read", "text": report["built"]})
+                continue
+            needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
+            if told.get("cards"):
+                needs[-1] |= can_go_on(root / r["repo"], r)
+    # Merged or put away on this page: it may have finished long before.
+    later = {e["task"]: ms(when(e)) for e in store.events() if e["type"] in ("merge", "leave")}
+    recent = sorted(reversed(recent), key=lambda r: -max(r["at"], later.get(r["id"], 0)))  # of two in the same second, the later one first
+    kinds = ("Too fast", "Question", "Review", "To read", "Partly done", "Failed")
+    needs.sort(key=lambda n: kinds.index(n["kind"]))
+    return needs, recent[:RECENT], became, sent
+
+
+def about_sent(follows):
+    """What the page says of changes that were sent: what they are, and how the last run ended."""
+    last = follows["last"] or {}
+    return {"n": len(follows["changes"]), "changes": {str(c["decision"]): c["want"] for c in follows["changes"]}, "failed": follows["over"] == "failed",
+            "error": say.upper(last.get("error") or ""), "at": ms(when(last)) if last else None}
+
+
+def hindered(kind, text):
+    return {"kind": kind, "text": say.upper(text)}
+
+
+def can_go_on(repo, result):
+    """Whether the changes can go to the session of this open result: why not, or what reading it again costs."""
+    try:
+        why = follow_up.hindrance(repo, result)
+    except OSError:  # its repo is gone
+        why = None
+    if not why and not (store.FINISHED / f"{result['task']}.toml").exists():
+        why = "file", "its task file isn't with the finished ones any more"
+    return {"hindered": hindered(*why) if why else None, "reading": follow_up.reading(result["session"])}
+
+
+def need(kind, r, report, repo):
+    """What the card of a finished or stuck task says."""
+    if kind == look.Kind.DONE:
+        return {"kind": "Review", "text": report["built"], "hint": where(repo, r), "misfit": r.get("misfit", "")}
+    if kind == look.Kind.BLOCKED:
+        q = report["question"]
+        return {"kind": "Question", "text": q["why"], "recommend": q["recommend"], "pr": None, "stuck": True,
+                "hint": "Add your answer to the task and it runs again."} | ({"title": q["ask"]} if q["ask"] else {})
+    if kind == look.Kind.PARTIAL:
+        return {"kind": "Partly done", "text": report["built"], "stuck": True, "hint": where(repo, r)}
+    if kind == look.Kind.RUNAWAY:
+        return {"kind": "Too fast", "text": f"Autopilot stopped it, because {r['error']}. Nothing starts it again until you try again.",
+                "hint": where(repo, r), "stuck": True}
+    if kind == look.Kind.ORPHANED:
+        return {"kind": "Failed", "text": "Autopilot was stopped twice while it ran, so it may be what stops it. Nothing starts it again until you try again.",
+                "stuck": True}
+    return {"kind": "Failed", "text": f"It failed and has no attempts left. The last error: {r['error']}", "stuck": True}

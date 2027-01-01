@@ -45,7 +45,7 @@ function decisions(t) {
 const WORDS = {Done: 'green', Question: 'amber', 'Partly done': 'soft', 'Back in line': 'soft'}
 const commit = (t, sha) => t.pr ? outside(`commit-${sha}`, `${t.pr}/commits/${sha}`, 'link mono', sha.slice(0, 7)) : el('span', {className: 'mono'}, sha.slice(0, 7))
 function tasks(t) {
-  return (t.sections || []).map(s => section({...t, id: `${t.id ?? t.from}-${s.id}`, name: s.name}, 'dot', s.name, el('span', {className: WORDS[s.word] || 'red'}, s.word), [
+  return (t.sections || []).map(s => section({...t, id: `${t.id ?? t.from}-${s.id}`, name: s.name}, 'dot', s.name, [typeName(s.type) ? el('span', {className: 'soft'}, `${typeName(s.type)} \u00b7 `) : null, el('span', {className: WORDS[s.word] || 'red'}, s.word)], [
     s.built ? el('p', {}, s.built) : null,
     s.unmarked ? el('p', {className: 'small amber'}, 'It says it is done, but no commit on the branch is marked as this task\u2019s.') : null,
     s.ask ? el('p', {}, el('b', {className: 'amber'}, 'It asks: '), s.ask) : null,

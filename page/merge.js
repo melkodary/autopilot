@@ -66,7 +66,7 @@ const line = (colour, text, role) => text ? el('p', {className: `small ${colour}
 
 // What the result's type has to say before a merge. Only a merge approves research or a spec.
 export const typeLines = t => t.kind !== 'Review' ? [] : [line('amber', t.misfit ? `${t.misfit} Look at that before you merge.` : ''),
-  line('soft', [t, ...t.sections || []].some(x => x.type === 'research' || x.type === 'spec') ? 'Merging it means that you approve it.' : '')]
+  line('soft', [t, ...(t.sections || []).filter(s => s.word === 'Done' || s.word === 'Partly done')].some(x => x.type === 'research' || x.type === 'spec') ? 'Merging it means that you approve it.' : '')]
 
 // The buttons, and under them what GitHub says of the PR.
 export function mergeParts(t, openPr) {

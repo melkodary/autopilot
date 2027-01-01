@@ -10,8 +10,8 @@ export let trouble = '', unread = ''  // why the queue, or the settings, can't b
 export let updated = false  // the server is newer than the page that is open here
 let version = null, stale = true, loading = false, loads = 0, pressed = 0, latest = null
 
-// Every task that runs, the longest-running first.
-export const running = () => queue?.runs || []
+// Every task that runs, the longest-running first. An answer from before an update has only one of them.
+export const running = (q = queue) => q?.runs || (q?.running ? [q.running] : [])
 const ids = list => list.map(t => t.id).sort().join(' ')
 
 // Whether the queue that is being read may hold what the one shown here doesn't.
@@ -42,15 +42,12 @@ export async function look() {
   } catch {}  // load() says so when the page is gone
 }
 
-// The server from before an update names only one running task.
-const listed = q => ({...q, runs: q.runs || (q.running ? [q.running] : [])})
-
 // What git says takes a moment, and seconds on a busy Mac. Until then the page shows the queue as it was last worked out.
 async function readSaved(wanted) {
   try {
     const r = await read('/queue-saved'), saved = r.ok ? await r.json() : null
     if (!saved || !stale || dragging || !wanted()) return  // the newer one was faster, or it is from before the last change
-    queue = listed(saved)
+    queue = saved
     draw()
   } catch {}  // load() says so when the page is gone
 }
@@ -97,7 +94,7 @@ async function readNights() {
 async function readQueue(wanted) {
   const r = await read('/queue')
   if (!r.ok) throw new Error(await r.text())
-  const fresh = listed(await r.json())
+  const fresh = await r.json()
   while (dragging) await new Promise(done => setTimeout(done, 100))  // the drop needs the queue it began with
   if (!wanted()) return
   queue = fresh

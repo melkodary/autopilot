@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent / folder) for folder in ("core", "page")]
 import brake
+import history
 import store
 import tasks
 import worker
@@ -44,7 +45,7 @@ def always(what):
 
 
 def go_on():
-    store.go_on()
+    history.go_on()
     return {"ok": True}
 
 

@@ -116,8 +116,10 @@ const about = (t, state, next, by) => panel('wide body', facts([['State', state]
   ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
   ['Sources', t.sources?.length ? t.sources.map((s, i) => el('div', {className: 'mono'}, /^https?:/.test(s) ? outside(`source-${i}`, s, 'link', s) : s)) : null]]))
 const id = t => t.id ?? t.task
+// Whether this is what was opened: by a group's address, or by that of one of its tasks.
+const opened = (asked, t) => asked === id(t) || !!asked && queue.inside?.[asked] === id(t)
 const lead = (t, word, tone, ...more) => el('div', {className: 'wide stack'},
-  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led, typeName(t.type)].filter(Boolean).join(' \u00b7 ')), asking === id(t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : unasked === id(t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
+  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led, typeName(t.type)].filter(Boolean).join(' \u00b7 ')), opened(asking, t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : opened(unasked, t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
   title(t.name), ...more)
 const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : null
 // The runs of this task that the nights still hold, the latest first.

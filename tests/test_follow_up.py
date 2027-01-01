@@ -35,7 +35,7 @@ class Following(Watching):
         self.answers({1: "Now 1"}, [decision("New")])
 
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, decisions, merging, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, decisions, history, merging, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def report(self, **more):
@@ -67,7 +67,7 @@ class Following(Watching):
         return ran
 
     def last(self):
-        return self.ui("store.last_results()['t']")
+        return self.ui("history.last_results()['t']")
 
     def calls(self):
         return [json.loads(line) for line in (self.home / "calls").read_text().splitlines()]
@@ -203,7 +203,7 @@ class Sending(Following):
         self.use(5, five=87)
         self.assertIn("87% used", self.send(now=True))
         self.assertTrue(self.finished())  # nothing is left waiting that the owner didn't queue
-        self.assertEqual(self.ui("list(store.sent())"), [])
+        self.assertEqual(self.ui("list(history.sent())"), [])
         self.use(5, five=75)
         self.assertIsNone(self.send(now=True))
         self.until(lambda: len(self.ledger()) == 2, "the follow-up")
@@ -359,7 +359,7 @@ class Ending(Following):
         self.send()
         self.call("remove", "t")
         self.assertTrue(self.finished())
-        self.assertEqual((self.ui("list(store.sent())"), self.marks()), ([], {"1": "change", "3": "change"}))
+        self.assertEqual((self.ui("list(history.sent())"), self.marks()), ([], {"1": "change", "3": "change"}))
 
 
 class Hindered(Following):
@@ -373,7 +373,7 @@ class Hindered(Following):
         form = {"repo": "one", "name": "more", "task": "x", "sources": PR, "after": "", "model": "opus", "effort": "low",
                 "changes": {"task": "t", "session": self.session, "asked": {"1": "Mine", "3": "Third"}}}
         self.assertIsNone(self.ui(f"actions.add_task({form!r})"))
-        self.assertEqual((self.marks(), self.ui("list(store.sent())"), self.finished()), ({"1": "task", "3": "task"}, [], True))
+        self.assertEqual((self.marks(), self.ui("list(history.sent())"), self.finished()), ({"1": "task", "3": "task"}, [], True))
 
     def test_a_worktree_that_is_gone_is_made_again(self):
         def removed():

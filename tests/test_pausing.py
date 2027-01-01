@@ -63,7 +63,7 @@ class Pausing(Pauses):
         self.finish()
         self.ended("paused", "done")
         ledger = (self.home / "ledger.jsonl").read_text()
-        code = f"import sys; sys.path[:0] = {PATHS}; import store; print([r['status'] for c, r in store.runs()], store.left_behind())"
+        code = f"import sys; sys.path[:0] = {PATHS}; import history; print([r.result['status'] for r in history.runs()], history.left_behind())"
         self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "['paused', 'done'] []", ledger)
         first, again = self.ledger("claim")
         self.assertEqual((first["session"], first["branch"]), (again["session"], again["branch"]))
@@ -436,7 +436,7 @@ class GoingOn(Pauses):
         def stopped(*statuses):
             log = [{"type": "on", "at": "2026-01-01T00:00:00+00:00"}, *({"type": "result", "status": s, "session": s, "task": "t"} for s in statuses)]
             (self.home / "ledger.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log))
-            return self.ui("data.store.stopped_itself()")
+            return self.ui("data.history.stopped_itself()")
         self.assertIsNone(stopped("paused", "paused", "paused"))
         self.assertIsNone(stopped("failed", "paused"))
         self.assertIn("failed", stopped("failed", "paused", "failed"))

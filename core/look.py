@@ -8,6 +8,7 @@ import follow_up
 import github
 import groups
 import shell
+import history
 import store
 import taskfile
 
@@ -62,12 +63,12 @@ class Look:
 
     def __init__(self, config):
         self.root, self.limits = Path(config["root"]), config["limits"]
-        self.tasks, self.now = taskfile.load_tasks(config), {c["task"] for c in store.running(config)}
-        self.claims, self.results, self.last = store.events("claim"), store.events("result"), store.last_results()
+        self.tasks, self.now = taskfile.load_tasks(config), {c["task"] for c in history.running(config)}
+        self.claims, self.results, self.last = store.events("claim"), store.events("result"), history.last_results()
         self.retries = Counter(r["task"] for r in store.events("retry"))
-        ended = {c["session"]: r for c, r in store.runs()}  # how each session's latest run ended, or None
-        self.excused = {s for s, r in ended.items() if r and r["status"] in store.FREE}
-        self.paused, self.sent = store.paused(), store.sent()
+        ended = {r.claim["session"]: r.result for r in history.runs()}  # how each session's latest run ended, or None
+        self.excused = {s for s, r in ended.items() if r and r["status"] in history.FREE}
+        self.paused, self.sent = history.paused(), history.sent()
         self.reviews = {}  # {session: merged, open or closed}
         self.refs, self.open_results = {}, {}  # by repo: its main or why that can't be read, and {task: its open PR}
         usable = [t for t in self.tasks if not t["problem"]]
@@ -174,14 +175,14 @@ class Look:
     def add_attempts(self, t, ref):
         """The branches that hold earlier work, and which attempt is next. Returns how many this version had."""
         mine = [c for c in self.claims if c["task"] == t["id"]]
-        left = dict.fromkeys(store.branches(t["id"]))
+        left = dict.fromkeys(history.branches(t["id"]))
         repo = self.root / t["repo"]
         if "members" not in t:
             left |= dict.fromkeys(self.from_groups(t, repo, ref))
         else:  # and what its tasks left before they were grouped
             t["own"] = {}
             for m in t["members"]:
-                for branch in [*store.branches(m["id"]), *self.from_groups(dict(m), repo, ref)]:
+                for branch in [*history.branches(m["id"]), *self.from_groups(dict(m), repo, ref)]:
                     left[branch] = None
                     t["own"].setdefault(branch, {})[m["id"]] = None
         t["earlier"] = [b for b in left if shell.git(repo, "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]

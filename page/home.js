@@ -29,6 +29,6 @@ function next({next: list, paused, waiting, ...rest}, wide) {
 
 export function home() {
   const q = queue && rows(queue)
-  return {main: [title('Everything in brief', 'sr'), ...(q ? [runningPanel(), needs(q.needs), next(q, !q.needs.length)] : trouble ? [] : [blank()])],
+  return {main: [title('Everything in brief', 'sr'), ...(q ? [runningPanel(q.running), needs(q.needs), next(q, !q.needs.length)] : trouble ? [] : [blank()])],
     side: [roomPanel(), nightsList(), doneTile()]}
 }

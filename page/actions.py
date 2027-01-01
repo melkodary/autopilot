@@ -12,10 +12,12 @@ import decisions
 import look
 import merging
 import say
+import history
 import store
 import taskfile
 import tasks
-from data import about, answers, choices, editable, marks, stamp
+from data import answers, choices, marks
+from queued import about, editable, stamp
 
 
 def open_task(task_id):
@@ -95,13 +97,13 @@ def set_order(names):
 def run_now(task_id):
     """Starts the task next to whatever runs, in a process of its own, which outlives this page. Returns once it has started."""
     config = store.load_config()
-    if now := store.running_one(config, task_id):  # the tab showed what was before
+    if now := history.running_task(config, task_id):  # the tab showed what was before
         return f"{say.quoted([now])} runs already."
     with tempfile.TemporaryFile("w+") as said:
         started = subprocess.Popen([sys.executable, store.ROOT / "autopilot.py", "run", "--", task_id], start_new_session=True,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=said)
         while started.poll() is None:
-            if (now := store.running_one(config, task_id)) and now.get("pid") == started.pid:  # else another press was first
+            if (now := history.running_task(config, task_id)) and now.get("pid") == started.pid:  # else another press was first
                 break
             time.sleep(0.2)
         answers["/queue"].forget()
@@ -129,7 +131,7 @@ def send(sent):
         return problem
     if not sent["now"] or not (problem := run_now(task)):
         return None
-    follows = store.sent().get(task)
+    follows = history.sent().get(task)
     if follows and not follows["began"]:  # nothing came of it, so nothing is left waiting that the owner didn't queue
         change(decisions.take_back, task=task)
     return problem
@@ -148,7 +150,7 @@ def merge(sent):
 
 def leave(task_id):
     """Puts away a result that is only a report, once the owner has read it."""
-    result = store.last_results().get(task_id)
+    result = history.last_results().get(task_id)
     if not result or not result.get("only_report"):
         return "There is no report of that task to put away."
     if not any(e["session"] == result["session"] for e in store.events("leave")):
@@ -165,7 +167,7 @@ def press(button, *args):
 
 def pause(task_id, yes):
     """Asks this running task to pause until the owner runs it again, or takes that back."""
-    now = store.running_one(store.load_config(), task_id)
+    now = history.running_task(store.load_config(), task_id)
     answers["/queue"].forget()
     if not now:
         return "That task isn't running any more."

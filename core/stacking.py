@@ -10,6 +10,7 @@ from pathlib import Path
 import github
 import say
 import shell
+import history
 import store
 import taskfile
 
@@ -22,7 +23,7 @@ def prs_of(repo, names, sources, branches):
     GitHub has for its branches. One that it opened in this run, or before it was paused, isn't in the ledger. `names` is
     the task, and for a group also those in it: it goes on with what each of them left."""
     links = [m[0] for s in sources if (m := github.PR_URL.match(s))]
-    last = store.last_results()
+    last = history.last_results()
     links += [*(last.get(name, {}).get("pr") for name in names), *(github.find_pr(repo, b) for b in dict.fromkeys(branches))]
     return {link.lower() for link in links if link}
 
@@ -33,8 +34,8 @@ def at_work(config):
         return [claim["task"], *claim.get("group", {})]
 
     def branches(repo, claim):
-        return [github.own_branch(repo, claim["branch"]), *(b for name in names(claim) for b in store.branches(name) if b != claim["branch"])]
-    now = store.unfinished(config)
+        return [github.own_branch(repo, claim["branch"]), *(b for name in names(claim) for b in history.branches(name) if b != claim["branch"])]
+    now = history.unfinished(config)
     sources = {t["id"]: t.get("sources", []) for t in taskfile.load_tasks(config)} if now else {}
     return [(c, prs_of(repo, names(c), sources.get(c["task"], []), branches(repo, c)))
             for c in now for repo in [Path(config["root"]) / c["repo"]]]
@@ -54,7 +55,7 @@ def same_pr(config, task):
 def taken(result, others):
     """Whether a worker is at this PR, or will go on with it: a push would come between what it commits and pushes."""
     task = result.get("of") or result["task"]  # changes are sent to a group, not to the tasks it did
-    sent = store.sent().get(task)  # paused or cut off, with work that isn't pushed yet
+    sent = history.sent().get(task)  # paused or cut off, with work that isn't pushed yet
     return bool(sent and sent["began"]) or any(c["task"] == task or result["pr"].lower() in prs for c, prs in others)
 
 
@@ -62,7 +63,7 @@ def catch_up(config):
     """Brings what changed below into each open PR that is stacked. Lowest first, so it goes all the way up."""
     root = Path(config["root"])
     todo, seen = [], set()
-    for r in store.last_results().values():  # the tasks of a group share a PR, which is updated once
+    for r in history.last_results().values():  # the tasks of a group share a PR, which is updated once
         if r.get("base") and r.get("pr") and r["status"] in ("done", "partial") and r["session"] not in over and r["pr"] not in seen \
                 and r["pr"] != r["base"]["pr"]:  # else it worked on the PR below itself
             todo.append(r)

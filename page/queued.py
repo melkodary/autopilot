@@ -1,0 +1,113 @@
+"""The queue as the page shows it, and what its form needs: what can be chosen, and the tasks that can be edited."""
+import hashlib
+from datetime import datetime
+
+import github
+import groups
+import history
+import look
+import say
+import store
+import taskfile
+import tasks
+from cards import cards
+from common import basics, called, led, ms, name, title, when
+
+
+def queue():
+    """The queue as autopilot knows it. It never asks GitHub: data.check() does, when a task is opened."""
+    with github.reading(shown=True):
+        return read_queue()
+
+
+def saved_queue():
+    """The same without git, so at once. The page shows it until queue() is there."""
+    with github.reading(shown=True, saved=True):
+        return read_queue()
+
+
+def read_queue():
+    config = store.load_config()
+    queued, claims = look.look(config), history.running(config)
+    at_work = {c["task"] for c in claims} | {t["id"] for t in queued if t["state"].kind == look.Kind.RUNNING}  # one may have started or ended in between
+    needs, recent, became, sent = cards(config, queued)
+    ready = [t for t in queued if t["state"].kind == look.Kind.READY and t["id"] not in at_work]
+    paused = history.first_paused(t for t in queued if t.get("paused") and t["id"] not in at_work)
+    tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
+    waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in (*look.STUCK, look.Kind.GROUPED) and t["id"] not in at_work]
+
+    def why(t):
+        text = t["state"].text
+        for id in t.get("after", []):
+            text = text.replace(f"waits for {id}", f"waits for {called(config, id)}")
+        return say.upper(text)
+
+    last = history.last_results()
+
+    def called_task(t):
+        if "members" in t:
+            return say.group_title([m["id"] for m in t["members"]], t["repo"] or "")
+        done = last.get(t["id"], {})  # a group that is done has no tasks in the queue any more
+        return title(done) if "group" in done else name(t["id"], t["repo"] or "")
+
+    def of_group(t):
+        """What the page shows of a group's tasks, and what to know before it runs."""
+        if "members" not in t:
+            return {}
+        return {"group": [{"id": m["id"], "name": name(m["id"], t["repo"] or ""), "type": m.get("type", ""), **about(config, m)} for m in t["members"]],
+                "warnings": [] if t["problem"] else groups.warnings(t, lambda id: called(config, id))}
+
+    def item(t, note=""):
+        return {"id": t["id"], **basics(t["id"], t["repo"], t.get("round"), called_task(t)), **of_group(t), "note": note, "type": t.get("type", ""), **about(config, t),
+                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able"))}
+
+    def doing(claim):
+        t = next((t for t in queued if t["id"] == claim["task"]), None)
+        asked = store.asked(claim["session"]).exists()
+        called_it = called_task(t) if t else title(claim)
+        return {"id": claim["task"], "session": claim["session"], **basics(claim["task"], claim["repo"], t and t.get("round"), called_it), "of": called_it,
+                "type": t.get("type", "") if t else claim.get("task_type", ""),  # the file's, or the claim's if the file is gone
+                **(about(config, t) | of_group(t) if t else {}), "from": ms(when(claim)),
+                "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
+
+    runs = [doing(c) for c in claims]
+    # Where a task that is done as part of a group is shown.
+    inside = {task: r["of"] for task, r in last.items() if r.get("of") and r["status"] == "done"}
+    return {"form": form(config, queued, needs), "inside": inside | {t["id"]: t["in_group"] for t in queued if t.get("in_group")},
+            "edit": editable(config, [t for t in queued if t not in paused and not t.get("round") and t["id"] not in at_work
+                                      and "group" not in t and not t.get("in_group")]),
+            "needs": needs, "runs": runs, "running": runs[0] if runs else None,  # `running` is for tabs that were open before an update
+            "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
+            "recent": recent, "became": became, "sent": sent, "fable_next": any(groups.uses_fable(t) for t in tonight),
+            "tonight": [item(t, "You sent these. They go before new tasks" if t.get("round") else "") for t in tonight],
+            "waiting": [item(t, why(t)) for t in waiting]}
+
+
+def about(config, t):
+    """What the page shows of a task as it was written."""
+    return {"type": t["type"], "led": led(t), "task": t["instruction"], "sources": t["sources"],
+            "after": [called(config, id) for id in t["after"]], "stack": t["stack"]} if not t["problem"] else {}
+
+
+def form(config, queued, needs):
+    """What can be chosen for a new task."""
+    # What it can wait for: one still in the queue, or one waiting for its merge.
+    earlier = {t["id"]: t["repo"] for t in queued if not t["problem"] and "group" not in t} | {n["task"]: n["repo"] for n in needs if not n.get("group")}
+    # The tasks of a group can be waited for, not the group.
+    earlier |= {s["id"]: n["repo"] for n in needs for s in n.get("sections", []) if s["word"] in (say.label("done"), say.label("partial"))}
+    return {"repos": [r["name"] for r in config["repos"]], "efforts": taskfile.EFFORTS, "chosen": config["orchestrator"],
+            "models": taskfile.models(config), "stack": config["features"]["stack_by_default"],
+            "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}", "repo": repo} for i, repo in earlier.items()]}
+
+
+def editable(config, queued):
+    """{task: what the form shows of it}"""
+    repos = {r["name"] for r in config["repos"]}
+    return {t["id"]: {"name": name(t["id"], t["repo"]), "type": t["type"], "task": t["instruction"], "sources": "\n".join(t["sources"]),
+                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
+                      "repo": t["repo"], "stack": t["stack"]}
+            for t in queued if t["repo"] in repos}
+
+
+def stamp(text):
+    return hashlib.sha1(text.encode()).hexdigest()
