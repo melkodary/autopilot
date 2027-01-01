@@ -4,8 +4,7 @@
 browser: "Step 2" in its yellow bar is this spec. Press "Adopt" on "Export the orders as CSV" to see what follows. Everything in it is
 invented. Where the two differ, this spec is right.
 
-[The list of sessions](2027-01-01-sessions-design.md) has to be merged first. [PR 50](https://github.com/melkodary/autopilot/pull/50), which is
-open and adds `core/transcript.py`, should be too: this reads transcripts with it.
+It builds on [the list of sessions](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-sessions-design.md), which is merged, and reads transcripts with `core/transcript.py`.
 
 In the owner's words, this step "does more work by pulling its records or transcripts from the brake.py (maybe brake.py files needs to be broken
 up to share some functionality)". An adopted session gets a place beside the workers' tasks: what it cost, its subagents, its branch and its PRs, with "Merge".
@@ -22,7 +21,7 @@ up to share some functionality)". An adopted session gets a place beside the wor
 To queue it, once this is approved and on `main`, for `python3 autopilot.py`:
 
 ```
-add --repo autopilot --id autopilot-adopt --type build --source docs/specs/2027-01-01-adopt-design.md --model opus --effort medium --task "Build it" --after autopilot-sessions
+add --repo autopilot --id autopilot-adopt --type build --source docs/specs/2027-01-01-adopt-design.md --model opus --effort medium --task "Build it"
 ```
 
 ## Assumed, for you to check
@@ -60,7 +59,7 @@ Riskiest first.
 ### What an adopted row shows
 
 - **One line under the name**: the branch, the subagents, the cost and the PR, such as "orders-csv · 2 subagents · about $14.20 · PR 41 open".
-- **Unfolded**: a row for each PR, what it can do, "Open" to its own screen at `#queue/<task>`, and "Put away".
+- **Unfolded**: a row for each PR, what it can do, "Open" to its own screen at `/queue/<task>`, and "Put away".
 - **Its own screen** has the same as the unfolded row, with its name as the title. Once it is over, that address says "That task isn't in the queue any more", as for any other.
 - **The cost** is for the whole session, from before it was adopted too, at API prices.
 - **The branch** is the one that is open in the session's folder now, while the session is open. Once it is closed, or the folder is gone, it is the last one in the
@@ -123,8 +122,6 @@ reason in words:
 - **The nights**: once it is over, it is on that day, in a panel "Your own sessions" under "What ran". The row has how it ended, its name, repo, subagents,
   cost and links to its PRs. It isn't in the headline, the strip, the marks in the menu or "worked 1 h 15 min". A day with nothing else is listed too, and says "Nothing ran". One
   that you put away without a PR isn't shown, so a wrong press leaves no trace.
-- **The statistics**, which [aren't built](2027-01-01-statistics-design.md): none of their figures count it. One line under them says "Not counted: 3 adopted sessions, about
-  $31". A session that was adopted twice counts once. Whichever of the two is built last adds this.
 
 ## How it is built
 
@@ -170,8 +167,8 @@ reason in words:
   the same answers as today.
 - **GitHub is asked as little as now.** The page shows each PR as it was last seen. `/check?task=` asks about an adopted task when its row is unfolded or its screen opened. A PR nobody has looked at yet says "PR 41", without a state.
 - **Merging**: `merging.about()` and `merge()` take the PR from a worker's result. They get a way to be given an adopted task and the number of one of its PRs, which has to be in its list. The
-  rest stays: the same checks, the question, the commit that was shown, and pulling `main`. For an adopted one the answer never has `conflict`, which is what brings up "Resolve conflicts". `merge.js` keeps
-  what it knows by task, so there it has to go by task and PR.
+  rest stays: the same checks, the question, the commit that was shown, and pulling `main`. For an adopted one the answer never has `conflict`, which is what brings up "Resolve conflicts". The page keeps
+  what it knows of a PR by task (`prKey` in `page/src/api/queries.ts`), so there it has to go by task and PR.
 - **`/adopt` and `/put-away`** are new in `page/actions.py`, and only the page can do them, like merging. `/adopt` takes a session's ID, which has to be in the kept list and marked "Yours". Adopting, putting away and the
   look of `watch` are in two programs, so each goes through `store.alone`, and looks inside it whether that is still to be done.
 - **`docs/how-it-works.md`** gets a section on adopting, the lines in the ledger and the new files. Today it says that of your sessions only times are read. Of an adopted one it is also token counts, the
@@ -206,10 +203,10 @@ reason in words:
 - [ ] Given "Put away" pressed while `watch` ends the same task, then there is one result line.
 - [ ] Given a copied session that was adopted first and its original after it, then the page and a `watch` that just started give the same cost for each.
 - [ ] The tests in `tests/test_brake.py` pass without a change to what they expect.
-- [ ] `tests/shots.py '#sessions' '#queue' '#nights'`: as in the mockup. What you unfolded, the focus and the scroll position stay when the page refreshes. By hand, with `--stay`: all of it by keyboard only.
+- [ ] `tests/shots.py /sessions /queue /nights`: as in the mockup. What you unfolded, the focus and the scroll position stay when the page refreshes. By hand, with `--stay`: all of it by keyboard only.
 - [ ] By hand, on this Mac, with a temporary `AUTOPILOT_HOME`: adopt a throwaway session in a terminal, close it, resume it, and use `/clear`. The page says what this spec says each time.
 
-**Verify with:** `python3 tests/test_autopilot.py Adopting`, a new group, with `Braking Watching Starting Merging Page`. Then `python3 tests/shots.py '#sessions' '#queue' '#nights'`, and the full run in CI.
+**Verify with:** `python3 tests/test_autopilot.py Adopting`, a new group, with `Braking Watching Starting Merging Page`. Then `python3 tests/shots.py /sessions /queue /nights`, and the full run in CI.
 
 ## Later: follow-up in an adopted session
 
@@ -221,7 +218,7 @@ Sending changes, or a conflict, to a session that autopilot didn't start. Not pa
 2. **The worker's rules, in a session that began without them.** The hook that keeps a worker from merging and the permission mode are given at each start, so they would hold. The [brief](../../agents/worker.md)
    was never read, so the message has to bring it along, and the form of the report. What you told the session earlier, such as "push to main", is still in it. Only the hook stops that.
 3. **From then on the copy is a worker**, with a claim of its own: for the brake, for whether you are there, and for the limits. The adopted session stays yours.
-4. **A trial on throwaway sessions first**, as the [session view](2026-12-31-session-view-design.md#opening-it-in-claude-code) did: whether a copy starts in another folder than the session's, whether the hook refuses a push to `main` in
+4. **A trial on throwaway sessions first**, as the [session view](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2026-12-31-session-view-design.md#opening-it-in-claude-code) did: whether a copy starts in another folder than the session's, whether the hook refuses a push to `main` in
    it, whether it can pause and go on, and what happens while the session itself is open. That spec found already that one session opened twice writes to one file in two branches, and that a paused one then can't go on.
 
 It is about as much work as this step, and the riskier one. Until then, you can queue a PR review that links the PR.
@@ -250,10 +247,10 @@ On 1 January 2027, with Claude Code 2.1.358. Of the sessions, only times, token 
 | PRs in those ten sessions | Two had made any: one 2 and one 4. Each of the 6 was in a `pr-link` line, and no other PR was |
 | The branches in the session's file | The one with 4 PRs named only 1 branch. So the file's branches don't find them |
 | Claude Code's own total against the counting | In the 3 sessions that had one, $11.00 to $14.69, $10.08 to $6.13 and $2.16 to $1.14. The first was written before the session went on. Why the others are higher wasn't looked into. A total that goes on after `/clear` would explain it |
-| Resuming, `/clear`, `/exit` and a hard kill | In [the list's spec](2027-01-01-sessions-design.md#what-was-tried) |
+| Resuming, `/clear`, `/exit` and a hard kill | In [the list's spec](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-sessions-design.md#what-was-tried) |
 
 ## Not certain
 
 - **`pr-link` lines aren't documented**, and a transcript's form "changes between versions". Without them the PR of the branch is still found.
 - **Six PRs in two sessions** are few to say that only PRs the session made are noted.
-- **That Claude Code's total goes on after `/clear`** is a guess from the numbers. The spec doesn't depend on it: counting is right either way, apart from the prices that the [statistics spec](2027-01-01-statistics-design.md#what-was-tried) found out of date.
+- **That Claude Code's total goes on after `/clear`** is a guess from the numbers. The spec doesn't depend on it: counting is right either way, apart from the prices that the [statistics spec](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-statistics-design.md#what-was-tried) found out of date.

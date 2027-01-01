@@ -29,17 +29,17 @@ command. There you change a ready-made task by editing its file. This adds a scr
 
 ### The list
 
-"Ready-made" in the menu opens it, right after "Queue", and so does "Change them" on the overview's panel. It is at `#ready`, and its forms mark
+"Ready-made" in the menu opens it, right after "Queue", and so does "Change them" on the overview's panel. It is at `/ready`, and its forms mark
 that entry too. The repo is chosen in its head, and is the same choice as on the overview. Each row has the name, the type, what you get, the model and effort, when it last ran, and:
 
 - **"Queue"**, or where it is now, as on the overview. The line after a press is the same one, with "Undo".
 - **"Adjust first"**, which opens "Add a task" with everything filled in, for this one time. What comes out is an ordinary task without `ready_made`, so "Last
   ran" doesn't count it. If another filled-in task is being written there, the page asks which to keep, as it does today. It has an address of its own, not one under
-  `#add/<id>`, which is for changes to a task.
-- **Edit**, at `#ready/<name>`.
+  `/add/<id>`, which is for changes to a task.
+- **Edit**, at `/ready/<name>`.
 - **Remove**, which asks first. Tasks that are queued already keep the text they got.
 
-Under the list are **"New ready-made task"**, at `#ready/new`, and **"Put back 2 examples you removed"**, only when you removed some. They come back as you left them.
+Under the list are **"New ready-made task"**, at `/ready/new`, and **"Put back 2 examples you removed"**, only when you removed some. They come back as you left them.
 With all of them removed, the overview's panel says so and keeps "Change them", as in the mockup.
 A file that can't be used has a row with the reason and "Open the file".
 
@@ -60,14 +60,14 @@ A file that can't be used has a row with the reason and "Open the file".
   it back or have one of your own by that name.
 - **Putting back** a copy that equals the example deletes the copy, so the example goes on following updates.
 - **Whether a file changed meanwhile** is told by `stamp()`, as in `edit_task()`.
-- **The menu** is in `page/menu.js`: a place `ready`, with a new icon that isn't the one of the type `custom`. Without the list in `/queue`, as from an older server, it isn't there.
+- **The menu** is in `page/src/shell/Menu.tsx`: a place `ready`, with a new icon that isn't the one of the type `custom`. Without the list in `/queue`, as from an older server, it isn't there.
 - **`docs/how-it-works.md`** gets the screen and `removed/`.
 
 ## Acceptance checks
 
 With the tests' stand-ins and a temporary `AUTOPILOT_HOME`:
 
-- [ ] Given the menu, then "Ready-made" is between "Queue" and "Ideas", and is marked at `#ready`, `#ready/new` and `#ready/doc-survey`.
+- [ ] Given the menu, then "Ready-made" is between "Queue" and "Ideas", and is marked at `/ready`, `/ready/new` and `/ready/doc-survey`.
 - [ ] Given an example that you edit and save, then `local/ready-made/` has only that one, the file in the repo is as it was, and a press queues your text.
 - [ ] Given "Doc survey" with a new name, then its file is still `doc-survey.toml`, and "Last ran" is as before.
 - [ ] Given a new one called "New" and a second "Doc survey", then their files are `new-2.toml` and `doc-survey-2.toml`.
@@ -86,7 +86,7 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`:
 - [ ] Each of these screens and states of the mockup, as `tests/shots.py` takes it: nothing sticks out, and nothing is told by colour alone. A refresh moves neither the
       focus nor what is typed.
 
-**Verify with:** `python3 tests/test_autopilot.py ReadyMade Rules` and the changed tests in `Page` by name. Then `python3 tests/shots.py '#ready' '#ready/new' '#ready/doc-survey' '#add'`, and the full
+**Verify with:** `python3 tests/test_autopilot.py ReadyMade Rules` and the changed tests in `Page` by name. Then `python3 tests/shots.py /ready /ready/new /ready/doc-survey /add`, and the full
 run in CI. Check the presses, the focus and the keyboard with `--js`.
 
 ## Out of scope
