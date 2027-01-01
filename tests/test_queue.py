@@ -19,6 +19,7 @@ class Queue(Base):
         self.assertIn("--model fable --effort max", args)
         guard = re.search(r"python3 '(.+?)'", args)[1]
         self.assertTrue(Path(guard).samefile(ROOT / "agents" / "guard.py"))
+        self.assertIn('"disableAllHooks": false', args)  # or a repo's own settings could switch the guard off
         brief = (self.home / "brief").read_text()
         self.assertIn('Phase "2" only – ✓', brief)
         self.assertIn("Its sources:\n- `docs/a.md`", brief)

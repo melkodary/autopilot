@@ -406,6 +406,11 @@ print(got, len(made), slow.get())"""
         # One that failed is tried again later, though nothing changed: the Mac may just have been busy.
         self.assertEqual(python("c = restart.Changes(); c.started = 'old'; restart.loads = lambda: False; print(c.ready()); restart.loads = lambda: True; "
                                 "print(c.ready()); restart.AGAIN = -1; print(c.ready())"), ["False", "False", "True"])
+        other = self.dir / "other"  # the page may be started from any folder, which may hold anything
+        other.mkdir()
+        (other / "argparse.py").write_text(f"open({str(self.dir / 'ran')!r}, 'w')")
+        self.assertEqual(python(f"import os; os.chdir({str(other)!r}); print(restart.loads())"), ["True"])
+        self.assertFalse((self.dir / "ran").exists())
         (copy / "page/ui.py").write_text("def half(")
         self.assertEqual(python("print(restart.loads())"), ["False"])
 
@@ -438,13 +443,17 @@ print(got, len(made), slow.get())"""
             self.assertEqual(get(path)[0], 404, path)
         self.assertEqual(len(json.loads(get("/queue")[1])["tonight"]), 1)
         self.assertEqual(get("/nights", Host="evil.example")[0], 403)
+        for site, path, code in (("cross-site", "/queue", 403), ("same-site", "/check?task=t", 403), ("same-origin", "/queue", 200), ("cross-site", "/", 200)):
+            self.assertEqual(get(path, **{"Sec-Fetch-Site": site})[0], code, (site, path))
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as r:
+            self.assertEqual((r.headers["X-Frame-Options"], r.headers["Content-Security-Policy"]), ("DENY", "frame-ancestors 'none'"))
 
         def retry(task, **headers):
             return post("/retry", {"task": task}, **headers)
 
         def post(path, body, **headers):
             request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body).encode(),
-                                             {"Content-Type": "application/json"} | headers)
+                                             {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"} | headers)
             try:
                 with urllib.request.urlopen(request) as r:
                     said.append(r.read().decode())
@@ -461,11 +470,11 @@ print(got, len(made), slow.get())"""
         self.assertEqual(json.loads(get("/queue")[1])["needs"], [])  # not the answer from before
         form = {"repo": "two", "name": "new", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low"}
         for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form)):
-            self.assertEqual(post(path, body, Origin="http://evil.example"), 403)
+            for other in ("http://evil.example", "null", f"http://localhost:{port}", f"https://127.0.0.1:{port}", ""):  # "" is a worker's `curl`
+                self.assertEqual(post(path, body, Origin=other), 403)
             self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
         sent = {"task": "t", "head": "x", "failed": False}
-        page = f"http://127.0.0.1:{port}"
-        self.assertEqual([post("/merge", sent), post("/merge", sent, Origin="http://evil.example"), post("/merge", sent, Origin=page)], [403, 403, 409])
+        self.assertEqual([post("/merge", sent, Origin=""), post("/merge", sent, Origin="http://evil.example"), post("/merge", sent)], [403, 403, 409])
         self.assertFalse(json.loads(get("/pr?task=t")[1])["can"])
         self.assertEqual(set(self.states()), {"t"})
         self.assertEqual((post("/settings", {"limits.worker_hours": 99}), post("/settings", {"limits.worker_hours": 3})), (409, 200))
@@ -475,3 +484,32 @@ print(got, len(made), slow.get())"""
         self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"t", "two-new"})
         self.assertEqual(post("/remove", {"task": "t"}), 200)
         self.assertEqual({t["id"] for t in json.loads(get("/queue")[1])["tonight"]}, {"two-new"})
+
+    def test_other_users_of_this_mac_are_refused(self):
+        code = f"""import os, sys; sys.path[:0] = {PATHS}; import socket, peer
+with socket.create_server(("127.0.0.1", 0)) as s, socket.create_connection(s.getsockname()) as c:
+    ours, theirs = s.getsockname()[1], c.getsockname()[1]
+    print(peer.is_mine(theirs, ours), peer.is_mine(theirs, ours, os.getuid() + 1), peer.is_mine(theirs, ours + 1))
+    peer.HERE = socket.inet_aton("127.0.0.2")  # the same ports, but not on this address
+    print(peer.is_mine(theirs, ours))"""
+        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split(), ["True", "False", "False", "False"])
+        code = f"""import sys; sys.path[:0] = {PATHS}; import io, peer, ui
+class Asked(ui.Page):
+    def __init__(self):
+        self.path, self.client_address, self.headers = "/", ("127.0.0.1", 1), {{"Host": "localhost:8787"}}
+        self.server = type("Server", (), {{"server_port": 8787}})
+    def log_error(self, *said):
+        pass
+def unknown(*args):
+    raise OSError
+for peer.is_mine in (lambda *a: True, lambda *a: False, unknown):
+    print(Asked().local())
+peer.is_mine, asked = lambda *a: True, Asked()
+asked.client_address = ("192.0.2.1", 1)
+print(asked.local())"""
+        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split(), ["True", "False", "False", "False"])
+
+    def test_other_users_of_this_mac_cannot_read_its_files(self):
+        self.home.chmod(0o755)
+        self.add("t")
+        self.assertEqual(self.home.stat().st_mode & 0o777, 0o700)

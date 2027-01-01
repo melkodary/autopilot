@@ -210,7 +210,9 @@ def launch(kind, hours, pause):
            "--resume" if kind.resumes else "--session-id", kind.session, "--name", f"autopilot: {task['id']}",
            *([] if kind.resumes else ["--worktree", kind.tree.name]),  # a resumed session goes back to its own
            "--permission-mode", "auto", "--permission-prompts", "none",
-           "--settings", worker_settings(kind.session), "--strict-mcp-config"]
+           "--settings", worker_settings(kind.session), "--strict-mcp-config",
+           # Claude Code takes up the hooks of whatever is checked out, and runs them.
+           *(["--setting-sources", "user"] if kind.foreign else [])]
     try:
         p = subprocess.Popen(cmd, cwd=kind.repo, env=shell.clean_env(), text=True, start_new_session=True,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

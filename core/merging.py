@@ -13,7 +13,7 @@ import stacking
 import history
 import store
 
-SEEN = "number,url,state,isDraft,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup"
+SEEN = "number,url,state,isDraft,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,isCrossRepository"
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 ORIGIN = "refs/remotes/origin/main"
 SAME = "Nothing in your checkout changed."
@@ -93,6 +93,9 @@ def about(config, task):
         return no(f"A rule of the repo on GitHub blocks it. {text}", again=True)
     if state == "UNSTABLE" and how in ("none", "passed"):  # two runs with one name look like one that ran again
         how, text = "failed", "GitHub says that a check failed or is still running."
+    if pr["isCrossRepository"]:  # the worker only said that this is its PR
+        text += " It comes from a fork, so somebody else wrote it. Read it before you merge."
+        how = "running" if how in ("none", "passed") else how  # not in green
     if "group" in result and home["viewerDefaultMergeMethod"] == "SQUASH":
         text += " Its tasks become one commit on main, so you can\u2019t take one of them back on its own after that."
     return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed",

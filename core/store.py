@@ -44,6 +44,15 @@ def write_whole(path, text):
     draft.replace(path)
 
 
+def keep_private():
+    """Other users of this Mac may not read what is in `local/`, such as the names of private repos."""
+    try:
+        if LOCAL.stat().st_mode & 0o077:
+            LOCAL.chmod(0o700)
+    except OSError:  # there is none yet, or it isn't the owner's
+        pass
+
+
 def refuse_in_worktree():
     if (ROOT / ".git").is_file():
         raise Refused("this is a worktree, which may be removed. Do this from the main checkout")
