@@ -6,10 +6,14 @@ from concurrent.futures import Future
 from contextlib import contextmanager
 
 import shell
+import store
 
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 AT_ONCE = 8  # questions to GitHub at the same time
-merged = {}  # {(repo, pr): what GitHub said of it}. That stays as it is, so nobody has to ask again
+# {the link of a merged PR: what GitHub said of it}. That stays as it is, so nobody has to ask again. It is kept on disk
+# because a PR that can't be read counts as open: after a restart, a bad connection would bring all of them back.
+MERGED = store.LOCAL / "merged.json"
+writing = threading.Lock()
 here = threading.local()  # the reading that this thread is in
 
 
@@ -56,9 +60,10 @@ def ask_ahead(mains, results):
     """Begins to read the main of these repos, and the PRs of these results with those below them: [(repo, result)]."""
     for repo in mains:
         begin(ask_main, repo)
+    merged = known()
     for repo, r in results:
         while r:
-            if r.get("pr") and (repo, r["pr"]) not in merged:
+            if r.get("pr") and r["pr"] not in merged:
                 begin(ask_pr, repo, r["pr"])
             r = r.get("base")
 
@@ -92,7 +97,19 @@ def is_on(repo, ref, commit):
 def pr_view(repo, pr):
     """{state, branch, into, commit, at, fork}: the branch it is on and the one it goes into, its merge commit and
     when it was merged. None if it can't be read."""
-    return merged.get((repo, pr)) or once(ask_pr, repo, pr)
+    return known().get(pr) or once(ask_pr, repo, pr)
+
+
+def known():
+    return store.read_json(MERGED) or {}
+
+
+def remember(pr, view):
+    try:
+        with writing:  # two programs at the same time may lose one, which is then asked about again
+            store.write_whole(MERGED, json.dumps(known() | {pr: view}, indent=1) + "\n")
+    except OSError:  # such as a full disk
+        pass
 
 
 def ask_pr(repo, pr):
@@ -104,7 +121,7 @@ def ask_pr(repo, pr):
     except (ValueError, KeyError):
         return None
     if view["state"] == "merged" and view["commit"]:
-        merged[repo, pr] = view
+        remember(pr, view)
     return view
 
 
