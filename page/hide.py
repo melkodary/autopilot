@@ -10,31 +10,43 @@ HIDDEN = "[hidden]"
 ANY_CASE = re.I | re.S
 
 ESCAPES = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[@-_]")  # such as colours
-CONTROLS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200d\u2060\ufeff]")  # also those with no width, which can split a key
+CONTROLS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200d\u00ad\u2060-\u2064\ufeff]")  # also those with no width, which can split a key
 TURNS = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")  # these turn the direction of a text
 
 # What is replaced as a whole. Names in front of a value stay, as they say what was hidden.
 WHOLE = [
     re.compile(r"-----BEGIN [^-]*PRIVATE KEY.*?(?:-----END[^-]*-----|\Z)", re.S),
-    # Keys with a known beginning: GitHub, Anthropic and OpenAI, AWS, Google, GitLab, Slack, Stripe, npm, PyPI and Hugging Face.
-    re.compile(r"(?<![A-Za-z0-9])(?:gh[a-z]_\w{6,}|github_pat_\w+|sk-[\w-]{6,}|(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{8,}|AIza[\w-]{6,}|ya29\.[\w.-]+"
-               r"|GOCSPX-[\w-]+|gl[a-z]{2,6}-[\w.-]{6,}|xox[a-z]-[\w-]+|xapp-[\w-]+|[sr]k_(?:live|test)_\w+|whsec_\w+|npm_\w{6,}|pypi-[\w-]{6,}|hf_\w{6,})"),
+    # Keys with a known beginning: GitHub, Anthropic, AWS, Google, GitLab and Slack. What stands before one may be anything, such as `\n`.
+    re.compile(r"gh[a-z]_[A-Za-z0-9]{6,}|github_pat_\w+|sk-ant-[\w-]+|(?:AKIA|ASIA|ABIA|ACCA|AROA|AIDA)[A-Z0-9]{8,}|AIza[\w-]{6,}|ya29\.[\w.-]+|GOCSPX-[\w-]+"
+               r"|gl(?:pat|dt|rt|rtr|cbt|ptt|ft|imt|agent|oas|soat|ffct)-[\w.-]{6,}|xox[a-z]-[\w-]+|xapp-[\w-]+"),
+    # And those whose beginning is also in plain words, so they need a digit: OpenAI, Stripe, npm, PyPI and Hugging Face.
+    re.compile(r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt])|(?<=%[0-9A-Fa-f]{2})|(?<=-H))(?:sk-(?=[\w-]{0,200}\d)[\w-]{6,}|[srp]k_(?:live|test)_\w+|whsec_\w+"
+               r"|npm_(?=\w{0,200}\d)[A-Za-z0-9]{6,}|pypi-(?=[\w-]{0,200}\d)[\w-]{6,}|hf_(?=\w{0,200}\d)[A-Za-z0-9]{6,})"),
     re.compile(r"(?<=hooks\.slack\.com/services/)[\w/-]+"),
     re.compile(r"eyJ[\w-]{5,}(?:\.[\w-]*)*"),  # a signed token
 ]
+HEADER = r"(?:(?:proxy-)?authorization|(?:set-)?cookie)"
 AFTER = [
-    re.compile(r"(\b(?:proxy-)?authorization\\?[\"']?\s*[:=]\s*\\?[\"']?)[^\"'\\\n]+", ANY_CASE),
-    re.compile(r"(\b(?:set-)?cookie\\?[\"']?\s*:\s*\\?[\"']?)[^\"'\\\n]+", ANY_CASE),
-    re.compile(r"(\b(?:bearer|basic)(?:\s|%20|\+)+[\"']?)[^\s\"']+", ANY_CASE),
+    re.compile(rf"(([\"']){HEADER}\s*:\s*)(?:\\.|(?!\2)[^\\\n])+", re.I),  # a header in quotes, which may have others inside
+    re.compile(rf"(\b{HEADER}\\?[\"']?\s*[:=]\s*\\?[\"']?)[^\"'\\\n]+", re.I),
+    re.compile(r"(\bbearer(?:\s|%20|\+)+[\"']?)[^\s\"']+", re.I),
+    re.compile(r"(\b(?i:basic)(?:\s|%20|\+)+[\"']?)(?=[^\s\"']{0,200}[A-Z0-9=$])[^\s\"']+"),  # the word alone is a plain one
     re.compile(r"(://[^\s/:@\"']{0,200}:)[^\s\"']{0,500}(?=@)"),  # a password in a link
     re.compile(r"(://)[^\s/:@\"']{8,500}(?=@)"),  # a key in its place
-    re.compile(r"((?<!\S)(?:-[A-Za-z]*[uU]|--(?:proxy-)?user)[\s=]*)(?:\"[^\"]*:[^\"]*\"?|'[^']*:[^']*'?|[^\s\"']*:\S+)"),  # for curl
 ]
-# A name that says its value is a secret, and what stands between the two.
-NAME = re.compile(r"(?i:token|secret|passw(?:or)?d|passphrase|passcode|pwd|pass(?![a-z])|credential|api[ _-]?key|(?:access|private|signing|encryption)key"
+# A name that says its value is a secret, and what can stand between the two.
+NAME = re.compile(r"(?i:token|secret|passw(?:or)?d|passphrase|passcode|pwd|pass(?![a-z])|credential|authorization|api[ _-]?key|(?:access|private|signing|encryption)key"
                   r"|[_-]key(?![a-z0-9]))[\w.-]{0,60}")
-BETWEEN = re.compile(r"\\*[\"'`]?[\])]*\s*(?:[!=:]?={1,3}>?|=>|:)\s*")
-OPENS = re.compile(r"(\\*)([\"'`])")
+BETWEEN = re.compile(r"\\{0,8}[\"'`]?[\])]{0,3}\s*(?:[!=:+|?&]{0,3}={1,3}>?|=>|:|%3[AaDd])\s*|\\{0,8}[\"'`]\s*,\s*(?=\\{0,8}[\"'`$])|>(?=[^\s=])|\s+(?=[\"'])")
+# Where a name takes its value after a space: `--token abc`, `config set token abc`, `setenv TOKEN abc`.
+TAKES = re.compile(r"(?:(?<!\S)--[\w-]*|\b(?:set|setenv|config)\s+(?:--?[\w-]+\s+)*[^\s;|&]*)$")
+# What says it without such a name: `curl -u name:password`, and the secrets that `gh` and others are given.
+USER = re.compile(r"(?<![\w-])(?:-[A-Za-z0-9]{0,10}[uU]|--(?:proxy-)?user)(?:[\"']\s*,)?[\s=\\]*")
+GIVEN = re.compile(r"\bsecrets?\s+set\b[^\n|;&]{0,200}?(?:(?:--body|-b)[\s=]+|=)")
+# After a value, what says that another one follows: its type came first, as in `token: str = "abc"`, or it is what else to take.
+MORE = re.compile(r"(?:\s*\|\s*[\w\[\]]+){0,4}\s*=\s*(?=\S)|\s*(?:\|\||\?\?|\bor\b|:)\s*(?=\\{0,8}[\"'`])")
+BLOCK = re.compile(r"[|>][-+\d]*[ \t]*\n.*?(?:\n[ \t]*\n|\Z)", re.S)  # a value on the lines below, in YAML
+OPENS = re.compile(r"(\\{0,8})(\"\"\"|\'\'\'|[\"'`])")
 
 
 def clean(text):
@@ -50,7 +62,22 @@ def hide(text):
         text = rule.sub(HIDDEN, text)
     for rule in AFTER:
         text = rule.sub(rf"\1{HIDDEN}", text)
-    return hide_named(text)
+    return hide_after(GIVEN, hide_after(USER, hide_named(text), is_login))
+
+
+def is_login(value):
+    """Whether it may be a name with a password, and not the numbers of a user and a group or a time."""
+    return ":" in value and not re.fullmatch(r"\d+:\d+|\+.*", value)
+
+
+def hide_after(what, text, counts=bool):
+    found, at = [], 0
+    while begins := what.search(text, at):
+        end = end_of_value(text, begins.end())
+        hides = counts(text[begins.end():end])
+        found += [text[at:begins.end()], HIDDEN * hides]
+        at = end if hides else begins.end()
+    return "".join(found) + text[at:]
 
 
 def hide_named(text):
@@ -60,38 +87,50 @@ def hide_named(text):
         begin = name.end()
         if between := BETWEEN.match(text, begin):
             begin = between.end()
-        elif (space := re.compile(r"\s+").match(text, begin)) and re.search(r"(?<!\S)(?:--[\w-]*|set\s+\S*)$", text[max(0, name.start() - 60):name.start()]):
-            begin = space.end()  # as in `--token abc` and `config set token abc`
+        elif text[begin:begin + 1].isspace() and TAKES.search(text[max(0, name.start() - 60):name.start()]):
+            begin += len(text[begin:]) - len(text[begin:].lstrip())
         else:
             found.append(text[at:begin])
             at = begin
             continue
+        end = end_of_value(text, begin)
+        if name[0].lower() == "tokens" and re.fullmatch(r"\d{1,7}", text[begin:end]):  # how many, and not which
+            found.append(text[at:end])
+            at = end
+            continue
         found += [text[at:begin], HIDDEN]
-        at = end_of_value(text, begin)
-        # What was taken for the value may have been its type, as in `token: str = "abc"`.
-        while more := re.compile(r"\s*=\s*(?=\S)").match(text, at):
+        at = end
+        while more := MORE.match(text, at):
             at = end_of_value(text, more.end())
     return "".join(found) + text[at:]
 
 
 def end_of_value(text, at):
-    """Where the value that begins here ends. It may have quotes, also in its middle or with backslashes, as in a shell."""
-    first = at
-    while at < len(text) and not text[at].isspace():
-        if opens := OPENS.match(text, at):
+    """Where the value that begins here ends. It may have quotes, also in its middle or with backslashes, as in a shell, and brackets."""
+    if block := BLOCK.match(text, at):
+        return block.end()
+    first, depth = at, 0
+    while at < len(text) and (depth or not text[at].isspace()):
+        if text[at] in "\\\"'`" and (opens := OPENS.match(text, at)):
             after = text[opens.end():opens.end() + 1]
-            if at > first and (not after or after.isspace() or after in ",;)}]&|<>"):
+            if at > first and not depth and (not after or after.isspace() or after in ",;)}]&|<>"):
                 return at  # the end of what the whole stands in
             at = end_of_quoted(text, opens)
-        elif text.startswith("$(", at):
-            at = text.find(")", at) + 1 or len(text)
-        else:
-            at += 2 if text[at] == "\\" else 1
+            continue
+        if text[at] in "([{":
+            depth += 1
+        elif text[at] in ")]}":
+            if not depth and at > first:
+                return at
+            depth = max(0, depth - 1)
+        at += 2 if text[at] == "\\" else 1
     return min(at, len(text))
 
 
 def end_of_quoted(text, opens):
     """After the quote that closes this one, which has as many backslashes. Without one, all of the rest counts."""
-    closes = re.compile(rf"(?<!\\){re.escape(opens[0])}") if opens[1] else re.compile(rf"(?:\\.|[^\\{opens[2]}])*{opens[2]}", re.S)
-    found = closes.search(text, opens.end()) if opens[1] else closes.match(text, opens.end())
+    if opens[1] or len(opens[2]) > 1:
+        found = re.compile(rf"(?<!\\){re.escape(opens[0])}").search(text, opens.end())
+    else:
+        found = re.compile(rf"(?:[^\\{opens[2]}]|\\.)*{opens[2]}", re.S).match(text, opens.end())
     return found.end() if found else len(text)

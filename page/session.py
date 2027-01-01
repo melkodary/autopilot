@@ -29,7 +29,7 @@ NOT_RUN = "A PreToolUse hook deferred this call"  # what it gets for the steps b
 GO_THERE = re.compile(r"""\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*""")
 
 # What a command is called, if the worker didn't say. Only what stands where a command begins counts. The first that fits is taken.
-BEGINS = r"(?:^|&&|\|\||[;\n(])\s*(?:\w+=\S*\s+)*(?:(?:timeout|time|nice)\s+(?:[\d.]+\w?\s+)?)?(?:(?:uv|poetry|pipx)\s+run\s+|npx\s+|bunx\s+)?"
+BEGINS = r"(?:^|[&|;\n(]|\bdo\s|\bthen\s)\s?(?:\w+=\S*\s+)*(?:(?:timeout|time|nice)\s+(?:[\d.]+\w?\s+)?)?(?:(?:uv|poetry|pipx)\s+run\s+|npx\s+|bunx\s+)?"
 COMMANDS = [(re.compile(BEGINS + rf"(?:{what})(?![\w-])"), line) for what, line in (
     (r"gh pr create", "Opening a PR"),
     (r"gh pr checks|gh run watch", "Waiting for the checks of its PR"),
@@ -93,7 +93,7 @@ def command(text, description):
     code = cut(hidden)
     if description.strip():
         return one_line(description), code
-    alone = HEREDOC.sub(r"\1", hidden)
+    alone = "\n".join(filter(None, map(str.strip, HEREDOC.sub(r"\1", hidden).split("\n"))))
     for what, line in COMMANDS:
         if what.search(alone):
             return line, code
@@ -122,7 +122,8 @@ class File:
         self.steps, self.by_id = [], {}
         self.known = self.any = False
         self.newest = self.said = self.last = 0  # when its newest line is from, its newest answer, and what it may be thinking about
-        self.paused_at = None  # the step that a pause held back, until it goes on with a word instead
+        self.paused_at, self.paused = None, 0  # the step that a pause held back, until it goes on without it, and when that was
+        self.told = 0  # when it was last sent a message
         self.over, self.background = {}, {}  # {what runs in the background, or the step that began it: when it ended}, {its id: its step}
 
     def read(self, reader):
@@ -148,19 +149,24 @@ class File:
             self.known = True
             about = line["attachment"]
             if about["type"] == "hook_deferred_tool":
-                self.paused_at = about["toolUseID"]
+                self.paused_at, self.paused = about["toolUseID"], at
             return self.heard(about.get("prompt"), at)
         said = line["message"]["content"]
         self.known = True
         if isinstance(said, str):
-            if not self.heard(said, at) and not line.get("isMeta"):
-                self.last, self.paused_at = at, None
+            if not self.heard(said, at):
+                self.told = at
+                if not line.get("isMeta"):
+                    self.last, self.paused_at = at, None
             return
         for part in said:
             if part["type"] == "tool_use" and part["id"] not in self.by_id:
                 self.said = max(self.said, at)
                 step = self.by_id[part["id"]] = Step(part["id"], str(part["name"]), at, part["input"] if isinstance(part["input"], dict) else {}, self.tree)
                 self.steps.append(step)
+                held = self.by_id.get(self.paused_at)
+                if held and not held.ended and at > self.paused:  # a subagent's report woke it, and it went on with something else
+                    held.not_run, self.paused_at = True, None
             elif part["type"] == "tool_result" and part["tool_use_id"] in self.by_id:
                 self.last = at
                 self.result(self.by_id[part["tool_use_id"]], part, line.get("toolUseResult"), at)
@@ -182,7 +188,7 @@ class File:
             text = "".join(p.get("text") or "" for p in text if p.get("type") == "text")
         text, more = text or "", more if isinstance(more, dict) else {}
         step.ended, step.failed, step.not_run = at, bool(part.get("is_error")), text.startswith(NOT_RUN)
-        if step.name in AGENT and not (more.get("isAsync") or more.get("status") == "async_launched" or text.startswith("Async agent launched")):
+        if step.name in AGENT and not (more.get("isAsync") or more.get("status") == "async_launched" or text.startswith(("Async agent launched", "Fork started"))):
             self.over[step.id] = at
         elif step.stops and not step.failed:
             self.over[step.stops] = at
@@ -191,7 +197,7 @@ class File:
 
     def open(self, since):
         """The steps without a result that it is at. One from before it went on was cut off, unless the pause held it back."""
-        return [s for s in self.steps if not s.ended and (s.at >= since or s.id == self.paused_at)]
+        return [s for s in self.steps if not s.ended and not s.not_run and (s.at >= since or s.id == self.paused_at)]
 
 
 class Session:
@@ -245,9 +251,9 @@ class Session:
 
 def ended(file, stopped):
     """Whether this subagent handed back its report or was stopped then. One that was sent another message goes on."""
-    if file.steps and file.steps[-1].name == HANDBACK and not file.steps[-1].failed and file.said <= file.steps[-1].at:
+    if file.steps and file.steps[-1].name == HANDBACK and not file.steps[-1].failed and max(file.said, file.told) <= file.steps[-1].at:
         return True
-    return stopped > 0 and stopped >= file.said
+    return stopped > 0 and stopped >= max(file.said, file.told)
 
 
 def doing(file, went_on, agents=(), commands=()):
@@ -255,7 +261,7 @@ def doing(file, went_on, agents=(), commands=()):
     since = went_on[-1]
     steps = file.open(since)
     waits = [s for s in steps if s.name in AGENT]
-    if file.steps and file.steps[-1].name == REPORT and not file.steps[-1].failed and began(file.steps[-1], went_on) >= since:
+    if file.steps and file.steps[-1].name == REPORT and not file.steps[-1].failed and (file.steps[-1] in steps or (file.steps[-1].ended or 0) >= since):
         return said("Finishing", began(file.steps[-1], went_on))
     if own := [s for s in steps if s not in waits]:
         return said(own[0].line, began(own[0], went_on), code=own[0].code, more=len(steps) - 1)

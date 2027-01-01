@@ -23,7 +23,17 @@ SECRETS = [f"ghp_{SECRET}", f"github_pat_{SECRET}", f"sk-ant-api03-{SECRET}", f"
            f"-----BEGIN RSA PRIVATE KEY-----\n{SECRET}\n-----END RSA PRIVATE KEY-----", f"eyJhbGciOi.{SECRET}.sig", f"Authorization: Bearer {SECRET}", f"authorization: Basic {SECRET}==",
            f"https://me:{SECRET}@example.com/x", f"curl -u me:{SECRET} https://example.com", f"curl -su 'me:a {SECRET}' https://example.com", f"API_TOKEN={SECRET}", f"DB_PASSWORD='a {SECRET}'",
            f"PASSWORD='it'\"'\"'s {SECRET}'", f"SIGNING_KEY=\"{SECRET} b\"", f'{{"client_secret": "{SECRET}", "n": 1}}', f'"{{\\"apiKey\\": \\"a {SECRET}\\"}}"', f"x --token {SECRET} -v",
-           f"token: str = '{SECRET}'", f"os.environ['API_KEY'] = '{SECRET}'", f"curl -H 'X-Api-Key: {SECRET}' https://example.com", f"ghp_ab\x1b[0mcdefgh{SECRET}", f"aws configure set aws_secret_access_key {SECRET}"]
+           f"token: str = '{SECRET}'", f"os.environ['API_KEY'] = '{SECRET}'", f"curl -H 'X-Api-Key: {SECRET}' https://example.com", f"ghp_ab\x1b[0mcdefgh{SECRET}", f"aws configure set aws_secret_access_key {SECRET}",
+           # A key right after something else, and the ways to give curl a password.
+           "AKIAS3CR3TVALUE99", f"printf 'a\\nghp_{SECRET}'", f"x%3Dghp_{SECRET}", f"-Hghp_{SECRET}", f"a\\nsk-{SECRET}", f"curl -u 'admin':{SECRET}", f'curl -u "$U":{SECRET}', f'curl -u "$U:"{SECRET}',
+           f"curl -u $'admin:{SECRET}'", f'curl -u admin:"a {SECRET}"', f"curl -u \\\n admin:{SECRET}", f"curl -4u me:{SECRET}", f'X="-u admin:{SECRET}"', f"args=(-u admin:{SECRET})", f'["curl","-u","admin:{SECRET}"]',
+           # A value that isn't the first word after the name, or has something else between the two.
+           f'const token = process.env.API_TOKEN || "{SECRET}"', f'token = os.environ.get("API_TOKEN", "{SECRET}")', f'token = os.environ.get("X") or "{SECRET}"', f'const token: string | null = "{SECRET}"',
+           f'"tokens": ["a", "{SECRET}"]', f'"secret": {{"value": "{SECRET}"}}', f'API_KEY = [\n"{SECRET}"]', f"password: |\n  {SECRET}", f'password = """\n{SECRET}"""', f"TOKEN=$(echo $(date) {SECRET})",
+           f'token += "{SECRET}"', f'token ||= "{SECRET}"', f'token ??= "{SECRET}"', f'os.environ.setdefault("API_TOKEN", "{SECRET}")', f'headers.set("X-Api-Key", "{SECRET}")', f'headers.set("Authorization", "{SECRET}")',
+           f"['--token', '{SECRET}']", f'{{"name":"API_TOKEN","value":"{SECRET}"}}', f"<password>{SECRET}</password>", f"password%3D{SECRET}", f"ALTER USER x PASSWORD '{SECRET}'", f"gh secret set FOO --body {SECRET}",
+           f"fly secrets set FOO={SECRET}", f"git config x.token {SECRET}", f"setenv API_TOKEN {SECRET}", f"set -gx API_TOKEN {SECRET}", f"curl -H 'Authorization: Digest a=\"{SECRET}\"'", f"curl -H 'Cookie: a=b; sid=\"{SECRET}\"'",
+           f"pass\u00adword={SECRET}"]
 
 
 class Made(Base):
@@ -188,6 +198,25 @@ print(json.dumps(lines))""")
         now = self.live()
         self.assertEqual((now["line"], now["commands"], [s["how"] for s in now["steps"]]), ("Thinking, or writing its next step", [], ["cut", "passed"]))
 
+    def test_a_held_step_is_over_once_it_went_on_with_another(self):
+        self.write(self.step(90, "1", command="npm test"), {"type": "attachment", "timestamp": self.at(80), "attachment": {"type": "hook_deferred_tool", "toolUseID": "1"}},
+                   self.step(50, "2", command="make"), self.result(40, "2"))
+        now = self.live()
+        self.assertEqual((now["line"], [s["how"] for s in now["steps"]]), ("Thinking, or writing its next step", ["cut", "passed"]))
+
+    def test_a_subagent_that_is_sent_a_message_is_at_work_at_once(self):
+        self.write(self.step(300, "t-a", "Agent", description="a"), self.result(299, "t-a", "Fork started", isAsync=False), self.over(50, "a"))
+        self.agent("a", "Builder", self.step(60, "1", "SubagentHandback", report="x"), self.result(59, "1"))
+        self.assertEqual(self.live()["agents"], [])
+        self.write({"type": "user", "isMeta": True, "timestamp": self.at(20), "message": {"content": "The coordinator sent a message"}}, file="s/subagents/agent-a.jsonl")
+        self.assertEqual([a["role"] for a in self.live()["agents"]], ["Builder"])
+
+    def test_odd_commands_are_read_at_once(self):
+        for text in ("x" + "\n" * 20000, "token=" + "\\" * 30000, "://" * 20000, "basic " * 10000, "<<E\n" * 3000):
+            began = time.monotonic()
+            self.python(f"session.called('Bash', {{'command': {text!r}}}, '/t')")
+            self.assertLess(time.monotonic() - began, 5, text[:9])
+
     def test_its_report_is_the_end(self):
         self.write(self.step(5, "1", "StructuredOutput", status="done"))
         self.assertEqual(self.live()["line"], "Finishing")
@@ -209,7 +238,7 @@ print(json.dumps(lines))""")
         texts = [before + s for s in SECRETS for before in ("", "x" * 85 + " ", "echo a; ")]
         found = json.loads(self.python(f"print(json.dumps([[hide.hide(t), *session.called('Bash', {{'command': t}}, '/t'), *session.called('Bash', {{'command': 'x', 'description': t}}, '/t'), *session.called(t, {{}}, '/t')] for t in {texts!r}]))"))
         for text, hidden in zip(texts, found, strict=True):
-            self.assertNotIn(SECRET[:6], "".join(hidden), text)
+            self.assertNotIn(SECRET[:6], "".join(hidden).replace("S3CR3T", "s3cr3t"), text)
         for n, secret in enumerate(SECRETS):
             self.write(self.said(50, secret), self.step(40, str(n), command=secret), self.result(30, str(n), secret))
             self.agent(f"a{n}", secret, self.step(5, "1", command=secret))
@@ -219,7 +248,8 @@ print(json.dumps(lines))""")
         self.assertNotIn(SECRET[:6], said)
 
     def test_plain_words_stay(self):
-        for text in ("git push -u origin feat", "python3 tests/test_autopilot.py Rules", "cat docs/the-task-description-of-it.md", "curl http://localhost:8787/a"):
+        for text in ("git push -u origin feat", "python3 tests/test_autopilot.py Rules", "cat docs/the-task-description-of-it.md", "curl http://localhost:8787/a", "Add basic auth to the page", "cat docs/glossary-terms.md", "cd gltf-loader-main",
+                     "ls sk-learn-examples hf_model_config.json", "npm_config_cache=x npm ci", "date -u +%H:%M:%S", "docker run -u 1000:1000 x", "x --max-tokens 4096"):
             self.assertEqual(self.python(f"print(hide.hide({text!r}))").strip(), text)
 
     def test_only_the_page_gets_it_and_only_of_workers(self):
