@@ -391,23 +391,29 @@ class GoingOn(Pauses):
         self.assertNotIn("--resume", [a for c in self.calls() for a in c["args"]])
 
     def test_the_time_paused_is_not_counted(self):
-        self.limit(worker_hours=8 / 3600)
+        self.limit(worker_hours=1 + 5 / 3600)
         ran = self.start("work", "--run", "n")
         self.wait_for("working")
-        time.sleep(3)
+        time.sleep(2)
         self.press_pause()
-        ran.communicate(timeout=20)
-        time.sleep(6)  # with the time it worked, this is over the limit
+        ran.communicate(timeout=50)
+        self.ended("paused")
+        self.assertGreaterEqual(self.ledger()[0]["seconds"], 2)
+        # As if it had worked for an hour and then paused for two. So no check depends on how fast this machine is.
+        log = [json.loads(line) for line in (self.home / "ledger.jsonl").read_text().splitlines()]
+        for e in log:
+            e["at"] = (datetime.fromisoformat(e["at"]) - timedelta(hours=3 if e["type"] == "claim" else 2)).isoformat()
+        log[-1]["seconds"] = 3600
+        (self.home / "ledger.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log))
         ran = self.run_again()
-        self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
-        started = time.time()  # not before: on a busy machine, starting takes seconds
-        time.sleep(0.7)
-        self.assertTrue(self.alive())
-        ran.communicate(timeout=20)
-        self.assertLess(time.time() - started, 8)  # and the time before the pause is
-        self.assertGreaterEqual(self.ledger("claim")[1]["seconds"], 3)
-        self.assertEqual([r["status"] for r in self.ledger()], ["paused", "failed"])
+        self.addCleanup(self.finish)  # or a worker that isn't stopped would go on for an hour
+        ran.communicate(timeout=50)  # the time before the pause is counted, or this would take that hour
+        self.ended("paused", "failed")
         self.assertIn("stopped after", self.ledger()[1]["error"])
+        claim, result = self.ledger("claim")[1], self.ledger()[1]
+        self.assertEqual(claim["seconds"], 3600)
+        took = datetime.fromisoformat(result["at"]) - datetime.fromisoformat(claim["at"])
+        self.assertGreaterEqual(took.total_seconds(), 4)  # it got the 5 seconds that were left. The ledger has whole seconds
         self.assertEqual(self.call("next", "--run", "x")["next"]["attempt"], 2)
 
     def test_a_resumed_worker_left_behind_is_stopped_and_nothing_else(self):
