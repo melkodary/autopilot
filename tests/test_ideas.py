@@ -49,13 +49,13 @@ class Ideas(Landed):
         states = {"approved, not built": "build", "draft, not approved and not built": "approve", "**Draft** of 1 January": "approve", "Not approved yet": "approve",
                   "Phases 1 and 2 were built. Phase 3 is not built.": "build", "built on 31 December": "built", "NOT BUILT": "build", "it isn't built yet": "build",
                   "chosen by the owner.\nNot built\nyet. Open the mockups.": "build", "phase 1 is built. Phases 2\nand 3 are not. Open it.": "build",
-                  "phase 1 is built. The phases are not equal.": "built", "built.\n\nThe draft was not built on that.": "built", "built.\nReplaces: the draft": "built"}
+                  "phase 1 is built. The phases are not equal.": "built", "built.\n\nThe draft was not built on that.": "built", "built.\nReplaces: the draft": "built", "Nothing of it is built yet": "build", "unbuilt": "build"}
         self.write("one", {f"docs/specs/{n}.md": spec(text) for n, text in enumerate(states)} | {
-            "docs/specs/plain.md": "# Plain\n\nstatus: not built\n", "docs/specs/late.md": "# Late\n" + "\n" * 14 + "**Status:** built\n",
+            "docs/specs/plain.md": "# Plain\n\nstatus: not built\n", "docs/specs/front.md": "---\nstatus: built\ndraft: false\n---\n# F\n", "docs/specs/late.md": "# Late\n" + "\n" * 14 + "**Status:** built\n",
             "docs/specs/mockups/a.md": spec("not built"), "docs/specs/a.html": "x", "docs/other.md": spec("not built")})
         found = self.listed()
         self.assertEqual([found.pop(f"docs/specs/{n}.md") for n in range(len(states))], list(states.values()))
-        self.assertEqual(found, {"docs/specs/plain.md": "build", "docs/specs/late.md": "build"})
+        self.assertEqual(found, {"docs/specs/plain.md": "build", "docs/specs/front.md": "built", "docs/specs/late.md": "build"})
 
     def test_a_row_has_a_title_a_line_and_an_age(self):
         self.write("one", {"docs/specs/2026-12-01-no-title-design.md": "Only **words** and [a link](x). More.\n"}, 3)
@@ -143,7 +143,7 @@ class Ideas(Landed):
         self.merged("one-s", phases=("Phase 1.", "Phase 2."))
         entry, = self.look()["ideas"]
         self.assertEqual((entry["state"], entry["step"], entry["from"]), ("build", "one-s", {"id": "one-s", "name": "S"}))
-        self.assertRegex(self.act("/build-idea", file=SPEC)[0], "next step of a finished task")
+        self.assertRegex(self.act("/build-idea", file=SPEC)[0], "was merged, so its phases")
         self.assertIsNone(self.ui("actions.leave('one-s')"))
         self.assertEqual((self.listed(), self.offered()), ({SPEC: "left"}, []))
         self.act("/idea", file=SPEC, how="back")
@@ -154,6 +154,69 @@ class Ideas(Landed):
         self.press("one-s", phases=(1, 2))
         entry, = self.look()["ideas"]
         self.assertEqual((entry["state"], entry["step"], len(entry["tasks"])), ("way", None, 2))
+
+    def test_a_merge_on_github_is_seen_before_its_build_is_queued(self):
+        self.done("one-s", phases=("Phase 1.", "Phase 2."))
+        self.became("one-s")  # and nobody opened it since
+        self.assertRegex(self.act("/build-idea", file=SPEC)[0], "was merged, so its phases")
+        self.assertEqual((self.states(), self.one()["step"]), ({}, "one-s"))
+
+    def test_it_waits_while_changes_are_made_to_it(self):
+        self.done("one-s")
+        self.decide("one-s", 1)
+        self.assertIsNone(self.ui(f"actions.send({dict(task='one-s', session=self.sessions['one-s'], asked={'1': 'Mine'}, now=False)!r})"))
+        self.became("one-s")
+        self.queue("one-s")
+        entry = self.one()
+        self.assertEqual((entry["state"], entry["tasks"][0]["id"]), ("way", "one-s"))
+        self.assertRegex(self.act("/build-idea", file=SPEC)[0], "on its way already")
+
+    def test_a_file_that_left_main_since_is_not_queued(self):
+        self.write("one", {SPEC: spec("not built")})
+        self.look()
+        self.write("one", {SPEC: None})
+        self.assertRegex(self.act("/build-idea", file=SPEC)[0], "isn't on main any more")
+        self.assertEqual(self.states(), {})
+
+    def test_what_was_left_before_it_was_written_anew_is_an_idea_again(self):
+        self.write("one", {SPEC: spec("not built")})
+        self.act("/idea", file=SPEC, how="left")
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(re.sub(r'"at": "20\d\d', '"at": "2020', ledger.read_text()))
+        self.merged("one-s")
+        self.assertEqual(self.listed(), {SPEC: "build"})
+        self.git("one", "pull", "-q", "origin", "main")
+        self.assertEqual(self.press("one-s"), [None, "one-s-build"])
+        self.assertEqual(self.listed(), {SPEC: "way"})
+
+    def test_a_report_is_put_away_also_when_its_file_was_left(self):
+        self.write("one", {SPEC: spec("not built")})
+        (self.home / "files").write_text("{}")
+        (self.home / "report.json").write_text(json.dumps({"file": SPEC}))
+        self.add("one-look", source=None)
+        self.call("run", "one-look")
+        self.act("/idea", file=SPEC, how="left")
+        for _ in range(2):
+            self.assertIsNone(self.ui("actions.leave('one-look')"))
+        self.assertEqual(len(self.ledger("leave")), 1)
+
+    def test_without_a_remote_a_merged_build_is_not_offered_again(self):
+        self.write("two", {"docs/specs/t.md": "# T\n\n**Status:** not built\n"})
+        (self.home / "push").unlink()
+        self.add("two-t", repo="two", type="build", source="docs/specs/t.md")
+        (self.home / "report.json").write_text(json.dumps({"changes": ["c"]}))
+        branch = self.call("run", "two-t")["branch"]
+        file = "docs/specs/t.md"
+        self.assertEqual(self.one(file)["state"], "way")
+        self.git("two", "merge", "-q", "--no-edit", branch)
+        entry, = self.python("print(json.dumps(ideas.answer(store.load_config())))")["ideas"]
+        self.assertEqual((entry["state"], entry["tasks"][0]["merged"]), ("way", True))
+
+    def test_files_show_without_an_age_when_github_does_not_give_it(self):
+        self.write("one", {SPEC: spec("not built"), "docs/specs/caf\u00e9 \"x\".md": spec("not built")})
+        (self.home / "github.json").write_text('{"no-dates": 1}')
+        found = self.look()
+        self.assertEqual(([i["at"] for i in found["ideas"]], found["repos"][0]["failed"]), ([None, None], False))
 
     def test_a_repo_that_cannot_be_read_shows_its_last_reading(self):
         self.write("one", {SPEC: spec("not built")})

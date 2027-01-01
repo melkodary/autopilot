@@ -152,12 +152,15 @@ Riskiest first.
 5. **A draft that is also the next step of a task** is under To approve. Its tasks have the text of the task's own screen, and then the
    sentence that the owner approved the draft.
 6. **A file whose build was merged after the last reading** stays under "Already on their way", as "Merged", until its repo is read
-   again. That is done at once. Else it would be offered again for up to 10 minutes.
+   again, within about a minute. Else it would be offered again for up to 10 minutes.
 7. **A repo without a remote** is read with git, from its own `main`. It has no "Read it".
 8. **The last reading is kept** in `local/ideas.json`. A repo that can't be read is tried again after a minute.
 9. **Other folders** are `specs` and `research` of a repo in `config.json`, each one folder or a list.
 10. **Two things in the mockup are not there**: "written in a session" and "with mockups" on an unfolded row. Neither can be told for sure
     from the file.
+
+11. **"Build this" asks GitHub first.** If the task that wrote the file was merged there and the page didn't know yet, it is refused once, and
+    the row then has that task's phases and your changes. While changes are being made to the file, it is under "Already on their way".
 
 ## Needs
 

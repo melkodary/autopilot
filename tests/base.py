@@ -201,10 +201,12 @@ if sys.argv[1:3] == ["api", "graphql"]:  # the files in some folders of main, or
     for key, folder in re.findall(r"(f\d+):object\(expression:" + last, sys.argv[-1]):
         entries, folder = [], json.loads(folder)
         if subprocess.run(["git", "-C", home + "/../" + name + ".git", "rev-parse", "-q", "--verify", folder], capture_output=True).returncode == 0:
-            for line in hub("ls-tree", folder, repo=name).splitlines():
+            for line in filter(None, hub("ls-tree", "-z", folder, repo=name).split("\0")):
                 (_, kind, oid), path = line.split("\t")[0].split(), line.split("\t")[1]
                 entries.append({"name": path, "type": kind, "oid": oid, "object": {"text": hub("cat-file", "blob", oid, repo=name)} if kind == "blob" else {}})
         found[key] = {"entries": entries} if entries else None
+    if "history" in sys.argv[-1] and "no-dates" in more:
+        sys.exit("HTTP 504")
     for key, path in re.findall(r"(f\d+):history\(first:1,path:" + last, sys.argv[-1]):
         found["ref"]["target"][key] = {"nodes": [{"committedDate": hub("log", "-1", "--format=%cI", "main", "--", json.loads(path), repo=name)}]}
     print(json.dumps({"data": {"repository": found}}))

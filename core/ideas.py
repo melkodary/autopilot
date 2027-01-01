@@ -30,7 +30,7 @@ STATUS = re.compile(r"(?:\*\*)?status(?:\*\*)?:(?:\*\*)?\s*", re.I)
 ENDS = re.compile(r"\s*$|#|\||>|[-*+]\s|```|---|(?:\*\*)?[A-Z][\w ]{0,30}:(?:\*\*)?(?:\s|$)")  # a line that doesn't go on with the one before it
 DRAFT = re.compile(r"\bdraft\b|\b(?:not|\w+n['\u2019]t)(?: yet)?(?: been)? approved\b", re.I)
 # Also "Phases 2 and 3 are not.", after what was said to be built.
-UNBUILT = re.compile(r"\b(?:not|\w+n['\u2019]t)(?: yet)?(?: been)? built\b|\bphases? [\w, ]{1,40}? (?:(?:is|are) not|(?:is|are)n['\u2019]t)(?: yet)?\s*(?:[.,;:)]|$)", re.I)
+UNBUILT = re.compile(r"\b(?:not|\w+n['\u2019]t)(?: yet| fully| completely)?(?: been)? built\b|\bunbuilt\b|\bnothing (?:\w+ ){1,3}built\b|\bphases? [\w, ]{1,40}? (?:(?:is|are) not|(?:is|are)n['\u2019]t)(?: yet)?\s*(?:[.,;:)]|$)", re.I)
 
 
 # What a file says.
@@ -57,7 +57,8 @@ def told(path, text):
         return " ".join([lines[first], *rest[:next((i for i, line in enumerate(rest) if ENDS.match(line)), len(rest))]])
     begins = next((i for i, line in enumerate(lines) if STATUS.match(line)), None)
     if begins is not None:
-        status = plain(STATUS.sub("", paragraph(begins), count=1))
+        front = lines[0].strip() == "---"  # a list of fields above the text, where each line is one of its own
+        status = plain(STATUS.sub("", lines[begins] if front else paragraph(begins), count=1))
         return {"title": title, "line": short(say.upper(status)), "status": status}
     first = next((i for i, line in enumerate(lines) if i > (-1 if at is None else at) and not ENDS.match(line)), None)
     said = plain(paragraph(first)) if first is not None else ""
@@ -95,7 +96,7 @@ MAIN = 'ref(qualifiedName:"refs/heads/main"){target{%s}}'
 
 
 def on_github(path, places, dates):
-    """(the repo's address, [(kind, file, blob, text, when it was last changed)]), or None if it can't be read."""
+    """(the repo's address, the commit of main, [(kind, file, blob, text, when it was last changed)]), or None if it can't be read."""
     trees = " ".join(f"f{n}:object(expression:{json.dumps(f'main:{folder}')}){{...on Tree{{entries{{name type oid object{{...on Blob{{text}}}}}}}}}}"
                      for n, (_, folder) in enumerate(places))
     said = ask(path, f"url {MAIN % 'oid'} {trees}")
@@ -109,16 +110,17 @@ def on_github(path, places, dates):
         asked = " ".join(f"f{n}:history(first:1,path:{json.dumps(file)}){{nodes{{committedDate}}}}" for n, (file, _) in enumerate(part))
         answer = ask(path, MAIN % f"...on Commit{{{asked}}}")
         if not answer or not answer["ref"]:
-            return None
+            break  # they are shown without an age, and it is asked for again the next time
         for n, key in enumerate(part):
             if nodes := answer["ref"]["target"][f"f{n}"]["nodes"]:
                 dates[key] = ms(datetime.fromisoformat(nodes[0]["committedDate"]))
-    return said["url"], [(kind, file, blob, text, dates.get((file, blob))) for kind, file, blob, text in files]
+    return said["url"], said["ref"]["target"]["oid"], [(kind, file, blob, text, dates.get((file, blob))) for kind, file, blob, text in files]
 
 
 def on_this_mac(path, places, dates):
     """The same of a repo without a remote, from its own main."""
-    if shell.git(path, "rev-parse", "--verify", "--quiet", "main")[0]:
+    code, commit = shell.git(path, "rev-parse", "--verify", "--quiet", "main")
+    if code:
         return None
     files = []
     for kind, folder in places:
@@ -129,13 +131,13 @@ def on_this_mac(path, places, dates):
                 if (file, blob) not in dates:
                     dates[file, blob] = int(shell.git(path, "log", "-1", "--format=%ct", "main", "--", file)[1] or 0) * 1000 or None
                 files.append((kind, file, blob, shell.git(path, "cat-file", "blob", blob)[1], dates[file, blob]))
-    return None, files
+    return None, commit, files
 
 
 def read_repo(path, places, before):
     """A new reading of this repo, or None if it can't be read."""
     began = ms(datetime.now(timezone.utc))
-    dates = {(f["file"], f["blob"]): f["at"] for f in (before or {}).get("files", [])}  # of a file that is the same, the date is too
+    dates = {(f["file"], f["blob"]): f["at"] for f in (before or {}).get("files", []) if f["at"]}  # of a file that is the same, the date is too
     try:
         remote = not shell.git(path, "remote", "get-url", "origin")[0]
         found = (on_github if remote else on_this_mac)(path, places, dates)
@@ -143,8 +145,8 @@ def read_repo(path, places, before):
         return None
     if not found:
         return None
-    url, files = found
-    return {"at": began, "url": url, "folders": [folder for _, folder in places],
+    url, commit, files = found
+    return {"at": began, "main": commit, "url": url, "folders": [folder for _, folder in places],
             "files": [{"kind": kind, "file": file, "blob": blob, "at": at, **told(file, text)} for kind, file, blob, text, at in files]}
 
 
@@ -221,19 +223,23 @@ class States:
         found = []
         for name, kind in self.sources.get((repo, file), []):
             result, over = self.steps.last.get(name), (store.FINISHED / f"{name}.toml").exists()
-            if not over or name in self.steps.sent:
+            if not over or (result or {}).get("of", name) in self.steps.sent:
                 found.append({"id": name, "type": kind, "merged": False})
             elif result and result["status"] == "done":
                 became = onward.outcome(self.steps.root, self.steps.refs, result)
                 unread = result.get("only_report") and result["session"] not in self.put_away
-                merged = became == "merged" and (self.merged_at(result) or 0) > read
+                merged = became == "merged" and self.merged_since(result, read)
                 if became == "open" or unread or merged:
                     found.append({"id": name, "type": kind, "merged": merged})
         return found
 
-    def merged_at(self, result):
-        view = result.get("pr") and github.pr_view(self.steps.root / result["repo"], result["pr"])
-        return ms(datetime.fromisoformat(view["at"])) if view and view.get("at") else None
+    def merged_since(self, result, read):
+        """Whether this was merged after that reading of its repo. Without a PR, main has moved since."""
+        repo = self.steps.root / result["repo"]
+        pr = result.get("pr") or result.get("branch") and github.unnamed_pr(repo, result["branch"])
+        if view := pr and github.pr_view(repo, pr):
+            return bool(view.get("at")) and ms(datetime.fromisoformat(view["at"])) > read["at"]
+        return self.steps.refs.get(result["repo"]) == "main" and shell.git(repo, "rev-parse", "main")[1] != read.get("main")
 
     def of(self, repo, f, read):
         """What the page shows of this file: with its `state`, one of left, way, build, approve, spec and built."""
@@ -244,8 +250,10 @@ class States:
         said = self.said.get((repo, file))
         until = datetime.fromisoformat(said["until"]) if said and said["until"] else None
         working = self.at_work(repo, file, read)
-        # The next step of a result is left here and on the task's own screen alike.
-        left = step["left"] if offered else bool(said) and not said["until"]
+        if step and step["state"] == "sent":  # its session still changes it
+            working.append({"id": result.get("of") or result["task"], "type": kind, "merged": False})
+        # The next step of a result is left here and on the task's own screen alike. What was said before that result is not about it.
+        left = step["left"] if step and step["state"] != "open" else bool(said) and not said["until"]
         entry = {"id": f"{repo}/{file}", "repo": repo, "file": file, "type": kind, "name": f["title"], "line": f["line"], "at": f["at"], "tasks": working,
                  "step": step["task"] if offered else None, "from": {"id": step["task"], "name": step["name"]} if offered else None, "draft": kind == "spec" and bool(status and DRAFT.search(status))}
         finished = any(t == onward.NEXT[kind] and (store.FINISHED / f"{name}.toml").exists() for name, t in self.sources.get((repo, file), [])) and not offered
@@ -275,7 +283,7 @@ def answer(config):
             name, read = repo["name"], kept.get(repo["name"])
             repos.append({"name": name, "folders": [f"{folder}/" for _, folder in folders(repo)], "at": read and read["at"], "url": read and read["url"]})
             for f in (read or {}).get("files", []):
-                entry = states.of(name, f, read["at"])
+                entry = states.of(name, f, read)
                 found.append(entry | {"url": f"{read['url']}/blob/main/{quote(f['file'])}" if read["url"] else None})
                 if any(t["merged"] for t in entry["tasks"]):
                     wanted.add(name)
@@ -287,25 +295,33 @@ def answer(config):
 # What the page's buttons do.
 
 def entry_of(config, repo, file):
-    """This file as it is now, or a refusal."""
+    """(this file as it is now, the look that says so), or a refusal."""
     read = reader.readings().get(repo) if any(r["name"] == repo for r in config["repos"]) else None
     f = next((f for f in (read or {}).get("files", []) if f["file"] == file), None)
     if not f:
         raise store.Refused(f"{file} isn't on main any more, as far as was read")
     with github.reading(shown=True, part=True):
-        return States(config).of(repo, f, read["at"])
+        states = States(config)
+        return states.of(repo, f, read), states
 
 
 @store.alone
 def build(config, repo, file):
-    """Queues the spec of this research, or the build of this spec. Returns the name of the task."""
-    entry = entry_of(config, repo, file)
+    """Queues the spec of this research, or the build of this spec. Returns the name of the task.
+    GitHub is asked first: the task that wrote the file may have been merged there, and nobody here knows yet."""
+    with github.reading():
+        entry, states = entry_of(config, repo, file)
+        there = states.steps.on_main(repo)
     if entry["tasks"]:
         raise store.Refused(f"it is on its way already, in {entry['tasks'][0]['id']}")
     if entry["step"]:  # its phases and what the owner wants changed go along only from there
-        raise store.Refused("it is the next step of a finished task by now. Reload the page")
+        raise store.Refused(f"its task \u201c{entry['from']['name']}\u201d was merged, so its phases and your changes are here now. Press it again")
     if entry["state"] not in ("build", "approve", "spec"):
         raise store.Refused("it is built or left by now. Reload the page")
+    if there is None:
+        raise store.Refused(f"the main of {repo} can't be read now")
+    if file not in there:  # `add` takes one that was there once, and it would wait forever
+        raise store.Refused(f"{file} isn't on main any more")
     kind = onward.NEXT[entry["type"]]
     text = "Write a spec for the idea in this research." if kind == "spec" else "Build this spec."
     if entry["draft"]:

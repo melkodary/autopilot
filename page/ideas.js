@@ -37,6 +37,7 @@ async function act(i, path, body, done) {
   draw()
   changed()  // the queue takes longer
 }
+export const forgetIdeas = () => { for (const id of Object.keys(refused)) delete refused[id] }
 const hide = (i, how) => act(i, '/idea', {how}, SAID[how])
 const button = (i, how, text) => el('button', {className: 'key', id: `${how}-${i.id}`, ariaLabel: how === 'back' ? `${text}: ${i.name}` : null, ariaDisabled: busy.has(i.id) ? 'true' : null, onclick: () => hide(i, how)}, text)
 const refusal = i => refused[i.id] ? el('p', {className: 'small red refusal', role: 'alert'}, refused[i.id]) : null
@@ -93,7 +94,7 @@ export function ideasScreen() {
   pills.hidden = repos.length < 2
   put(pills, ['', ...repos].map(r => el('button', {className: 'key pill', id: `ideas-of-${r}`, ariaPressed: String(r === repo), onclick: () => { repo = r; draw() }}, r || 'All repos', el('span', {className: 'mono'}, open.filter(i => !r || i.repo === r).length))))
   const mine = i => !repo || i.repo === repo, pending = ideas.repos.some(r => !r.at && !r.failed)
-  return screen(pills, ideas.repos.filter(r => r.failed).map(r => el('p', {className: 'notice', role: 'status'}, `Can\u2019t read ${r.name} now.${r.at ? ` This is from ${when(r.at)}.` : ''}`)),
+  return screen(pills, noIdeas ? el('p', {className: 'notice', role: 'status'}, `The ideas can\u2019t be read now, so this is how they were. ${noIdeas}`) : null, ideas.repos.filter(r => r.failed).map(r => el('p', {className: 'notice', role: 'status'}, `Can\u2019t read ${r.name} now.${r.at ? ` This is from ${when(r.at)}.` : ''}`)),
     GROUPS.map(g => group(g, open.filter(i => i.state === g[0] && mine(i)))),
     pending ? panel('body', el('p', {className: 'soft'}, 'Reading the repos\u2026')) : !open.length && ideas.repos.some(r => r.at) ? panel('body', el('p', {}, 'Nothing waits. Every spec on main is built, on its way, or left.')) : null,
     folded(all().filter(mine)))

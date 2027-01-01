@@ -208,7 +208,8 @@ def leave(task_id):
         result = steps.last.get(task_id)
         if not result or not result.get("only_report") and not ("group" not in result and steps.documents(result) and (steps.step(result) or {}).get("state") == "offered"):
             return "There is no report of that task to put away, and no next step."
-    if not steps.is_left(result):
+    read = result.get("only_report") and any((e["task"], e["session"]) == (task_id, result["session"]) for e in store.events("leave"))
+    if not read and (result.get("only_report") or not steps.is_left(result)):  # what was said of its file says nothing of a report
         store.append({"type": "leave", "task": task_id, "session": result["session"]})
     answers["/queue"].forget()
     return None
