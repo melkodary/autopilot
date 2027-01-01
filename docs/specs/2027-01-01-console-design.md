@@ -182,7 +182,7 @@ Phase 1. Riskiest first.
 4. **`/queue` says since when a task needs you**: `at` on each entry of `needs`, which is when its last run ended. The
    server knew it, and the rows of Needs you show it as "2 h ago". A stuck task without a result has none.
 5. **The menu's count for Queue** is every task that isn't done: those that need you, and those in line. How many
-   need you stands before it in amber. The room's count is the fullest limit. These replace the tiles.
+   need you stands before it in amber, and how many run in green if it is more than one. The room's count is the fullest limit. These replace the tiles.
 6. **`#add`, `#edit` and the decisions mark Queue** in the menu, as their tasks are in the queue. An address that
    doesn't exist marks nothing.
 7. **The form's cards are the five types**, which today's form chooses between. The three starts of a text this spec

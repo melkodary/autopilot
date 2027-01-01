@@ -5,6 +5,7 @@ from typing import NamedTuple
 import shell
 import store
 
+BAD = ("failed", "runaway", "limited")  # a few of these in a row, and autopilot stops itself
 FREE = ("limited", "stopped", "paused")  # results that say nothing about the task, so they are no attempt
 
 
@@ -134,12 +135,19 @@ def retries(task):
 
 
 def paused():
-    """{task: its result} for each task whose latest run was paused, whatever became of its file. So is a paused one that
-    hit a usage limit as it went on: only such a limit has `seconds`. The pause of a follow-up is gone once its changes
-    were taken back."""
+    """{task: its result} for each task whose latest run was paused, whatever became of its file, in the order they paused:
+    several may in the same second. So is a paused one that hit a usage limit as it went on: only such a limit has
+    `seconds`. The pause of a follow-up is gone once its changes were taken back."""
     latest, now = {r.claim["task"]: r.result for r in runs()}, sent()
-    return {task: r for task, r in latest.items() if r and (r["status"] == "paused" or r["status"] == "limited" and "seconds" in r)
+    held = {task: r for task, r in latest.items() if r and (r["status"] == "paused" or r["status"] == "limited" and "seconds" in r)
             and (not r.get("round") or task in now and now[task]["round"] == r["round"])}
+    return {r["task"]: r for r in store.events("result") if held.get(r["task"]) == r}
+
+
+def first_paused(tasks):
+    """These paused tasks as they go on: the one that paused first at the front."""
+    order = list(paused())
+    return sorted(tasks, key=lambda t: order.index(t["id"]) if t["id"] in order else len(order))
 
 
 def lately():
@@ -155,9 +163,30 @@ def lately():
     return found
 
 
+def in_a_row():
+    """What ended since `on` or the owner's last `go-on`, as lists: a result, and after a failure or a limit also those of
+    runs that had begun before it. They ran beside it, so they say nothing new. Nothing is beside one that ended well.
+    Which was first goes by the ledger's order: its times are whole seconds. A stopped or paused run says nothing either way."""
+    found, begun, counted, on = [], {}, 0, False
+    for n, e in enumerate(store.events()):
+        if e["type"] in ("on", "off"):
+            on = e["type"] == "on"
+        if e["type"] == "on" or e["type"] == "go_on" and on:
+            found = []
+        elif e["type"] == "claim":
+            begun[e["session"]] = n
+        elif e["type"] == "result" and e["status"] not in ("stopped", "paused"):
+            if found and found[-1][0]["status"] in BAD and begun.get(e["session"], n) < counted:
+                found[-1].append(e)
+            else:
+                found.append([e])
+                counted = n
+    return found
+
+
 def stopped_itself():
-    """Why nothing starts until the owner says `go-on`, or None. A stopped or paused run says nothing either way."""
-    ends = [r["status"] for r in lately() or [] if r["status"] not in ("stopped", "paused")]
+    """Why nothing starts until the owner says `go-on`, or None."""
+    ends = [together[0]["status"] for together in in_a_row()] if lately() is not None else []
     if len(ends) > 1 and {*ends[-2:]} <= {"failed", "runaway"}:
         return "two tasks in a row failed" if "runaway" not in ends[-2:] else "two tasks in a row failed or used too much too fast"
     if ends[-3:] == ["limited"] * 3:
@@ -166,27 +195,61 @@ def stopped_itself():
 
 
 def running(config):
-    """The claims of the workers still at it. Only one is ever started at a time, for now. One with no result is taken
-    as crashed once it is old, unless its script still runs: the time a worker gets stands still while the Mac sleeps."""
+    """The claims of all workers still at it, the longest-running first."""
+    return [c for c in unfinished(config) if alive(c) is not False]
+
+
+def unfinished(config):
+    """The same, and those whose script is gone but whose worker nobody has stopped yet: it may still commit and push."""
     stale = datetime.now(timezone.utc) - timedelta(hours=config["limits"]["stale_claim_hours"])
-    return [c for c in left_behind() if datetime.fromisoformat(c["at"]) > stale or at_work(c)]
+
+    # An old one is taken as over, unless its script still runs: the time a worker gets stands still while the Mac sleeps.
+    return [c for c in left_behind() if datetime.fromisoformat(c["at"]) > stale or (at_work(c) if (known := alive(c)) is None else known)]
 
 
 def running_task(config, task):
-    """The claim of the worker that is at this task now, or None."""
+    """The claim of this task if it runs now, or None."""
     return next((c for c in running(config) if c["task"] == task), None)
 
 
+def is_busy(config, task):
+    """Whether a worker is, or may still be, at this task."""
+    return any(c["task"] == task for c in unfinished(config))
+
+
+def branches(task):
+    """The branches its sessions worked on, the latest first."""
+    named = {r["session"]: r["branch"] for r in store.events("result")}
+    return list(dict.fromkeys(named.get(c["session"], c["branch"]) for c in reversed(store.events("claim")) if c["task"] == task))
+
+
+def alive(claim):
+    """Whether the script that made this claim still runs. None for one from before each run had its own lock."""
+    if "lock" not in claim:
+        return None
+    try:
+        return store.held(store.RUNS / claim["lock"])
+    except FileNotFoundError:  # somebody removed it, which says nothing about the script
+        return at_work(claim)
+
+
 def at_work(claim):
-    """Whether the script that made this claim still runs. The number alone may be another program's by now."""
+    """The same by its process. The number alone may be another program's by now."""
     return "pid" in claim and "autopilot" in shell.run("ps", "-ww", "-o", "command=", "-p", str(claim["pid"]))[1]
 
 
 def left_behind():
-    """Claims with no result. Unless somebody holds the lock, the script that would write it is gone.
-    Only a task's latest claim counts: a result for an older one would hide what came after it."""
-    latest = {r.claim["task"]: r for r in runs()}
-    return [r.claim for r in latest.values() if not r.result]
+    """Claims with no result. Only a task's latest claim counts: a result for an older one would hide what came after it."""
+    all = runs()
+    latest = {r.claim["task"]: n for n, r in enumerate(all)}
+    return [r.claim for n, r in enumerate(all) if not r.result and latest[r.claim["task"]] == n]
+
+
+def crashed():
+    """Those whose script is gone, so that nobody writes their result. Of one without a lock of its own this holds only for
+    who has the ledger's, if only shared: its script would have that for itself alone."""
+    gone = [c for c in left_behind() if not alive(c)]
+    return [c for c in left_behind() if c in gone] if gone else []  # again: one may have ended in between
 
 
 def go_on():

@@ -24,7 +24,7 @@ flowchart LR
 - **Queue anything**: a question to research, an idea to turn into a spec with mockups, an approved spec to build, a PR to
   review and fix, or anything you describe. Say "queue it" in Claude Code, or add it on the page.
 - **Stays out of your way**: tasks start when you are away and your Claude usage is low, and pause before it runs out.
-  A paused task goes on later by itself.
+  A paused task goes on later by itself. "Run now" starts one at once, also next to others.
 - **Stops runaway sessions**: one that uses far too much too fast is stopped, also your own if you want.
 - **One PR for several tasks**: group them, and one worker does them all, with commits and a report for each.
 - **Stacked PRs**: a task can start from the open PR of the one before it, and autopilot keeps the stack up to date.

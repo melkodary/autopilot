@@ -231,9 +231,9 @@ class Rules(unittest.TestCase):
                 for ground in grounds:
                     a, b = sorted((light(pairs[text][look]), light(pairs[ground][look])), reverse=True)
                     self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, f"{text} on {ground}, {('light', 'dark')[look]}")
-            # A type tag, and the menu's amber count, stand on a tint: a little of their own colour on the panel.
+            # A type tag, and the menu's amber and green counts, stand on a tint: a little of their own colour on the panel.
             self.assertIn("currentColor 8%,var(--panel)", style)
-            for text in ("soft", "amber", "build", "spec", "review"):
+            for text in ("soft", "amber", "green", "build", "spec", "review"):
                 tint = 0.08 * light(pairs[text][look]) + 0.92 * light(pairs["panel"][look])  # close enough to mixing the colours
                 a, b = sorted((light(pairs[text][look]), tint), reverse=True)
                 self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, f"{text} on its tint, {('light', 'dark')[look]}")

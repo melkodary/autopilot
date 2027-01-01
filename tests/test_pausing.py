@@ -59,7 +59,7 @@ class Pausing(Pauses):
         self.assertEqual((self.ledger()[0]["error"], self.ledger()[0]["by_owner"]), ("you paused it", True))
         self.run_again()
         self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
-        self.assertEqual(self.call("list")["running"], "t")  # though this session has a result
+        self.assertEqual(self.call("list")["running"], ["t"])  # though this session has a result
         self.finish()
         self.ended("paused", "done")
         ledger = (self.home / "ledger.jsonl").read_text()
@@ -398,13 +398,14 @@ class GoingOn(Pauses):
         self.press_pause()
         ran.communicate(timeout=20)
         time.sleep(6)  # with the time it worked, this is over the limit
-        started = time.time()
         ran = self.run_again()
         self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
+        started = time.time()  # not before: on a busy machine, starting takes seconds
         time.sleep(0.7)
         self.assertTrue(self.alive())
         ran.communicate(timeout=20)
-        self.assertLess(time.time() - started, 7.5)  # and the time before the pause is
+        self.assertLess(time.time() - started, 8)  # and the time before the pause is
+        self.assertGreaterEqual(self.ledger("claim")[1]["seconds"], 3)
         self.assertEqual([r["status"] for r in self.ledger()], ["paused", "failed"])
         self.assertIn("stopped after", self.ledger()[1]["error"])
         self.assertEqual(self.call("next", "--run", "x")["next"]["attempt"], 2)

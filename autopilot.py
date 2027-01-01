@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The queue: one TOML file per task in local/queue/, one worker at a time, results in the ledger.
+"""The queue: one TOML file per task in local/queue/, one worker at a time by itself, results in the ledger.
 
   autopilot.py add --repo R --id NAME --type TYPE [--task TEXT] [--source PATH_OR_LINK ...]   queue a task
   autopilot.py retry NAME                                   give a stuck task a fresh start
@@ -7,7 +7,7 @@
   autopilot.py group NAME NAME [...] [--task TEXT]          make them one task, with one worker and one PR
   autopilot.py ungroup NAME                                 break a group up, or take a task out of one
   autopilot.py order NAME [NAME ...]                        run these first, in this order
-  autopilot.py run NAME                                     run a task now, whatever waits for your review
+  autopilot.py run NAME                                     run a task now, also next to others, whatever waits for your review
   autopilot.py remove NAME                                  take a task out of the queue
   autopilot.py list                                         every queued task and its state
   autopilot.py next --run ID                                what would run next

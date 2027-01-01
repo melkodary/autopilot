@@ -25,6 +25,15 @@ def told(status):
     return STATUSES[status][2]
 
 
+def quoted(claims):
+    """The names of these tasks: “A”, “B” and “C”. A group is named after the tasks in it."""
+    return listed([f"\u201c{group_title(c.get('group') or [c['task']], c['repo'])}\u201d" for c in claims])
+
+
+def listed(words):
+    return " and ".join(filter(None, [", ".join(words[:-1]), *words[-1:]]))
+
+
 def upper(text):
     """With a capital first letter, and the rest as it is."""
     return text[:1].upper() + text[1:]

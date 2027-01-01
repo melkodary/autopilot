@@ -6,7 +6,7 @@ import {$, HOW_TO_ADD, ago, chip, clock, count, date, el, icon, label, link, pan
 import {drag, moveByKey} from './move.js'
 import {quickPanel, rows} from './side.js'
 import {roomPanel} from './room.js'
-import {pauseButton, refusal} from './task.js'
+import {pauseButton, refusal, starting} from './task.js'
 import {tag} from './types.js'
 
 let repo = ''  // what the list is filtered by, with what is in the search field
@@ -31,24 +31,37 @@ export const blank = () => panel('', el('p', {className: 'soft body'}, 'Reading 
 
 // A fact with its name above it.
 const fact = (name, value) => value ? el('div', {}, el('span', {className: 'small soft'}, name), el('span', {className: 'mono'}, value)) : null
-// The task that runs now. On the overview it is the largest thing, with its text and what the page knows of the run.
-export const runningPanels = (list, full = false) => list.map(t => {
-  const run = full && (nights || []).flatMap(n => n.tasks).find(r => r.task === t.id && r.status === 'Running')
-  return panel('running', el('div', {className: 'row'}, chip(t.pausing ? 'Pausing' : 'Running', 'green live'),
-      full ? el('span', {className: 'named'}, el('h2', {className: 'big'}, t.name), tag(t.type)) : el('span', {className: 'named'}, link(`row-${t.id}`, taskAt(t.id), {className: 'mid'}, t.name), tag(t.type)),
-      full ? null : el('span', {className: 'mono soft'}, `${t.repo} \u00b7 for ${since(t.from)}`),
-      pauseButton(t), full ? link(`row-${t.id}`, taskAt(t.id), {className: 'key'}, 'Open', icon('go')) : null, refusal(t.id)),
-    full && t.task ? el('p', {className: 'soft text clamp', dir: 'auto'}, t.task) : null,
-    full ? el('div', {className: 'facts'}, fact('Repo', t.repo), fact('Started', `${clock(t.from)} \u00b7 ${since(t.from)}`), fact('Led by', t.led),
-      fact('Subagents', run?.agents?.length ? `${run.agents.length} started` : ''), fact('Cost so far', run?.cost)) : null)
-})
+// What the page knows of this run. Only the nights have its subagents and its cost.
+function known(t) {
+  const run = (nights || []).flatMap(n => n.tasks).find(r => r.task === t.id && r.status === 'Running')
+  return el('div', {className: 'facts'}, fact('Repo', t.repo), fact('Started', `${clock(t.from)} \u00b7 ${since(t.from)}`), fact('Led by', t.led),
+    fact('Subagents', run?.agents?.length ? `${run.agents.length} started` : ''), fact('Cost so far', run?.cost))
+}
+// A running task with its own Pause. On the overview it also has what is known of the run.
+// One that runs alone is the largest thing there, with its text.
+const runs = (t, full, alone) => [el('div', {className: 'row'}, chip(t.pausing ? 'Pausing' : 'Running', 'green live'),
+    full && alone ? el('span', {className: 'named'}, el('h2', {className: 'big'}, t.name), tag(t.type)) : el('span', {className: 'named'}, link(`row-${t.id}`, taskAt(t.id), {className: 'mid'}, t.name), tag(t.type)),
+    full ? null : el('span', {className: 'mono soft'}, `${t.repo} \u00b7 for ${since(t.from)}`),
+    pauseButton(t), full && alone ? link(`row-${t.id}`, taskAt(t.id), {className: 'key'}, 'Open', icon('go')) : null, refusal(t.id)),
+  full && alone && t.task ? el('p', {className: 'soft text clamp', dir: 'auto'}, t.task) : null, full ? known(t) : null]
+export function runningPanel(list, full = false) {
+  if (!list.length) return null
+  if (running().length === 1) return panel('running', runs(list[0], full, true))
+  return panel('', el('div', {className: 'head'}, el('h2', {id: 'group-running', tabIndex: -1}, 'Running'), count(list.length),
+      program?.auto ? el('span', {className: 'soft push'}, 'Nothing else starts by itself while any of them runs') : null),
+    el('ul', {className: 'lines'}, list.map(t => el('li', {className: 'running'}, runs(t, full)))))
+}
 
-// When a task that is next gets its turn: after the one before it, or the countdown for the first one. Nothing while nothing starts by itself.
+// When a task that is next gets its turn: after the one before it, after all that run, or the countdown for the first one.
+// Nothing while nothing starts by itself.
 export function turn(t, short) {
+  if (starting.has(t.id)) return 'starting'
   if (!program?.auto) return ''
-  const line = [...running(queue), ...queue.paused.filter(p => !p.by_owner && !p.waits), ...queue.tonight], at = line.findIndex(x => x.id === t.id), before = line[at - 1]
+  const line = [...queue.paused.filter(p => !p.by_owner && !p.waits), ...queue.tonight], before = line[line.findIndex(x => x.id === t.id) - 1], now = running()
   const place = before && queue.tonight.indexOf(before) + 1
-  return before ? short && !place ? 'up next' : `after ${short ? place : before.name}` : countdown() ? `${short ? '' : 'starts '}${countdown()}` : ''
+  if (before) return short && !place ? 'up next' : `after ${short ? place : before.name}`
+  if (now.length) return short ? 'up next' : `after ${now.length > 1 ? 'the running tasks' : now[0].name}`
+  return countdown() ? `${short ? '' : 'starts '}${countdown()}` : ''
 }
 // Beside a name: the repo, and how long ago it asked, how long it runs, or when it starts.
 export const meta = (t, last) => el('span', {className: 'meta'}, el('span', {className: 'mono repo'}, t.repo || 'Unknown repo'), el('span', {className: 'mono last'}, last || ''))
@@ -94,7 +107,7 @@ export function queueScreen() {
   const found = Object.fromEntries(Object.entries(groups).map(([kind, list]) => [kind, list.filter(match)]))
   const none = !Object.values(found).flat().length
   return screen([top, repos, el('p', {className: 'soft'}, size ? `${several(size, 'task')} in line` : 'No task is in line', groups.needs.length ? `, and ${groups.needs.length} ${groups.needs.length === 1 ? 'needs' : 'need'} you.` : '.'),
-    runningPanels(found.running),
+    runningPanel(found.running),
     group('needs', 'Needs you', found.needs),
     group('next', 'Next', found.next) || (filtered() ? null : panel('', el('div', {className: 'head'}, el('h2', {id: 'group-next', tabIndex: -1}, 'Next')), el('p', {className: 'body'}, 'Nothing is ready to run.'))),
     group('paused', 'Paused', found.paused), group('waiting', 'Waiting', found.waiting), group('done', 'Recently done', found.done),

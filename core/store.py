@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,6 +17,8 @@ FINISHED, REMOVED = QUEUE / "finished", QUEUE / "removed"
 ORDER = QUEUE / "order.json"  # the owner's own order. Not in the task files: a changed file is a fresh start.
 CONTROLS = LOCAL / "controls.json"  # whether the owner switched it off on the page
 PAUSES = Path(os.path.abspath(LOCAL / "pause"))  # a file here, named after a session, asks that worker to pause. It says why.
+RUNS, START = LOCAL / "running", LOCAL / "start.lock"  # a file for each run, locked while it is alive, and the lock of whoever starts one
+WATCH, WATCHING = LOCAL / "watch.json", LOCAL / "watch.lock"  # what `watch` says, and its lock
 PORT = 8787
 PAGE = f"http://localhost:{PORT}"
 BY_HAND = "-by-hand"  # how the name of a run that the owner started for one task ends
@@ -93,19 +96,65 @@ def append(event):
         f.write("\n" * bool(cut_short) + json.dumps(event) + "\n")
 
 
-def take_lock(patience=1.0):
-    """The ledger's lock, held for as long as a worker runs, or None. `watch` holds it for an instant
-    while it looks, so one try is not enough."""
-    lock, end = LEDGER.open("a"), time.monotonic() + patience
+# The locks. The system frees each one the moment its program ends, however it ends.
+#   RUNS/<name>  a run has it from before its claim, which notes the name, until after its result: it is alive.
+#   START        has whoever chooses a task, until its claim is written, and whoever tidies up or pushes to a PR.
+#                So the same task never starts twice, and nothing starts while something is pushed to its PR.
+#   LEDGER       every run has it shared: something runs. `watch` tries to get it for itself alone. So did each run
+#                before several could run at once, and that `watch` ends every worker without a result once it gets it.
+
+def take_lock(patience=1.0, path=LEDGER, shared=False):
+    """This lock, or None if it isn't free in time. `watch` holds the ledger's for an instant while it looks, so one
+    try is not enough."""
+    lock, end = path.open("a"), time.monotonic() + patience
     while True:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
             return lock
         except BlockingIOError:
             if time.monotonic() >= end:
                 lock.close()
                 return None
             time.sleep(0.05)
+
+
+def own_lock():
+    """A new lock for one run. Its name goes into the claim."""
+    RUNS.mkdir(exist_ok=True)
+    lock = (RUNS / uuid.uuid4().hex).open("w")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    return lock
+
+
+def sweep(needed):
+    """Removes the locks' files that say nothing any more: not the `needed` ones, by name, nor those that somebody has.
+    Only for who has START, or one may be about to be used."""
+    for file in RUNS.glob("*"):
+        if file.name not in needed and not held(file):
+            file.unlink(missing_ok=True)
+
+
+def held(path):
+    """Whether a program has this lock. Shared, or two that look at once would take each other for that program."""
+    try:
+        with path.open() as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+
+
+def watching():
+    """Whether `watch` is running now."""
+    try:
+        return held(WATCHING)
+    except FileNotFoundError:
+        return False
+
+
+def old_watch():
+    """Whether a `watch` from before several tasks could run at once is still at work. A newer one says so at once."""
+    return watching() and not (read_json(WATCH) or {}).get("several")
 
 
 def controls():

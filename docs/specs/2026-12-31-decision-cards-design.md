@@ -135,7 +135,7 @@ wasn't part of that. It is told to:
 | "Start below" in Settings, and the Autopilot switch | Ignored | Hold |
 | "Pause at" in Settings | Hold | Hold |
 | Results that wait for your review | Ignored: there is no new PR | The same |
-| Another task runs | It can't be pressed, and says what runs | They go once it has ended |
+| Another task runs | They are made [next to it](2026-12-31-run-alongside-design.md), unless it works on the same PR | They go once nothing runs |
 
 - So "Make them now" is "Run now", with its question before it. "Queue them" is a task that goes first.
 - One run at a time for each task. While it waits or is paused you can press "Take them back", which keeps your

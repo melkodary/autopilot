@@ -2,6 +2,7 @@
 import json
 import re
 import threading
+import time
 from concurrent.futures import Future
 from contextlib import contextmanager
 
@@ -87,6 +88,16 @@ def ask_ahead(mains, results):
             r = r.get("base")
 
 
+def fetch(repo, what):
+    """Whether it was fetched. Of several at once in one repo, only one gets through when the branch has moved."""
+    for wait in (0, 0.1, 0.3):
+        time.sleep(wait)
+        code = shell.git(repo, "fetch", "--quiet", "origin", what)[0]
+        if code in (0, 124):  # 124: it hung, as without a connection
+            break
+    return code == 0
+
+
 def main_ref(repo):
     """The latest main: GitHub's, or the local one in a repo with no remote."""
     return ask_main(repo) if from_disk() else once(ask_main, repo)
@@ -99,9 +110,18 @@ def ask_main(repo):
         if shell.git(repo, "rev-parse", "--verify", "--quiet", "origin/main")[0]:
             raise RuntimeError("its main was never fetched")
         return "origin/main"
-    if shell.git(repo, "fetch", "--quiet", "origin", "main")[0]:
+    if not fetch(repo, "main"):
         raise RuntimeError("git fetch failed")
     return "origin/main"
+
+
+def own_branch(cwd, branch, reported=None):
+    """The branch the work is on. The worker may have named its own: without a report, its worktree still tells."""
+    tree = cwd / ".claude" / "worktrees" / branch.removeprefix("worktree-")
+    for name in (reported, tree.is_dir() and shell.git(tree, "branch", "--show-current")[1]):
+        if name and shell.git(cwd, "rev-parse", "--verify", "--quiet", name)[0] == 0:
+            return name
+    return branch
 
 
 def find_pr(repo, branch):
@@ -230,7 +250,7 @@ def review_state(repo, ref, event):
 def fetch_branch(repo, branch):
     """The commit GitHub has for this branch, or None."""
     ref = f"refs/remotes/origin/{branch}"
-    if not from_disk() and shell.git(repo, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}")[0]:
+    if not from_disk() and not fetch(repo, f"+refs/heads/{branch}:{ref}"):
         return None
     return shell.git(repo, "rev-parse", "--verify", "--quiet", ref)[1] or None
 

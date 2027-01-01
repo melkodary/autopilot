@@ -7,11 +7,12 @@ import {nightLine, rows} from './side.js'
 const PLACES = [['home', '#', 'Overview', 'overview'], ['queue', '#queue', 'Queue', 'queue'], ['nights', '#nights', 'Nights', 'dark'], ['room', '#room', 'Room to run', 'room'], ['settings', '#settings', 'Settings', 'settings']]
 const UNDER = {add: 'queue', edit: 'queue', decisions: 'queue', mockup: 'queue'}  // the screens that belong to another place
 
-// What the one-line tiles said: how many tasks need you, how many are in the queue, and the fullest limit.
+// What the one-line tiles said: how many tasks run, if several do, how many need you, how many are in the queue, and the fullest limit.
 function told(place) {
   if (place === 'queue' && queue) {
     const q = rows(queue), needs = q.needs.length
-    return [needs ? el('span', {className: 'mono amber', title: `${needs} ${needs === 1 ? 'needs' : 'need'} you`}, needs, el('span', {className: 'sr'}, needs === 1 ? ' needs you, of ' : ' need you, of ')) : null,
+    return [q.running.length > 1 ? el('span', {className: 'mono green', title: `${q.running.length} run now`}, q.running.length, el('span', {className: 'sr'}, ' run now, ')) : null,
+      needs ? el('span', {className: 'mono amber', title: `${needs} ${needs === 1 ? 'needs' : 'need'} you`}, needs, el('span', {className: 'sr'}, needs === 1 ? ' needs you, of ' : ' need you, of ')) : null,
       el('span', {className: 'mono'}, needs + q.running.length + q.paused.length + q.next.length + q.waiting.length)]
   }
   if (place === 'room' && usage?.limits.length) return el('span', {className: 'mono', title: usage.live ? null : 'From the last run'}, `${Math.max(...usage.limits.map(l => l.used))}%`)

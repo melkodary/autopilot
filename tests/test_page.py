@@ -255,11 +255,12 @@ print(got, len(made), slow.get())"""
         self.env["FAKE"] = "slow"
         self.assertIsNone(self.ui("actions.run_now('one-c')"))
         self.wait_for("working")  # it outlives the process that started it
-        self.assertIn("C is still running", self.ui("actions.run_now('one-a')"))
         running = self.ui("[data.nights()[0], data.queue()]")
         self.assertNotIn("by hand", running[0]["label"])
         self.assertTrue(running[0]["tasks"][-1]["by_hand"])
         self.assertNotIn("one-c", running[1]["edit"])
+        self.assertTrue(running[1]["tonight"][0]["able"])  # next to it
+        self.assertEqual([r["id"] for r in running[1]["runs"]], ["one-c"])
         now = running[1]["running"]
         self.assertEqual((now["id"], now["name"], now["repo"], now["led"], now["task"]),
                          ("one-c", "C", "one", "Opus, high effort", "Build it."))

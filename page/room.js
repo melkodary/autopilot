@@ -26,8 +26,8 @@ export const marksPanel = () => limits('Where the marks are now', null, marks)
 // Whether a task may start now, and if not, what holds it. Green only while the next one counts down or a task runs.
 function may() {
   if (!program || !usage) return null
-  const [runs] = running(queue), full = over(), next = upNext(), why = program.text ? `${program.text}.` : ''
-  if (runs) return ['green', 'A task runs now', `Only one task runs at a time. ${program.auto ? 'The next one starts after it, if every limit is still below its amber mark.' : 'Nothing starts after it.'}`]
+  const many = running().length > 1, them = many ? 'them' : 'it', full = over(), next = upNext(), why = program.text ? `${program.text}.` : ''
+  if (running().length) return ['green', many ? `${running().length} tasks run now` : 'A task runs now', `${program.auto ? `The next one starts by itself after ${them}, if every limit is still below its amber mark.` : `Nothing starts by itself after ${them}.`} \u201cRun now\u201d on a task starts it next to ${them}.`]
   if (!program.on) return ['soft', 'Nothing starts by itself', 'Autopilot is not set up to start tasks. \u201cRun now\u201d on a task still starts it.']
   if (!program.auto) return ['soft', 'Nothing starts by itself', `${why || 'Autopilot is switched off.'} \u201cRun now\u201d on a task still starts it.`]
   if (full.length) return ['amber', 'No new task starts now', full.map(l => l.warning).join(' ')]

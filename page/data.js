@@ -8,13 +8,14 @@ export let program = null, queue = null, usage = null, nights = null, settings =
 export let marks = null  // what the owner thinks of each decision: {session: {number: its mark}}
 export let trouble = '', unread = ''  // why the queue, or the settings, can't be read
 export let updated = false  // the server is newer than the page that is open here
-let version = null, stale = true, loading = false, loads = 0, pressed = 0
+let version = null, stale = true, loading = false, loads = 0, pressed = 0, latest = null
+
+// Every task that runs, the longest-running first. An answer from before an update has only one of them.
+export const running = (q = queue) => q?.runs || (q?.running ? [q.running] : [])
+const ids = list => list.map(t => t.id).sort().join(' ')
 
 // Whether the queue that is being read may hold what the one shown here doesn't.
 export const checking = () => stale && !trouble
-
-// The tasks that run now. An answer from before an update has only one of them.
-export const running = q => q?.runs || (q?.running ? [q.running] : [])
 
 // What starts next by itself: paused tasks go on first.
 export const upNext = () => queue && (queue.paused.find(t => !t.by_owner && !t.waits) || queue.tonight[0])
@@ -34,8 +35,8 @@ export async function look() {
     compare(r)
     if (!r.ok) return
     program = await r.json()
-    // A task started or ended since the queue was read.
-    const behind = queue && program.on && (program.kind === 'running') !== !!running(queue).length
+    // A task started or ended since the queue was read. The server from before an update says only whether any runs.
+    const behind = queue && (program.running ? [...program.running].sort().join(' ') !== ids(running()) : program.on && (program.kind === 'running') !== !!running().length)
     if (behind && !loading && !dragging) load()
     if (program.starts || before !== JSON.stringify(program)) draw()  // a countdown goes on while the answer stays the same
   } catch {}  // load() says so when the page is gone
@@ -102,7 +103,10 @@ async function readQueue(wanted) {
   draw()
 }
 
-export async function load() {
+// Done once the newest reading is, also if that began after this one.
+export const load = () => latest = readAll()
+
+async function readAll() {
   const before = moves, mine = ++loads, wanted = () => before === moves && mine === loads
   loading = true
   try {
@@ -113,11 +117,12 @@ export async function load() {
     look()
     if (stale) readSaved(wanted)
     await Promise.all([readQueue(wanted), readNights()])
+    if (mine !== loads) return latest
     if (!wanted() || !trouble) return
     trouble = ''
     draw()
   } catch (err) {
-    if (mine !== loads) return
+    if (mine !== loads) return latest
     trouble = `Can\u2019t load the queue${queue ? ', so this is how it was before' : ''}. ${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`
     draw()
   } finally {

@@ -16,13 +16,16 @@ import groups
 import history
 import kinds
 import pausing
+import say
 import shell
 import stacking
 import store
 import taskfile
 import tasks
+import usage
 
 GRACE = 10  # seconds a worker gets to clean up before it is killed
+IN_TURN = 120  # seconds to wait while another task is being started
 LOOK = min(2, float(os.environ.get("AUTOPILOT_TICK", 2)))  # seconds between looks at whether a worker should pause
 USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
 
@@ -87,27 +90,37 @@ def report_of(names):
 
 
 def tidy_up(config):
-    """Stops workers whose script is gone, and writes down that they stopped. Returns their claims."""
-    if not history.left_behind() or not (lock := store.take_lock(0)):
+    """Stops workers whose script is gone, and writes down that they stopped. Others may go on. Returns their claims."""
+    if not history.crashed() or not (start := store.take_lock(0, store.START)):
         return []
-    with lock:
-        gone = history.left_behind()  # again: one may have ended before the lock was free
-        for claim in gone:
-            stop_session(claim["session"])
-            # The owner wanted it paused, so it must not start again by itself.
-            pause = store.asked(claim["session"]).exists() and "model" in claim
-            for file in (store.PAUSES / claim["session"], store.asked(claim["session"])):
-                file.unlink(missing_ok=True)
-            cwd = Path(config["root"]) / claim["repo"]
-            branch = own_branch(cwd, claim["branch"], None)
-            result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types") if k in claim},
-                    **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
-                       else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
-                    "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
-                    "model": claim["model"] if pause else None, "effort": claim["effort"] if pause else None, "models": [], "report": None}
-            store.append(result)
-            if history.over(result):  # a follow-up that was cut off twice, which waits for the owner
-                decisions.put_away(claim["task"])
+    with start:
+        ledger = store.take_lock(0, shared=True)
+        if not ledger:  # a script from before several could run at once
+            return []
+        with ledger:
+            return tidy(config)
+
+
+def tidy(config):
+    """The same, for who has both locks already."""
+    gone = history.crashed()
+    for claim in gone:
+        stop_session(claim["session"])
+        # The owner wanted it paused, so it must not start again by itself.
+        pause = store.asked(claim["session"]).exists() and "model" in claim
+        for file in (store.PAUSES / claim["session"], store.asked(claim["session"])):
+            file.unlink(missing_ok=True)
+        cwd = Path(config["root"]) / claim["repo"]
+        branch = github.own_branch(cwd, claim["branch"])
+        result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types") if k in claim},
+                **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
+                   else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
+                "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
+                "model": claim["model"] if pause else None, "effort": claim["effort"] if pause else None, "models": [], "report": None}
+        store.append(result)
+        if history.over(result):  # a follow-up that was cut off twice, which waits for the owner
+            decisions.put_away(claim["task"])
+    store.sweep({c.get("lock") for c in history.left_behind()})
     return gone
 
 
@@ -155,15 +168,6 @@ def keep_awake():
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:  # not a Mac
         pass
-
-
-def own_branch(cwd, branch, reported):
-    """The branch the work is on. The worker may have named its own: without a report, its worktree still tells."""
-    tree = cwd / ".claude" / "worktrees" / branch.removeprefix("worktree-")
-    for name in (reported, tree.is_dir() and shell.git(tree, "branch", "--show-current")[1]):
-        if name and shell.git(cwd, "rev-parse", "--verify", "--quiet", name)[0] == 0:
-            return name
-    return branch
 
 
 def worker_settings(session="none"):
@@ -250,14 +254,6 @@ def launch(kind, hours, pause):
     return report, models, None if report else "the worker gave no report"
 
 
-def take_over():
-    """The lock, so two runs can't pick the same task. None if another run has it."""
-    lock = store.take_lock()
-    if not lock and (left := history.left_behind()) and not any(history.at_work(c) for c in left):
-        lock = store.take_lock(3 * GRACE)  # `watch` holds it to stop a worker whose script is gone
-    return lock
-
-
 def end_on_signals():
     """A stop from outside ends the worker too, and is written down."""
     signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
@@ -308,32 +304,58 @@ def how_it_ended(report, error, broke, by_owner, starts_over):
 
 
 def work(run, skip=(), only=None):
-    """Runs the next task to its end. Returns its result, or why nothing runs."""
-    config, by_hand = store.load_config(), run.endswith(store.BY_HAND)
-    lock = take_over()  # held until this returns
-    if not lock:
-        return {"next": None, "reason": "another run is at work"}
-    with lock:
-        if not by_hand and store.controls()["held"]:
-            return {"next": None, "reason": "the owner switched autopilot off on the page"}
-        if not by_hand and (why := history.stopped_itself()):
-            return {"next": None, "reason": f"it stopped itself, because {why}"}
-        end_on_signals()
-        if by_hand:  # `watch` does this itself, all the time, but it may be off
-            stacking.catch_up(config)
-        found = pick(run, skip, only)
-        if not found["next"]:
-            return found
-        result = run_task(config, run, found["next"])
-        return {**result, "attempt": found["next"]["attempt"], "held": found["held"]}
+    """Runs the next task to its end, or this one next to whatever runs. Returns its result, or why nothing runs."""
+    config, by_hand, read = store.load_config(), run.endswith(store.BY_HAND), None
+    end_on_signals()
+    if by_hand:  # before the locks: these two can take a minute, and another start would have to wait for them
+        stacking.catch_up(config)  # `watch` does this itself, all the time, but it may be off
+        read = usage.reading()
+    start = store.take_lock(IN_TURN, store.START)  # until the claim is written
+    if not start:
+        return {"next": None, "reason": "another task is still starting. Try again in a moment" if by_hand else "another run is at work"}
+    with start:
+        lock = store.take_lock(shared=True)  # until this returns
+        if not lock:
+            return {"next": None, "reason": just_updated(config) if by_hand else "another run is at work"}
+        with lock:
+            tidy(config)
+            if why := not_now(config, by_hand):
+                return {"next": None, "reason": why}
+            found = pick(run, skip, only)
+            if not found["next"]:
+                return found
+            with store.own_lock() as own:
+                result = run_task(config, run, found["next"], read, start, own)
+            return {**result, "attempt": found["next"]["attempt"], "held": found["held"]}
 
 
-def run_task(config, run, task):
-    """Starts or goes on with this task's session, and writes down its claim and its result."""
+def not_now(config, by_hand):
+    """Why no task may start now, whichever it is, or None."""
+    others = history.running(config)
+    if by_hand:  # that `watch` knows only one running task, and could push to the PR another one works on
+        return just_updated(config) if others and store.old_watch() else None
+    if others:
+        return "another run is at work"
+    if store.controls()["held"]:
+        return "the owner switched autopilot off on the page"
+    why = history.stopped_itself()
+    return why and f"it stopped itself, because {why}"
+
+
+def just_updated(config):
+    """A program from before several tasks could run at once is still at work."""
+    others = history.running(config)
+    return (f"autopilot was just updated, and its old version is still at work. Run this one when {say.quoted(others) or 'the running task'} "
+            f"{'have' if len(others) > 1 else 'has'} ended")
+
+
+def run_task(config, run, task, read, start, own):
+    """Starts or goes on with this task's session, and writes down its claim and its result. `read` is how much of the plan
+    is used, if the owner started it. Once its claim is there, it lets go of the lock `start`. `own` says that it is alive."""
     kind, by_hand = kinds.kind_of(config, task), run.endswith(store.BY_HAND)
     pause = pausing.Pause(config, kind.session, by_hand, kind.since)
     if by_hand:
-        pause.check()
+        pause.check(read)
         if pause.full:
             raise store.Refused(f"{task['id']} can't run now: it would pause at once, because {pause.full}")
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": kind.session}
@@ -347,7 +369,8 @@ def run_task(config, run, task):
         same["group"] = {m["id"]: m["version"] for m in task["group"]}
         same["types"] = {m["id"]: m.get("type") or "" for m in task["group"]}
     broke, begun = None, time.monotonic()
-    kind.begin({"type": "claim", "run": run, "branch": kind.branch, "pid": os.getpid(), **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
+    kind.begin({"type": "claim", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
+    start.close()  # the next one can be chosen now
     keep_awake()
     try:
         report, models, error = launch(kind, config["limits"]["worker_hours"], pause)
@@ -360,7 +383,7 @@ def run_task(config, run, task):
         report = groups.settle(report, {m["id"]: m["after"] for m in task["group"]})
 
     status, error, cut = how_it_ended(report, error, broke, by_owner, kind.starts_over)
-    branch = own_branch(kind.repo, kind.left_on, report and report["branch"])
+    branch = github.own_branch(kind.repo, kind.left_on, report and report["branch"])
     link = github.PR_URL.search(report["pr"]) if report else None
     pr = link[0] if link else None if status in ("stopped", "paused") else github.find_pr(kind.repo, branch)
     branch, pr = kind.lands(branch, pr)
@@ -384,6 +407,7 @@ def run_task(config, run, task):
     if status == "done" and not kind.round:  # a follow-up keeps what its first result said
         result |= fits.look(kind.repo, task, result)
     store.append({"type": "result", **result})
+    Path(own.name).unlink(missing_ok=True)
     if grouped:
         finish_group(task, report)
     elif history.over(result):

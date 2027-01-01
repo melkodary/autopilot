@@ -29,10 +29,10 @@ def saved_queue():
 def read_queue():
     config = store.load_config()
     queued, claims = look.look(config), history.running(config)
-    at_work = {c["task"] for c in claims}
+    at_work = {c["task"] for c in claims} | {t["id"] for t in queued if t["state"].kind == look.Kind.RUNNING}  # one may have started or ended in between
     needs, recent, became, sent = cards(config, queued)
-    ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
-    paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
+    ready = [t for t in queued if t["state"].kind == look.Kind.READY and t["id"] not in at_work]
+    paused = history.first_paused(t for t in queued if t.get("paused") and t["id"] not in at_work)
     tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
     waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in (*look.STUCK, look.Kind.GROUPED) and t["id"] not in at_work]
 
@@ -59,7 +59,7 @@ def read_queue():
 
     def item(t, note=""):
         return {"id": t["id"], **basics(t["id"], t["repo"], t.get("round"), called_task(t)), **of_group(t), "note": note, "type": t.get("type", ""), **about(config, t),
-                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not claims}
+                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able"))}
 
     def doing(claim):
         t = next((t for t in queued if t["id"] == claim["task"]), None)

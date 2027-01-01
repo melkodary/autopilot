@@ -84,17 +84,20 @@ def all_settings():
 class Cached:
     """Keeps a slow answer for a while. One request works it out, the others wait for it."""
 
-    def __init__(self, make, seconds):
-        self.make, self.seconds, self.at, self.began, self.forgotten, self.lock = make, seconds, 0, 0, 0, threading.Lock()
+    def __init__(self, make, seconds, changes=lambda: None):
+        """What `changes` gives is another one once the answer is out of date before its time."""
+        self.make, self.seconds, self.changes, self.made_for = make, seconds, changes, None
+        self.at, self.began, self.forgotten, self.lock = 0, 0, 0, threading.Lock()
 
     def get(self):
         asked = time.monotonic()
         with self.lock:
             # One that was begun after this was asked for is new enough. So those that wait don't each work it out again.
-            if self.began <= self.forgotten or self.began <= asked and time.time() - self.at > self.seconds:
+            now = self.changes()
+            if self.began <= self.forgotten or self.began <= asked and (time.time() - self.at > self.seconds or now != self.made_for):
                 began = time.monotonic()
                 self.answer, self.at = self.make(), time.time()
-                self.began = began
+                self.began, self.made_for = began, now
             return self.answer
 
     def forget(self):
@@ -102,5 +105,9 @@ class Cached:
         self.forgotten = time.monotonic()
 
 
-answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/queue-saved": Cached(saved_queue, 0), "/usage": Cached(usage, 180),
+def last_event():
+    return store.LEDGER.stat().st_mtime_ns if store.LEDGER.exists() else 0
+
+
+answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15, last_event), "/queue-saved": Cached(saved_queue, 0), "/usage": Cached(usage, 180),
            "/program": Cached(always.program, 0), "/decisions": Cached(marks, 0), "/settings": Cached(all_settings, 0)}

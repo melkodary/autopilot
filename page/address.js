@@ -57,9 +57,10 @@ function arrive() {
   const links = [...document.querySelectorAll('#main a, #side a')], last = opened[here] && $(opened[here])
   const first = wanted && $(wanted), row = !first && closing && (last?.getAttribute('href') === from ? last : links.find(a => a.getAttribute('href') === from) || last)
   wanted = null
-  scrollTo(0, closing && !first ? scrolls[here] || 0 : 0);
-  (first || row || $('title'))?.focus({preventScroll: true})
-  (first || row)?.scrollIntoView({block: 'nearest'})
+  scrollTo(0, closing && !first ? scrolls[here] || 0 : 0)
+  const to = first || row || null, focused = to || $('title')
+  focused?.focus({preventScroll: true})
+  to?.scrollIntoView({block: 'nearest'})
 }
 
 // Goes to the group that was asked for, once it is there.
@@ -89,6 +90,9 @@ addEventListener('click', e => {
   if (a.closest('#main, #side')) opened[here] = a.id
   scrolls[here] = scrollY
   aim = a.dataset.aim || null
+  if (!aim || a.getAttribute('href') !== here) return
+  reveal(aim)  // it is on this screen already, so nothing else goes there
+  draw()
 })
 addEventListener('keydown', e => {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dragging || asking || e.target.closest?.('input, textarea, select')) return

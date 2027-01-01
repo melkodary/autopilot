@@ -17,7 +17,6 @@ import history
 import store
 import taskfile
 import tasks
-from common import name
 from data import answers, choices, marks
 from queued import about, editable, stamp
 
@@ -96,20 +95,16 @@ def set_order(names):
     return change(tasks.order, names=[n for n in names if n in here])
 
 
-def still_running(claim):
-    return f"{name(claim['task'], claim['repo'])} is still running. Only one task runs at a time."
-
-
 def run_now(task_id):
-    """Starts the task in a process of its own, which outlives this page. Returns once it has started."""
+    """Starts the task next to whatever runs, in a process of its own, which outlives this page. Returns once it has started."""
     config = store.load_config()
-    if now := history.running(config):
-        return still_running(now[0])
+    if now := history.running_task(config, task_id):  # the tab showed what was before
+        return f"{say.quoted([now])} runs already."
     with tempfile.TemporaryFile("w+") as said:
         started = subprocess.Popen([sys.executable, store.ROOT / "autopilot.py", "run", "--", task_id], start_new_session=True,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=said)
         while started.poll() is None:
-            if history.running_task(config, task_id):
+            if (now := history.running_task(config, task_id)) and now.get("pid") == started.pid:  # else another press was first
                 break
             time.sleep(0.2)
         answers["/queue"].forget()
@@ -145,8 +140,6 @@ def about_question(command):
 def send(sent):
     """Sends the changes to the task's session, and starts them if the owner wants them made `now`."""
     task = sent["task"]
-    if sent["now"] and (now := history.running(store.load_config())):
-        return still_running(now[0])
     if problem := change(decisions.send, task=task, session=sent["session"], asked=sent["asked"]):
         return problem
     asking.wait_until_over(sent["session"])  # sending stopped its questions
@@ -187,7 +180,7 @@ def press(button, *args):
 
 
 def pause(task_id, yes):
-    """Asks the running task to pause until the owner runs it again, or takes that back."""
+    """Asks this running task to pause until the owner runs it again, or takes that back."""
     now = history.running_task(store.load_config(), task_id)
     answers["/queue"].forget()
     if not now:

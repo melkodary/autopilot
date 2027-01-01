@@ -69,7 +69,6 @@ class Look:
         ended = {r.claim["session"]: r.result for r in history.runs()}  # how each session's latest run ended, or None
         self.excused = {s for s, r in ended.items() if r and r["status"] in history.FREE}
         self.paused, self.sent = history.paused(), history.sent()
-        self.branches = {r["session"]: r["branch"] for r in self.results}
         self.reviews = {}  # {session: merged, open or closed}
         self.refs, self.open_results = {}, {}  # by repo: its main or why that can't be read, and {task: its open PR}
         usable = [t for t in self.tasks if not t["problem"]]
@@ -176,15 +175,14 @@ class Look:
     def add_attempts(self, t, ref):
         """The branches that hold earlier work, and which attempt is next. Returns how many this version had."""
         mine = [c for c in self.claims if c["task"] == t["id"]]
-        left = dict.fromkeys(self.branches.get(c["session"], c["branch"]) for c in reversed(mine))
+        left = dict.fromkeys(history.branches(t["id"]))
         repo = self.root / t["repo"]
         if "members" not in t:
             left |= dict.fromkeys(self.from_groups(t, repo, ref))
         else:  # and what its tasks left before they were grouped
             t["own"] = {}
             for m in t["members"]:
-                theirs = [self.branches.get(c["session"], c["branch"]) for c in reversed(self.claims) if c["task"] == m["id"]]
-                for branch in [*theirs, *self.from_groups(dict(m), repo, ref)]:
+                for branch in [*history.branches(m["id"]), *self.from_groups(dict(m), repo, ref)]:
                     left[branch] = None
                     t["own"].setdefault(branch, {})[m["id"]] = None
         t["earlier"] = [b for b in left if shell.git(repo, "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]

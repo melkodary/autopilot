@@ -3,6 +3,7 @@ import {go, nightAt, taskAt} from './address.js'
 import {nights, queue, running, settings} from './data.js'
 import {TONE, count, date, el, head, icon, link, panel, several, upper} from './dom.js'
 import {fields} from './form.js'
+import {starting} from './task.js'
 import {typeMark} from './types.js'
 
 const KINDS = ['needs', 'running', 'paused', 'next', 'waiting', 'done']
@@ -71,7 +72,7 @@ export function nightsList(at = -1) {
 export const ranList = (night, at) => list(night.label, count(night.tasks.length), night.tasks.map((t, i) => line(`side-ran-${i + 1}`, nightAt(night, i + 1), i === at,
   el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, t.name), el('span', {className: 'mini', title: t.status}, segment(t), el('span', {className: 'sr'}, t.status)))))
 
-const mark = (kind, t) => ({needs: [t.kind, TONE[t.kind]], running: ['Running', 'green'],
+const mark = (kind, t) => kind !== 'running' && starting.has(t.id) ? ['Starting', 'soft'] : ({needs: [t.kind, TONE[t.kind]], running: ['Running', 'green'],
   paused: ['Paused', 'soft'], next: [queue.tonight.indexOf(t) + 1, 'soft'], waiting: ['Waiting', 'soft']})[kind]
 export function taskLines() {
   const groups = rows(queue)

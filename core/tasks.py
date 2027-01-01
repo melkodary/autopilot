@@ -12,15 +12,16 @@ import github
 import groups
 import history
 import look
+import say
 import shell
+import stacking
 import store
 import taskfile
 
 
 def listing():
     config = store.load_config()
-    now = history.running(config)
-    return {"running": now[0]["task"] if now else None,
+    return {"running": [c["task"] for c in history.running(config)],
             "tasks": [{k: t.get(k) for k in ("id", "type", "repo", "instruction", "sources", "model", "effort")} | {"state": t["state"].text}
                       | ({"tasks": [m["id"] for m in t["members"]]} if "members" in t else {})
                       for t in look.look(config)]}
@@ -38,7 +39,7 @@ def plan(ready, claims, run_id):
     rank = {name: i for i, name in enumerate(store.load_order())}
     begun = {c["repo"] for c in claims if c["run"] == run_id}
     seen = {c["repo"]: c["at"] for c in claims}
-    order = sorted((t for t in ready if t.get("paused")), key=lambda t: t["paused"]["at"])
+    order = history.first_paused(t for t in ready if t.get("paused"))
     order += sorted((t for t in ready if t.get("round") and not t.get("paused")), key=lambda t: t["round"]["at"])
     left = [t for t in ready if not t.get("paused") and not t.get("round")]
     while left:
@@ -50,9 +51,8 @@ def plan(ready, claims, run_id):
 
 
 def pick(run, skip=(), only=None):
-    """What this run takes next, without the models to skip. Or this one task, if the owner asks for it."""
+    """What this run takes next, without the models to skip, if nothing runs. Or this one task, if the owner asks for it."""
     config = store.load_config()
-    now = history.running(config)
 
     def chosen(task, held):
         group = [{k: m[k] for k in ("id", "type", "instruction", "sources", "model", "effort", "after")}
@@ -62,8 +62,6 @@ def pick(run, skip=(), only=None):
                 | {k: task.get(k) for k in ("paused", "base", "round", "committed", "shared")} | {"group": group}
                 | {"own": {b: list(names) for b, names in (task.get("own") or {}).items() if b in task["earlier"]}}, "held": held}
 
-    if now:
-        return {"next": None, "reason": f"a worker is still running: {now[0]['task']}"}
     if only:
         task = next((t for t in look.look(config) if t["id"] == only), None)
         if not task:
@@ -71,7 +69,11 @@ def pick(run, skip=(), only=None):
         refuse_grouped(task, "run")
         if not task.get("able"):
             raise store.Refused(f"{only} can't run now: {task['state']}")
+        if why := stacking.same_pr(config, task):
+            raise store.Refused(why)
         return chosen(task, [])
+    if now := [c["task"] for c in history.running(config)]:
+        return {"next": None, "reason": f"{'workers are' if len(now) > 1 else 'a worker is'} still running: {say.listed(now)}"}
     held, ready = [], []
     for t in look.look(config):
         if not can_start(t):
@@ -189,16 +191,15 @@ def edit(name, type=None, task=None, sources=None, after=None, stack=None, model
     old = queued.get(name)
     if not old:
         raise store.Refused(f"no task called {name} is in the queue")
-    if history.running_task(config, name):
+    if history.is_busy(config, name):
         raise store.Refused("that task is running")
     if name in history.sent():
         raise store.Refused("changes were sent to that task. Take them back first")
     if paused(queued, name):
         raise store.Refused("that task is paused. Run it now to go on, or remove it to give up what it was doing")
     if group := old.get("in_group"):
-        runs = history.running_task(config, group)
-        if runs or paused(queued, group):
-            raise store.Refused(f"that task is in the group {group}, which is {'running' if runs else 'paused'}")
+        if (busy := history.is_busy(config, group)) or paused(queued, group):
+            raise store.Refused(f"that task is in the group {group}, which is {'running' if busy else 'paused'}")
     if "group" in old and (type is not None or sources is not None or after is not None or stack is not None):
         raise store.Refused("those belong to the tasks of a group. It has only a text, a model and an effort")
     repo = next((r for r in config["repos"] if r["name"] == old["repo"]), None)
@@ -303,7 +304,7 @@ def remove(name):
     file = store.QUEUE / f"{name}.toml"
     if name not in {p.stem for p in store.QUEUE.glob("*.toml")}:
         raise store.Refused(f"no task called {name} is in the queue")
-    if history.running_task(config, name):
+    if history.is_busy(config, name):
         raise store.Refused("that task is running")
     if name in history.sent():  # the task itself is done
         decisions.take_back(name)
@@ -372,6 +373,8 @@ def group(names, task=None, model=None, effort=None):
         found = seen.get(name)
         if not found:
             raise store.Refused(f"no task called {name} is in the queue")
+        if history.is_busy(config, name):  # its script may be gone while its worker still is at it
+            raise store.Refused(f"{name} is running, and has a session of its own")
         if "group" in found:
             check_joins(found | {"sources": []})
             into = into or found
@@ -436,7 +439,7 @@ def ungroup(name):
     group = name if "group" in task else task["in_group"]
     if name in history.sent():
         raise store.Refused("changes were sent to that group. Take them back first")
-    if history.running_task(config, group):
+    if history.is_busy(config, group):
         raise store.Refused("that group is running")
     if group != name and paused(queued, group):
         raise store.Refused(f"the group {group} is paused. Break it up to give up its session")

@@ -8,22 +8,55 @@ import sys
 from pathlib import Path
 
 import github
+import say
 import shell
 import history
 import store
 import taskfile
 
+PATIENCE = 30  # seconds to wait for a task that is being started
 over = set()  # sessions whose PR is merged, so nobody has to ask GitHub again
 
 
+def prs_of(repo, names, sources, branches):
+    """The PRs a task works on, as links in small letters: those its sources link, its own from an earlier run, and what
+    GitHub has for its branches. One that it opened in this run, or before it was paused, isn't in the ledger. `names` is
+    the task, and for a group also those in it: it goes on with what each of them left."""
+    links = [m[0] for s in sources if (m := github.PR_URL.match(s))]
+    last = history.last_results()
+    links += [*(last.get(name, {}).get("pr") for name in names), *(github.find_pr(repo, b) for b in dict.fromkeys(branches))]
+    return {link.lower() for link in links if link}
+
+
 def at_work(config):
-    """{each running task: the links of the PRs it names and of its own from before}."""
-    now = history.running(config)
-    if not now:
-        return {}
-    last, sources = history.last_results(), {t["id"]: t.get("sources", []) for t in taskfile.load_tasks(config)}
-    named = {c["task"]: [m[0] for s in sources.get(c["task"], []) if (m := github.PR_URL.match(s))] for c in now}
-    return {task: links + ([own] if (own := last.get(task, {}).get("pr")) else []) for task, links in named.items()}
+    """[(claim, the PRs it works on)] for every task a worker is at. One that began again also works on what an earlier try left."""
+    def names(claim):
+        return [claim["task"], *claim.get("group", {})]
+
+    def branches(repo, claim):
+        return [github.own_branch(repo, claim["branch"]), *(b for name in names(claim) for b in history.branches(name) if b != claim["branch"])]
+    now = history.unfinished(config)
+    sources = {t["id"]: t.get("sources", []) for t in taskfile.load_tasks(config)} if now else {}
+    return [(c, prs_of(repo, names(c), sources.get(c["task"], []), branches(repo, c)))
+            for c in now for repo in [Path(config["root"]) / c["repo"]]]
+
+
+def same_pr(config, task):
+    """Why this task, as look() gives it, can't run beside the others: one of them works on the same PR. Or None."""
+    if not (others := at_work(config)):
+        return None
+    branches = [b for b in [(task.get("paused") or {}).get("branch"), *task["earlier"]] if b]
+    names = [task["id"], *(m["id"] for m in task.get("members") or [])]
+    mine = prs_of(Path(config["root"]) / task["repo"], names, task["sources"], branches)
+    return next((f"{say.quoted([claim])} is working on the same PR, #{min(both).rsplit('/', 1)[1]}. Run this one when that no longer runs"
+                 for claim, prs in others if (both := mine & prs)), None)
+
+
+def taken(result, others):
+    """Whether a worker is at this PR, or will go on with it: a push would come between what it commits and pushes."""
+    task = result.get("of") or result["task"]  # changes are sent to a group, not to the tasks it did
+    sent = history.sent().get(task)  # paused or cut off, with work that isn't pushed yet
+    return bool(sent and sent["began"]) or any(c["task"] == task or result["pr"].lower() in prs for c, prs in others)
 
 
 def catch_up(config):
@@ -37,24 +70,23 @@ def catch_up(config):
             seen.add(r["pr"])
     if not todo:
         return
-    busy = at_work(config)
-    begun = {task for task, f in history.sent().items() if f["began"]}  # paused or cut off, with work that isn't pushed yet
+    others = at_work(config)
     with (store.LOCAL / "stack.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return  # `watch` and a run started by hand would both push the same
         for r in todo:
-            if r["task"] in busy or any(r["pr"] in links for links in busy.values()) or r["task"] in begun or r.get("of") in begun:
-                continue  # a push would come between what the worker commits and pushes
+            if taken(r, others):
+                continue
             try:
-                one(root / r["repo"], r)
+                one(config, root / r["repo"], r)
             except Exception as err:  # it is tried again later, and must not keep tasks from starting
                 print(f"{r['task']}: {err!r}", file=sys.stderr, flush=True)
                 note(r, "failed", str(err))
 
 
-def one(repo, result):
+def one(config, repo, result):
     pr = github.pr_view(repo, result["pr"])
     if not pr:
         return
@@ -113,9 +145,15 @@ def one(repo, result):
         if code:
             raise RuntimeError("git can't merge what changed below")
         code, commit = shell.git(repo, "commit-tree", tree, "-p", head, "-p", onto, "-m", f"Merge {target} into {pr['branch']}")
-        # Its hooks would check the owner's checkout, not this commit. GitHub checks the PR.
-        if code or shell.git(repo, "push", "--quiet", "--no-verify", "origin", f"{commit}:refs/heads/{pr['branch']}")[0]:
-            raise RuntimeError("can't push the update")
+        # A task may have started since, whose own push this one would get in the way of. None starts while this has the lock.
+        if not (still := store.take_lock(PATIENCE, store.START)):
+            return  # it is tried again later
+        with still:
+            if taken(result, at_work(config)):
+                return
+            # Its hooks would check the owner's checkout, not this commit. GitHub checks the PR.
+            if code or shell.git(repo, "push", "--quiet", "--no-verify", "origin", f"{commit}:refs/heads/{pr['branch']}")[0]:
+                raise RuntimeError("can't push the update")
         note(result, "updated", onto)
     elif (said := latest(result)) and said["how"] in ("conflict", "failed"):
         note(result, "solved", onto)
@@ -129,7 +167,7 @@ def chain(base):
 def last_commit(repo, base):
     """The last commit of a PR. GitHub keeps it after the branch is gone."""
     ref = f"refs/remotes/origin/pr/{base['pr'].rsplit('/', 1)[1]}"
-    if shell.git(repo, "fetch", "--quiet", "origin", f"+refs/pull/{base['pr'].rsplit('/', 1)[1]}/head:{ref}")[0] == 0:
+    if github.fetch(repo, f"+refs/pull/{base['pr'].rsplit('/', 1)[1]}/head:{ref}"):
         return shell.git(repo, "rev-parse", ref)[1]
     known = shell.git(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base['branch']}")[1]
     return github.fetch_branch(repo, base["branch"]) or known or base["head"]

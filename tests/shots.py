@@ -106,7 +106,7 @@ class Demo(Base):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        page = self.start("page", "--port", str(port))
+        page = self.start("page", "--port", str(port), FAKE="wait")  # what is started there goes on running
         self.addCleanup(page.communicate)
         self.addCleanup(page.terminate)
         if not page.stdout.readline():

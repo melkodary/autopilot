@@ -2,7 +2,7 @@
 import {taskAt} from './address.js'
 import {queue, trouble} from './data.js'
 import {HOW_TO_ADD, ago, count, el, head, icon, label, link, panel, title} from './dom.js'
-import {blank, meta, runningPanels, turn} from './queue.js'
+import {blank, meta, runningPanel, turn} from './queue.js'
 import {roomPanel} from './room.js'
 import {donePanel, quickPanel, rows} from './side.js'
 import {tag} from './types.js'
@@ -27,6 +27,6 @@ function next({next: list, paused, waiting, ...rest}) {
 
 export function home() {
   const q = queue && rows(queue)
-  return {main: [title('Overview', 'sr'), ...(q ? [runningPanels(q.running, true), needs(q.needs), next(q)] : trouble ? [] : [blank()])],
+  return {main: [title('Overview', 'sr'), ...(q ? [runningPanel(q.running, true), needs(q.needs), next(q)] : trouble ? [] : [blank()])],
     side: [quickPanel(), roomPanel(), donePanel()]}
 }
