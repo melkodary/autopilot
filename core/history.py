@@ -143,8 +143,8 @@ def stopped_itself():
 
 
 def running(config):
-    """The claims of the workers still at it, at most one for now. One with no result is taken as crashed once it is old, unless
-    its script still runs: the time a worker gets stands still while the Mac sleeps."""
+    """The claims of the workers still at it. Only one is ever started at a time, for now. One with no result is taken
+    as crashed once it is old, unless its script still runs: the time a worker gets stands still while the Mac sleeps."""
     stale = datetime.now(timezone.utc) - timedelta(hours=config["limits"]["stale_claim_hours"])
     return [c for c in left_behind() if datetime.fromisoformat(c["at"]) > stale or at_work(c)]
 

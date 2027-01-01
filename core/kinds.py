@@ -51,7 +51,7 @@ class New:
     resumes = False  # whether Claude goes on in a session that is there
     starts_over = True  # whether the task begins again if its session is lost
     round = None  # which follow-up it is
-    since = 0  # its brake doesn't count what the session used before
+    since = 0  # from when its brake counts what the session uses: 0 is all of it
 
     def __init__(self, repo, task):
         self.repo, self.task = repo, task
