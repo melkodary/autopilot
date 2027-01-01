@@ -52,6 +52,33 @@ class PullRequests(Base):
         self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
         self.assertEqual((needs[0]["text"], needs[0]["left"]), ("x", ["two findings"]))
 
+    def test_the_page_asks_github_once_for_each_pr_and_never_again_once_it_is_merged(self):
+        other = self.URL.replace("7", "8")
+        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"], other: ["feat/d", "OPEN"]})
+        self.work(PR=self.URL)
+        self.work(PR=other)
+        code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
+asked, real = [], shell.gh
+shell.gh = lambda repo, *args: asked.append(args[2]) or real(repo, *args)
+def read():
+    asked.clear()
+    needs = [n["task"] for n in data.queue()["needs"]]
+    return needs, sorted(asked)
+print(json.dumps([read(), read()]))"""
+        first, second = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        self.assertEqual(first, [["d"], [self.URL, other]])
+        self.assertEqual(second, [["d"], [other]])
+
+    def test_prs_are_asked_about_at_the_same_time(self):
+        code = f"""import sys, threading; sys.path[:0] = {PATHS}; import github, shell
+all_here = threading.Barrier(3, timeout=10)  # breaks if they come one after the other
+shell.gh = lambda *args: (all_here.wait(), (1, ""))[1]
+with github.reading():
+    github.ask_ahead([], [("r", {{"pr": str(n)}}) for n in range(3)])
+    print([github.pr_view("r", str(n)) for n in range(3)])"""
+        said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+        self.assertEqual(said.strip(), "[None, None, None]")
+
     def test_the_page_lists_what_was_merged_or_closed_lately(self):
         other = self.URL.replace("7", "8")
         self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/o", "OPEN"]})

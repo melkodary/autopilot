@@ -1,14 +1,63 @@
 """Where a task's work is: its PR on GitHub, or its branch in the repo."""
 import json
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 import shell
 
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+AT_ONCE = 8  # questions to GitHub at the same time
+merged = {}  # {(repo, pr): what GitHub said of it}. That stays as it is, so nobody has to ask again
+here = threading.local()  # the reading that this thread is in
+
+
+@contextmanager
+def reading():
+    """Until this ends, each PR and each main is asked about only once, and what ask_ahead() named is asked at the same
+    time. Only for looking: what changes meanwhile doesn't show. One inside another is part of it."""
+    if getattr(here, "asked", None) is not None:
+        yield
+        return
+    pool, here.asked = ThreadPoolExecutor(AT_ONCE), {}
+    here.pool = pool
+    try:
+        yield
+    finally:
+        here.asked = here.pool = None
+        pool.shutdown(cancel_futures=True)
+
+
+def begin(ask, repo, *args):
+    """Its answer in this reading, which may still be on its way."""
+    key = ask, repo, *args
+    if key not in here.asked:
+        here.asked[key] = here.pool.submit(ask, repo, *args)
+    return here.asked[key]
+
+
+def once(ask, *args):
+    return ask(*args) if getattr(here, "asked", None) is None else begin(ask, *args).result()
+
+
+def ask_ahead(mains, results):
+    """Begins to read the main of these repos, and the PRs of these results with those below them: [(repo, result)]."""
+    for repo in mains:
+        begin(ask_main, repo)
+    for repo, r in results:
+        while r:
+            if r.get("pr") and (repo, r["pr"]) not in merged:
+                begin(ask_pr, repo, r["pr"])
+            r = r.get("base")
 
 
 def main_ref(repo):
     """The latest main: GitHub's, or the local one in a repo with no remote."""
+    return once(ask_main, repo)
+
+
+def ask_main(repo):
     if shell.git(repo, "remote", "get-url", "origin")[0]:
         return "main"
     if shell.git(repo, "fetch", "--quiet", "origin", "main")[0]:
@@ -32,13 +81,20 @@ def is_on(repo, ref, commit):
 def pr_view(repo, pr):
     """{state, branch, into, commit, at, fork}: the branch it is on and the one it goes into, its merge commit and
     when it was merged. None if it can't be read."""
+    return merged.get((repo, pr)) or once(ask_pr, repo, pr)
+
+
+def ask_pr(repo, pr):
     code, out = shell.gh(repo, "pr", "view", pr, "--json", "state,headRefName,baseRefName,mergeCommit,mergedAt,isCrossRepository")
     try:
         found = json.loads(out) if code == 0 else {}
-        return {"state": found["state"].lower(), "branch": found["headRefName"], "into": found["baseRefName"],
+        view = {"state": found["state"].lower(), "branch": found["headRefName"], "into": found["baseRefName"],
                 "commit": (found["mergeCommit"] or {}).get("oid"), "at": found["mergedAt"] or "", "fork": found["isCrossRepository"]}
     except (ValueError, KeyError):
         return None
+    if view["state"] == "merged" and view["commit"]:
+        merged[repo, pr] = view
+    return view
 
 
 def ground(repo, base):
@@ -68,8 +124,7 @@ def review_state(repo, ref, event):
             return state
         pr = None  # GitHub calls it merged, but only its branch can tell when it is on main
     if pr:
-        code, state = shell.gh(repo, "pr", "view", pr, "--json", "state", "-q", ".state")
-        return state.lower() if code == 0 and state else "open"
+        return (pr_view(repo, pr) or {"state": "open"})["state"]
     exists = branch and shell.git(repo, "rev-parse", "--verify", "--quiet", branch)[0] == 0
     commit = branch if exists else event.get("head")
     if commit and is_on(repo, ref, commit):

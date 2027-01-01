@@ -21,6 +21,7 @@ export const countdown = () => program?.starts ? `in ${length(Math.max(1, Math.c
 export async function look() {
   try {
     const r = await fetch('/program'), before = JSON.stringify(program)
+    version ??= r.headers.get('X-Version')
     if (!r.ok) return
     program = await r.json()
     // A task started or ended since the queue was read.
@@ -32,12 +33,14 @@ export async function look() {
 
 // Working out the queue takes seconds, most of them for GitHub. Until then the page shows it as it was last time.
 function lastTime() {
+  if (queue) return
   try {
     const kept = JSON.parse(localStorage.queue || 'null')
     if (kept?.version !== version) return  // another version of the page may have kept it in another form
     queue = kept.queue
     if (program?.kind !== 'running') queue.running = null
     old = true
+    draw()
   } catch {}
 }
 function keep() {
@@ -84,12 +87,11 @@ export async function load() {
     readUsage()
     readSettings()
     readMarks()
-    const [n] = await Promise.all([fetch('/nights'), look()])
+    const [n] = await Promise.all([fetch('/nights'), look().then(lastTime)])
     version ??= n.headers.get('X-Version')
     if (version !== n.headers.get('X-Version') && !unsent()) return location.reload()  // the page itself was updated
     if (!n.ok) throw new Error(await n.text())
     nights = await n.json()
-    if (!queue) lastTime()
     draw()
     const r = await answer
     if (!r.ok) throw new Error(await r.text())
