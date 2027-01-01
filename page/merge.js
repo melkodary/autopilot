@@ -1,9 +1,10 @@
-// The "Merge" button of a task whose PR waits for review, and what became of it.
+// The "Merge" button of a task whose PR waits for review, and what became of it. Or "Solve conflicts", if it has any.
 import {ask, decisionsAt, here, taskAt} from './address.js'
-import {changed, queue} from './data.js'
+import {changed, queue, running} from './data.js'
 import {notMade} from './decisions.js'
 import {draw} from './deck.js'
-import {el, post, say} from './dom.js'
+import {el, icon, post, say} from './dom.js'
+import {alongside, beside, question, starting} from './task.js'
 
 const AGAIN = 50000  // the page draws itself every minute, and then reads the PR again
 const HOW = {squash: 'It is squashed into one commit on GitHub.', merge: 'It gets a merge commit on GitHub.', rebase: 'Its commits are put on top of main on GitHub.'}
@@ -68,10 +69,48 @@ const line = (colour, text, role) => text ? el('p', {className: `small ${colour}
 export const typeLines = t => t.kind !== 'Review' ? [] : [line('amber', t.misfit ? `${t.misfit} Look at that before you merge.` : ''),
   line('soft', [t, ...(t.sections || []).filter(s => s.word === 'Done' || s.word === 'Partly done')].some(x => x.type === 'research' || x.type === 'spec') ? 'Merging it means that you approve it.' : '')]
 
+const solving = new Set()  // the tasks whose conflicts are being sent to their sessions, until the queue shows them
+const words = {}  // {task: what the owner typed about a conflict that was left to them}
+export const typedAnswers = () => Object.values(words).some(w => w.trim())
+
+async function solve(t, now) {
+  if (solving.has(t.id) || now && !ask(question(t, 'Solve the conflicts of', 'It goes on in the session that made this PR, which uses your Claude usage.'))) return
+  solving.add(t.id)
+  if (now) starting.set(t.id, t)
+  delete refused[t.id]
+  draw()
+  const said = words[t.id] ?? t.answer ?? '', problem = await post('/solve', {task: t.id, session: t.session, words: said, now})
+  delete prs[t.id]  // either way it is different by now
+  delete seen[t.id]
+  if (!problem) {
+    delete words[t.id]
+    say(now ? `Its session is solving the conflicts now${alongside(t.id)}.` : 'Queued. It goes before new tasks.')
+  } else if (shown(t.id)) refused[t.id] = problem
+  else say(`${t.name}: ${problem}`)
+  await changed()  // until then its buttons would look as if they can be pressed again
+  solving.delete(t.id)
+  starting.delete(t.id)
+  draw()
+}
+
+// What can be done about the conflicts of a PR: its session solves them, or a new task if that can't go on.
+function solveParts(t, pr, links) {
+  const list = running(), busy = solving.has(t.id), why = t.hindered, off = busy || why
+  if (why && why.kind !== 'switch') return [el('div', {className: 'row'}, links), line('red', refused[t.id], 'alert'), line('amber', `${pr.text} ${why.text}. Queue a task that links this PR to solve it.`.trim())]
+  const field = t.conflicts?.some(c => c.yours) ? el('textarea', {id: 'answer', rows: 2, dir: 'auto', ariaLabel: 'Which way you want it', value: words[t.id] ?? t.answer ?? '', oninput: e => { words[t.id] = e.currentTarget.value }}) : null
+  return [field ? el('div', {className: 'stack'}, el('span', {className: 'label amber'}, 'Which way do you want it?'), field) : null,
+    el('div', {className: 'row'}, el('button', {className: 'act', id: `solve-${t.id}`, ariaDisabled: off ? 'true' : null, onclick: () => off ? null : solve(t, true)}, icon(busy ? 'spin' : 'run', busy ? 'spin' : ''), busy ? 'Sending\u2026' : 'Solve conflicts'),
+      el('button', {className: 'key', id: `queue-${t.id}`, ariaDisabled: busy ? 'true' : null, onclick: () => solve(t, false)}, 'Queue it'), links),
+    line('red', refused[t.id], 'alert'), line('amber', pr.text), why ? line('amber', `${why.text}.`) : null,
+    line('soft', `The session that made this PR solves that, and adds a merge commit to it. First it reads the whole session again${t.reading ? `, about $${t.reading.toFixed(2)} at API prices` : ''}.`),
+    list.length ? line('soft', `${why ? '' : beside(t, 'You can solve these conflicts')} Queued, this goes after ${list.length > 1 ? 'the running tasks' : `\u201c${list[0].name}\u201d`}, once autopilot may start a task.`.trim()) : null]
+}
+
 // The buttons, and under them what GitHub says of the PR.
 export function mergeParts(t, ...links) {
   const pr = prs[t.id], busy = merging.has(t.id)
   if (!busy && (!pr || Date.now() - pr.at > AGAIN)) read(t.id)
+  if (pr?.conflict && !busy) return [...solveParts(t, pr, links), ...typeLines(t)]
   return [el('div', {className: 'row'},
     busy || pr?.can ? el('button', {className: 'act', id: `merge-${t.id}`, ariaDisabled: busy ? 'true' : null, onclick: () => merge(t)}, busy ? 'Merging\u2026' : 'Merge')
       : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, links),

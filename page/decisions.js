@@ -29,12 +29,14 @@ function finished(id) {
 
 // While changes are sent, their cards can only be read. After a run that failed they can be marked again.
 const held = t => !!t.sent && !t.sent.failed
-export const failed = t => t.sent?.failed ? `Your ${several(t.sent.n, 'change')} ${t.sent.n === 1 ? 'was' : 'were'} not made. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}${t.pr ? ' The PR may have a part of them.' : ''}` : ''
+const undone = t => !!t.sent?.failed && !t.sent.conflict  // whether changes were sent and not made
+export const failed = t => t.sent?.failed && t.sent.conflict ? `The conflicts were not solved. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}` : undone(t) ? `Your ${several(t.sent.n, 'change')} ${t.sent.n === 1 ? 'was' : 'were'} not made. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}${t.pr ? ' The PR may have a part of them.' : ''}` : ''
 
 // How far the owner is with them, and where to go on.
 export function progress(t) {
   if (!marks) return null
-  if (t.sent) return {text: `${several(t.sent.n, 'change')} ${t.sent.failed ? 'not made' : 'sent'}`, to: decisionsAt(t.id ?? t.task), label: t.sent.failed ? 'See what went wrong' : 'Look at them'}
+  if (held(t) && t.sent.conflict) return {text: 'Only to read while its conflicts are being solved', to: decisionsAt(t.id ?? t.task), label: 'Look at them'}
+  if (held(t) || undone(t)) return {text: `${several(t.sent.n, 'change')} ${t.sent.failed ? 'not made' : 'sent'}`, to: decisionsAt(t.id ?? t.task), label: t.sent.failed ? 'See what went wrong' : 'Look at them'}
   const counts = Object.keys(MARKS).filter(k => k !== 'not').map(k => [those(t, ...k === 'open' ? OPEN : [k]).length, k]).filter(c => c[0]), [next] = those(t, ...OPEN)
   return {text: counts.map(([n, k]) => `${n} ${MARKS[k][0].toLowerCase()}`).join(', '), to: decisionsAt(t.id ?? t.task, next?.n),
     label: !next ? 'Look at them' : counts.length > 1 ? 'Go on' : 'Go through them'}
@@ -253,7 +255,7 @@ function talk(c, m, t, locked) {
 function answer(c, m, t) {  // what else it could be, or what will be
   const d = c.d
   if (m.mark === 'task') return way('is', 'In a new task', el('p', {className: 'text', dir: 'auto'}, m.want), el('p', {className: 'small'}, link('new-task', taskAt(m.task.id), {className: 'link'}, m.task.name)))
-  if (m.mark === 'change' && held(t)) return way('on', 'What was sent', el('p', {className: 'text', dir: 'auto'}, m.want))
+  if (m.mark === 'change' && held(t)) return way('on', t.sent.conflict ? 'What you want' : 'What was sent', el('p', {className: 'text', dir: 'auto'}, m.want))
   if (m.mark === 'change') return c.editing ? c.edit : way('on', 'What will be sent', el('p', {className: 'text', dir: 'auto'}, m.want), el('p', {className: 'row'},
     el('button', {className: 'link', id: 'edit-want', onclick: () => edit(c, true)}, 'Edit'), el('button', {className: 'link', id: 'undo', onclick: () => decide(c, 'open')}, 'Undo')))
   if (d.was) return way('is', 'It was', el('p', {}, d.was))
@@ -263,6 +265,7 @@ function answer(c, m, t) {  // what else it could be, or what will be
 
 function buttons(c, m, t) {
   if (m.mark === 'task') return soft(m.task.done ? 'That task is done.' : 'The new task makes this change. To change your mind, edit or remove that task.')
+  if (held(t) && t.sent.conflict) return soft('Its session was asked to solve the conflicts of the PR, so this can only be read until that is done.')
   if (held(t)) return soft(running().some(r => r.id === t.id) ? 'Your changes are being made now, so this can only be read. It can be marked and asked about again after that.' : 'Your changes are sent, so this can only be read. Take them back to change your mind.')
   const kept = m.mark === 'kept', change = m.mark === 'change'
   return el('div', {className: 'row'}, el('button', {className: `key ${kept ? 'on' : ''}`, id: 'keep', ariaPressed: String(kept), onclick: () => keep(c, t)}, icon('passed'), kept ? 'Kept' : 'Keep it'),
@@ -344,33 +347,34 @@ function sendParts(t) {
   const busy = sending.has(t.id), list = running(), away = 'once autopilot may start a task', cost = t.reading ? ` It reads the session again, about $${t.reading.toFixed(2)} at API prices, and then does the work.` : ' It reads the session again, and then does the work.'
   const off = busy || t.hindered
   return [unsent[t.id] ? el('p', {className: 'small red', role: 'alert'}, unsent[t.id]) : null, el('div', {className: 'row'},
-    el('button', {className: 'act', id: 'send-now', ariaDisabled: off ? 'true' : null, onclick: () => off ? null : send(t, true)}, icon(busy ? 'spin' : 'run', busy ? 'spin' : ''), busy ? 'Sending\u2026' : t.sent?.failed ? 'Try again' : 'Make them now'),
-    el('button', {className: 'key', id: 'send-queue', ariaDisabled: busy ? 'true' : null, onclick: () => send(t, false)}, 'Queue them'), t.sent?.failed ? sentButtons.back(t) : null, refusal(t.id)),
+    el('button', {className: 'act', id: 'send-now', ariaDisabled: off ? 'true' : null, onclick: () => off ? null : send(t, true)}, icon(busy ? 'spin' : 'run', busy ? 'spin' : ''), busy ? 'Sending\u2026' : undone(t) ? 'Try again' : 'Make them now'),
+    el('button', {className: 'key', id: 'send-queue', ariaDisabled: busy ? 'true' : null, onclick: () => send(t, false)}, 'Queue them'), undone(t) ? sentButtons.back(t) : null, refusal(t.id)),
   t.hindered ? el('p', {className: 'small amber'}, `${t.hindered.text}.`) : null,
   waiting(t.cards) ? soft('This stops a question that isn\u2019t answered yet.') : null,
   soft(list.length ? `${beside(t, 'You can make these changes')} Queued, they go after ${running().length > 1 ? 'the running tasks' : `\u201c${running()[0].name}\u201d`}, ${away}.` : `Queued, they go before new tasks, ${away}.`, cost)]
 }
 
-// When changes that wait are made.
-export function starts() {
-  if (!program?.on) return 'They wait until you press \u201cMake them now\u201d: autopilot isn\u2019t set up to start tasks by itself.'
-  if (!program.auto) return 'Autopilot is switched off, so they wait until you switch it on or press \u201cMake them now\u201d.'
-  if (running().length) return `They go once ${running().length > 1 ? 'the running tasks have' : `\u201c${running()[0].name}\u201d has`} ended, before new tasks.`
-  return countdown() ? `They start ${countdown()}, before new tasks.` : `They go before new tasks.${program.kind === 'waiting' ? ` ${program.text}.` : ''}`
+// When changes that wait are made, or the conflicts solved.
+function starts(t) {
+  const it = t?.sent.conflict, now = it ? 'Solve them now' : 'Make them now', [they, wait, go, start] = it ? ['It', 'waits', 'goes', 'starts'] : ['They', 'wait', 'go', 'start']
+  if (!program?.on) return `${they} ${wait} until you press \u201c${now}\u201d: autopilot isn\u2019t set up to start tasks by itself.`
+  if (!program.auto) return `Autopilot is switched off, so ${they.toLowerCase()} ${wait} until you switch it on or press \u201c${now}\u201d.`
+  if (running().length) return `${they} ${go} once ${running().length > 1 ? 'the running tasks have' : `\u201c${running()[0].name}\u201d has`} ended, before new tasks.`
+  return countdown() ? `${they} ${start} ${countdown()}, before new tasks.` : `${they} ${go} before new tasks.${program.kind === 'waiting' ? ` ${program.text}.` : ''}`
 }
 
-// Changes that wait, are being made or are paused: what is said of them, and their buttons.
+// Changes that wait, are being made or are paused, and the same for solving conflicts: what is said of them, and their buttons.
 export function sentParts(t) {
-  const q = queue, run = running().find(r => r.id === t.id), paused = q.paused.find(p => p.id === t.id)
-  if (run) return {state: run.pausing ? 'Pausing' : 'Running', name: 'Your changes are being made', text: `Started at ${clock(run.from)}, ${since(run.from)} ago. The same session${t.pr ? ', in the same PR' : ''}.`, tools: [pauseButton(run), refusal(t.id)],
+  const q = queue, run = running().find(r => r.id === t.id), paused = q.paused.find(p => p.id === t.id), it = t.sent.conflict
+  if (run) return {state: run.pausing ? 'Pausing' : 'Running', name: it ? 'Its conflicts are being solved' : 'Your changes are being made', text: `Started at ${clock(run.from)}, ${since(run.from)} ago. The same session${t.pr ? ', in the same PR' : ''}.`, tools: [pauseButton(run), refusal(t.id)],
     foot: nextTo(t).length ? ['Runs next to ', nextTo(t), `.${goOn(t)}`] : ''}
-  if (t.hindered) return {state: 'Waiting', name: 'Your changes wait', text: anew(t) ? place(t)[0] : `${t.hindered.text}. Then they go on by themselves.`,
-    tools: [anew(t) ? link('queue-changes', changesAt(t.id), {className: 'act'}, 'Queue as a new task') : null, sentButtons.back(t), refusal(t.id)]}
-  const back = sentButtons.back(t), now = sentButtons.now(t, paused ? 'Run now' : 'Make them now')
-  if (paused) return {state: 'Paused', name: 'Your changes are paused', text: `${paused.note}. ${paused.by_owner ? 'They go on when you press \u201cRun now\u201d' : 'They go on by themselves'}, in the same session.`, tools: [now, back, refusal(t.id)],
-    foot: t.pr ? 'Taking them back keeps your words. What it has pushed already stays in the PR.' : 'Taking them back keeps your words. What it has committed already stays.'}
+  if (t.hindered) return {state: 'Waiting', name: it ? 'Its conflicts wait' : 'Your changes wait', text: anew(t) ? it ? `${t.hindered.text}. Take it back.${['merged', 'closed'].includes(t.hindered.kind) ? '' : ' Then queue a task that links this PR.'}` : place(t)[0] : `${t.hindered.text}. Then ${it ? 'it goes on by itself' : 'they go on by themselves'}.`,
+    tools: [anew(t) && !it ? link('queue-changes', changesAt(t.id), {className: 'act'}, 'Queue as a new task') : null, sentButtons.back(t), refusal(t.id)]}
+  const back = sentButtons.back(t), now = sentButtons.now(t, paused ? 'Run now' : it ? 'Solve them now' : 'Make them now')
+  if (paused) return {state: 'Paused', name: it ? 'Solving its conflicts is paused' : 'Your changes are paused', text: `${paused.note}. ${it ? 'It goes' : 'They go'} on ${paused.by_owner ? 'when you press \u201cRun now\u201d' : it ? 'by itself' : 'by themselves'}, in the same session.`, tools: [now, back, refusal(t.id)],
+    foot: it ? 'What it has pushed already stays in the PR.' : t.pr ? 'Taking them back keeps your words. What it has pushed already stays in the PR.' : 'Taking them back keeps your words. What it has committed already stays.'}
   const waiting = q.waiting.find(p => p.id === t.id)
-  return {state: 'Next', name: 'Your changes go next', text: waiting ? `${waiting.note}.` : starts(), tools: [now, back, refusal(t.id)], foot: t.pr ? 'Until then the PR can\u2019t be merged here.' : ''}
+  return {state: 'Next', name: it ? 'Its conflicts go next' : 'Your changes go next', text: waiting ? `${waiting.note}.` : starts(t), tools: [now, back, refusal(t.id)], foot: t.pr ? 'Until then the PR can\u2019t be merged here.' : ''}
 }
 
 // What you see after the last card.
@@ -382,6 +386,8 @@ export function changesScreen(id) {
   const screen = (...main) => ({trail: crumbs, side: list(t), lines: {all: lines, at: lines.length - 1}, main})
   if (held(t)) {
     const s = sentParts(t)
+    if (t.sent.conflict) return screen(el('div', {className: 'stack'}, title(s.name), el('p', {className: 'soft'}, s.text), el('div', {className: 'row'}, s.tools, prLink(t, 'key')), s.foot ? soft(s.foot) : null,
+      left.length ? soft(`${several(left.length, 'change')} of yours ${left.length === 1 ? 'isn\u2019t' : 'aren\u2019t'} sent yet. You can send ${left.length === 1 ? 'it' : 'them'} after this.`) : null))
     return screen(el('div', {className: 'stack'}, s.state === 'Next' ? null : el('div', {className: 'row'}, chip(s.state, s.state === 'Running' ? 'green' : 'soft')), title(s.name), el('p', {className: 'soft'}, s.text)),
       changes(t, 'Changes', 'amber', left, el('div', {className: 'row'}, s.tools), s.foot ? soft(s.foot) : null))
   }
@@ -389,7 +395,7 @@ export function changesScreen(id) {
     t.kind === 'Review' && t.pr ? panel('alert body stack', mergeParts(t, prLink(t, 'key')), t.hint ? soft(t.hint) : null) : t.pr ? el('div', {className: 'row'}, prLink(t, 'key')) : null)
   const news = [...new Set(sent.map(c => c.task.id))].map(id => sent.filter(c => c.task.id === id))
   return screen(
-    el('div', {className: 'stack'}, title(left.length ? t.sent?.failed ? 'Your changes were not made' : 'What you want changed' : `Your changes are in ${news.length === 1 ? 'a new task' : 'new tasks'}`), t.sent?.failed && left.length ? el('p', {}, failed(t), ' The report you read is from before.') : null,
+    el('div', {className: 'stack'}, title(left.length ? undone(t) ? 'Your changes were not made' : 'What you want changed' : `Your changes are in ${news.length === 1 ? 'a new task' : 'new tasks'}`), undone(t) && left.length ? el('p', {}, failed(t), ' The report you read is from before.') : null,
       left.length ? el('p', {className: 'soft'}, canSend(t) ? `All of it goes to the session that made this, which adds it to the same ${t.pr ? 'PR' : 'branch'}.` : place(t)[0]) : null),
     left.length ? changes(t, 'Changes', 'amber', left, still ? soft(still) : null,
       canSend(t) ? sendParts(t) : [el('div', {className: 'row'}, link('queue-changes', changesAt(id), {className: 'act'}, 'Queue as a new task')), soft('You can read and change the task before you add it.')]) : null,

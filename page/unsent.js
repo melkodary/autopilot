@@ -1,8 +1,9 @@
 // What was typed or changed and not sent yet. The page keeps it until then.
 import {typedWords} from './decisions.js'
 import {typed} from './form.js'
+import {typedAnswers} from './merge.js'
 import {changes} from './settings.js'
 
-const unsent = () => typed() || typedWords() || changes().length > 0
+const unsent = () => typed() || typedWords() || typedAnswers() || changes().length > 0
 
 addEventListener('beforeunload', e => { if (unsent()) e.preventDefault() })

@@ -96,8 +96,10 @@ def nights():
 
 
 def told_of(follows, r):
-    """How many of the changes this run was sent it made."""
+    """How many of the changes this run was sent it made, or what became of the conflicts."""
     if not r.get("report"):
         return ""
+    if follows.get("conflict"):
+        return say.conflicts(history.conflicts(r["report"]))
     made = sum(bool(a["done"]) for a in r["report"].get("asked") or [] if a["decision"] in {c["decision"] for c in follows["changes"]})
     return f"{made} made, {len(follows['changes']) - made} not made"

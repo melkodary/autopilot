@@ -67,7 +67,7 @@ export function turn(t, short) {
 export const meta = (t, last) => el('span', {className: 'meta'}, el('span', {className: 'mono repo'}, t.repo || 'Unknown repo'), el('span', {className: 'mono last'}, last || ''))
 
 const SHORT = {'To read': 'Its answer', Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
-const review = n => n.left.length ? 'Left for you' : n.sent?.failed ? 'Changes not made' : n.came ? 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
+const review = n => n.conflicts?.some(c => c.yours) ? 'A conflict to decide' : n.left.length ? 'Left for you' : n.sent?.failed ? n.sent.conflict ? 'Conflicts not solved' : 'Changes not made' : n.came ? n.came.conflict ? n.conflicts.length ? 'Conflicts solved' : 'No conflict found' : 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
 const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), n.ask || SHORT[n.kind] || review(n), n.at ? ago(n.at) : ''],
   next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), t.note || t.group?.map(m => m.name).join(' \u00b7 '), turn(t)], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],

@@ -78,6 +78,14 @@ REPORT = fields(
                     recommend=text("your recommendation and its reason")))
 
 
+# And of a run that solves conflicts.
+SOLVED = fields(**REPORT["properties"], conflicts=listed("each conflict, one each. Empty if git found none", fields(
+    where=text("what it is about, in a few words, such as: The order of the list"),
+    how=text("what each side wanted, and how both are kept now, in one or two sentences. For one that the owner has to decide: what each side "
+             "wants and what you recommend"),
+    yours={"type": "boolean", "description": "true if the two sides want opposite things, so that the owner has to decide. Then nothing is merged"})))
+
+
 def report_of(names):
     """What the worker of a group hands back: what is for the whole run, and a section for each task, by name."""
     of = REPORT["properties"]
@@ -204,7 +212,7 @@ def launch(kind, hours, pause):
         return None, [], why
     task = kind.task
     # Changes that were sent to a finished session are reported on the whole PR, whatever was in it.
-    form = report_of([m["id"] for m in task["group"]]) if task["group"] and not kind.round else REPORT
+    form = SOLVED if kind.conflict else report_of([m["id"] for m in task["group"]]) if task["group"] and not kind.round else REPORT
     cmd = [*shell.claude(), "--json-schema", json.dumps(form),
            "--model", task["model"], "--effort", task["effort"],
            "--resume" if kind.resumes else "--session-id", kind.session, "--name", f"autopilot: {task['id']}",
@@ -412,6 +420,8 @@ def run_task(config, run, task, read, start, own):
         finish_group(task, report)
     elif history.over(result):
         decisions.put_away(task["id"])
+    if kind.conflict and report:  # so that the page knows at once whether a stacked PR still conflicts, and those on it get the merge
+        stacking.catch_up(config)
     if broke:
         raise broke
     return result

@@ -26,7 +26,7 @@ const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : qu
 
 export function draw() {
   if (dragging) return  // the drop draws it
-  const focused = document.activeElement?.id, screen = SCREENS[where().screen](where())
+  const was = document.activeElement, focused = was?.id, caret = [was?.selectionStart, was?.selectionEnd], screen = SCREENS[where().screen](where())
   trail = screen.trail || []
   lines = screen.lines || {all: [], at: -1}
   document.title = trail.length ? `${trail.at(-1)[0]} \u00b7 Autopilot` : 'Autopilot'
@@ -41,7 +41,10 @@ export function draw() {
   put($('main'), screen.main)
   put($('side'), screen.side || [])
   // What had the focus was drawn again, or is gone.
-  if (focused && document.activeElement?.id !== focused) ($(focused) || $('title'))?.focus({preventScroll: true})
+  if (focused && document.activeElement?.id !== focused) {
+    ($(focused) || $('title'))?.focus({preventScroll: true})
+    if (typeof caret[0] === 'number') $(focused)?.setSelectionRange?.(...caret)  // or typing would go on at another place
+  }
   aimed()
 }
 
@@ -65,8 +68,8 @@ function works() {
   const at = running().filter(t => !t.pausing), ending = running().filter(t => t.pausing), its = ending.length > 1 ? 'their' : 'its'
   const all = list => link('now-tasks', '#queue', {'data-aim': 'running'}, several(list.length, 'task'))
   if (running().length > 2) return !at.length ? ['Pausing ', all(ending), ` at ${its} next step`] : ['Working on ', all(at), ending.length ? `, pausing ${ending.length}` : '']
-  const verb = t => t?.changes ? 'making ' : 'working on '
-  return [at.map((t, i) => [i ? ', and ' : '', i && verb(at[0]) === verb(t) ? '' : i ? verb(t) : upper(verb(t)), t.changes ? `${several(t.changes, 'change')} to ` : '', task(t, t.changes ? t.of : t.name), `, for ${since(t.from)}`]),
+  const verb = t => t?.conflict ? 'solving the conflicts of ' : t?.changes ? 'making ' : 'working on '
+  return [at.map((t, i) => [i ? ', and ' : '', i && verb(at[0]) === verb(t) ? '' : i ? verb(t) : upper(verb(t)), t.changes && !t.conflict ? `${several(t.changes, 'change')} to ` : '', task(t, t.changes ? t.of : t.name), `, for ${since(t.from)}`]),
     at.length && ending.length ? '. ' : '', ending.length ? ['Pausing ', ending.map((t, i) => [i ? ' and ' : '', task(t)]), ` at ${its} next step`] : '']
 }
 
