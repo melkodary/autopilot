@@ -17,12 +17,12 @@ assumed is [further down](#assumed-in-phase-1).
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
 | 1 | "Correct" is gone. Each decision in the panel opens its card, and what is "To change" there goes into the next task | The cards already have your words, "Do it the other way" and the questions. They work after a merge too, and keep what you said | A field under each line of the panel. You then have two places to say the same thing, and have to know which one counts |
-| 2 | A spec with several phases is queued as one task for each phase, all with one press. Each waits for the one before it to be merged. You can untick phases | 5 of the first 9 spec builds were phases of one spec, and the queue skill splits them like this. "Nothing chains" still holds: you pressed for each one you see ticked | The panel queues one task, and later phases are added by hand |
+| 2 | A spec with several phases is queued as one task for each phase, all with one press. Each waits for the one before it to be merged, or starts from its PR if you set "Start before the merge". You can untick phases | 5 of the first 9 spec builds were phases of one spec, and the queue skill splits them like this. "Nothing chains" still holds: you pressed for each one you see ticked | The panel queues one task, and later phases are added by hand |
 | 3 | Only the panel queues the next task. The screen after the last card leads back to it | The phases and your last words are there too, so there is one button and one place for a refusal | "Build this" also stands on the screen after the last card, which then needs the phases as well |
 | 4 | A merged result with a next step stays in a group of its own, "Ready to spec or build", until you use it or press "Leave it" | The page keeps only the last five merged results, so the button would disappear after a busy night | Without the group, the button is only there while the task is under "Recently done" |
-| 5 | The menu has no count for that group. The overview has a link, "2 to spec or build", until [Ideas](2027-01-01-ideas-design.md) gives the menu one | The Queue entry has up to three numbers already, and these tasks aren't in line | A fourth number beside Queue, which goes again with Ideas |
+| 5 | The menu has no count for that group. The overview has a link, "2 to spec or build", until [Ideas](2027-01-01-ideas-design.md) gives the menu one | The console says that a tile's count goes in the menu. But the Queue entry has up to three numbers already, and these tasks aren't in line | A fourth number beside Queue, which goes again with Ideas |
 | 6 | A change also goes into the spec file: the next worker puts it there, in the same PR | The spec on `main` would otherwise go on saying the wrong thing | The spec stays as it was merged, and only the task's text has the change |
-| 7 | If you put a change in a task of its own, the next task waits until that is merged | Else it would build from the spec as it was before your change | It starts at once, and the panel only warns you |
+| 7 | If you put a change in a task of its own, the next task waits for it, as a phase waits for the one before it | Else it would build from the spec as it was before your change | It starts at once, and the panel only warns you |
 
 ## Why
 
@@ -165,6 +165,9 @@ done" and could be missed. Instead:
 **When.** A task of type `research` or `spec` is offered its next step when all of this is true: its result is
 done and merged, on the page or on GitHub; its report names a `file`; and that file is on `main`.
 
+If you merged it on GitHub while changes that you sent still waited or were being made, the offer comes once they are
+over or you press "Take them back". They are then "To change" again, so they can go into the next task.
+
 **Where.**
 
 - On the task's own screen, in a panel right under "Merged". After you press "Merge" you stay on that screen, so the
@@ -196,7 +199,9 @@ The decision cards do this, as they are. Nothing about a decision is typed in th
 - **The marks are the ones you know.** "To change" goes into the next task. "Kept" and "Open" don't, and open ones
   don't stop you: they stay as the file has them. "Not changed" counts as open.
 - **Marks from before the merge count too.** When you merge research or a spec with changes that aren't sent, the
-  question gets one more sentence: "2 changes aren't sent. Merge without them? They can still go into its build."
+  question gets one more sentence: "2 changes aren't sent. Merge without them? They can still go into its build", or
+  "its spec" for research. It counts only changes that an offer would take. Without any, or without a `file`, the
+  question stays as it is.
 - **Asking still works**: a merged task's session can be asked from its cards.
 - **The screen after the last card**, `#decisions/<task>`, lists what you want changed, as today. While there is an
   offer, it says "These go into its build, which also puts them in the spec", and its button is "Go on to its build".
@@ -204,7 +209,11 @@ The decision cards do this, as they are. Nothing about a decision is typed in th
 - **"Queue them as a task of their own"** stays there as a link, for when you want to read the corrected spec before
   it is built. It opens the form that is there today. The changes are then "In a new task", so they don't go into the
   build as well. Until that task is merged, the panel says "1 change is in Saved searches changes. The build waits
-  until that is merged", and the next task gets it as its `after`.
+  until that is merged", and the next task gets it as its `after`. The screen after the last card goes on listing them
+  under the name of that task, with "Go on to its build" above.
+- **If the PR of that task is closed without a merge**, its changes are "To change" again, and the next task doesn't wait
+  for it. Else the build would wait forever, as a finished task can't be removed. A build that was queued before that
+  says what it waits for, and you take that out with "Edit".
 - **Once the next task is queued**, its changes are marked "In a new task" too. The card links that task. If you remove
   it, they are "To change" again. That is what the cards do today.
 
@@ -237,7 +246,8 @@ The questions and answers on a card go along, as they do in a new task today. Fo
 spec for the idea in this research. I approved it by merging it.", and the line before the list says only "I want some
 of what it decided changed. My words win over the file:", because the research stays a record of what was found. With
 phases, the phase as the worker wrote it comes after the first sentence. Every phase gets all the changes, since one may be
-about a later phase. Whether a later phase starts before the one before it is merged is as you set it for new tasks.
+about a later phase. Whether a later phase starts before the one before it is merged is as you set it for new tasks, and the
+panel says which it is.
 
 Then the page opens the new task, or the first of them.
 
@@ -255,6 +265,9 @@ offered under the group's name, says "Spec it" or "Build it" for the first of th
 
 - The report keeps its part on decisions, since a build in the group has some too. After the last card, the button says
   "Go on to what comes next".
+- The screen after the last card has two lists: what goes into a next task, and the rest, such as changes to a build in
+  the group. The rest has the button of today, "Queue as a new task". That one, and the link under the first list, each take
+  only the changes of their own list. Today the form takes all of them.
 - A decision that was added when changes were made belongs to no task of the group. So it is in no panel, and a change to
   it is queued as a task of its own.
 
@@ -265,7 +278,7 @@ offered under the group's name, says "Spec it" or "Build it" for the first of th
 | At least one next task is queued, runs or is done | "Queued as …", with a link to each, and no button. Phases you unticked are not offered again: add them with the form |
 | All of them were removed from the queue, whether they had run or not | The offer is back, with your changes |
 | You pressed "Leave it" | The task moves to "Recently done". The panel stays on its screen, without "Leave it" |
-| The file was moved or deleted on `main` | That, and no button |
+| The file was moved or deleted on `main` | That, and no button. It only says so after `main` was fetched since the merge. Before that: "Reading main…" |
 | The next task is refused, such as when your copy of the file is older than `main` | The reason, beside the button. Nothing is queued, and what you typed stays |
 | What you said of the decisions can't be read | That, and the button waits until it can |
 | A later `review` task worked on the same PR | A line above the list: "Review pr 12 changed this PR later, so the file may say something else by now", with a link to it |
@@ -368,7 +381,16 @@ Phase 2:
       build", until "Leave it". After that its screen still opens.
 - [ ] Given a merged group with a spec, research and a build, then its screen has two panels, each with its own
       decisions, and its row stays until both are queued or left.
-- [ ] Given a result merged on GitHub, not on the page, then the offer appears after the next refresh.
+- [ ] Given a result merged on GitHub, not on the page, then the offer appears once its screen was opened, and never first
+      says that the file is gone.
+- [ ] Given a change in a task of its own whose PR is closed without a merge, then it is "To change" again, and the next
+      task has it in its text and doesn't wait.
+- [ ] Given changes that were sent and a merge on GitHub before they were made, then there is no offer until "Take them
+      back", and after that the button counts them.
+- [ ] Given a merged group with a change to its spec and one to its build, then each list after the last card queues
+      only its own.
+- [ ] Given two offers in a group, when both are left, then the ledger has a line for each, and the group is under
+      "Recently done".
 - [ ] Given "Open it in the form" while a new task is being written, then both keep what was typed.
 - [ ] In a browser on a throwaway `AUTOPILOT_HOME`: every screen and state of the mockup, by mouse and by
       keyboard only, at 1280, 800 and 375 px, dark and light. What is typed in the panel survives a refresh, a visit
@@ -403,7 +425,10 @@ From how the code works:
 
 - **The press is one request, not one `/add` for each phase.** The server adds all of them with `tasks.add()`, so the
   same rules hold, while it holds the lock of the decisions. So two tabs can't queue twice, and a refusal comes
-  before the first is written. "Leave it" uses `/leave`, which today refuses all but a result that is only a report.
+  before the first is written.
+- **"Leave it" uses `/leave`**, which needs three changes: it refuses all but a result that is only a report, it writes one line
+  for each session, though the tasks of a group share one, and "Recently done" sorts by the task in that line, which has to
+  move the group's row.
 - **With phases, a change is noted on the first task**, as `hand_over()` does today, though all of them have it in their
   text. That is enough: a task that others wait for can't be removed before them, so the first one goes last.
 - **What the page needs for an offer** comes with `/queue`: the next type, the `file`, the phases, which decisions are
@@ -415,8 +440,12 @@ From how the code works:
   repo.
 - **An update meets the old version still running.** An old `watch` calls `type` an unknown field and lets the
   task wait until it has started again, some seconds later. So nothing is needed for that.
-- **The offer looks at `main` as last fetched**, and fetches once if the file isn't there. A fetch for every
-  offer would slow `/queue`.
+- **The offer looks at `main` as last fetched.** `/queue` never asks GitHub, so it can't fetch. Merging on the page pulls
+  `main`. For a merge on GitHub, `data.check()` has to fetch it for a research or spec result too when the task is
+  opened: today it does so only for results without a PR or with a base. In the group such a result shows once `main` was
+  fetched, which the run before the next task does as well.
+- **Decision cards say** under "Out of scope" that asking about a merged spec is not for them. It was built anyway and
+  works, so this spec counts on it.
 
 ## Assumed in phase 1
 

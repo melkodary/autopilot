@@ -289,7 +289,7 @@ main .decided-line{flex-wrap:nowrap}
 <p id="said" role="status"></p>
 <script>
 // A mockup: nothing here talks to a server. The spec next to it decides the behaviour. Everything in it is made up.
-const $ = id => document.getElementById(id), esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+const by = id => document.getElementById(id), esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 const ICONS = {add: '<path d="M12 5v14M5 12h14"/>',
   overview: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   queue: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -317,6 +317,7 @@ const ICONS = {add: '<path d="M12 5v14M5 12h14"/>',
   todo: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   dot: '<path d="M12 12h.01" stroke-width="7"/>',
   passed: '<path d="M4.5 12.5l5 5 10-11"/>',
+  failed: '<path d="M6 6l12 12M18 6L6 18"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'}
 const icon = (what, c = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${c}">${ICONS[what]}</svg>`
 const several = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -335,13 +336,13 @@ const PHASES = ['Phase 1 only: save a search and open it.', 'Phase 2 only: renam
 const FILES = {spec: 'docs/specs/saved-searches-design.md', research: 'docs/research/sharing.md'}
 const BUILT = {spec: 'The spec lets someone save the search they are looking at, give it a name, and open it from a menu.',
   research: 'Five similar apps let people share a list. Four use a link that anyone can open, and one asks for an account. Two found that most links are opened on a phone.'}
-const MARKS = {kept: ['Kept', 'green', 'passed'], change: ['To change', 'amber', 'edit'], task: ['In a new task', 'blue', 'go'], open: ['Open', 'soft', 'undecided']}
+const MARKS = {kept: ['Kept', 'green', 'passed'], change: ['To change', 'amber', 'edit'], task: ['In a new task', 'blue', 'go'], changed: ['Changed', 'blue', 'passed'], not: ['Not changed', 'red', 'failed'], open: ['Open', 'soft', 'undecided']}
 
-const NAMES = {spec: 'Saved searches', research: 'Sharing'}, GROUP = 'Tags, and 1 more', title = () => NAMES[from]
+const NAMES = {spec: 'Saved searches', research: 'Sharing'}, GROUP = 'Tags, and 1 more', title = () => grouped ? 'Share links' : NAMES[from]
 let from = 'spec', grouped = false, marks = {}, off = {}, extra = '', state = '', at = '', asked = false
-const made = () => MADE[from], next = () => from === 'spec' ? 'build' : 'spec', verb = () => from === 'spec' ? 'Build this' : 'Spec this'
-const markOf = i => marks[i] || {mark: 'open'}, those = mark => made().map((d, i) => ({d, i, ...markOf(i)})).filter(x => x.mark === mark)
-const far = () => ['kept', 'change', 'task', 'open'].map(k => [those(k).length, k]).filter(c => c[0]).map(([n, k]) => `${n} ${MARKS[k][0].toLowerCase()}`).join(', ')
+const made = () => state === 'bare' ? [] : MADE[from], next = () => from === 'spec' ? 'build' : 'spec', verb = () => from === 'spec' ? 'Build this' : 'Spec this'
+const markOf = i => marks[i] || {mark: 'open'}, those = mark => made().map((d, i) => ({d, i, ...markOf(i)})).filter(x => x.mark === mark || mark === 'open' && x.mark === 'not')
+const far = () => ['kept', 'change', 'changed', 'task', 'open'].map(k => [those(k).length, k]).filter(c => c[0]).map(([n, k]) => `${n} ${MARKS[k][0].toLowerCase()}`).join(', ')
 const going = () => those('open').length === made().length ? 'Go through them' : those('open').length ? 'Go on' : 'Look at them'
 const toCard = () => `#card/${(those('open')[0]?.i ?? 0) + 1}`
 
@@ -359,7 +360,7 @@ const room = () => panel('', head('Room to run', '') + `<div class="body stack">
 const run = () => panel('', head('This run', '') + '<div class="body"><dl><dt>Ran</dt><dd class="mono">Mon 4 Jan, 02:10 to 02:31</dd><dt>Cost</dt><dd>$2.10</dd><dt>Led by</dt><dd>Opus, high effort</dd><dt>Branch</dt><dd class="mono">worktree-my-app-4c1e</dd></dl></div>')
 const AROUND = [['Review', 'blue', 'Offline maps', 'research', 'review'], ['1', 'soft', 'Export', 'build', ''], ['2', 'soft', 'Dark mode', 'build', ''], ['Waiting', 'soft', 'Weekly digest', 'custom', '']]
 const around = here => {
-  const spec = from === 'spec', offer = [spec ? 'Build it' : 'Spec it', 'soft', title(), from, from], other = spec ? ['Spec it', 'soft', 'Sharing', 'research', 'research'] : ['Build it', 'soft', 'Saved searches', 'spec', 'spec/phases']
+  const spec = from === 'spec', offer = [spec ? 'Build it' : 'Spec it', 'soft', NAMES[from], from, from], other = spec ? ['Spec it', 'soft', 'Sharing', 'research', 'research'] : ['Build it', 'soft', 'Saved searches', 'spec', 'spec/phases']
   const phases = state === 'queuedPhases' || here === 'queued' && state === 'phases', queued = here === 'queued' || state === 'queued' || phases, first = here === 'review' ? ['Review', 'blue', 'Saved searches', 'spec', 'review'] : AROUND[0]
   const list = [first, AROUND[1], AROUND[2], queued && ['3', 'soft', `${title()} ${phases ? 'phase 1' : next()}`, next(), 'queued'], AROUND[3], phases && ['Waiting', 'soft', 'Saved searches phase 3', 'build', ''],
     here !== 'review' && !queued && !['gone', 'left'].includes(state) && offer, other, ['Spec it', 'soft', GROUP, '', 'group']].filter(Boolean)
@@ -380,14 +381,15 @@ function onward(name = '') {
   if (state === 'queuedPhases') return mine(`<p>Queued as <a class="link" href="#queued">Saved searches phase 1</a> and <a class="link" href="#queued">Saved searches phase 3</a>.</p>${soft('If you remove both, you can queue them here again. For phase 2, add a task.')}`)
   if (state === 'gone') return mine(`<p><span class="mono">${file}</span> isn’t on main any more, so there is nothing to ${spec ? 'build' : 'write a spec for'} from here.</p>${soft('If it was moved, add a task with its new path.')}`)
   const button = `${verb()}${many && picked !== 1 ? `, ${picked} tasks` : ''}${n ? ` with ${several(n, 'change')}` : ''}`, none = many && !picked
-  return panel('next', head(headed, '', `<a href="${toCard()}">${going()}</a>`, 'next') + `<div class="body stack"><p>You approved this ${from} by merging it. Its worker decided the following without you. Open one to change it, or to ask about it.</p>
+  return panel('next', head(headed, '', made().length ? `<a href="${toCard()}">${going()}</a>` : '', 'next') + `<div class="body stack"><p>You approved this ${from} by merging it. Its worker decided ${made().length ? 'the following without you. Open one to change it, or to ask about it.' : 'nothing without you.'}</p>
       ${state === 'later' ? '<p class="small amber">“<a class="link" href="#spec/later">Review pr 12</a>” changed this PR later, so the file may say something else by now.</p>' : ''}</div>
-    ${lines(made().map((d, i) => { const m = markOf(i), [word, tone, what] = MARKS[m.mark]; return `<a class="line decided-line" id="d-${i + 1}" href="#card/${i + 1}"><span class="mark ${tone}">${icon(what)}</span><span class="grow"><b>${d[0]}</b><span class="under small ${m.mark === 'change' ? 'amber' : 'soft'}">${m.want ? `You want: ${esc(m.want)}` : d[1]}</span></span><span class="word ${tone}">${word}</span>${icon('go')}</a>` }))}
+    ${!made().length ? '' : lines(made().map((d, i) => { const m = markOf(i), [word, tone, what] = MARKS[m.mark]; return `<a class="line decided-line" id="d-${i + 1}" href="#card/${i + 1}"><span class="mark ${tone}">${icon(what)}</span><span class="grow"><b>${d[0]}</b><span class="under small ${m.mark === 'change' ? 'amber' : 'soft'}">${m.want ? `You want: ${esc(m.want)}` : d[1]}</span></span><span class="word ${tone}">${word}</span>${icon('go')}</a>` }))}
     <div class="body stack" style="gap:16px">${many ? `<fieldset class="phases"><legend>Its phases</legend>${PHASES.map((p, i) => `<label class="choice"><input class="tick" type="checkbox" id="p-${i}" data-p="${i}" ${off[i] ? '' : 'checked'}><span>${p}</span></label>`).join('')}${soft('One task and one PR for each. Each waits until the one before it is merged.')}</fieldset>` : ''}
       <div class="field"><label for="extra">Anything else it should know</label><textarea id="extra" rows="2" placeholder="${spec ? 'Such as: keep the menu as it is on phones' : 'Such as: I want the link, not the account'}">${esc(extra)}</textarea></div>
+      ${state === 'unread' ? '<p class="small red" role="alert">What you said of its decisions can’t be read now. The button is back once it can.</p>' : ''}
       ${state === 'refused' ? `<p class="small red" role="alert">Your copy of ${file} differs from the one on main. Get it there first, then queue it.</p>` : ''}
       ${state === 'own' ? `<p class="small amber">1 change is in “<a class="link" href="#spec/own">Saved searches changes</a>”. The build waits until that is merged.</p>` : ''}
-      <div class="row"><button class="act" id="send" ${none ? 'aria-disabled="true"' : ''}>${none ? 'Tick a phase first' : button}</button>${many && picked > 1 ? '' : '<a class="key" href="#form">Open it in the form</a>'}${state === 'left' ? '' : '<button class="key" id="leave">Leave it</button>'}</div>
+      <div class="row"><button class="act" id="send" ${none || state === 'unread' ? 'aria-disabled="true"' : ''}>${none ? 'Tick a phase first' : button}</button>${many && picked > 1 ? '' : '<a class="key" href="#form">Open it in the form</a>'}${state === 'left' ? '' : '<button class="key" id="leave">Leave it</button>'}</div>
       ${soft(`${many && picked > 1 ? 'They run' : 'It runs'} with Opus, high effort, when ${many && picked > 1 ? 'they’re' : 'it’s'} next. ${those('open').length && n ? 'What is still open stays as the file has it. ' : ''}You can remove ${many && picked > 1 ? 'them' : 'it'} again.`)}</div>`)
 }
 
@@ -402,14 +404,16 @@ function card(n) {
   return [`<nav class="strip" aria-label="All decisions">${made().map((x, j) => `<a href="#card/${j + 1}" ${j === i ? 'aria-current="true"' : ''}><i class="${markOf(j).mark}"></i><span class="sr">Decision ${j + 1}</span></a>`).join('')}</nav>`,
     `<article class="panel"><div class="card stack"><div class="row"><span class="mono">Decision ${n} of ${made().length}</span>${chip(word, tone)}<span class="small soft">a ${d[3]} change</span></div><h1 id="title" tabindex="-1">${d[0]}</h1><p class="why">${d[1]}</p>
       ${m.mark === 'task' ? `<div class="way is"><span class="label blue">In a new task</span><p>${esc(m.want)}</p><p class="small"><a class="link" href="#queued">${title()} ${next()}</a></p></div>${soft('The new task makes this change. To change your mind, edit or remove that task.')}`
-      : `${on ? `<div class="way on"><span class="label amber">What will be sent</span><p>${esc(m.want)}</p><p class="row"><button class="link" id="undo">Undo</button></p></div>` : `<div class="way"><span class="label">The other way</span><p>${d[2]}</p>${soft(d[4])}</div>`}
-      <div class="row"><button class="key ${kept ? 'on' : ''}" id="keep" aria-pressed="false">${icon('passed')}${kept ? 'Kept' : 'Keep it'}</button><button class="key ${on ? 'on change' : ''}" id="other">${icon('edit')}${on ? 'To change' : 'Do it the other way'}</button></div>`}</div>
+      : `${on ? `<div class="way on"><span class="label amber">What will be sent</span><p>${esc(m.want)}</p><p class="row"><button class="link" id="undo">Undo</button></p></div>` : m.mark === 'changed' ? '<div class="way is"><span class="label blue">It was</span><p>As many as they like are saved for each person.</p></div>' : `<div class="way"><span class="label">The other way</span><p>${d[2]}</p>${soft(d[4])}</div>`}
+      <div class="row"><button class="key ${kept ? 'on' : ''}" id="keep" aria-pressed="false">${icon('passed')}${kept ? 'Kept' : 'Keep it'}</button><button class="key ${on ? 'on change' : ''}" id="other">${icon('edit')}${on ? 'To change' : m.mark === 'changed' ? 'Put it back' : 'Do it the other way'}</button></div>`}</div>
     ${m.mark === 'task' ? '' : `<div class="talk body stack"><h2 class="label">Ask, or say how you want it</h2><textarea id="want" rows="2" aria-label="Your question, or how you want it" placeholder="Such as: what if two people edit it at once?"></textarea><div class="row"><button class="key">Ask the session</button><button class="key" id="own">Do it like this</button></div>${soft('The first question reads the whole session again, about $0.84 at API prices. More within an hour cost a few cents.')}</div>`}
     <div class="ends"><a class="key" href="#${n > 1 ? `card/${n - 1}` : 'changes'}">${icon('back')}Previous</a><a class="key" href="#${n < made().length ? `card/${n + 1}` : 'changes'}">Next${icon('go')}</a></div></article>`].join('')
 }
 function changes() {
   const list = those('change'), open = those('open').length, still = open ? `${several(open, 'decision')} ${open === 1 ? 'is still open. It stays as it is.' : 'are still open. They stay as they are.'}` : ''
   const on = `<a class="act" id="on" href="#${S()[1]}">Go on to ${grouped ? 'what comes next' : `its ${next()}`}</a>`
+  const own = those('task')
+  if (!list.length && own.length) return `<div class="stack"><h1 id="title" tabindex="-1">Your changes are in a new task</h1></div><div class="row">${on}</div>` + panel('', `<div class="head"><h2>In Saved searches changes</h2><span class="count blue">${own.length}</span></div><ul class="lines send">${own.map(c => `<li><span class="mono small soft">${c.i + 1}</span><span class="grow"><b>${esc(c.want)}</b><span class="under small soft">Instead of: ${c.d[0]}</span></span><a class="link" href="#card/${c.i + 1}">Open</a></li>`).join('')}</ul><div class="body stack">${still ? soft(still) : ''}${soft('That task isn’t done yet. The build waits until it is merged.')}</div>`)
   if (!list.length) return `<div class="stack"><h1 id="title" tabindex="-1">Nothing to change</h1><p class="soft">${still || `You kept all ${made().length} decisions.`}</p></div><div class="row">${on}</div>`
   return `<div class="stack"><h1 id="title" tabindex="-1">What you want changed</h1><p class="soft">${from === 'spec' ? 'These go into its build, which also puts them in the spec.' : 'These go into its spec. The research stays as it is.'}</p></div>`
     + panel('', `<div class="head"><h2>Changes</h2><span class="count amber">${list.length}</span></div><ul class="lines send">${list.map(c => `<li><span class="mono small soft">${c.i + 1}</span><span class="grow"><b>${esc(c.want)}</b><span class="under small soft">Instead of: ${c.d[0]}</span></span><a class="link" href="#card/${c.i + 1}">Open</a></li>`).join('')}</ul><div class="body stack">${still ? soft(still) : ''}<div class="row">${on}<a class="link" href="#own">Queue them as a task of their own</a></div>${soft(`Nothing is queued before you press “${verb()}” there.`)}</div>`)
@@ -459,7 +463,7 @@ const queued = () => { const phases = state === 'phases'; return lead('Next · n
   + panel('body', `<dl><dt>State</dt><dd>Number 3 in line</dd><dt>Repo</dt><dd>my-app</dd><dt>Led by</dt><dd>Opus, high effort</dd><dt>Sources</dt><dd class="mono">${FILES[from]}</dd></dl>`) }
 
 const WANT = {0: {mark: 'change', want: 'At most 50, and say so before it is full.'}, 1: {mark: 'kept'}}, SENT = {0: {mark: 'task', want: WANT[0].want}, 1: {mark: 'kept'}}
-const SPEC = {'': 'Offered', changed: 'With a change', phases: 'Several phases', own: 'A change in a task of its own', refused: 'Refused', queued: 'Queued', queuedPhases: 'Queued, two phases', later: 'The PR was reviewed later', gone: 'The file is gone', left: 'Left'}
+const SPEC = {'': 'Offered', changed: 'With a change', phases: 'Several phases', own: 'A change in a task of its own', refused: 'Refused', unread: 'Your marks can’t be read', bare: 'Without decisions', before: 'Changes made before the merge', queued: 'Queued', queuedPhases: 'Queued, two phases', later: 'The PR was reviewed later', gone: 'The file is gone', left: 'Left'}
 const NOTES = {review: 'Before the merge: one more sentence under “Merge”, and in the browser’s question when a change isn’t sent.', spec: 'The panel under “Merged” is new. A press on a decision opens its card.', research: 'The same for research.', card: 'As it is on the page today. “Keep it” goes to the next open one.',
   changes: 'After the last card. New: what the line under the title says, and where the button goes.', queued: 'What you see after the button. The text can be edited like any other.', form: 'From “Open it in the form”.', queue: 'New: the group “Ready to spec or build”.', home: 'New: the link “3 to spec or build” in the head of Next.', group: 'A merged group has a panel for each spec and research in it.'}
 const Q = ['Queue', 'queue'], S = () => grouped ? [GROUP, 'group'] : [title(), from]
@@ -468,7 +472,7 @@ const SCREENS = {
   spec: ['A merged spec', () => [merged(), run() + around('spec'), [Q, ['Saved searches', '']]], SPEC],
   research: ['Merged research', () => [merged(), run() + around('research'), [Q, ['Sharing', '']]], {'': 'Offered', queued: 'Queued'}],
   card: ['A decision’s card', () => [card(Math.min(+state || 1, made().length)), decisionList(+state || 1), [Q, S(), ['Decisions', 'changes'], [`Decision ${+state || 1}`, '']]]],
-  changes: ['After the last card', () => [changes(), decisionList(0), [Q, S(), ['Decisions', '']]]],
+  changes: ['After the last card', () => [changes(), decisionList(0), [Q, S(), ['Decisions', '']]], {'': 'As you marked them', own: 'A change in a task of its own'}],
   queued: ['The new task', () => [queued(), around('queued'), [Q, [`${title()} ${state === 'phases' ? 'phase 1' : next()}`, '']]], {'': 'One task', phases: 'The first of several'}],
   form: ['In the form', () => [form(), panel('', head('Where it lands in Next', 3) + lines([['1', 'Export'], ['2', 'Dark mode']].map(([n, t]) => `<a class="line" href="#${at}">${num(n)}<span class="grow">${t}</span>${typeMark('build')}</a>`).concat(`<span class="line" aria-current="true">${num(3)}<span class="grow">${title()} ${next()}</span>${typeMark(next())}<span class="chip green">New</span></span>`))), [['Add a task', '']]]],
   queue: ['The queue', () => [queue(), quick() + room(), [['Queue', '']]]],
@@ -485,27 +489,30 @@ function draw() {
       from = now
       if (['changed', 'refused'].includes(rest)) marks = {...WANT}
       if (rest === 'queued' && !those('task').length) marks = now === 'spec' ? {...SENT} : {}
+      if (rest === 'before') marks = {0: {mark: 'changed'}, 1: {mark: 'not'}}
+      if (rest === 'unread') marks = {}
       if (rest === 'own') marks = {1: {mark: 'task', want: 'Save the sort order with the filters.'}}
       if (rest === 'queuedPhases') off = {1: true}
       asked = rest === 'phases' || asked && !rest
     }
     if (now === 'group' && !grouped) { from = 'research'; marks = {}; extra = '' }
     if (['group', 'spec', 'research', 'review'].includes(now)) grouped = now === 'group'
+    if (now === 'changes' && rest === 'own') { from = 'spec'; grouped = false; marks = {1: {mark: 'task', want: 'Save the sort order with the filters.'}} }
     if (now === 'review') { from = 'spec'; marks = rest === 'asks' ? {0: WANT[0]} : {} }
     if (now === 'queued' && !those('task').length && !those('change').length && from === 'spec') marks = {...SENT}
   }
   state = now === 'spec' && !rest && asked ? 'phases' : rest  // a spec with phases keeps them while you go through its cards
   const [, make, states] = SCREENS[now], [main, side, trail] = make()
-  $('main').innerHTML = main; $('side').innerHTML = side; $('menu').innerHTML = menu(now === 'home' ? 'home' : now === 'form' ? 'queue' : 'queue')
-  $('trail').hidden = !trail.length
-  $('trail').innerHTML = [['Overview', 'home'], ...trail].map(([t, to], i) => `${i ? icon('go') : ''}${to ? `<a href="#${to}">${t}</a>` : `<span aria-current="page">${t}</span>`}`).join('') + `<a class="close" href="#${trail.at(-2)?.[1] || 'home'}">Close <kbd>Esc</kbd></a>`
-  $('stage').innerHTML = `<b>Mockup</b><select id="pick" aria-label="Screen">${Object.entries(SCREENS).map(([k, s]) => `<option value="${k}" ${k === now ? 'selected' : ''}>${s[0]}</option>`).join('')}</select>${states ? `<select id="state" aria-label="State">${Object.entries(states).map(([k, s]) => `<option value="${k}" ${k === state ? 'selected' : ''}>${s}</option>`).join('')}</select>` : ''}<button id="theme">Dark or light</button><p>${NOTES[now]}</p>`
-  if (fresh && shown) { scrollTo(0, 0); $('title')?.focus({preventScroll: true}) }
+  by('main').innerHTML = main; by('side').innerHTML = side; by('menu').innerHTML = menu(now === 'home' ? 'home' : now === 'form' ? 'queue' : 'queue')
+  by('trail').hidden = !trail.length
+  by('trail').innerHTML = [['Overview', 'home'], ...trail].map(([t, to], i) => `${i ? icon('go') : ''}${to ? `<a href="#${to}">${t}</a>` : `<span aria-current="page">${t}</span>`}`).join('') + `<a class="close" href="#${trail.at(-2)?.[1] || 'home'}">Close <kbd>Esc</kbd></a>`
+  by('stage').innerHTML = `<b>Mockup</b><select id="pick" aria-label="Screen">${Object.entries(SCREENS).map(([k, s]) => `<option value="${k}" ${k === now ? 'selected' : ''}>${s[0]}</option>`).join('')}</select>${states ? `<select id="state" aria-label="State">${Object.entries(states).map(([k, s]) => `<option value="${k}" ${k === state ? 'selected' : ''}>${s}</option>`).join('')}</select>` : ''}<button id="theme">Dark or light</button><p>${NOTES[now]}</p>`
+  if (fresh && shown) { scrollTo(0, 0); by('title')?.focus({preventScroll: true}) }
   shown = location.hash
 }
 let quiet
-const say = words => { $('said').textContent = words; clearTimeout(quiet); quiet = setTimeout(() => { $('said').textContent = '' }, 5000) }
-const redraw = id => { draw(); $(id)?.focus() }
+const say = words => { by('said').textContent = words; clearTimeout(quiet); quiet = setTimeout(() => { by('said').textContent = '' }, 5000) }
+const redraw = id => { draw(); by(id)?.focus() }
 const go = to => { location.hash = to }
 addEventListener('hashchange', draw)
 addEventListener('submit', e => e.preventDefault())
@@ -524,18 +531,18 @@ addEventListener('click', e => {
   if (b.id === 'keep') { if (markOf(i).mark === 'kept') { delete marks[i]; redraw('keep') } else { marks[i] = {mark: 'kept'}; after() } }
   if (b.id === 'other') { if (markOf(i).mark === 'change') delete marks[i]; else marks[i] = {mark: 'change', want: made()[i][2]}; redraw('other') }
   if (b.id === 'undo') { delete marks[i]; redraw('other') }
-  if (b.id === 'own') { const want = $('want').value.trim(); if (want) { marks[i] = {mark: 'change', want}; redraw('undo') } else $('want').focus() }
+  if (b.id === 'own') { const want = by('want').value.trim(); if (want) { marks[i] = {mark: 'change', want}; redraw('undo') } else by('want').focus() }
   if ((b.id === 'send' || b.id === 'add') && b.ariaDisabled !== 'true') {
     const many = state === 'phases' && PHASES.filter((_, i) => !off[i]).length > 1
     for (const c of those('change')) marks[c.i] = {mark: 'task', want: c.want}
     go(`queued${many ? '/phases' : ''}`); say(many ? 'Added to the queue, one task for each phase.' : 'Added to the queue.')
   }
-  if (b.id === 'leave') { go(`${from}/left`); say('It is under “Recently done” now.') }
-  if (b.id === 'remove') { for (const c of those('task')) marks[c.i] = {mark: 'change', want: c.want}; go(from); say('Removed from the queue.') }
+  if (b.id === 'leave') { go(grouped ? 'queue' : `${from}/left`); say('It is under “Recently done” now.') }
+  if (b.id === 'remove') { for (const c of those('task')) marks[c.i] = {mark: 'change', want: c.want}; go(grouped ? 'group' : from); say('Removed from the queue.') }
   if (b.id === 'merge') say('The browser asks first, as today.')
 })
 addEventListener('keydown', e => { if (e.key === 'Escape' && !e.target.closest('input,textarea,select')) document.querySelector('.close')?.click() })
-$('add-task').innerHTML = `${icon('add')}Add a task`
+by('add-task').innerHTML = `${icon('add')}Add a task`
 draw()
 </script>
 </body>
