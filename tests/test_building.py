@@ -104,8 +104,8 @@ class Building(Watching):
         first = self.comes(get, "one")[1]
         self.takes(vite=1.5)
         self.mark("two")
-        second = self.comes(get, "two", lambda said: self.assertEqual(said[1], first))[1]
-        self.assertNotEqual(second, first)
+        self.comes(get, "two", lambda said: self.assertEqual(said[1], first))
+        self.assertNotEqual(get()[1], first)
         self.assertEqual(self.steps().count("npm begins"), 1)  # the packages are still the same
         self.takes(vite=0)
         self.mark("three")
@@ -129,7 +129,8 @@ class Building(Watching):
         self.assertIn("one", text)
         self.assertEqual(version, first)
         self.mark("two")
-        self.assertNotEqual(self.comes(get, "two")[1], first)
+        self.comes(get, "two")
+        self.assertNotEqual(get()[1], first)
         self.until(lambda: not failed(), "the reason is gone")
 
     def test_a_first_one_that_fails_says_why(self):

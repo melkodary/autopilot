@@ -68,9 +68,8 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Version", self.server.changes.version())
         # No other website may show the page inside its own, where a click could land on a button that nobody sees.
-        sent = {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
+        sent = {"X-Version": self.server.changes.version(), "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
                 "Cross-Origin-Resource-Policy": "same-origin"}
         for name, value in (sent | {name.replace("_", "-"): value for name, value in headers.items()}).items():
             self.send_header(name, value)
@@ -154,8 +153,9 @@ class Page(BaseHTTPRequestHandler):
             if file and file.suffix in KINDS:
                 return self.reply(200, file.read_bytes(), KINDS[file.suffix])
             return self.reply(404, "Not found", "text/plain")
+        version = self.server.changes.version()  # before it is read: a build may end in between, and this is not that one yet
         file = building.served("index.html")
-        self.reply(200, file.read_bytes() if file else no_page(self.server.builder.failed), "text/html")
+        self.reply(200, file.read_bytes() if file else no_page(self.server.builder.failed), "text/html", X_Version=version)
 
     def of_session(self, find, none="Not found"):
         """What a worker does or did, for the page alone. An error says nothing more: it could hold a part of what was read."""
