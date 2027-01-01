@@ -208,8 +208,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - It reads your usage from `claude /usage`, and shows what the last run saved when it can't.
 - It starts again by itself when its Python files change, once the requests it is answering are done, or after a minute.
   Until you refresh, an open tab keeps the old version and says that there is a new one.
-- Run details, on a night's task and on the same task in the queue, show the cost, the subagents, why the work was split that way, and whether the worker loaded the
-  orchestrator skill. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All but
+- Run details, on a night's task and on the same task in the queue, show the cost, the subagents and why the work was split that way. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All but
   that reason go when Claude Code deletes the session, after 30 days by default. The page keeps the latest 14 nights, so a task
   that last ran before them shows none.
 
@@ -218,7 +217,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - `local/` holds your config, queue and history. Git ignores it, so back it up yourself. Only your user can open it.
 - To add a repo, name it in `local/config.json`.
 - `~/.claude/skills` holds a link to each skill, so moving autopilot's folder means making those links again.
-- Besides `/queue`, four [skills](../skills) work in any repo: `write-spec` for a spec that says who should build it, `orchestrator` for leading agents, `docs-guardrails` for turning written
+- Besides `/queue`, three [skills](../skills) work in any repo: `write-spec` for a spec that says who should build and review it, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
 - The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
