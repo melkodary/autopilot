@@ -4,13 +4,14 @@ import {asking, changed, checking, countdown, nights, program, queue, trouble, u
 import {draw} from './deck.js'
 import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
-import {forgetPrs, mergedNote, mergeParts} from './merge.js'
+import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
 import {move, sentFirst} from './move.js'
 import {details, facts, prLink, report, reported} from './report.js'
 import {find, taskLines, tasksList, tiles} from './side.js'
+import {typeName} from './types.js'
 
 const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.', '/run': 'It is running now.',
-  '/take-back': 'Taken back. Your words are still there.', '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
+  '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under \u201cRecently done\u201d now.', '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
 const busy = new Set(), refused = {}  // the tasks something is being done with, and why something was refused
 let starting = ''  // the task that "Run now" was pressed on, until the queue shows it as running
 
@@ -34,7 +35,7 @@ async function act(path, id, on) {
     say(path === '/pause' ? DONE[path](on) : DONE[path])
     const read = changed(path === '/remove' ? id : null)
     if (path === '/take-back') busy.add(id)
-    if (path === '/run' || path === '/take-back') await read  // until then its button would look as if it can be pressed again
+    if (['/run', '/take-back', '/leave'].includes(path)) await read  // until then its button would look as if it can be pressed again
     busy.delete(id)
     if (path === '/remove' && here === taskAt(id)) return go('#queue')
   }
@@ -73,12 +74,12 @@ const tools = t => el('div', {className: 'row'},
 const oneAtATime = t => queue.running && (t.ready || queue.paused.some(p => p.id === t.id)) ? `You can run it once \u201c${queue.running.name}\u201d has ended or is paused. Only one task runs at a time.` : ''
 const note = text => text ? el('p', {className: 'small soft'}, text) : null
 
-const about = (t, state, next) => panel('wide body', facts([['State', state], ['Goes on', next], ['Repo', t.repo], ['Led by', t.led],
+const about = (t, state, next) => panel('wide body', facts([['State', state], ['Goes on', next], ['Type', typeName(t.type)], ['Repo', t.repo], ['Led by', t.led],
   ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
   ['Sources', t.sources?.length ? t.sources.map((s, i) => el('div', {className: 'mono'}, /^https?:/.test(s) ? outside(`source-${i}`, s, 'link', s) : s)) : null]]))
 const id = t => t.id ?? t.task
 const lead = (t, word, tone, ...more) => el('div', {className: 'wide stack'},
-  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led].filter(Boolean).join(' \u00b7 ')), asking === id(t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : unasked === id(t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
+  el('div', {className: 'row'}, chip(word, tone), el('span', {className: 'mono small soft'}, [t.repo, t.led, typeName(t.type)].filter(Boolean).join(' \u00b7 ')), asking === id(t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : unasked === id(t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
   title(t.name), ...more)
 const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : null
 // The runs of this task that the nights still hold, the latest first.
@@ -96,8 +97,8 @@ const SCREENS = {
   needs: n => [lead(n, n.kind), panel('alert wide body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'big'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
     n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, n.sent ? el('p', {className: 'small red'}, failed(n)) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
-    n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id))] : null, refusal(n.id)),
-    note(n.hint)), report(reported(n), ran(n.id))],
+    n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id))] : null, refusal(n.id)),
+    n.kind === 'Review' && n.pr ? null : typeLines(n), note(n.hint)), report(reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.')),
   about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`), report(ran(t.id))],

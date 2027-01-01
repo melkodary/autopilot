@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: a tag for each task's type</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
+<style>
+/* The page's own styles, as they were on 1 January 2027. What is new is at the end. */
+/* The deck's colours, by day and by night. */
+:root{color-scheme:light dark;--ground:light-dark(#e6ebf3,#070b16);--panel:light-dark(#fff,#0f1629);--raised:light-dark(#eef2f8,#17203a);
+  --line:light-dark(#ccd5e3,#222c47);--edge:light-dark(#7c8aa5,#4c5b88);--text:light-dark(#101b34,#e6ecf8);--soft:light-dark(#48566f,#9aa8c4);
+  --amber:light-dark(#8a5700,#ffb627);--green:light-dark(#0a6e43,#5fe0a0);--blue:light-dark(#1c56b8,#7cc4ff);--red:light-dark(#b02e18,#ff8a75);
+  --shadow:light-dark(rgb(16 27 52 / .25),rgb(0 0 0 / .6));--mono:'B612 Mono',ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:15px/1.5 B612,system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,p,ul,ol,dl,dd{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:inherit;text-decoration:none}a:hover{color:var(--amber)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+h1:focus,h2:focus{outline:0}
+svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:26px;line-height:1.25;text-wrap:balance}
+.big{font-size:20px;font-weight:700;line-height:1.3}
+.mono{font-family:var(--mono)}.small{font-size:13px}
+.soft{color:var(--soft)}.amber{color:var(--amber)}.green{color:var(--green)}.blue{color:var(--blue)}.red{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.grow{flex:1 1 0;min-width:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.text{white-space:pre-line;max-width:78ch}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+/* The top, and the trail under it. */
+.top{border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:10px;padding-bottom:10px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:700;letter-spacing:.2em}
+.now{flex:1 1 240px;display:flex;flex-wrap:wrap;gap:0 20px;min-width:0;color:var(--soft)}
+.now a{color:var(--text);text-decoration:underline;text-underline-offset:3px}.now a:hover{color:var(--amber)}
+.checking{font-size:13px}
+.switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--green);border-radius:4px;background:none;color:var(--green);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.switch::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.switch[aria-checked=false]{border-color:var(--edge);color:var(--soft)}
+.switch:disabled{border-style:dashed;cursor:default}
+.act{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:#ffb627;color:#101b34;font-weight:700}
+.act:hover{color:#101b34;filter:brightness(1.08)}
+.key{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:4px;background:var(--raised)}
+.key:hover{border-color:var(--amber)}
+.key[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--ground)}
+.key.danger{color:var(--red)}
+[aria-disabled=true]{opacity:.6;cursor:default}
+.act[aria-disabled=true]{opacity:1;background:var(--line);color:var(--soft);filter:none}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{rotate:1turn}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.icon{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:4px;background:none;color:var(--soft)}
+.icon:hover{border-color:var(--edge);color:var(--text)}
+.link{padding:0;border:0;background:none;color:var(--blue);text-align:left;text-decoration:underline;text-underline-offset:3px}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;padding-top:6px;font-size:14px}
+.trail a{display:inline-flex;align-items:center;min-height:44px;color:var(--soft)}.trail a:hover{color:var(--amber)}
+.trail svg{width:14px;height:14px;color:var(--edge)}
+.trail .close{margin-left:auto;gap:8px}
+kbd{font:12px var(--mono);padding:1px 6px;border:1px solid var(--edge);border-radius:3px;color:var(--soft)}
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px;padding:10px 14px;border:1px solid var(--amber);border-left-width:4px;border-radius:4px;background:var(--panel)}
+.notice.bad{border-color:var(--red)}
+.notice .grow{flex-basis:260px}
+form .notice{margin:0}
+#said{position:fixed;z-index:3;left:50%;bottom:20px;translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid var(--green);border-radius:4px;background:var(--raised);box-shadow:0 8px 30px var(--shadow)}
+#said:empty{display:none}
+
+/* The main part and the side. */
+.deck{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,28vw,340px);gap:16px;align-items:start;padding-top:16px;padding-bottom:40px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;min-width:0}
+aside{display:flex;flex-direction:column;gap:10px;min-width:0}
+.wide{grid-column:1/-1}
+.panel{min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.panel.alert{border-color:var(--amber)}
+.running{padding:14px 16px}.running .big{flex-basis:260px}
+.head{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line)}
+.head:last-child{border-bottom:0}
+.head h2,.label{flex:1;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.alert .head h2,.label.amber{color:var(--amber)}
+a.head:hover h2{color:inherit}
+.head h2{scroll-margin-top:20px}
+.count{font:700 18px var(--mono)}
+.body{padding:14px 16px 16px}
+.more{display:flex;flex-wrap:wrap;gap:0 18px;padding:0 16px;border-top:1px solid var(--line);font-size:13px;color:var(--soft)}
+.more a,.more button{display:inline-flex;align-items:center;min-height:44px}
+.lines li+li{border-top:1px solid var(--line)}
+.line{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}
+.line svg{color:var(--edge)}
+.line[aria-current]{background:var(--raised);box-shadow:inset 3px 0 var(--amber)}
+aside .line{min-height:44px;font-size:14px}
+.under{display:block}
+.one-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind{flex:none;width:88px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;overflow-wrap:normal}
+aside .kind{width:76px;font-size:11px}
+.n{flex:none;min-width:22px;font:14px var(--mono);color:var(--soft)}
+main .last{width:160px;text-align:right}
+.ran .kind{width:106px;text-align:right}
+.movable{display:flex;align-items:center;background:var(--panel)}
+.movable .line{flex:1;min-width:0;padding-left:0}
+.chip{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid currentColor;border-radius:3px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.mini{flex:0 0 48px;display:flex;gap:3px}.mini i{flex:1;min-width:1px;height:6px;background:var(--line)}.mini.one{flex-basis:14px}
+aside .last{flex:0 0 112px;text-align:right}
+.meter{position:relative;height:8px;background:var(--line)}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--blue)}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--amber)}.meter .pause{background:var(--red)}
+.pair{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:14px}
+.tile{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.tile .label{font-size:12px;white-space:nowrap}.tile .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile svg{color:var(--edge)}
+.tile.alert{border-color:var(--amber)}.tile.alert .label{color:var(--amber)}
+.refusal{flex-basis:100%}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14px}
+dt{color:var(--soft)}dd small{display:block;font-size:13px;color:var(--soft)}
+.blank i{height:12px;border-radius:3px;background:var(--line)}
+
+/* A worker's report: lines that unfold. */
+.part+.part{border-top:1px solid var(--line)}
+.fold{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px}
+.fold>svg{color:var(--soft)}
+summary.fold{cursor:pointer;list-style:none}summary.fold:hover{background:var(--raised)}
+summary::-webkit-details-marker{display:none}
+.fold h2{flex:1 1 auto;font-size:15px}
+.fold small{font:13px var(--mono);color:var(--soft);text-align:right}
+div.fold{padding-left:44px}
+[open]>.fold .turn{rotate:90deg}
+.part ul,.part dl{max-width:82ch;padding:0 16px 16px 44px}
+.report li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:4px 0}
+.report li>svg{margin-top:2px}
+.report li small{display:block;font-size:13px;color:var(--soft)}
+.report em{font-style:normal;font-weight:700}
+
+/* The decisions of a finished task: how far you are, a card for each, and what you want changed. */
+.decided>div.fold{padding-left:16px}
+.decided>.row{padding:0 16px 12px 44px}
+.decided summary{width:max-content;margin:0 16px 14px 44px;cursor:pointer}
+.strip{display:flex;gap:4px}
+.strip a{flex:1;padding:19px 0;margin:-10px 0}
+.strip i{display:block;height:6px;border-radius:2px;background:var(--line)}
+.strip [aria-current] i{outline:2px solid var(--text);outline-offset:2px}
+.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .task,.strip .changed{background:var(--blue)}.strip .changed{box-shadow:none}.strip .not{background:var(--red)}
+.card{padding:18px 20px 20px;gap:16px}
+.card h1{font-size:23px;max-width:34ch}
+.card .why{max-width:70ch}
+.way{padding:12px 14px;border-left:3px solid var(--edge);background:var(--raised);border-radius:0 4px 4px 0;max-width:74ch}
+.way.on{border-color:var(--amber)}.way.is{border-color:var(--blue)}
+.way .label{display:block;margin-bottom:4px;font-size:12px}.label.blue{color:var(--blue)}
+.way .row,.way .small{margin-top:6px}
+.way .link{min-height:32px}
+.key.on,.key.on.change{background:var(--raised);border-color:var(--green);color:var(--green);font-weight:700}
+.key.on.change{border-color:var(--amber);color:var(--amber)}
+.talk,.ends{border-top:1px solid var(--line)}
+.talk ol{display:flex;flex-direction:column;gap:14px;max-width:74ch}.talk li>b{display:block;font-size:13px;color:var(--soft)}
+.ends{display:flex;justify-content:space-between;gap:12px;padding:10px 16px}
+.send li{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:12px 16px}
+.send li .grow{flex-basis:260px}
+aside .mark{flex:none;width:18px}aside .mark svg{display:block;color:inherit}
+
+/* Fields, for a task and for the settings. */
+label{font-weight:700}
+input,select,textarea{min-height:44px;padding:8px 10px;border:1px solid var(--edge);border-radius:4px;background:var(--ground)}
+input::placeholder{color:var(--soft);opacity:1}
+textarea{width:100%;resize:vertical}
+.find input{flex:1 1 220px;min-width:0}
+.fields{gap:18px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}.field input,.field select{width:100%}
+.row>.field{flex:0 1 200px}
+.tick,.field .tick{flex:none;width:22px;height:22px;min-height:0;margin:0;accent-color:#ffb627}
+.choice{display:flex;gap:10px;padding:8px 0;font-weight:400;cursor:pointer}.choice .small{display:block}
+.setting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
+.setting+.setting{border-top:1px solid var(--line)}
+.setting>div:first-child{flex:1 1 240px;min-width:0}
+.setting .value{display:flex;align-items:center;gap:8px;min-width:150px}
+.setting input[type=number]{width:88px;font-family:var(--mono);text-align:right}
+.setting select{width:150px}
+.setting .link{display:block;min-height:32px}
+.changed{box-shadow:inset 3px 0 var(--amber)}
+.foot{position:sticky;z-index:1;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--edge);border-radius:6px;background:var(--raised)}
+.foot .grow{flex-basis:180px}
+
+/* Putting the tasks that are next in another order. */
+.grip{flex:none;cursor:grab;touch-action:none}
+.dragged{position:relative;z-index:1;box-shadow:0 6px 24px 8px var(--shadow);user-select:none}
+.dragged .grip{cursor:grabbing}
+.drop-before,.drop-after{position:relative}
+.drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:var(--blue)}
+.drop-after::before{top:auto;bottom:-2px}
+
+@media(max-width:900px){main .last{display:none}}
+@media(min-width:701px) and (max-width:1060px){aside .mini:not(.one){display:none}}
+@media(max-width:700px){
+  .wrap{padding-left:14px;padding-right:14px}
+  .deck{grid-template-columns:minmax(0,1fr)}
+  .now{order:1;flex-basis:180px}.now~span{order:2}
+  .top .act{margin-left:auto}
+  .top .wrap{gap:4px 12px}
+  h1{font-size:22px}
+  .card{padding:14px 14px 16px}.card h1{font-size:20px}
+  main .repo{display:none}
+  .ran{flex-wrap:wrap}.ran .grow{flex-basis:calc(100% - 70px)}.ran .when{margin-left:32px;flex:1}
+  .setting .value{min-width:0}
+}
+
+/* New: the type of a task. Neutral on purpose, because colour on this page already says how a task is. */
+.tag{flex:none;display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--soft);font-size:12px;line-height:18px;white-space:nowrap}
+.tag svg,.line .tag svg{width:13px;height:13px;color:inherit}
+.name{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.col{flex:none;width:108px}
+.col.narrow{display:none}
+main .repo{width:72px;flex:none}
+.running .big{flex-basis:auto}
+.mark{flex:none;display:inline-flex;color:var(--soft)}
+aside .line .mark svg{width:15px;height:15px;color:var(--soft)}
+@media(max-width:900px){.col{display:none}.col.narrow{display:inline-flex;width:auto}}
+/* Only for the mockup. */
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:8px 20px;background:#ffb627;color:#101b34;font-size:13px}
+.bar button{min-height:32px;padding:0 10px;border:1px solid #101b34;border-radius:4px;background:none;color:#101b34}
+.bar button[aria-pressed=true]{background:#101b34;color:#ffb627}
+</style>
+</head>
+<body>
+<div class="bar"><b>MOCKUP</b><span id="styles"></span><span id="themes"></span></div>
+<header class="top"><div class="wrap"><a class="brand">AUTOPILOT</a><button class="switch" aria-checked="true">On</button><p class="now"><span>Working on <a>Offline mode</a>, for 24 min</span></p><a class="act">Add a task</a></div></header>
+<div class="wrap deck"><main id="main"></main><aside id="side"></aside></div>
+<script>
+const ICONS = {
+  research: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+  spec: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M9 12.5h6M9 16.5h6"/>',
+  build: '<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5"/>',
+  review: '<circle cx="7" cy="5.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="8" r="2.5"/><path d="M7 8v8M17 10.5c0 3.5-5 3-9.5 5.8"/>',
+  custom: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/>',
+  go: '<path d="M9 5l7 7-7 7"/>'}
+const NAMES = {research: 'Research', spec: 'Spec', build: 'Build', review: 'PR review', custom: 'Custom'}
+const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`
+const tag = (k, cls = '') => k ? `<span class="tag ${cls}">${svg(k)}${NAMES[k]}</span>` : ''
+let style = 'column', theme = 'dark'
+
+// A task: [type, name, line under it, repo, what stands before it, what stands at the end]
+const row = ([k, name, under = '', repo = 'my-app', first = '', last = '']) => {
+  const below = style === 'under' ? [k && NAMES[k], under].filter(Boolean).join(' · ') : under
+  return `<li><a class="line">${first}<span class="grow">
+    <span class="name"><b>${name}</b>${style === 'name' ? tag(k) : ''}${style === 'column' ? tag(k, 'col narrow') : ''}</span>
+    ${below ? `<span class="under small soft">${below}</span>` : ''}</span>
+    ${style === 'column' ? `<span class="col">${tag(k)}</span>` : ''}
+    <span class="small soft repo">${repo}</span><span class="small soft last">${last}</span>${svg('go')}</a></li>`
+}
+const group = (name, rows, cls = '') => `<section class="panel wide ${cls}"><div class="head"><h2>${name}</h2><span class="count ${cls ? 'amber' : ''}">${rows.length}</span></div><ul class="lines">${rows.map(row).join('')}</ul></section>`
+const kind = (word, tone) => `<span class="kind ${tone}">${word}</span>`, n = i => `<span class="n">${i}</span>`
+
+const SIDE = [['build', 'Offline mode', 'Running', 'green'], ['spec', 'Newsletter signup', 'Question', 'amber'], ['build', 'Dark mode', 'Review', 'blue'], ['research', 'Faster images', '1', 'soft'], ['spec', 'Blog search', '2', 'soft'], ['build', 'Saved searches', '3', 'soft'], ['', 'Old cleanup', '4', 'soft'], ['review', 'Review PR 12', 'Waiting', 'soft']]
+
+function draw() {
+  document.documentElement.dataset.theme = theme
+  document.getElementById('main').innerHTML = `<h1 class="wide">9 tasks in the queue</h1>
+    <section class="panel wide row running"><span class="chip green">Running</span><span class="big">Offline mode</span>${tag('build')}<span class="grow"></span><span class="mono small soft">24 min · my-app</span><button class="key">Pause</button></section>
+    ${group('Needs you', [['spec', 'Newsletter signup', 'Which service sends the mail?', 'my-site', kind('Question', 'amber'), 'Needs your answer'], ['build', 'Dark mode', '', 'my-app', kind('Review', 'blue'), 'Decisions to check']], 'alert')}
+    ${group('Next', [['research', 'Faster images', '', 'my-site', n(1)], ['spec', 'Blog search', '', 'my-site', n(2)], ['build', 'Saved searches', '', 'my-app', n(3)], ['', 'Old cleanup', '', 'my-app', n(4)]])}
+    ${group('Waiting', [['review', 'Review PR 12', '2 results in my-app wait for your review'], ['custom', 'Weekly digest', 'Waits for Dark mode to be merged']])}
+    ${group('Recently done', [['research', 'Payment providers', '', 'my-site', '', 'Merged, Thu 31 Dec'], ['review', 'Review PR 9', '', 'my-app', '', 'Merged, Wed 30 Dec']])}`
+  document.getElementById('side').innerHTML = `<section class="panel"><div class="head"><h2>The queue</h2></div><ul class="lines">${SIDE.map(([k, name, word, tone]) =>
+    `<li><a class="line">${kind(word, tone)}<span class="grow">${name}</span>${k ? `<span class="mark" title="${NAMES[k]}">${svg(k)}<span class="sr">${NAMES[k]}</span></span>` : ''}</a></li>`).join('')}</ul></section>
+    <p class="small soft">In this narrow list, shown beside an open task, only the icon fits.</p>`
+  const keys = (id, all, on) => document.getElementById(id).innerHTML = Object.entries(all).map(([k, v]) => `<button aria-pressed="${k === on}" data-${id}="${k}">${v}</button>`).join(' ')
+  keys('styles', {column: 'A · Own column', name: 'B · After the name', under: 'C · Text under the name'}, style)
+  keys('themes', {dark: 'Dark', light: 'Light'}, theme)
+}
+addEventListener('click', e => {
+  const d = e.target.closest('button')?.dataset
+  if (!d) return
+  style = d.styles || style; theme = d.themes || theme; draw()
+})
+draw()
+</script>
+</body>
+</html>

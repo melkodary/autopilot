@@ -94,6 +94,8 @@ def ask_main(repo):
     if shell.git(repo, "remote", "get-url", "origin")[0]:
         return "main"
     if from_disk():
+        if shell.git(repo, "rev-parse", "--verify", "--quiet", "origin/main")[0]:
+            raise RuntimeError("its main was never fetched")
         return "origin/main"
     if shell.git(repo, "fetch", "--quiet", "origin", "main")[0]:
         raise RuntimeError("git fetch failed")
@@ -179,6 +181,8 @@ def ground(repo, base):
 
 def review_state(repo, ref, event):
     """merged | open | closed, for a result that left a PR or a branch."""
+    if event.get("only_report"):  # there is nothing to merge
+        return "merged"
     branch = event.get("branch")
     pr = event.get("pr") or (find_pr(repo, branch) if branch and ref == "origin/main" else None)
     if pr and event.get("base"):

@@ -97,7 +97,7 @@ class Decisions(Base):
     def test_a_merged_or_closed_one_still_has_them(self):
         for state, became in (("MERGED", "merged"), ("CLOSED", "closed")):
             self.prs({PR: ["b", state]})
-            queue = self.ui("data.queue()")
+            queue = self.ui("[data.check('t'), data.queue()][1]")
             self.assertEqual((queue["became"], [r["cards"] for r in queue["recent"]]), ({"t": became}, [self.session]))
 
     def test_changes_go_into_one_new_task(self):

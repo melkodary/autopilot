@@ -132,7 +132,8 @@ def whole(before, e, wanted):
         decided.append(d)
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
-    return e | {"status": before["status"], "report": e["report"] | {"decisions": decided + new},
+    kept = {k: before[k] for k in ("misfit", "only_report") if k in before}  # said of the task, when it finished
+    return e | kept | {"status": before["status"], "report": e["report"] | {"decisions": decided + new},
                 "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)}}
 
 

@@ -152,6 +152,16 @@ class Rules(unittest.TestCase):
             for wanted, where in re.findall(r"^import \{(.*)\} from '\./(.*)'$", text, re.M):
                 self.assertLessEqual(set(wanted.split(", ")), given[where], f"{name} from {where}")
 
+    def test_every_type_has_a_brief_and_a_name_and_an_icon_on_the_page(self):
+        sys.path[:0] = PATHS
+        import taskfile
+        names = (ROOT / "page" / "types.js").read_text()
+        icons = re.search(r"const ICONS = \{(.*?)\}\n\n", (ROOT / "page" / "dom.js").read_text(), re.S)[1]
+        for kind in taskfile.TYPES:
+            self.assertTrue((ROOT / "agents" / "types" / f"{kind}.md").is_file(), kind)
+            self.assertRegex(names, rf"(?m)^  {kind}: \{{name: '")
+            self.assertRegex(icons, rf"(?m)^  {kind}: '<")
+
     def test_the_page_knows_every_status(self):
         sys.path[:0] = PATHS
         import say
