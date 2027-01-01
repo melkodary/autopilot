@@ -83,6 +83,22 @@ class Pausing(Pauses):
         told = [json.loads(line)[-2] for line in (self.home / "osascript").read_text().splitlines()]
         self.assertEqual(told, ["t is done"])
 
+    def test_a_usage_limit_as_it_goes_on_keeps_the_session(self):
+        self.pause()
+        self.fake("error:You've hit your session limit")
+        for _ in range(2):  # the second time, it goes on from the limit
+            self.run_again().communicate(timeout=50)
+        self.assertEqual([r["status"] for r in self.ledger()], ["paused", "limited", "limited"])
+        self.assertEqual(self.states(), {"t": "paused, because it hit a usage limit"})
+        self.assertEqual(self.call("next", "--run", "x")["next"]["attempt"], 1)
+        self.fake("done")
+        self.run_again().communicate(timeout=50)
+        self.assertEqual(self.ledger()[-1]["status"], "done")
+        self.assertEqual(len({c["session"] for c in self.ledger("claim")}), 1)
+        last = self.calls()[-1]
+        self.assertIn("--resume", last["args"])
+        self.assertTrue(last["said"])  # it was cut off, so it gets a word
+
     def test_a_mark_pauses_it_and_costs_no_attempt(self):
         for over, under in (({"weekly": 5, "five": 86}, {"weekly": 5, "five": 84}), ({"weekly": 91}, {"weekly": 89})):
             with self.subTest(over):
@@ -118,12 +134,22 @@ class Pausing(Pauses):
         self.wait_for("working")
         (self.home / "usage").write_text("Usage: plenty left")
         log = self.home / "usage.log"
-        self.until(lambda: log.exists() and log.read_text().count("try 3 of 3 failed") >= 2, "two readings fail")
+        self.until(lambda: log.exists() and log.read_text().count("reading failed") >= 4, "four readings fail")
         self.assertTrue(self.alive())
         self.assertIn("plenty left", log.read_text())
         self.assertEqual(self.ledger(), [])
         self.finish()
         self.ended("done")
+
+    def test_output_that_is_not_text_is_a_failed_reading(self):
+        stub = self.dir / "garbled"
+        stub.write_text("#!/bin/sh\nprintf '\\377'\n")
+        stub.chmod(0o755)
+        code = (f"import sys; sys.path[:0] = {PATHS}; from datetime import datetime; import usage; "
+                "print(usage.live(datetime.now().astimezone()))")
+        env = self.env | {"AUTOPILOT_CLAUDE": str(stub), "PYTHONUTF8": "1"}
+        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip(), "None")
+        self.assertIn("UnicodeDecodeError", (self.home / "usage.log").read_text())
 
     def test_usage_that_cannot_be_read_pauses_it_when_the_last_reading_is_old_or_near_a_mark(self):
         (self.home / "usage").write_text("Usage: plenty left")
@@ -133,9 +159,9 @@ class Pausing(Pauses):
                 at = (now - timedelta(minutes=age)).isoformat()
                 (self.home / "usage.json").write_text(json.dumps({"usage": {"five_hour": five, "weekly": 5}, "at": at}))
                 code = (f"import sys; sys.path[:0] = {PATHS}; import pausing; "
-                        "p = pausing.Pause(pausing.store.load_config(), 's', False); p.check(); print(p.full); p.check(); print(p.full)")
+                        "p = pausing.Pause(pausing.store.load_config(), 's', False); p.check(); print(p.full); p.check(); print(p.full); p.check(); print(p.full)")
                 said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
-                self.assertEqual(said.splitlines(), ["None", "your usage can't be read" if why else "None"])
+                self.assertEqual(said.splitlines(), ["None", "None", "your usage can't be read" if why else "None"])
 
     def test_a_paused_task_that_cannot_go_on_is_not_the_next(self):
         self.pause()

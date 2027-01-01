@@ -68,15 +68,16 @@ A running task pauses when:
   that autopilot started, and you can switch it off.
 - you press Pause.
 
-A usage reading is tried three times, 10 seconds apart. If all three fail, `local/usage.log` says
-why and it is read again a minute later. A running task pauses only if that fails too, and the last reading is over 30 minutes old, or
-was within 10% of a pause mark. A new task does not start without a reading.
+When a usage reading fails, `local/usage.log` says why, and it is read again a minute later. A running task pauses
+only after three failures in a row, and only if the last reading is over 30 minutes old or was within 10% of a pause
+mark. Autopilot does not start a task by itself without a reading; one you run yourself does start.
 
 It pauses at its next step, once the agents and commands it started are done, so it can take ten minutes or more.
 
 A paused task goes on by itself, in the same session, once a task may start again. One that you paused waits
 until you run it. Until then you can only run or remove it. A pause isn't a failure, and doesn't count towards the
-longest a task may work. If the session is lost, the task starts again on its branch.
+longest a task may work. One that hits a usage limit as it goes on stays paused, with its session. If the session is
+lost, the task starts again on its branch.
 
 ## Stopping what uses too much too fast
 

@@ -51,10 +51,11 @@ def look(config):
     """Every task, with its `state`. One that is ready, or waits only for the owner's reviews, is `able` to run
     when they ask for it. So is a paused one, which has its last result as `paused`. It goes on by itself, unless
     the owner paused it."""
-    seen = Look(config)
-    for t in seen.tasks:
-        t["state"] = seen.state(t)
-    return seen.tasks
+    with github.reading():
+        seen = Look(config)
+        for t in seen.tasks:
+            t["state"] = seen.state(t)
+        return seen.tasks
 
 
 class Look:
@@ -73,7 +74,10 @@ class Look:
         self.refs, self.open_results = {}, {}  # by repo: its main or why that can't be read, and {task: its open PR}
         usable = [t for t in self.tasks if not t["problem"]]
         queued = self.queued = {t["id"] for t in self.tasks}
-        for name in {t["repo"] for t in usable} | {self.last[i]["repo"] for t in usable for i in t["after"] if i in self.last}:
+        names = {t["repo"] for t in usable} | {self.last[i]["repo"] for t in usable for i in t["after"] if i in self.last}
+        github.ask_ahead([self.root / name for name in names],
+                         [(self.root / r["repo"], r) for r in self.last.values() if r["repo"] in names and r["status"] != "paused"])
+        for name in names:
             try:
                 self.refs[name] = github.main_ref(self.root / name)
                 # Not what a group left that was broken up, or is done and has a result for each task. Nothing of a
@@ -154,7 +158,7 @@ class Look:
     def goes_on(t):
         t["able"] = True
         held = t["paused"]
-        return State(Kind.HELD, "paused by you") if held.get("by_owner") else State(Kind.PAUSED, f"paused, because {held['error']}")
+        return State(Kind.HELD, "paused by you") if held.get("by_owner") else State(Kind.PAUSED, f"paused, because {'it hit a usage limit' if held['status'] == 'limited' else held['error']}")
 
     def follow_up(self, t):
         """Changes were sent to its session. They add no PR to review, so they don't wait for the owner's reviews."""

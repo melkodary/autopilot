@@ -84,7 +84,7 @@ class Watch:
 
     def read_usage(self, wait):
         """{limit: (percent, reset)}, or None. An answer is used again for `wait` seconds."""
-        if time.time() - self.usage_at > wait:
+        if time.time() - self.usage_at > (wait if self.usage else min(wait, FRESH)):  # a failed one is soon tried again
             self.usage, self.usage_at = usage.live(datetime.now().astimezone()), time.time()
             if self.usage:
                 self.hour = usage.save(self.usage)
