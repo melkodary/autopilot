@@ -58,6 +58,7 @@ class PullRequests(Base):
         self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"], other: ["feat/d", "OPEN"]})
         self.work(PR=self.URL)
         self.work(PR=other)
+        (self.home / "merged.json").unlink()  # the runs asked too
         code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
 asked, real = [], shell.gh
 shell.gh = lambda repo, *args: asked.append(args[2]) or real(repo, *args)
@@ -69,6 +70,9 @@ print(json.dumps([read(), read()]))"""
         first, second = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
         self.assertEqual(first, [["d"], [self.URL, other]])
         self.assertEqual(second, [["d"], [other]])
+        self.prs({})  # GitHub can't be read, and the page has started again
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import data; print(json.dumps([n['task'] for n in data.queue()['needs']]))"
+        self.assertEqual(json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)), ["d"])
 
     def test_prs_are_asked_about_at_the_same_time(self):
         code = f"""import sys, threading; sys.path[:0] = {PATHS}; import github, shell
