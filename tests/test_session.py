@@ -34,7 +34,7 @@ SECRETS = [f"ghp_{SECRET}", f"github_pat_{SECRET}", f"sk-ant-api03-{SECRET}", f"
            f"['--token', '{SECRET}']", f'{{"name":"API_TOKEN","value":"{SECRET}"}}', f"<password>{SECRET}</password>", f"password%3D{SECRET}", f"ALTER USER x PASSWORD '{SECRET}'", f"gh secret set FOO --body {SECRET}",
            f"fly secrets set FOO={SECRET}", f"git config x.token {SECRET}", f"setenv API_TOKEN {SECRET}", f"set -gx API_TOKEN {SECRET}", f"curl -H 'Authorization: Digest a=\"{SECRET}\"'", f"curl -H 'Cookie: a=b; sid=\"{SECRET}\"'",
            f"pass\u00adword={SECRET}", f"DB_PASSWORD=p]{SECRET}", f"cat > .env <<E\nDB_PASSWORD=p){SECRET}\nE", f"curl -u me:p}}{SECRET} x", f'#define API_TOKEN "{SECRET}"', f"ENV API_TOKEN {SECRET}",
-           f"(x --token {SECRET})", f"gh secret set FOO --repo=a/b --body {SECRET}", f"cookie={SECRET}", f"sort -u a; curl -u me:{SECRET} x"]
+           f"(x --token {SECRET})", f"gh secret set FOO --repo=a/b --body {SECRET}", f'{{"name": "API_TOKEN", "value": "{SECRET}"}}', f'- name: API_TOKEN\n  value: "{SECRET}"', f'"name": "API_TOKEN",\n  "value": "a {SECRET}"', f"cookie={SECRET}", f"sort -u a; curl -u me:{SECRET} x"]
 
 
 class Made(Base):
@@ -369,6 +369,19 @@ class WholeSession(Made):
         stood = said["breaks"]
         self.assertEqual((len(stood), stood[0]["how"], stood[0]["why"], self.ago(stood[0]["at"]), self.ago(stood[0]["on"]), stood[0]["before"]), (1, "paused", "the 5-hour limit is 86% used", 48, 30, 1))
 
+    def test_a_paused_session_that_was_given_up_does_not_go_on(self):
+        self.write(self.step(50, "1", command="npm test"), {"type": "attachment", "timestamp": self.at(49), "attachment": {"type": "hook_deferred_tool", "toolUseID": "1"}})
+        self.ends(48, "paused", f"a ghp_{SECRET}")
+        said = self.whole()
+        self.assertEqual((said["items"][0]["how"], said["breaks"][0]["waits"], said["breaks"][0]["why"]), ("held", True, "a [hidden]"))
+        self.claim(30, "r")
+        said = self.whole()
+        self.assertEqual((said["items"][0]["how"], said["breaks"][0]["waits"]), ("cut", False))
+
+    def test_blank_space_is_read_at_once(self):
+        took = self.python("import time; inside.back(' ' * 100_000 + chr(10) * 100_000, store.LOCAL / 'none', False); print(time.process_time())")
+        self.assertLess(float(took), 3)
+
     def test_a_subagent_has_its_own_view(self):
         self.write(self.step(90, "t-a", "Agent", description="Builder", prompt="Build the sync"), self.result(89, "t-a", isAsync=True))
         self.agent("a", "Builder", self.said(80, "Build the sync", "user"), self.step(70, "1", "Edit", file_path="a.ts", old_string="x = 1", new_string="x = 2"), self.result(69, "1", "ok"))
@@ -407,11 +420,16 @@ class WholeSession(Made):
             self.assertEqual(self.inside(n, True)["parts"][1]["text"], "p" * (103 if n == 2 else 107))
         part = self.inside(4)["parts"][1]
         self.assertEqual((len(part["text"]), part["lines"], part["more"]), (8000, 0, True))
+        said = json.loads(self.python("print(json.dumps(inside.part('', ('x' * 300 + chr(10)) * 50, False)))"))
+        self.assertEqual((said["lines"], said["more"]), (0, True))
         self.assertIn("[An image", self.inside(5)["parts"][1]["text"])
 
     def test_no_secret_is_in_a_step_or_a_text(self):
         texts = [before + s for s in SECRETS for before in ("", "echo a; ")]
         cut = [f"{'a' * 300} sk-ant-api03-{SECRET}"[:-4] + f"\n\n... [999 characters truncated] ...\n\n{SECRET}{'b' * 300} c", f"a{' b' * 300}\n... [9 characters truncated] ...\n{'c' * 400}{SECRET}\n-----END RSA PRIVATE KEY-----\nd",
+               f"a\n... [9 characters truncated] ...\nlast\n-----BEGIN RSA PRIVATE KEY-----\n{(SECRET * 5 + chr(10)) * 25}-----END RSA PRIVATE KEY-----\nd",
+               f"a\n... [9 characters truncated] ...\n{'c' * 90}\n-----END RSA PRIVATE KEY-----\n-----BEGIN RSA PRIVATE KEY-----\n{(SECRET * 5 + chr(10)) * 25}-----END RSA PRIVATE KEY-----\nd",
+               f"a\n... [9 characters truncated] ...\nDB_PASSWORD='{'long words ' * 30}{SECRET}'\nd", f"a\n... [9 characters truncated] ...\n{'b ' * 300}https://me:{SECRET}\n... [9 characters truncated] ...\nc",
                "a\n" * 39 + f"token = '{SECRET}'", "a" * 7990 + f" ghp_{SECRET}", "a " * 99_996 + f"ghp_{SECRET}", "a " * 129_990 + f"ghp_{SECRET}{'1' * 50}"]
         (self.dir / "texts.json").write_text(json.dumps(texts + cut))  # too long for a command on Linux
         found = self.python(f"""for t in json.load(open({str(self.dir / 'texts.json')!r})):
@@ -557,7 +575,9 @@ class SessionPage(Made):
         wait("document.querySelector('#log').getBoundingClientRect().bottom <= innerHeight")  # a running one opens at its end
         run("window.row = [...document.querySelectorAll('#log details')].at(-1); row.firstChild.click()")
         wait("row.querySelector('pre')?.textContent === 'npm test' && row.textContent.includes('shows when it ends')")
-        run("scrollTo(0, 0)")
+        run("scrollTo(0, 0); getSelection().selectAllChildren(document.querySelector('#main .stack .soft')); window.meta = getSelection().toString()")
+        run("import('/deck.js').then(d => d.draw())")
+        self.assertTrue(run("meta.includes('31 steps') && getSelection().toString() === meta"))
         run("getSelection().selectAllChildren(row.querySelector('pre')); window.was = scrollY")
         self.now = time.time()
         self.write(self.result(0, "t", "all fine"), self.step(0, "u", command="make"), file=file)

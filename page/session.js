@@ -3,7 +3,7 @@
 import {here, nightAt, sessionAt, taskAt, up} from './address.js'
 import {checking, nights, running} from './data.js'
 import {draw} from './deck.js'
-import {chip, clock, date, el, head, icon, link, panel, put, several, title, wrong} from './dom.js'
+import {$, chip, clock, date, el, head, icon, link, panel, put, several, title, wrong} from './dom.js'
 import {ASK, SECRETS, lasted, words} from './live.js'
 import {copied} from './report.js'
 import {find, line, list, member} from './side.js'
@@ -46,24 +46,27 @@ class Fold {
     this.runs.hidden = x.how !== 'running'
     if (!ends) return
     this.said = null
+    this.reads = (this.reads || 0) + 1  // an answer that is still to come is from before it ended
     if (this.at.open) this.read()
   }
 
   async read(part) {
-    const x = this.x, asked = this.reads = (this.reads || 0) + 1
+    const x = this.x, rest = part !== undefined, asked = rest ? 0 : this.reads = (this.reads || 0) + 1
     if (!this.inside.children.length) put(this.inside, el('p', {className: 'small soft'}, 'Reading it\u2026'))
     let said = null
     try {
       const r = await fetch(`/step?${this.view.asks}&n=${x.n}${part === undefined ? '' : '&all=1'}`)
       said = r.ok ? await r.json() : null
     } catch {}  // the page says so when it is gone
-    if (part !== undefined && said) this.parts[part] = said.parts[part]
-    if (asked !== this.reads) return  // it was asked again meanwhile, and that answer is newer
-    if (part !== undefined && !said) return words(this.trouble, 'The rest can\u2019t be read now. Try again in a moment.')
-    if (part === undefined) this.said = said
+    if (rest) {
+      if (!said) return words(this.trouble, 'The rest can\u2019t be read now. Try again in a moment.')
+      this.parts[part] = said.parts[part]
+      if (!this.said) return  // it ended meanwhile, and is being read again
+    } else if (asked !== this.reads) return  // it was asked again meanwhile, and that answer is newer
+    else this.said = said
     if (!this.said) return put(this.inside, el('p', {className: 'small soft'}, 'This can\u2019t be read now. Fold it and try again in a moment.'))
     this.draw()
-    if (part !== undefined) this.inside.querySelectorAll('pre')[part]?.focus({preventScroll: true})  // its button is gone
+    if (rest) this.inside.querySelectorAll('pre')[part]?.focus({preventScroll: true})  // its button is gone
   }
 
   draw() {
@@ -97,6 +100,7 @@ class Started {
   }
 
   fill({agent: a}) {
+    if (!a) return  // its file can't be read right now
     words(this.role, a.role)
     words(this.about, ` \u00b7 ${['a subagent', a.on, `${several(a.steps, 'step')}${a.how === 'working' ? ' so far' : ''}`].filter(Boolean).join(' \u00b7 ')}`)
     words(this.took, a.how === 'working' ? '' : a.how === 'cut' ? HOW.cut : lasted(a.took))
@@ -113,7 +117,7 @@ function stood(b) {
   const day = at => date(at) === date(b.at ?? b.on) ? '' : `${date(at)}, `, paused = b.how === 'paused', at = b.at ? ` at ${clock(b.at)}` : ''
   const on = b.on ? `It went on at ${day(b.on)}${clock(b.on)}` : ''
   if (b.sent) return `It ended${at}. ${on}${b.sent === 'conflict' ? ', to resolve the conflicts of its PR' : `, with the ${several(b.sent, 'change')} you sent`}.`
-  return `${paused ? 'Paused' : 'It stopped'}${at}${b.why ? `, because ${b.why}` : ''}. ${on ? `${on}.` : 'It hasn\u2019t gone on yet.'}`
+  return `${paused ? 'Paused' : 'It stopped'}${at}${b.why ? `, because ${b.why}` : ''}. ${on ? `${on}.` : b.waits ? 'It hasn\u2019t gone on yet.' : 'It didn\u2019t go on in this session.'}`
 }
 
 class Whole {
@@ -121,10 +125,12 @@ class Whole {
     Object.assign(this, {id, agent, asks: `id=${encodeURIComponent(id)}&agent=${encodeURIComponent(agent)}`, items: [], from: 0, read: 0, news: [], only: false, state: ''})
     this.rows = new Map()
     this.still = []  // the lines at the pauses
+    this.name = title('')
     this.meta = el('p', {className: 'soft'})
     this.every = el('button', {className: 'key pill', id: 'every', onclick: () => this.choose(false)}, 'Everything')
     this.texts = el('button', {className: 'key pill', id: 'only', onclick: () => this.choose(true)}, 'Only what it wrote')
     this.copy = el('button', {className: 'key pill push', id: 'copy-command', onclick: () => copied(this.run.command)}, 'Copy the command to open a copy')
+    this.top = el('div', {className: 'stack'}, this.name, this.meta, el('div', {className: 'row'}, this.every, this.texts, this.copy))  // always the same one, so that what is selected there stays
     this.before = el('button', {className: 'earlier', id: 'earlier', onclick: () => this.earlier()})
     this.log = el('div', {className: 'log'})
     this.none = el('p', {className: 'secrets small soft', hidden: true}, 'It wrote nothing yet.')
@@ -147,10 +153,15 @@ class Whole {
     this.asked = Date.now()
     try {
       const r = await fetch(`/session?${this.asks}&after=${this.read}`), said = r.ok ? await r.json() : await r.text()
-      if (r.ok) this.take(said)
+      if (r.ok && (this.state === 'there' || here === sessionAt(this.id, this.agent))) this.take(said)  // the first answer opens it, so that waits until you are back
       else if (r.status === 500) this.fails()
       else if (r.status === 404 && said !== 'Not found') this.fails('unknown')  // the server from before an update says just that, for some seconds
-    } catch {}  // the page says so when it is gone
+    } catch (err) {
+      if (!(err instanceof TypeError && /fetch|network|load/i.test(err.message))) {  // the page says so when it is gone
+        console.error(err)
+        this.read = 0  // some of the lines may be missing, so all are made again
+      }
+    }
     this.asking = false
   }
 
@@ -208,9 +219,10 @@ class Whole {
     // The subagent it started is there only now. What is unfolded waits with that.
     if (x.agent && old instanceof Fold) {
       if (old.at.open) return old.fill(x)
-      const row = make(this, x)
+      const row = make(this, x), focused = old.at.contains(document.activeElement)
       this.rows.set(x.n, row)
-      return old.at.replaceWith(row.at)
+      old.at.replaceWith(row.at)
+      return focused && row.at.focus({preventScroll: true})
     }
     old.fill(x)
   }
@@ -233,8 +245,10 @@ class Whole {
     for (const x of this.items.slice(0, to)) this.add(x, first)
     this.pauses(this.stops)
     this.told()
-    const next = first.querySelector('summary') || first
-    if (!next.matches('summary, a')) next.tabIndex = -1
+    let at = first
+    while (this.only && at && !at.matches('.wrote')) at = at.nextElementSibling
+    const next = at?.querySelector('summary') || at || $('only')
+    if (!next.matches('summary, a, button')) next.tabIndex = -1
     next.focus({preventScroll: true})  // the button is gone
     scrollBy(0, top.getBoundingClientRect().top - was)
   }
@@ -328,14 +342,15 @@ function main(v, agent, its, run, trail) {
   if (v.state === 'unknown') return wrong(agent ? 'This session has no such subagent.' : 'No worker had a session with this ID. Your own sessions can\u2019t be opened here.', back)
   if (v.state === 'gone') return says('This session is gone', el('p', {}, 'Claude Code deleted it. It keeps a session for 30 days, unless you set another time. The task\u2019s report and its PR are still there.'), back ? el('div', {className: 'row'}, back) : null)
   if (v.state === 'unread') return [says('This session can\u2019t be read'), panel('body stack', el('p', {}, 'Claude Code may have changed how it keeps its sessions.', run?.command ? ' You can still open a copy of it there.' : ''),
-    run?.command ? el('div', {className: 'row'}, v.copy) : null)]
+    run?.command ? el('div', {className: 'row'}, el('button', {className: 'key pill', id: 'copy-command', onclick: () => copied(run.command)}, 'Copy the command to open a copy')) : null)]
   if (v.state !== 'there') return says(v.state === 'starting' ? 'It is starting' : 'Reading the session\u2026', el('p', {className: 'soft'}, v.state === 'starting' ? 'Its first steps show here soon.' : checking() ? 'Reading the queue\u2026' : ''))
-  return [el('div', {className: 'stack'}, title(agent ? its?.role || 'A subagent' : 'Everything it wrote and ran'), v.meta, el('div', {className: 'row'}, v.every, v.texts, v.copy)), v.at, v.newer]
+  words(v.name, agent ? its?.role || 'A subagent' : 'Everything it wrote and ran')
+  return [v.top, v.at, v.newer]
 }
 
 const open = () => shown && here.startsWith('#session/') && !document.hidden
 // A task that paused goes on in the same session, so one that ended is asked for again once it runs.
-const works = () => shown.live || shown.state !== 'there' && shown.state !== 'gone' || running().some(t => t.session === shown.id)
+const works = () => shown.live || ['', 'starting'].includes(shown.state) || running().some(t => t.session === shown.id)
 setInterval(() => { if (open() && works() && Date.now() - shown.asked >= ASK - 500) shown.ask() }, 1000)
 document.addEventListener('visibilitychange', () => { if (open() && works()) shown.ask() })
 addEventListener('scroll', () => { if (open()) shown.seen() }, {passive: true})

@@ -266,16 +266,17 @@ class Session:
                 over[what] = max(at, over.get(what, 0))
         return over
 
-    def whole(self, agent, after, runs, at_work):
+    def whole(self, agent, after, runs, at_work, waits):
         """A short line for each thing it wrote and ran, from the place `after` in its file on, and how the earlier steps are now that may
-        have changed since. Of a subagent if `agent` names one that is there. `runs` are the ledger's, the latest at the end."""
+        have changed since. Of a subagent if `agent` names one that is there. `runs` are the ledger's, the latest at the end, and `waits` is
+        whether its task is paused and goes on with it."""
         went_on = [when(r.claim) for r in runs]
         self.main.read(self.reader)
         if not self.main.known:
             return {"state": "starting" if at_work and not self.main.any else "unread"}
         found, over = self.working(0), self.over()
         agents = [about_agent(meta, about, file, stopped_at(meta, about, over), went_on[-1], at_work) for meta, about, file in found]
-        file, works, held = self.main, at_work, not at_work and bool(runs[-1].result) and runs[-1].result["status"] == "paused"
+        file, works, held = self.main, at_work, waits and not at_work
         if agent:
             n = next((n for n, a in enumerate(agents) if a["id"] == agent), None)
             if n is None:
@@ -296,7 +297,7 @@ class Session:
         return {"state": "there", "anew": anew, "at": end, "live": works, "steps": len(file.steps), "agents": agents, "all": len(self.main.steps),
                 "items": [line(i) for i in file.items if anew or i.place >= after],
                 "changed": [] if anew else [line(s) for s in file.steps if s.place < after and (not s.ended or s.answered >= after or s.name in AGENT)],
-                "breaks": [] if agent else breaks(runs, file.items)}
+                "breaks": [] if agent else breaks(runs, file.items, waits)}
 
     def step(self, agent, n, whole):
         """What the thing with this number holds: what was asked and what came back. None if there is no such thing."""
@@ -343,15 +344,15 @@ def about_agent(meta, about, file, stopped, since, at_work):
             "steps": len(file.steps), "how": how, "took": ms(max(0, file.newest - at))}
 
 
-def breaks(runs, items):
+def breaks(runs, items, waits):
     """Where the session stood still: when and why it stopped, when it went on, and the number of the first thing after that."""
     found = []
     for run, later in zip(runs, [*runs[1:], None], strict=True):
         result = run.result or {}
-        if not later and result.get("status") != "paused":
+        if not later and not waits and result.get("status") != "paused":
             continue
         on, sent = later and when(later.claim), later and not later.resumed and later.changes
-        found.append({"how": result.get("status") or "stopped", "why": one_line(result.get("error") or ""), "at": result and ms(when(result)) or None, "on": on and ms(on),
+        found.append({"how": result.get("status") or "stopped", "why": one_line(result.get("error") or ""), "at": result and ms(when(result)) or None, "on": on and ms(on), "waits": not later and waits,
                       "sent": "conflict" if sent and sent.get("conflict") else len(sent["changes"]) if sent else None,
                       "before": next((i.n for i in items if i.written >= on), len(items)) if on else len(items)})
     return found
@@ -453,8 +454,9 @@ def whole(id, agent, after):
     if not path:
         return {"state": "starting" if at_work else "gone"}
     session = opened(path, claim)
+    waits = bool(runs[-1].result) and history.paused().get(claim["task"]) == runs[-1].result  # else another session did the task since
     with session.lock:
-        return session.whole(agent, after, runs, at_work)
+        return session.whole(agent, after, runs, at_work, waits)
 
 
 def step(id, agent, n, whole):

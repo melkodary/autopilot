@@ -16,7 +16,7 @@ REMINDER = "<system-reminder>", "</system-reminder>"
 LONG = "<persisted-output>"  # how a result begins that Claude Code put in a file of its own
 FILE = re.compile(r"tool-results/([^/\s]+)")
 PREVIEW = re.compile(r"\nPreview \([^)\n]*\):\n(.*?)(?:\n\.\.\.)?\s*(?:</persisted-output>\s*)?\Z", re.S)
-MIDDLE = re.compile(r"\s*\.\.\. \[\d+ characters truncated\] \.\.\.\s*")
+MIDDLE = re.compile(r"\.\.\. \[\d+ characters truncated\] \.\.\.")
 REST_OF_KEY = re.compile(r"-----END [^-\n]*PRIVATE KEY-----")
 
 
@@ -104,14 +104,16 @@ def back(text, results, whole):
     first, *rest = MIDDLE.split(text)
     if not rest:
         return part(name, text, whole)
-    return part(name, "\n\n[Claude Code left out what was here]\n\n".join([hide(first)[:-EDGE], *(hide(after_cut(r)) for r in rest)]), whole)
+    *between, last = map(after_cut, rest)
+    return part(name, "\n\n[Claude Code left out what was here]\n\n".join([hide(first)[:-EDGE], *(t[:-EDGE] for t in between), last]), whole)
 
 
 def after_cut(text):
-    """What comes after a cut, from the first whole word on that is surely not the rest of a key."""
+    """What comes after a cut, hidden, from the first whole word on that is surely not the rest of a key. A key that only begins near the
+    cut is there whole, so it is hidden before anything is left out."""
     if (end := REST_OF_KEY.search(text)) and "-----BEGIN" not in text[:end.start()]:
         text = text[end.end():]
-    return re.sub(r"\A\S*", "", text[EDGE:])
+    return re.sub(r"\A\S*", "", hide(text)[EDGE:])
 
 
 def part(name, text, whole, cut=False):
@@ -127,4 +129,5 @@ def part(name, text, whole, cut=False):
     lines, short = text.split("\n"), text
     if not whole:
         short = "\n".join(lines[:LINES])[:SHORT]
-    return {"name": name, "text": short, "lines": max(0, len(lines) - LINES) if short != text else 0, "more": short != text, "cut": cut and short == text}
+    # How many lines are left isn't said where one was cut in its middle.
+    return {"name": name, "text": short, "lines": max(0, len(lines) - LINES) if short == "\n".join(lines[:LINES]) else 0, "more": short != text, "cut": cut and short == text}

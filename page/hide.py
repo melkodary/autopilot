@@ -37,7 +37,8 @@ AFTER = [
 # A name that says its value is a secret, and what can stand between the two.
 NAME = re.compile(r"(?i:token|secret|passw(?:or)?d|passphrase|passcode|pwd|pass(?![a-z])|credential|authorization|api[ _-]?key|(?:access|private|signing|encryption)key"
                   r"|[_-]key(?![a-z0-9])|cookie(?=\s*=))[\w.-]{0,60}")
-BETWEEN = re.compile(r"\\{0,8}[\"'`]?[\])]{0,3}\s*(?:[!=:+|?&]{0,3}={1,3}>?|=>|:|%3[AaDd])\s*|\\{0,8}[\"'`]\s*,\s*(?=\\{0,8}[\"'`$])|>(?=[^\s=])")
+# The first is a list of names with values: `{"name": "API_TOKEN", "value": "abc"}`, also in YAML.
+BETWEEN = re.compile(r"\\{0,8}[\"'`]?\s*[,\n]\s*\\{0,8}[\"'`]?value\\{0,8}[\"'`]?\s*[:=]\s*|\\{0,8}[\"'`]?[\])]{0,3}\s*(?:[!=:+|?&]{0,3}={1,3}>?|=>|:|%3[AaDd])\s*|\\{0,8}[\"'`]\s*,\s*(?=\\{0,8}[\"'`$])|>(?=[^\s=])")
 # Where a name takes its value after a space: `--token abc`, `config set token abc`, `setenv TOKEN abc`, `#define TOKEN "abc"`.
 TAKES = re.compile(r"(?:(?<![\w-])--[\w-]*|\b(?:set|setenv|config|define|ENV)\s+(?:--?[\w-]+\s+)*[^\s;|&]*)$")
 SQL = re.compile(r"passw(?:or)?d\s{1,20}[\"']", re.I)  # `ALTER USER me PASSWORD 'abc'`
