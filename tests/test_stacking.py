@@ -1,6 +1,7 @@
 """PRs: which count, and tasks that start from the PR of another one."""
 import json
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -78,6 +79,19 @@ with github.reading():
     print([github.pr_view("r", str(n)) for n in range(3)])"""
         said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
         self.assertEqual(said.strip(), "[None, None, None]")
+
+    def test_a_call_that_hangs_does_not_keep_it_from_stopping(self):
+        code = f"""import signal, sys, time; sys.path[:0] = {PATHS}; import github, shell
+signal.signal(signal.SIGINT, signal.default_int_handler)  # a shell has what it runs in the background ignore it
+shell.gh = lambda *args: print("asked", flush=True) or time.sleep(60)
+with github.reading():
+    github.pr_view("r", "1")"""
+        p = subprocess.Popen([sys.executable, "-c", code], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.kill)
+        self.assertEqual(p.stdout.readline(), "asked\n")
+        p.send_signal(signal.SIGINT)
+        p.wait(timeout=20)
 
     def test_the_page_lists_what_was_merged_or_closed_lately(self):
         other = self.URL.replace("7", "8")

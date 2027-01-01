@@ -2,7 +2,7 @@
 import json
 import re
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future
 from contextlib import contextmanager
 
 import shell
@@ -20,21 +20,32 @@ def reading():
     if getattr(here, "asked", None) is not None:
         yield
         return
-    pool, here.asked = ThreadPoolExecutor(AT_ONCE), {}
-    here.pool = pool
+    here.asked, here.room = {}, threading.Semaphore(AT_ONCE)
     try:
         yield
     finally:
-        here.asked = here.pool = None
-        pool.shutdown(cancel_futures=True)
+        for answer in here.asked.values():
+            answer.cancel()  # unless it is on its way already
+        here.asked = here.room = None
 
 
 def begin(ask, repo, *args):
     """Its answer in this reading, which may still be on its way."""
     key = ask, repo, *args
     if key not in here.asked:
-        here.asked[key] = here.pool.submit(ask, repo, *args)
+        here.asked[key] = Future()
+        # Not a ThreadPoolExecutor: Python waits for its threads, so a call that hangs would keep autopilot from stopping.
+        threading.Thread(target=find, args=(here.asked[key], here.room, *key), daemon=True).start()
     return here.asked[key]
+
+
+def find(answer, room, ask, *args):
+    with room:
+        if answer.set_running_or_notify_cancel():
+            try:
+                answer.set_result(ask(*args))
+            except BaseException as err:  # for whoever needs the answer
+                answer.set_exception(err)
 
 
 def once(ask, *args):
