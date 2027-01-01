@@ -37,7 +37,7 @@ const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Fai
 const review = n => n.left.length ? 'Left for you' : n.sent?.failed ? 'Changes not made' : n.came ? 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
 const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), n.ask, SHORT[n.kind] || review(n)],
-  next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), t.note, t.led], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
+  next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), t.note || t.group?.map(m => m.name).join(' \u00b7 '), t.led], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
   done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
 
 function grip(t) {

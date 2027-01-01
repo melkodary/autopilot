@@ -26,6 +26,7 @@ flowchart LR
 - **Stays out of your way**: tasks start when you are away and your Claude usage is low, and pause before it runs out.
   A paused task goes on later by itself.
 - **Stops runaway sessions**: one that uses far too much too fast is stopped, also your own if you want.
+- **One PR for several tasks**: group them, and one worker does them all, with commits and a report for each.
 - **Stacked PRs**: a task can start from the open PR of the one before it, and autopilot keeps the stack up to date.
 - **You decide what lands**: workers are kept from merging or pushing to `main`. This catches mistakes, but is not a sandbox.
 - **One page for it all**: reports, order, limits, and merging with one click.

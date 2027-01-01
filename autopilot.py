@@ -4,6 +4,8 @@
   autopilot.py add --repo R --id NAME --task TEXT [--source PATH_OR_LINK ...]   queue a task
   autopilot.py retry NAME                                   give a stuck task a fresh start
   autopilot.py edit NAME [--task TEXT] [--source X ...]     change a task, which gives it a fresh start
+  autopilot.py group NAME NAME [...] [--task TEXT]          make them one task, with one worker and one PR
+  autopilot.py ungroup NAME                                 break a group up, or take a task out of one
   autopilot.py order NAME [NAME ...]                        run these first, in this order
   autopilot.py run NAME                                     run a task now, whatever waits for your review
   autopilot.py remove NAME                                  take a task out of the queue
@@ -71,7 +73,7 @@ def page(port):
 
 
 COMMANDS = {"list": tasks.listing, "next": tasks.pick, "work": worker.work, "add": tasks.add, "edit": tasks.edit, "order": tasks.order,
-            "run": worker.run_now, "retry": tasks.retry, "remove": tasks.remove, "page": page, "go-on": go_on, "let-go": let_go,
+            "run": worker.run_now, "retry": tasks.retry, "group": tasks.group, "ungroup": tasks.ungroup, "remove": tasks.remove, "page": page, "go-on": go_on, "let-go": let_go,
             "hook": hook, "on": always("on"), "off": always("off"), "watch": always("watch")}
 
 
@@ -104,9 +106,14 @@ def main():
     s.add_argument("--stack", choices=("yes", "no"), help="whether it starts from the open PR of the task before it")
     for name in ("model", "effort"):
         s.add_argument(f"--{name}")
+    s = sub.add_parser("group")
+    s.add_argument("names", nargs="+", metavar="name", help="in the order to do them")
+    s.add_argument("--task", help="what holds for all of them")
+    for name in ("model", "effort"):
+        s.add_argument(f"--{name}", help="of the worker that leads. Left out: the strongest of its tasks")
     s = sub.add_parser("order")
     s.add_argument("names", nargs="+", metavar="name")
-    for name in ("retry", "remove", "run"):
+    for name in ("retry", "remove", "run", "ungroup"):
         s = sub.add_parser(name)
         s.add_argument("name")
     s = sub.add_parser("page")

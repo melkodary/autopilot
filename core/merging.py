@@ -92,6 +92,8 @@ def about(config, task):
         return no(f"A rule of the repo on GitHub blocks it. {text}", again=True)
     if state == "UNSTABLE" and how in ("none", "passed"):  # two runs with one name look like one that ran again
         how, text = "failed", "GitHub says that a check failed or is still running."
+    if "group" in result and home["viewerDefaultMergeMethod"] == "SQUASH":
+        text += " Its tasks become one commit on main, so you can\u2019t take one of them back on its own after that."
     return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed",
             "number": pr["number"], "head": pr["headRefOid"], "how": home["viewerDefaultMergeMethod"].lower(), "repo": home["nameWithOwner"]}
 

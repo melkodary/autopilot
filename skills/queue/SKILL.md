@@ -22,7 +22,7 @@ for autopilot?" and stop until they answer. If they pass over the question, don'
    - A PR to review must be open on GitHub by now.
    - An idea needs nothing settled: the worker assumes the answers and lists them. Don't
      interview the user.
-3. **Decide the tasks.** One task is one PR. For a spec with several phases, make one task per
+3. **Decide the tasks.** One task is one PR, unless the user groups them (see below). For a spec with several phases, make one task per
    phase, with `--after` naming the task before it. It then waits for the user to merge that one, or
    starts from its open PR if they set that as the default on the page. Add `--stack` or `--no-stack` only
    if they ask for one of them. `stack` in the answer says which it is. Specs that only make sense together go in one
@@ -52,6 +52,19 @@ for autopilot?" and stop until they answer. If they pass over the question, don'
    If it refuses, tell the user why. Don't write the task file by hand to get past it.
 7. **Tell the user** in a line or two: each task's name, its model and effort, and anything
    it waits for. `waits_for_main` means it starts only once that file is on `main` on GitHub.
+
+## One PR for several tasks
+
+Group only when the user says so, such as "queue these three as one PR" or "group them", and don't suggest it.
+`add` each task, then group them, all in one shell command, so that none starts in between:
+
+```
+python3 ~/.claude/skills/queue/../../autopilot.py group <name> <name> [<name>...] [--task <what holds for all of them>]
+```
+
+The names are those that `add` answered with, in the order to do them. One worker then does them all and hands back
+one PR. Pass on any `warnings` it answers with. If it refuses, say why: the tasks stay queued on their own.
+`ungroup <name>` breaks a group up, or takes one task out of it.
 
 Don't commit, push or merge a file just to get it queued, unless the user asks or that is
 how the repo works.

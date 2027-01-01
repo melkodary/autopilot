@@ -11,6 +11,7 @@ import always
 import decisions
 import follow_up
 import github
+import groups
 import look
 import say
 import settings
@@ -28,13 +29,18 @@ settled = {}
 
 
 def name(task, repo):
-    words = task.removeprefix(f"{repo}-").replace("-", " ")
-    return say.upper(words)
+    return say.title(task, repo)
+
+
+def title(event):
+    """What a claim or result is called. A run of a group is named after its tasks."""
+    return say.group_title(event["group"], event["repo"]) if "group" in event else name(event["task"], event["repo"])
 
 
 def follow_up_name(task, repo, sent):
     n = len(sent["changes"])
-    return f"{name(task, repo)}: {n} change{'s' * (n != 1)}"
+    last = store.last_results().get(task, {})
+    return f"{title(last) if 'group' in last else name(task, repo)}: {n} change{'s' * (n != 1)}"
 
 
 def led(by):
@@ -97,7 +103,16 @@ def nights():
             follows = sent.get((c["session"], c.get("round")))
             if follows and r and r.get("report"):  # its report is about the PR, and its task was done before
                 status = "done"
-            last[c["session"], c.get("round")] = status
+            grouped = list(c["group"]) if "group" in c and not follows else []
+            each = {}  # of a group: how each task ended, without one that went back in line
+            for member in grouped:
+                section = ((r or {}).get("report") or {}).get("tasks", {}).get(member)
+                if not section or not section.get("back"):
+                    each[member] = section["status"] if section else status
+                else:  # also what an earlier, paused part of the run said of it
+                    last.pop((c["session"], c.get("round"), member), None)
+            for member, ended in (each or {"": status}).items():
+                last[c["session"], c.get("round"), member] = ended
             r, newest = r or {}, latest.get(c["task"])
             # Of the run that reported last, the decisions have those from before it too.
             shown = newest if r and newest and (r["session"], r.get("round")) == (newest["session"], newest.get("round")) and r.get("report") else None
@@ -105,8 +120,13 @@ def nights():
             went_on = next((when(o) for o in claims if o["session"] == c["session"] and when(o) > when(c)), None)
             error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
             problem = say.upper(error) or ("Still working." if status == "running" else "It stopped without leaving a result.")
+            part = spent(c["session"], when(c), went_on)
+            if grouped and part["cost"]:
+                part["cost"] += f" for {len(grouped)} tasks"
             tasks.append({
-                "task": c["task"], "name": follow_up_name(c["task"], c["repo"], follows) if follows else name(c["task"], c["repo"]), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
+                "task": c["task"], "name": follow_up_name(c["task"], c["repo"], follows) if follows else title(c), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
+                **({"tasks_of": grouped, "each": {m: say.label(each[m]) if m in each else "" for m in grouped},
+                    "sections": group_sections(c, shown or r)} if grouped else {}),
                 "round": c.get("round"), "changed": told_of(follows, r) if follows else "",
                 "status": say.label(status), "built": report["built"] or problem, "split": report["split"],
                 "resumed": any((o["session"], o.get("round")) == (c["session"], c.get("round")) and when(o) < when(c) for o in claims),
@@ -115,19 +135,31 @@ def nights():
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
                 "cards": decisions.cards_of(shown) if shown else None,
-                **{k: report[k] for k in (*PARTS, "question")},
-                **spent(c["session"], when(c), went_on)})
-        end, counts = ends.get(day_id), Counter((bool(follow), s) for (_, follow), s in last.items())
+                **{k: report[k] for k in (*PARTS, "question")}, **({"changes": []} if grouped else {}),  # each task has its own
+                **part})
+        end, counts = ends.get(day_id), Counter((bool(follow), s) for (_, follow, _), s in last.items())
         parts = [f"{number(n)} {('follow-up ' if n == 1 else 'follow-ups ') * follow}{say.headline(s)}"
                  for (follow, s), n in sorted(counts.items(), key=lambda i: (i[0][0], list(say.STATUSES).index(i[0][1])))]
         said = ", ".join(parts) or "nothing ran"
-        own = sum(not follow for _, follow in last)
+        own = sum(not follow for _, follow, _ in last)
         kinds = [f"{number(n)} {what if n == 1 else what + 's'}" for n, what in ((own, "task"), (len(last) - own, "follow-up")) if n]
         ran = f"{say.upper(' and '.join(kinds))} ran. " if tasks else ""
         closing = end["why"] if end else ""
         out.append({"id": day_id, "label": day_label(day_id), "headline": say.upper(said),
                     "summary": ran + closing, "tasks": tasks})
     return out
+
+
+def group_sections(event, result):
+    """A section for each task of a group's run, as the page shows it. `event` is its claim or result."""
+    found = (result.get("report") or {}).get("tasks") or {}
+    return [{"id": task, "name": name(task, event["repo"]), "word": "Back in line" if s.get("back") else say.label(s["status"]),
+             # Nothing of a blocked one is in the PR, whatever the worker listed.
+             "built": s.get("built") or "", "changes": [] if s["status"] == "blocked" else s.get("changes") or [],
+             "commits": [] if s["status"] == "blocked" else s.get("commits") or [],
+             "ask": "" if s.get("back") else (s.get("question") or {}).get("ask") or "", "branch": s.get("branch") or "",
+             "unmarked": bool(s.get("unmarked"))}
+            for task in event.get("group", {}) if (s := found.get(task))]
 
 
 def told_of(follows, r):
@@ -196,12 +228,18 @@ def cards(config, queued):
     became, sent, follow_ups = {}, {}, store.follow_ups()
     states_of = {t["id"]: t for t in queued}
     stuck = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
+             | ({"group": {m["id"]: "" for m in t["members"]}} if "members" in t else {})
              for t in queued if t["state"].kind in look.STUCK}
     for r in (stuck | store.last_results()).values():
         report = sections(r)
         told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch")}
-        title = name(r["task"], r["repo"])
+        if "group" in r:
+            told |= {"group": True, "sections": group_sections(r, r), "changes": []}  # each task has its own
+        called_it = title(r)
         ended = r["status"] == "done" and outcome(root, refs, r)
+        if ended and r.get("of"):  # it is in its group's row
+            became[r["task"]] = ended
+            continue
         if ended:
             became[r["task"]] = ended
             told["cards"] = decisions.cards_of(r)
@@ -212,15 +250,15 @@ def cards(config, queued):
                 told["came"] = {"text": say.came(r["came"]), "at": ms(when(r))}
             if follows and not follows["over"]:
                 t = states_of.get(r["task"], {})
-                sent[r["task"]] = {"id": r["task"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "built": report["built"], **told,
+                sent[r["task"]] = {"id": r["task"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "built": report["built"], **told,
                                    "hindered": hindered(t.get("hindered"), t["state"].text) if t.get("hindered") else None}
                 continue
         if ended in ("merged", "closed"):
             left_work = r.get("pr") or r.get("branch")
-            recent.append({"id": r["task"], "built": report["built"], "name": title, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
+            recent.append({"id": r["task"], "built": report["built"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
                            "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended or r["task"] in stuck:
-            card = {"task": r["task"], "repo": r["repo"], "name": title, "title": title, "pr": r.get("pr"), **told}
+            card = {"task": r["task"], "repo": r["repo"], "name": called_it, "title": called_it, "pr": r.get("pr"), **told}
             needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
             if told.get("cards"):
                 needs[-1] |= can_go_on(root / r["repo"], r)
@@ -279,7 +317,7 @@ def queue():
     ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
     paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
     tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
-    waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in look.STUCK
+    waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in (*look.STUCK, look.Kind.GROUPED)
                and not (now and now["task"] == t["id"])]
 
     def why(t):
@@ -288,9 +326,24 @@ def queue():
             text = text.replace(f"waits for {id}", f"waits for {called(config, id)}")
         return say.upper(text)
 
+    last = store.last_results()
+
+    def called_task(t):
+        if "members" in t:
+            return say.group_title([m["id"] for m in t["members"]], t["repo"] or "")
+        done = last.get(t["id"], {})  # a group that is done has no tasks in the queue any more
+        return title(done) if "group" in done else name(t["id"], t["repo"] or "")
+
+    def of_group(t):
+        """What the page shows of a group's tasks, and what to know before it runs."""
+        if "members" not in t:
+            return {}
+        return {"group": [{"id": m["id"], "name": name(m["id"], t["repo"] or ""), **about(config, m)} for m in t["members"]],
+                "warnings": [] if t["problem"] else groups.warnings(t, lambda id: called(config, id))}
+
     def item(t, note=""):
         follows = t.get("round")
-        return {"id": t["id"], "repo": t["repo"], "name": follow_up_name(t["id"], t["repo"], follows) if follows else name(t["id"], t["repo"] or ""),
+        return {"id": t["id"], "repo": t["repo"], "name": follow_up_name(t["id"], t["repo"], follows) if follows else called_task(t), **of_group(t),
                 "changes": len(follows["changes"]) if follows else 0, "note": note, **about(config, t),
                 "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not now}
 
@@ -298,14 +351,19 @@ def queue():
         t = next((t for t in queued if t["id"] == claim["task"]), None)
         asked = store.asked(claim["session"]).exists()
         follows = t and t.get("round")
-        return {"id": claim["task"], "repo": claim["repo"], **(about(config, t) if t else {}), "from": ms(when(claim)),
-                "name": follow_up_name(claim["task"], claim["repo"], follows) if follows else name(claim["task"], claim["repo"]),
-                "of": name(claim["task"], claim["repo"]), "changes": len(follows["changes"]) if follows else 0,
+        called_it = called_task(t) if t else title(claim)
+        return {"id": claim["task"], "repo": claim["repo"], **(about(config, t) if t else {}), **(of_group(t) if t else {}), "from": ms(when(claim)),
+                "name": follow_up_name(claim["task"], claim["repo"], follows) if follows else called_it,
+                "of": called_it, "changes": len(follows["changes"]) if follows else 0,
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
-    return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not t.get("round") and not (now and now["task"] == t["id"])]),
+    # Where a task that is done as part of a group is shown.
+    inside = {task: r["of"] for task, r in store.last_results().items() if r.get("of") and r["status"] == "done"}
+    return {"form": form(config, queued, needs), "inside": inside | {t["id"]: t["in_group"] for t in queued if t.get("in_group")},
+            "edit": editable(config, [t for t in queued if t not in paused and not t.get("round") and not (now and now["task"] == t["id"])
+                                      and "group" not in t and not t.get("in_group")]),
             "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
-            "recent": recent, "became": became, "sent": sent, "fable_next": any("fable" in t["model"] for t in tonight),
+            "recent": recent, "became": became, "sent": sent, "fable_next": any(groups.uses_fable(t) for t in tonight),
             "tonight": [item(t, "You sent these. They go before new tasks" if t.get("round") else "") for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}
 
@@ -339,7 +397,9 @@ def about(config, t):
 def form(config, queued, needs):
     """What can be chosen for a new task."""
     # What it can wait for: one still in the queue, or one waiting for its merge.
-    earlier = {t["id"]: t["repo"] for t in queued if not t["problem"]} | {n["task"]: n["repo"] for n in needs}
+    earlier = {t["id"]: t["repo"] for t in queued if not t["problem"] and "group" not in t} | {n["task"]: n["repo"] for n in needs if not n.get("group")}
+    # The tasks of a group can be waited for, not the group.
+    earlier |= {s["id"]: n["repo"] for n in needs for s in n.get("sections", []) if s["word"] in (say.label("done"), say.label("partial"))}
     return {"repos": [r["name"] for r in config["repos"]], "efforts": taskfile.EFFORTS, "chosen": config["orchestrator"],
             "models": taskfile.models(config), "stack": config["features"]["stack_by_default"],
             "earlier": [{"id": i, "name": f"{name(i, repo)}, in {repo}", "repo": repo} for i, repo in earlier.items()]}

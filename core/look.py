@@ -6,6 +6,8 @@ from pathlib import Path
 
 import follow_up
 import github
+import groups
+import say
 import shell
 import store
 import taskfile
@@ -21,6 +23,7 @@ class Kind(StrEnum):
     DONE = "done"
     WAITS = "waits"  # for something that may come by itself, or for the owner's reviews
     PROBLEM = "problem"  # its file can't be used
+    GROUPED = "grouped"  # runs with its group
     PARTIAL = "partial"
     BLOCKED = "blocked"
     FAILED = "failed"
@@ -69,11 +72,15 @@ class Look:
         self.reviews = {}  # {session: merged, open or closed}
         self.refs, self.open_results = {}, {}  # by repo: its main or why that can't be read, and {task: its open PR}
         usable = [t for t in self.tasks if not t["problem"]]
+        queued = self.queued = {t["id"] for t in self.tasks}
         for name in {t["repo"] for t in usable} | {self.last[i]["repo"] for t in usable for i in t["after"] if i in self.last}:
             try:
                 self.refs[name] = github.main_ref(self.root / name)
-                self.open_results[name] = {i: r.get("pr") or i for i, r in self.last.items()
-                                           if r["repo"] == name and r["status"] != "paused" and self.reviewed(r) == "open"}
+                # Not what a group left that was broken up, or is done and has a result for each task. Nothing of a
+                # blocked task of a group waits for review either.
+                self.open_results[name] = {i: r.get("pr") or r.get("branch") or i for i, r in self.last.items()
+                                           if r["repo"] == name and r["status"] != "paused" and not ("group" in r and i not in queued)
+                                           and not (r.get("of") and r["status"] == "blocked") and self.reviewed(r) == "open"}
             except (RuntimeError, OSError) as err:
                 self.refs[name] = err
 
@@ -94,6 +101,9 @@ class Look:
         return [s for s in sources if shell.git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{s}")[0]]
 
     def state(self, t):
+        if t.get("in_group"):
+            why = t["group_problem"]
+            return State(Kind.GROUPED, f"its group can't run: {why}" if why else f"in the group {t['group_title']}")
         if t["problem"]:
             return State(Kind.PROBLEM, t["problem"])
         self.add_history(t)
@@ -109,10 +119,17 @@ class Look:
             return self.goes_on(t)
         absent = self.absent(self.root / t["repo"], ref, [s for s in t["sources"] if not taskfile.LINK.fullmatch(s)])
         missing = waits(f"waits for {', '.join(absent)} to reach main")
-        if absent and not (t["stack"] and t["after"]):  # else the PR it starts from may have them
+        if "members" in t:
+            t["held_by"] = [(m["id"], a) for m in t["members"] for a in m["after"]
+                            if a in t["after"] and not self.is_merged(a) and not (a in t["stacks"] and self.last.get(a, {}).get("pr"))]
+        if absent and not t["stacks"]:  # else the PR it starts from may have them
             return missing
         if found := self.ended(t, tries):
             return found
+        for m in t.get("members") or [t]:
+            last = self.last.get(m["id"])
+            if last and last.get("of") and last["status"] == "partial" and self.reviewed(last) == "open":  # part of it is in that PR
+                return waits("waits for the PR of its group to be merged or closed")
         below, found = self.earlier_tasks(t)
         if found := found or below and self.add_base(t, below):
             return found
@@ -125,7 +142,7 @@ class Look:
         """Its version, and what it was doing if it is paused."""
         # An edited task, or a retry, is a new version, which gets a fresh start. A change in its sources
         # is not: a list of ideas changes with every new idea.
-        t["version"] = taskfile.version(t["text"], self.retries[t["id"]])
+        t["version"] = taskfile.version(t.get("whole", t["text"]), self.retries[t["id"]])
         held, sent, last = self.paused.get(t["id"]), self.sent.get(t["id"]), self.last.get(t["id"])
         if sent and last:  # it goes on where its last report left it
             t |= {"round": sent | {"branch": last["branch"], "pr": last.get("pr")}, "attempt": 1, "earlier": [], "base": last.get("base"),
@@ -156,10 +173,42 @@ class Look:
         """The branches that hold earlier work, and which attempt is next. Returns how many this version had."""
         mine = [c for c in self.claims if c["task"] == t["id"]]
         left = dict.fromkeys(self.branches.get(c["session"], c["branch"]) for c in reversed(mine))
-        t["earlier"] = [b for b in left if shell.git(self.root / t["repo"], "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]
+        repo = self.root / t["repo"]
+        if "members" not in t:
+            left |= dict.fromkeys(self.from_groups(t, repo, ref))
+        else:  # and what its tasks left before they were grouped
+            t["own"] = {}
+            for m in t["members"]:
+                theirs = [self.branches.get(c["session"], c["branch"]) for c in reversed(self.claims) if c["task"] == m["id"]]
+                for branch in [*theirs, *self.from_groups(dict(m), repo, ref)]:
+                    left[branch] = None
+                    t["own"].setdefault(branch, {})[m["id"]] = None
+        t["earlier"] = [b for b in left if shell.git(repo, "rev-list", "--count", f"{ref}..{b}")[1] not in ("", "0")]
+        if "members" in t:  # which of its tasks are on those branches already
+            there = {b: groups.marked(repo, ref, b) for b in t["earlier"]}
+            t["committed"] = {b: [m["id"] for m in t["members"] if m["id"] in names] for b, names in there.items()}
         tries = len({c["session"] for c in mine if c["version"] == t["version"]} - self.excused)
         t["attempt"] = tries + 1
         return tries
+
+    def from_groups(self, t, repo, ref):
+        """The branches that runs of its groups left its work on, the latest first. Those of a group are in `shared`."""
+        found = []
+        for r in reversed(self.results):
+            if t["id"] not in r.get("group", {}):
+                continue
+            kept = ((r.get("report") or {}).get("tasks") or {}).get(t["id"], {}).get("branch")
+            if kept:
+                found.append(kept)
+            elif t["id"] in groups.marked(repo, ref, r["branch"]):
+                found.append(r["branch"])
+                t.setdefault("shared", []).append(r["branch"])
+        return found
+
+    def is_merged(self, id):
+        result = self.last.get(id)
+        return bool(result and result["status"] == "done" and not isinstance(self.refs.get(result["repo"]), Exception | None)
+                    and self.reviewed(result) == "merged")
 
     def ended(self, t, tries):
         """It is done, or waits for the owner."""
@@ -182,12 +231,14 @@ class Look:
         below = []
         for before in t["after"]:
             result = self.last.get(before)
+            if result and "group" in result and before not in self.queued:  # only a file changed by hand can name it
+                return below, waits(f"waits for {before}, which is a group: name the task that is needed")
             if not result or result["status"] != "done":
                 return below, waits(f"waits for {before} to be done")
             if isinstance(self.refs[result["repo"]], Exception):
                 return below, waits(f"waits for {before}, which can't be checked: {self.refs[result['repo']]}")
             now_is = self.reviewed(result)
-            if now_is == "open" and t["stack"] and result["repo"] == t["repo"] and result.get("pr"):
+            if now_is == "open" and before in t["stacks"] and result["repo"] == t["repo"] and result.get("pr"):
                 below.append(result)
             elif now_is != "merged":
                 return below, waits(f"waits for {before} to be merged")
@@ -215,7 +266,8 @@ class Look:
             low = there[self.bottom(t["repo"], i)[0]]
             if low != pr or pr not in lowest_of:  # a review of a stacked PR doesn't know the stack
                 lowest_of[pr] = low
-        waiting = {lowest_of[pr] for i, pr in there.items() if i != t["id"]} - {lowest_of.get(pr, pr) for pr in own} - joins
+        mine = {t["id"], *(m["id"] for m in t.get("members") or [])}
+        waiting = {lowest_of[pr] for i, pr in there.items() if i not in mine} - {lowest_of.get(pr, pr) for pr in own} - joins
         if len(waiting) >= self.limits["unreviewed_per_repo"]:
             return waits(f"{len(waiting)} results in {t['repo']} wait for your review")
         return None

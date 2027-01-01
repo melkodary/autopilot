@@ -10,7 +10,7 @@ import {details, facts, prLink, report, reported} from './report.js'
 import {find, taskLines, tasksList, tiles} from './side.js'
 
 const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.', '/run': 'It is running now.',
-  '/take-back': 'Taken back. Your words are still there.', '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
+  '/take-back': 'Taken back. Your words are still there.', '/ungroup': 'Broken up. Its tasks are back in line.', '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
 const busy = new Set(), refused = {}  // the tasks something is being done with, and why something was refused
 let starting = ''  // the task that "Run now" was pressed on, until the queue shows it as running
 
@@ -32,11 +32,11 @@ async function act(path, id, on) {
     say(here === taskAt(id) ? '' : problem)  // else nothing here says it
   } else if (path !== '/open') {
     say(path === '/pause' ? DONE[path](on) : DONE[path])
-    const read = changed(path === '/remove' ? id : null)
+    const gone = path === '/remove' || path === '/ungroup', read = changed(gone ? id : null)
     if (path === '/take-back') busy.add(id)
     if (path === '/run' || path === '/take-back') await read  // until then its button would look as if it can be pressed again
     busy.delete(id)
-    if (path === '/remove' && here === taskAt(id)) return go('#queue')
+    if (gone && here === taskAt(id)) return go('#queue')
   }
   draw()
 }
@@ -60,6 +60,10 @@ const spinning = (t, label) => el('button', {className: 'act', id: `run-${t.id}`
 // Of changes that were sent, also on the decisions' own screen.
 export const sentButtons = {back: t => button('back', t, 'Take them back', () => act('/take-back', t.id)),
   now: (t, label) => queue.running ? el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('run'), label) : runButton(t, label)}
+const breakUp = t => button('apart', t, 'Break up', () => {
+  if (t.by_owner !== undefined && !ask(`Break up \u201c${t.name}\u201d?\n\nIt gives up the paused session. Its branch stays, and the tasks start again on their own.`)) return
+  act('/ungroup', t.id)
+})
 const editLink = (t, label, className) => queue.edit[t.id] ? link(`edit-${t.id}`, editAt(t.id), {className}, icon('edit'), label) : null
 
 // When a paused task goes on: what the program waits for now.
@@ -69,9 +73,14 @@ const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?
 const tools = t => el('div', {className: 'row'},
   t.able || starting === t.id ? runButton(t) : null, editLink(t, 'Edit', 'key'),
   t.ready && queue.tonight.findIndex(x => x.id === t.id) > sentFirst() ? button('top', t, 'Move to the top', () => move(t.id, 0)) : null,
-  button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), refusal(t.id))
+  t.group ? breakUp(t) : button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), refusal(t.id))
 const oneAtATime = t => queue.running && (t.ready || queue.paused.some(p => p.id === t.id)) ? `You can run it once \u201c${queue.running.name}\u201d has ended or is paused. Only one task runs at a time.` : ''
 const note = text => text ? el('p', {className: 'small soft'}, text) : null
+// A group's tasks in order, and what to know before it runs.
+const inside = t => !t.group ? null : [t.warnings?.length ? panel('alert wide body stack', t.warnings.map(w => el('p', {className: 'small'}, w))) : null,
+  panel('wide', el('div', {className: 'head'}, el('h2', {}, 'In this order'), el('span', {className: 'count'}, t.group.length)),
+    el('ol', {className: 'lines'}, t.group.map((m, i) => el('li', {}, el('div', {className: 'line'}, el('span', {className: 'n'}, i + 1),
+      el('span', {className: 'grow'}, el('b', {}, m.name), el('span', {className: 'under small soft', dir: 'auto'}, m.task)), el('span', {className: 'small soft'}, m.led))))))]
 
 const about = (t, state, next) => panel('wide body', facts([['State', state], ['Goes on', next], ['Repo', t.repo], ['Led by', t.led],
   ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
@@ -82,7 +91,7 @@ const lead = (t, word, tone, ...more) => el('div', {className: 'wide stack'},
 const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : null
 // The runs of this task that the nights still hold, the latest first.
 function ran(id) {
-  const all = (nights || []).flatMap(n => n.tasks).filter(t => t.task === id).sort((a, b) => b.from - a.from)
+  const all = (nights || []).flatMap(n => n.tasks).filter(t => t.task === id || t.tasks_of?.includes(id)).sort((a, b) => b.from - a.from)
   return all.map(t => all.length > 1 ? details({...t, id: t.from}, `Run of ${date(t.from)}, ${clock(t.from)}`, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed]) : details(t))
 }
 
@@ -95,21 +104,23 @@ const SCREENS = {
   needs: n => [lead(n, n.kind), panel('alert wide body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'big'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
     n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, n.sent ? el('p', {className: 'small red'}, failed(n)) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
-    n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id))] : null, refusal(n.id)),
+    n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id)), n.group ? breakUp(n) : null] : null, refusal(n.id)),
     note(n.hint)), report(reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
-    note(t.pausing ? `It pauses at its next step. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.')),
-  about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`), report(ran(t.id))],
-  paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(oneAtATime(t)), note('It can\u2019t be changed while it is paused. Removing it gives up the session, and leaves its branch.')), about(t, t.note, goesOn(t)), report(ran(t.id))],
+    note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.')),
+  inside(t), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`), report(ran(t.id))],
+  paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(oneAtATime(t)), note(`It can\u2019t be changed while it is paused. ${t.group ? 'Breaking it up' : 'Removing it'} gives up the session, and leaves its branch.`)), inside(t), about(t, t.note, goesOn(t)), report(ran(t.id))],
   next: t => {
     const n = queue.tonight.findIndex(x => x.id === t.id) + 1
-    return [lead(t, `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(oneAtATime(t))), about(t, `Number ${n} in line`), report(ran(t.id))]
+    return [lead(t, `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(oneAtATime(t))), inside(t), about(t, `Number ${n} in line`), report(ran(t.id))]
   },
-  waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t)), about(t, t.note), report(ran(t.id))],
+  waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t)), inside(t), about(t, t.note), report(ran(t.id))],
   done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? 'soft' : 'green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t)) : null, mergedNote(t.id)),
     panel('wide body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(reported(t), ran(t.id))]}
 
 export function taskScreen(id) {
+  // A task that is in a group, or was done in one, is on its group's screen.
+  if (!find(id) && queue?.inside?.[id] && find(queue.inside[id])) id = queue.inside[id]
   const found = find(id), queueLevel = ['Queue', '#queue'], side = [queue ? tasksList(id) : null, tiles('running', 'needs', 'next')]
   if (found) {
     const all = taskLines().map(l => taskAt(l.t.id))

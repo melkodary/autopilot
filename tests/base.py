@@ -86,6 +86,10 @@ if mode not in ("blocked", "empty"):
     for n in "12":
         open(f"{tree}/{name}-{n}.txt", "w").write("x\n")
         subprocess.run("git add . && git commit -qm w", shell=True, cwd=tree, check=True)
+    for task, said_of in more.get("tasks", {}).items():  # of a group: a commit for each task it could do
+        if said_of["status"] != "blocked" and not said_of.get("no_commit"):
+            open(f"{tree}/{name}-{task}.txt", "w").write("x\n")
+            subprocess.run(f"git add . && git commit -qm 'w\n\nAutopilot-Task: {task}'", shell=True, cwd=tree, check=True)
 if mode == "done":  # it can be resumed later
     open(home + "/session-" + a[a.index("--session-id") + 1], "w").write(name + " " + branch)
 if mode in ("steps", "report"):

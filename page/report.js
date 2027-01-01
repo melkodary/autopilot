@@ -40,8 +40,22 @@ function decisions(t) {
     el('details', {open: folds[key] ?? false, ontoggle: e => { folds[key] = e.currentTarget.open }}, el('summary', {className: 'link', id: 'part-decisions'}, 'Show them as a list'), el('ul', {}, list)))
 }
 
+// A section for each task of a group, which unfolds.
+const WORDS = {Done: 'green', Question: 'amber', 'Partly done': 'soft', 'Back in line': 'soft'}
+const commit = (t, sha) => t.pr ? outside(`commit-${sha}`, `${t.pr}/commits/${sha}`, 'link mono', sha.slice(0, 7)) : el('span', {className: 'mono'}, sha.slice(0, 7))
+function tasks(t) {
+  return (t.sections || []).map(s => section({...t, id: `${t.id ?? t.from}-${s.id}`, name: s.name}, 'dot', s.name, el('span', {className: WORDS[s.word] || 'red'}, s.word), [
+    s.built ? el('p', {}, s.built) : null,
+    s.unmarked ? el('p', {className: 'small amber'}, 'It says it is done, but no commit on the branch is marked as this task\u2019s.') : null,
+    s.ask ? el('p', {}, el('b', {className: 'amber'}, 'It asks: '), s.ask) : null,
+    s.changes.length ? el('ul', {}, s.changes.map(c => point('dot', 'soft', c))) : null,
+    s.branch ? el('p', {className: 'small soft'}, 'Left out, and kept on the branch ', el('span', {className: 'mono'}, s.branch)) : null,
+    s.commits.length ? el('p', {className: 'small soft'}, 'Commits: ', s.commits.map((c, i) => [i ? ' ' : '', commit(t, c)])) : null].filter(Boolean)))
+}
+
 // What the worker reported, the same for a night and for the queue.
 export const reported = t => [
+  ...tasks(t),
   section(t, 'left', 'Left for you', t.left.length || '', t.left.map(l => point('todo', 'soft', l)), true),
   section(t, 'changes', 'What changed', t.changes.length || '', t.changes.map(c => point('dot', 'soft', c))),
   checks(t),

@@ -113,6 +113,24 @@ def last_results():
                     continue
                 e = whole(before, e, wanted.get((e["session"], e["round"]), {}))
             found[e["task"]] = e
+            if e.get("group") and not e.get("round"):  # one line holds them all, so a crash can't leave half of them
+                for name, section in ((e.get("report") or {}).get("tasks") or {}).items():
+                    if name in e["group"] and not section.get("back"):
+                        found[name] = of_group(e, name, section)
+    return found
+
+
+def of_group(e, name, section):
+    """The result that a task has from a run of its group: its own status and section, with the run's session, branch
+    and PR. Nothing of a blocked one is in those."""
+    blocked, report = section["status"] == "blocked", e["report"]
+    own = {k: section.get(k) or [] for k in ("changes", "decisions", "left", "commits")}
+    found = {k: e.get(k) for k in ("type", "repo", "session", "model", "effort", "models", "at", "branch", "pr", "head", "base")} | {
+        "task": name, "of": e["task"], "version": e["group"][name], "status": section["status"], "error": None,
+        "report": own | {"status": section["status"], "built": section.get("built") or "", "question": section.get("question") or {},
+                         "checks": report.get("checks") or [], "split": report.get("split"), "noticed": []}}
+    if blocked:
+        found |= {"branch": section.get("branch") or "", "pr": None, "head": None, "base": None}
     return found
 
 
@@ -132,7 +150,9 @@ def whole(before, e, wanted):
         decided.append(d)
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
-    return e | {"status": before["status"], "report": e["report"] | {"decisions": decided + new},
+    grouped = {"group": before["group"]} if "group" in before else {}
+    sections = {"tasks": before["report"]["tasks"]} if "tasks" in (before.get("report") or {}) else {}
+    return e | grouped | {"status": before["status"], "report": e["report"] | sections | {"decisions": decided + new},
                 "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)}}
 
 
