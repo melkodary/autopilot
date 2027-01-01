@@ -52,7 +52,7 @@ async function merge(t) {
     return draw()
   }
   const text = left ? `Merged, but main was not pulled: ${left}` : 'Merged, and main is up to date in your checkout.'
-  if (open) merged[t.id] = [left ? 'amber' : 'green', text, t.name]
+  if (open || left && here === '#') merged[t.id] = [left ? 'amber' : 'green', text, t.name]
   say(own(t.id) ? left ? '' : text : `${t.name}: ${text}`)  // an unfolded row goes to another group, or out of sight
   // Shown as merged at once: reading the queue again takes seconds.
   if (queue.needs.some(n => n.task === t.id)) {

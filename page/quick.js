@@ -8,7 +8,7 @@ import {changes} from './settings.js'
 const sent = {}, problems = {}, typed = {}  // what is on its way for each setting, why a field's was refused, and what is typed in a field
 let sending = Promise.resolve()
 
-const forget = () => { for (const id of Object.keys(problems)) delete problems[id] }
+const forget = (of = '') => { for (const id of Object.keys(problems)) if (id.includes(of)) delete problems[id] }
 // Going to another screen also leaves the field that is typed in. Not every browser says so.
 export function leaveFields() {
   forget()
@@ -32,7 +32,7 @@ function save(key, value, field) {
     if (sent[key] === mine) delete sent[key]
     if (!problem) {
       settled({[key]: value})
-      forget()  // a mark may have been refused for what the other one was
+      if (field) forget(key.includes('weekly') ? 'weekly' : '5_hour')  // a mark may have been refused for what the other one of its limit was
     }
     if (problem && field && here === at) problems[field] = problem
     if (!problem || !field || here !== at) say(problem ? `Not saved. ${problem}` : 'Saved.')
