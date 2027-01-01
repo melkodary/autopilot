@@ -108,6 +108,13 @@ class Look:
     def absent(self, repo, ref, sources):
         return [s for s in sources if shell.git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{s}")[0]]
 
+    def missing(self, repo, ref, absent):
+        """Why it can't start without these. One that main had once was deleted, such as a spec by the build that finished it."""
+        gone = [s for s in absent if shell.git(repo, "log", "-1", "--format=%h", ref, "--", s)[1]]
+        if gone:
+            return waits(f"can't start: {', '.join(gone)} was deleted from main. Change its sources, or remove it")
+        return waits(f"waits for {', '.join(absent)} to reach main")
+
     def state(self, t):
         if t.get("in_group"):
             why = t["group_problem"]
@@ -126,7 +133,7 @@ class Look:
         if t.get("paused"):
             return self.goes_on(t)
         absent = self.absent(self.root / t["repo"], ref, [s for s in t["sources"] if not taskfile.LINK.fullmatch(s)])
-        missing = waits(f"waits for {', '.join(absent)} to reach main")
+        missing = self.missing(self.root / t["repo"], ref, absent)
         if "members" in t:
             t["held_by"] = self.held_by(t)
         if absent and not t["stacks"]:  # else the PR it starts from may have them
