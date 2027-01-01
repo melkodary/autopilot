@@ -189,10 +189,15 @@ class Browser:
                 continue
             method, params = said.get("method", ""), said.get("params", {})
             if method == "Network.requestWillBeSent":
-                loading.add(params["requestId"])
+                loading[params["requestId"]] = params.get("frameId")
                 quiet = time.monotonic()
             elif method in ("Network.loadingFinished", "Network.loadingFailed"):
-                loading.discard(params["requestId"])
+                loading.pop(params["requestId"], None)
+                quiet = time.monotonic()
+            elif method == "Page.frameDetached" and params.get("reason") == "swap":
+                # A frame in a sandbox goes on in a process of its own, which doesn't say here that it has loaded.
+                for request in [r for r, frame in loading.items() if frame == params["frameId"]]:
+                    del loading[request]
                 quiet = time.monotonic()
             elif method == "Runtime.exceptionThrown":
                 found = params["exceptionDetails"]
@@ -204,7 +209,7 @@ class Browser:
     def shoot(self, url, look, js, file):
         """Saves what the page looks like. Returns what is wrong with it."""
         width, height, scheme = LOOKS[look]
-        self.wrong, loading = [], set()
+        self.wrong, loading = [], {}
         target = self.ask("Target.createTarget", url="about:blank")["targetId"]
         tab = self.ask("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
 
