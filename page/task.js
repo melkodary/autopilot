@@ -12,7 +12,7 @@ import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
 import {mockupButton} from './mockups.js'
 import {move, sentFirst} from './move.js'
 import {forgetNext, nextFront, nextPanels} from './onward.js'
-import {details, facts, fold, prLink, report, reported, runFacts, runPanels, sessionPanel, spent} from './report.js'
+import {details, facts, fold, liveReport, part, prLink, report, reported, runFacts, runList, runPanels, sessionPanel, spent} from './report.js'
 import {find, member, taskLines, tasksList} from './side.js'
 import {turn} from './queue.js'
 import {kindTag} from './types.js'
@@ -155,10 +155,11 @@ function phases(t) {
     : el('p', {className: 'body soft'}, t.plan.says))
 }
 
-/** @param {Task} t @param {any} [state] @param {any} [next] @param {any[]} [by] */
-const about = (t, state, next, by) => panel('body', facts([['State', state], ['Goes on', next], ['Runs next to', by?.length ? by : null], ...(t.group ? [] : [['Repo', t.repo], ['Led by', t.led]]),
-  ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
-  ['Sources', sources(t)]]))
+/** @param {Task} t @param {any} [state] @param {any} [next] */
+const about = (t, state, next) => panel('body', facts([['State', state], ['Goes on', next], ...(t.group ? [] : [['Repo', t.repo], ['Led by', t.led]]), ...written(t)]))
+// What only the task says of itself.
+/** @param {Task} t @returns {any[][]} */
+const written = t => [['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null], ['Sources', sources(t)]]
 /** @param {Task} t */
 const sources = t => t.sources?.length ? t.sources.map((s, i) => el('div', {className: 'mono'}, /^https?:/.test(s) ? outside(`source-${i}`, s, 'link', s) : s)) : null
 /** @param {Task} t */
@@ -176,7 +177,21 @@ const said = (t, text = t.task) => text ? el('p', {className: 'text', dir: 'auto
 export const runs = id => (nights || []).flatMap(n => n.tasks).filter(t => t.task === id || t.tasks_of?.includes(id)).sort((a, b) => b.from - a.from)
 function ran(id) {
   const all = runs(id)
-  return details(all.length > 1 ? all.map(t => fold({...t, id: t.from}, 'clock', `Run of ${date(t.from)}, ${clock(t.from)}`, spent(t), [runFacts(t, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed])])) : all.map(t => runFacts(t, ['Changes', t.changed])), all.length)
+  return details(all.length > 1 ? all.map(folded) : all.map(t => runFacts(t, ['Changes', t.changed])), all.length)
+}
+/** @param {Task} t */
+const folded = t => fold({...t, id: t.from}, 'clock', `Run of ${date(t.from)}, ${clock(t.from)}`, spent(t), [runFacts(t, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed])])
+
+// A running task's two tabs: what it does now, and everything about it, each thing said once. Earlier runs are folded under that.
+/** @param {Task} t */
+function tabs(t) {
+  const all = runs(t.id), now = all.find(r => r.status === 'Running'), earlier = all.filter(r => r !== now), by = nextTo(t)
+  // The queue knows the run as soon as it starts. The nights add what it cost, how it was split and who it started.
+  const run = {...now, repo: t.repo, from: t.from, type: now?.type || t.type, lead: now?.lead || t.led}
+  const list = facts([['Started', `${date(t.from)}, ${clock(t.from)}, ${since(t.from)} ago${now?.by_hand ? ', by hand' : ''}`], ['Runs next to', by.length ? by : null],
+    ...runList(run).filter(([name]) => name !== 'Ran'), ...written(t)])
+  const live = livePanel(t)
+  return liveReport(t, live && part('now', 'Now', '', [live]), part('details', 'Details', '', [list, ...earlier.map(folded)]))
 }
 
 // What a task needs the owner for, and what can be done about it. `links` go beside its buttons.
@@ -225,7 +240,7 @@ const SCREENS = {
   needs: n => [lead(n, n.kind, undefined, Array.isArray(n.group) ? said(n, n.task_text) : null), panel('alert body stack', needed(n)), Array.isArray(n.group) ? [itsTasks(n, false, false, true), comesBack(n)] : null, report(n, reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)), brakeMeter(t),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.' + goOn(t))),
-  livePanel(t), inside(t, true), phases(t), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
+  tabs(t), inside(t, true), phases(t)],
   paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(beside(t)), gone(t)), inside(t, true), phases(t), about(t, t.note, goesOn(t)), report(t, ran(t.id))],
   next: t => {
     const n = queue.tonight.findIndex(x => x.id === t.id) + 1

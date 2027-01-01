@@ -192,6 +192,33 @@ need(text('#tab-panel').includes('Branch') && text('#tab-panel').includes('Why t
 await go('#queue/two-flaky', () => text('h1') === 'Flaky')
 need(tabs() === 'Run details', `a part with nothing in it has a tab: ${tabs()}`)"""
 
+# A running task is two tabs: what it does now, and everything about it, each thing said once.
+RUNNING = TOOLS + """const tabs = () => [...document.querySelectorAll('[role=tab]')].map(t => t.textContent).join('|')
+const names = () => [...document.querySelectorAll('#tab-panel > dl > dt')].map(t => t.textContent)
+const row = () => document.querySelector('.now-panel .step')
+await until(row, 'the steps')
+need(tabs() === 'Now|Details' && text('[aria-selected=true]') === 'Now', `the tabs are ${tabs()}`)
+need($('pause-two-search') && !$('pause-two-search').closest('.report') && $('now-whole').closest('#tab-panel'), 'Pause is not above the tabs, or the panel is not in one')
+need(getComputedStyle(row()).display === 'flex', 'the report styles its steps')
+$('tab-details').focus()
+$('tab-details').click()
+need(!document.querySelector('.now-panel') && document.activeElement.id === 'tab-details', 'Details did not open')
+need(['Started', 'Repo', 'Led by', 'Branch', 'Sources'].every(n => names().includes(n)), `it says ${names()}`)
+need(new Set(names()).size === names().length && !names().includes('Ran') && !names().includes('State'), `something is said twice: ${names()}`)
+await fresh()
+need(text('[aria-selected=true]') === 'Details', 'the chosen tab did not stay')
+const branch = [...document.querySelectorAll('#tab-panel dd')].find(d => d.textContent.startsWith('worktree-')), real = Date.now, said = text('#tab-panel dd')
+getSelection().selectAllChildren(branch)
+Date.now = () => real() + 61000
+await import('/deck.js').then(d => d.draw())
+Date.now = real
+need(text('#tab-panel dd') !== said && getSelection().toString() === branch.textContent, 'the time that goes by takes the selection')
+const asked = () => performance.getEntriesByType('resource').filter(r => r.name.includes('/live?')).length, before = asked()
+await new Promise(done => setTimeout(done, 5500))
+need(asked() === before, 'it asks what the task does while that is not on the screen')
+$('tab-now').click()
+await until(() => asked() > before && row(), 'it follows again')"""
+
 # A group is made by ticking, and changed on its own screen: its order, its tasks, who leads it. Then it is taken apart.
 GROUPS = TOOLS + """const names = () => [...document.querySelectorAll('#members b')].map(b => b.textContent).join()
 const key = (e, key) => e.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
@@ -260,6 +287,7 @@ $('run-one-keys').click()
 need(asked.includes('next to \u201cSearch\u201d') && asked.includes('2 tasks at once'), `it asked ${asked}`)
 need($('run-one-keys').textContent === 'Starting\u2026' && text('#side .line[aria-current] .kind') === 'Starting', 'it does not say that it starts')
 await until(() => $('pause-one-keys'), 'the second one runs')
+$('tab-details').click()
 need(text('#main').includes('Runs next to') && $('beside-two-search'), 'it does not say what it runs next to')
 need(/^Working on Search, for .*, and Keys, for/.test(text('#now')), `the top says ${text('#now')}`)
 location.hash = '#'
@@ -704,6 +732,9 @@ class Shots(unittest.TestCase):
 
     def test_the_report_is_tabs(self):
         self.try_out("#queue/one-dark", TABS)
+
+    def test_a_running_task_is_two_tabs(self):
+        self.try_out("#queue/two-search", RUNNING)
 
     def test_an_idea_is_built_put_off_and_left(self):
         self.try_out("#ideas", IDEAS)
