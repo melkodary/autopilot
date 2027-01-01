@@ -89,6 +89,13 @@ export const upper = text => text && text[0].toUpperCase() + text.slice(1)
 
 export const STOPPED = 'The page isn\u2019t running any more. Start it again, then try once more.'
 
+// What stays as it was when the page is loaded again. Without a value it says what was kept.
+export function keep(name, value) {
+  if (value === undefined) try { return JSON.parse(sessionStorage[name]) } catch { return null }
+  sessionStorage[name] = JSON.stringify(value)
+  return value
+}
+
 // Reads from the server. A lost connection is tried again for some seconds: the page may just be starting again after an update.
 export async function read(path, patience = 15000) {
   const end = Date.now() + patience

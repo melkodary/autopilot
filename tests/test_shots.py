@@ -38,11 +38,161 @@ if (tall > innerHeight) throw new Error(`the overview is ${tall} px tall`)
 for (const part of ['menu', 'main', 'side']) if (!$(part).getBoundingClientRect().width) throw new Error(`no ${part}`)
 if (!document.querySelector('#main .running .facts')) throw new Error('the running task has no facts')"""
 
-# Starts one task and then another next to the one that runs, and looks at what the page says of them.
-SEVERAL = """const need = (ok, what) => { if (!ok) throw new Error(what) }
+# What the longer ones below use. `fresh` reads everything again, as the page does every minute.
+TOOLS = """const need = (ok, what) => { if (!ok) throw new Error(what) }
 const until = async (ok, what) => { for (let i = 0; !ok(); i++) { need(i < 200, `never: ${what}`); await new Promise(done => setTimeout(done, 100)) } }
-const text = at => document.querySelector(at).textContent
-let asked = ''
+const text = at => document.querySelector(at)?.textContent || ''
+const fresh = async () => (await import('/data.js')).load()
+const kept = async key => (await (await fetch('/settings')).json()).find(s => s.key === key).value
+const go = async (address, there) => { location.hash = address; await until(there, `${address} is open`) }
+"""
+
+# A row of the overview and of the queue unfolds in place, one at a time, and its buttons work there.
+UNFOLDS = TOOLS + """const open = () => [...document.querySelectorAll('[aria-expanded=true]')].map(b => b.id).join()
+$('row-one-export').click()
+need(location.hash === '', 'a press on a row goes somewhere')
+need(text('#front-one-export').includes('May the export hold e-mail addresses?') && text('#front-one-export').includes('Leave them out.'), 'the question or what it recommends is not there')
+$('row-one-export').focus()
+await fresh()
+need(open() === 'row-one-export' && $('front-one-export') && document.activeElement.id === 'row-one-export', 'it did not stay, or lost the focus')
+$('row-one-dark').click()
+need(open() === 'row-one-dark' && !$('front-one-export'), `unfolded are ${open()}`)
+need(text('#front-one-dark').includes('Every screen has a dark mode'), 'it does not say what was built')
+await until(() => $('merge-one-dark'), 'the Merge button')
+$('go-one-dark').click()
+await until(() => text('h1') === 'Dark', 'Open goes to the task')
+need($('merge-one-dark') || text('#main').includes('Checking'), 'the task has no Merge')
+history.back()
+await until(() => $('row-one-dark'), 'back on the overview')
+need(open() === 'row-one-dark', 'it folded on the way')
+await go('#queue/two-flaky', () => text('h1') === 'Flaky')
+document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+await until(() => $('group-needs'), 'Escape goes to the queue')
+need(document.activeElement.id === 'row-two-flaky', `the focus went to ${document.activeElement.id}`)
+$('row-two-search').click()
+need(text('#front-two-search').includes('Search in the titles too.') && $('pause-two-search'), 'the running one does not unfold')
+$('row-two-search').click()
+need(!open(), 'it does not fold')
+$('row-one-keys').click()
+$('remove-one-keys').click()
+await until(() => !$('row-one-keys'), 'Remove works on the row')"""
+
+# The rows of Next are dragged and moved by key, also while one is unfolded, on the queue and on the overview.
+DRAGS = TOOLS + """const order = () => [...document.querySelectorAll('#tonight > li')].map(li => li.dataset.to).join()
+const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+const first = () => document.querySelector('#tonight > li'), middle = e => { const box = e.getBoundingClientRect(); return box.top + box.height / 2 }
+async function dragFirstDown() {
+  const was = order(), grip = first().querySelector('.grip'), last = document.querySelector('#tonight > li:last-child')
+  grip.setPointerCapture = () => {}  // there is no real pointer here
+  const point = (type, clientY) => grip.dispatchEvent(new PointerEvent(type, {clientY, button: 0, pointerId: 1, bubbles: true}))
+  point('pointerdown', middle(grip))
+  point('pointermove', last.getBoundingClientRect().bottom - 2)
+  await frame()
+  need(first().classList.contains('dragged') && last.classList.contains('drop-after'), 'it does not show where it lands')
+  point('pointerup', 0)
+  need(order() === was.split(',').reverse().join(), `the order is ${order()}`)
+  await fresh()
+  need(order() === was.split(',').reverse().join(), 'the new order was not kept')
+}
+const unfold = () => first().querySelector('.line').click()
+unfold()
+need(first().querySelector('.front') && first().querySelector('.grip').getBoundingClientRect().left < first().querySelector('.line').getBoundingClientRect().left, 'the unfolded row has no handle at its left')
+await dragFirstDown()
+need(document.querySelector('#tonight > li:last-child .front'), 'it folded while it was dragged')
+await dragFirstDown()  // now past the one that is unfolded
+const was = order(), grip = first().querySelector('.grip')
+grip.focus()
+grip.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))
+need(order() !== was && document.activeElement.id === grip.id, 'the arrow key does not move it')"""
+
+# A quick control saves at once. One that is changed on the settings screen waits for that.
+QUICK = TOOLS + """const at = key => $(`quick-${key}`), away = 'features.wait_until_away', model = 'orchestrator.model'
+need(at(away).checked, 'it is not on')
+at(away).focus()
+at(away).click()
+await until(() => text('#said') === 'Saved.', 'it says Saved')
+need(await kept(away) === false && !at(away).checked && document.activeElement.id === at(away).id, 'it was not saved')
+at(model).value = 'nothing'  // which the server refuses
+at(model).dispatchEvent(new Event('change'))
+await until(() => text('#said').startsWith('Not saved.'), 'the refusal')
+need(at(model).value === await kept(model), 'it was not put back')
+await go('#queue', () => $('group-needs'))
+at(away).focus()
+at(away).dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+await until(() => location.hash === '', 'Escape on a switch closes the screen')
+await go('#settings', () => $(`t-${away}`))
+need(!$(`t-${away}`).checked, 'the settings screen shows it on')
+$('t-features.pause_when_back').click()
+await go('#', () => at(away))
+const held = at('features.pause_when_back')
+need(held.disabled && !held.checked && held.closest('label').textContent.includes('Changed in the settings, not saved yet'), 'it does not say that it waits')
+at(away).click()
+await until(() => text('#said') === 'Saved.', 'it says Saved again')
+need(await kept(away) === true && await kept('features.pause_when_back') === true, 'more than the one was sent')
+await go('#settings', () => $(`t-${away}`))
+need($(`t-${away}`).checked && !$('t-features.pause_when_back').checked && text('.foot').includes('1 change,'), 'the settings screen lost one of both')
+$('discard').click()"""
+
+# The marks of a limit are fields on its card.
+MARKS = TOOLS + """const key = 'limits.pause_at_5_hour_percent', field = (k = key) => $(`mark-${k}`)
+const type = (words, k) => { field(k).focus(); field(k).value = words; field(k).dispatchEvent(new Event('input')) }
+const enter = k => field(k).dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))
+need(field().value === '85', `it is at ${field().value}`)
+type('60')
+await fresh()
+need(field().value === '60' && document.activeElement === field() && await kept(key) === 85, 'what is typed is lost, or sent before it is left')
+field().blur()
+await until(() => document.querySelector('#main [role=alert]'), 'the refusal')
+need(text('#main .panel [role=alert]').includes('pause at 60%') && document.querySelector('#main .panel').contains(document.querySelector('[role=alert]')), 'the refusal is not under its card')
+need(field().value === '85' && await kept(key) === 85, 'the field is not 85 again')
+type('')
+enter()
+await until(() => document.querySelector('[role=alert]')?.textContent.includes('whole number'), 'an empty one is refused')
+type('60')
+enter()
+await until(() => document.querySelector('[role=alert]')?.textContent.includes('pause at 60%'), 'the refusal once more')
+type('75', 'limits.stop_at_weekly_percent')
+enter('limits.stop_at_weekly_percent')
+await until(() => text('#said') === 'Saved.', 'the weekly mark is saved')
+need(text('#main [role=alert]').includes('pause at 60%'), 'the refusal went with the mark of another limit')
+type('55', 'limits.stop_at_5_hour_percent')
+enter('limits.stop_at_5_hour_percent')
+await until(() => !document.querySelector('#main [role=alert]'), 'a refusal goes when the other mark is saved')
+await go('#', () => $('quick-features.wait_until_away'))
+await go('#room', () => field())
+type('40')
+await go('#', () => $('quick-features.wait_until_away'))
+await until(() => text('#said').includes('pause at 40%'), 'a refusal is said after leaving the screen')
+await go('#room', () => field())
+type('90')
+enter()
+await until(() => text('#said') === 'Saved.', 'it says Saved')
+need(field().value === '90' && await kept(key) === 90 && !document.querySelector('#main [role=alert]'), 'it was not saved')
+need(document.querySelector('#main .meter .pause').style.left.includes('90%'), 'the meter does not follow')
+const start = 'limits.stop_at_5_hour_percent'
+type('65', start)
+field().focus()
+await until(() => field(start).value === '65' && document.activeElement === field(), 'leaving it for the next field')
+await fresh()
+need(await kept(start) === 65, 'it was not sent when it was left')"""
+
+# The report is a tab for each part that has something in it.
+TABS = TOOLS + """const tabs = () => [...document.querySelectorAll('[role=tab]')].map(t => t.textContent).join('|'), open = () => text('[aria-selected=true]')
+need(tabs() === 'Left for you1|Decisions2|What changed2|Checks1 failed, 1 not run|Noticed1|Run details', `the tabs are ${tabs()}`)
+need(text('#tab-checks .red') === '1 failed' && text('#tab-checks .amber') === '1 not run', 'Checks does not say it in red and amber')
+need(open() === 'Left for you1' && text('#tab-panel') === 'Look at it on your phone.', 'the first one is not open')
+$('tab-checks').focus()
+$('tab-checks').click()
+need(open().startsWith('Checks') && document.querySelector('#tab-panel li').textContent.includes('Contrast of the charts'), 'the failed check is not first')
+await fresh()
+need(open().startsWith('Checks') && document.activeElement.id === 'tab-checks', 'the chosen one did not stay')
+$('tab-clock').click()
+need(text('#tab-panel').includes('Branch') && text('#tab-panel').includes('Why this split'), 'the run details are not all there')
+await go('#queue/two-flaky', () => text('h1') === 'Flaky')
+need(tabs() === 'Run details', `a part with nothing in it has a tab: ${tabs()}`)"""
+
+# Starts one task and then another next to the one that runs, and looks at what the page says of them.
+SEVERAL = TOOLS + """let asked = ''
 window.confirm = q => { asked = q; return true }
 need(text('#main').includes('You can run this one next to it.'), 'it does not say that it can run next to another')
 $('run-one-keys').click()
@@ -53,12 +203,11 @@ need(text('#main').includes('Runs next to') && $('beside-two-search'), 'it does 
 need(/^Working on Search, for .*, and Keys, for/.test(text('#now')), `the top says ${text('#now')}`)
 location.hash = '#'
 await until(() => $('group-running'), 'the panel for both')
-const pauses = () => [...document.querySelectorAll('#main .running button')].map(b => b.ariaLabel).join()
+const pauses = () => [...document.querySelectorAll('#main .running [id^=pause-]')].map(b => b.ariaLabel).join()
 need(pauses() === 'Pause: Search,Pause: Keys', `the buttons are ${pauses()}`)
 need(document.querySelectorAll('#main .running .facts').length === 2, 'not each one has its facts')
 need(text('#menu-queue .green').startsWith('2'), 'the menu does not count them')
-const group = [...document.querySelectorAll('#main ol a')].at(-1)
-location.hash = group.getAttribute('href')
+location.hash = [...document.querySelectorAll('#main ol [data-to]')].at(-1).dataset.to
 await until(() => document.querySelector('#main .lead .act'), 'the third one is open')
 document.querySelector('#main .lead .act').click()
 need(asked.includes('next to 2 other tasks') && asked.includes('3 tasks at once'), `it asked ${asked}`)
@@ -73,17 +222,14 @@ await until(() => $('pause-one-keys').textContent === 'Don\u2019t pause' || !$('
 need(document.activeElement.id === 'pause-one-keys', `the focus went to ${document.activeElement.id}`)"""
 
 # What the tests of the next step share.
-HELP = """const need = (ok, what) => { if (!ok) throw new Error(what) }
-const until = async (ok, what) => { for (let i = 0; !ok(); i++) { need(i < 200, `never: ${what}`); await new Promise(done => setTimeout(done, 100)) } }
-const text = at => document.querySelector(at)?.textContent || ''
-const to = async (hash, id) => { if (location.hash !== hash) { location.hash = hash; await new Promise(done => addEventListener('hashchange', done, {once: true})) } await until(() => $(id), `${id} at ${hash}`) }
+HELP = TOOLS + """const to = async (hash, id) => { if (location.hash !== hash) { location.hash = hash; await new Promise(done => addEventListener('hashchange', done, {once: true})) } await until(() => $(id), `${id} at ${hash}`) }
 const type = (id, words) => { $(id).value = words; $(id).dispatchEvent(new Event('input', {bubbles: true})) }
 let asked = ''
 window.confirm = q => { asked = q; return true }
 """
 # From a card to the offer and into the queue, with the owner's words, and back by removing it.
 ONWARD = HELP + """
-need(!text('#main .report').includes('Decisions it made'), 'the report has the decisions too')
+need(!$('tab-decisions'), 'the report has the decisions too')
 type('more-one-menu', 'Keep it on phones')
 $('more-one-menu').focus()
 $('d-one-menu-1').click()
@@ -185,7 +331,30 @@ await until(() => location.hash.startsWith('#queue/one-'), 'the task of its own'
 await to('#queue/one-group-tags', 'queue-next-one-tags')
 await until(() => text('#main').includes('1 change is in'), 'it says what it waits for')
 need(text('#main').includes('The build waits until that is merged.') && text('#queue-next-one-tags') === 'Build this', 'the change goes into both')
-need($('queue-next-one-links') && text('#main .report').includes('Decisions it made'), 'the other panel or the decisions are gone')"""
+need($('queue-next-one-links') && $('tab-decisions'), 'the other panel or the decisions are gone')"""
+# The row of the queue, which has the same button, and the words and ticks of the screen.
+IN_A_ROW = HELP + """
+await to('#queue/one-searches-spec', 'more-one-searches-spec')
+type('more-one-searches-spec', 'Keep it small')
+await to('#queue', 'row-one-searches-spec')
+$('row-one-searches-spec').click()
+await until(() => $('front-one-searches-spec'), 'it unfolds')
+$('phase-one-searches-spec-2').click()
+need($('front-one-searches-spec').textContent.includes('Also: Keep it small') && text('#queue-next-one-searches-spec') === 'Build this, 2 tasks' && $('go-one-searches-spec'), 'the row does not say what it does')
+await to('#decisions/one-menu/1', 'other')
+$('other').click()
+await until(() => text('#other').includes('To change'), 'the mark')
+await to('#queue', 'row-one-menu')
+$('row-one-menu').click()
+need(text('#changes-one-menu') === '1 change' && text('#queue-next-one-menu') === 'Build this with 1 change', 'the change is not in the row')
+$('leave-one-menu').click()
+await until(() => $('row-one-menu').closest('section').querySelector('#group-done'), 'it is under Recently done')
+$('row-one-group-tags').click()
+need($('queue-next-one-tags') && $('queue-next-one-links'), 'the group has not both')
+$('row-one-searches-spec').click()
+need(!$('phase-one-searches-spec-2').checked, 'the tick is lost')
+$('queue-next-one-searches-spec').click()
+await until(() => location.hash === '#queue/one-searches-phase-1', 'the new task')"""
 # Merging a spec with a change that isn't sent.
 MERGES = HELP + """
 await to('#decisions/one-maps-spec/1', 'other')
@@ -240,8 +409,32 @@ class Shots(unittest.TestCase):
     def test_a_group_has_a_list_for_what_comes_next_and_one_for_the_rest(self):
         self.onward("#queue/one-group-tags", GROUPED)
 
+    def test_the_row_of_an_offer_has_its_buttons(self):
+        self.onward("#queue", IN_A_ROW)
+
     def test_a_merge_says_where_changes_can_still_go(self):
         self.onward("#queue/one-maps-spec", MERGES)
+    def try_out(self, screen, js):
+        code, said, count = self.shoot(screen, "--look", "dark", "--js", js)
+        self.assertEqual((code, count), (0, 1), said)
+
+    def test_a_row_unfolds_in_place(self):
+        self.try_out("#", UNFOLDS)
+
+    def test_rows_are_dragged_on_the_queue(self):
+        self.try_out("#queue", DRAGS)
+
+    def test_rows_are_dragged_on_the_overview(self):
+        self.try_out("#", DRAGS)
+
+    def test_a_quick_control_saves_at_once(self):
+        self.try_out("#", QUICK)
+
+    def test_a_mark_is_changed_on_its_card(self):
+        self.try_out("#room", MARKS)
+
+    def test_the_report_is_tabs(self):
+        self.try_out("#queue/one-dark", TABS)
 
     def test_it_says_what_is_wrong(self):
         with tempfile.TemporaryDirectory() as folder:

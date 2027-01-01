@@ -6,6 +6,7 @@ import {$, el, icon, link, post, put, say, several, since, upper, wrong} from '.
 import {formScreen} from './form.js'
 import {home} from './home.js'
 import {menu} from './menu.js'
+import {notPulled} from './merge.js'
 import {mockupScreen} from './mockups.js'
 import {dragging} from './move.js'
 import {nightScreen, ranScreen} from './nights.js'
@@ -102,6 +103,7 @@ function notices() {
   return [updated ? el('div', {className: 'notice', role: 'status'}, el('span', {className: 'grow'}, 'Autopilot was updated. Refresh to see the new version.'),
     el('button', {className: 'key', id: 'refresh', onclick: () => location.reload()}, 'Refresh')) : null,
     trouble ? el('p', {className: 'notice bad', role: 'alert'}, trouble) : null,
+    notPulled().map(text => el('p', {className: 'notice', role: 'status'}, text)),
     over && queue?.tonight.length ? el('p', {className: 'notice'}, over) : null,
     (program?.stopped_sessions || []).map(s => el('div', {className: 'notice bad', role: 'status'},
       el('span', {className: 'grow'}, el('b', {}, s.title), ` was stopped: ${s.used}.`),

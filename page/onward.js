@@ -109,26 +109,44 @@ function phases(s) {
   soft(`One task and one PR for each. ${queue.form.stack ? 'Each starts from the PR of the one before it, once that is done.' : 'Each waits until the one before it is merged.'}`))
 }
 
-// The offer itself.
-function offer(t, s, heading) {
+// What a later review did to the file, as far as it is known.
+const changedLater = s => s.later ? el('p', {className: 'small amber'}, '\u201c', taskLink(s, s.later), '\u201d changed this PR later, so the file may say something else by now.') : null
+
+// The button with what belongs to it. Only the panel has a way to the form.
+function acting(t, s, form = true) {
   const n = mine(t, s, 'change').length, far = progress(t, s.numbers), chosen = queue.form.chosen, count = s.phases.length ? picked(s).length : 1, many = count > 1
   const unread = s.numbers.length && !marks, stuck = busy.has(s.task), cant = !count || unread || stuck, held = s.waits.reduce((sum, w) => sum + w.n, 0)
+  return [
+    !unread ? null : checking() ? soft('Reading what you said of its decisions\u2026') : el('p', {className: 'small red', role: 'alert'}, 'What you said of its decisions can\u2019t be read now. The button is back once it can.'),
+    refused[s.task] ? el('p', {className: 'small red', role: 'alert'}, refused[s.task]) : null,
+    held ? el('p', {className: 'small amber'}, `${several(held, 'change')} ${held === 1 ? 'is' : 'are'} in `, and(s.waits.map(w => ['\u201c', taskLink(s, w), '\u201d'])), `. The ${s.type} waits until ${s.waits.length > 1 ? 'those are' : 'that is'} merged.`) : null,
+    el('div', {className: 'row'}, el('button', {className: 'act', id: `queue-next-${s.task}`, ariaDisabled: cant ? 'true' : null, onclick: () => cant ? null : add(t, s)},
+      stuck ? 'One moment\u2026' : !count ? 'Tick a phase first' : `${verb(s)}${many ? `, ${count} tasks` : ''}${n ? ` with ${several(n, 'change')}` : ''}`),
+    form && count === 1 && !unread ? link(`form-${s.task}`, nextAt(s.task), {className: 'key'}, 'Open it in the form') : null,
+    s.left ? null : el('button', {className: 'key', id: `leave-${s.task}`, ariaDisabled: stuck ? 'true' : null, onclick: () => leave(t, s)}, 'Leave it')),
+    soft(`${many ? 'They run' : 'It runs'} with ${upper(chosen.model)}, ${chosen.effort} effort, when ${many ? 'they\u2019re' : 'it\u2019s'} next. ${n && far?.open ? 'What is still open stays as the file has it. ' : ''}You can remove ${many ? 'them' : 'it'} again.`)]
+}
+
+// The offer itself.
+function offer(t, s, heading) {
+  const far = progress(t, s.numbers)
   return panel('next', el('div', {className: 'head'}, heading, s.numbers.length && far ? el('span', {className: 'push'}, link(`far-${s.task}`, far.to, {}, far.label)) : null),
     el('div', {className: 'body stack'}, el('p', {}, `You approved this ${s.from} by merging it. Its worker decided ${s.numbers.length ? 'the following without you. Open one to change it, or to ask about it.' : 'nothing without you.'}`),
-      s.later ? el('p', {className: 'small amber'}, '\u201c', taskLink(s, s.later), '\u201d changed this PR later, so the file may say something else by now.') : null),
+      changedLater(s)),
     s.numbers.length ? el('ul', {className: 'lines'}, mine(t, s, ...Object.keys(MARKS)).map(c => decision(t, s, c))) : null,
     el('div', {className: 'body stack', style: 'gap:16px'}, s.phases.length ? phases(s) : null,
       el('div', {className: 'field'}, el('label', {htmlFor: `more-${s.task}`}, 'Anything else it should know'),
         el('textarea', {id: `more-${s.task}`, rows: 2, dir: 'auto', value: words[s.task] || '', placeholder: s.from === 'spec' ? 'Such as: keep the menu as it is on phones' : 'Such as: I want the link, not the account', oninput: e => { words[s.task] = e.currentTarget.value }})),
-      !unread ? null : checking() ? soft('Reading what you said of its decisions\u2026') : el('p', {className: 'small red', role: 'alert'}, 'What you said of its decisions can\u2019t be read now. The button is back once it can.'),
-      refused[s.task] ? el('p', {className: 'small red', role: 'alert'}, refused[s.task]) : null,
-      held ? el('p', {className: 'small amber'}, `${several(held, 'change')} ${held === 1 ? 'is' : 'are'} in `, and(s.waits.map(w => ['\u201c', taskLink(s, w), '\u201d'])), `. The ${s.type} waits until ${s.waits.length > 1 ? 'those are' : 'that is'} merged.`) : null,
-      el('div', {className: 'row'}, el('button', {className: 'act', id: `queue-next-${s.task}`, ariaDisabled: cant ? 'true' : null, onclick: () => cant ? null : add(t, s)},
-        stuck ? 'One moment\u2026' : !count ? 'Tick a phase first' : `${verb(s)}${many ? `, ${count} tasks` : ''}${n ? ` with ${several(n, 'change')}` : ''}`),
-      count === 1 && !unread ? link(`form-${s.task}`, nextAt(s.task), {className: 'key'}, 'Open it in the form') : null,
-      s.left ? null : el('button', {className: 'key', id: `leave-${s.task}`, ariaDisabled: stuck ? 'true' : null, onclick: () => leave(t, s)}, 'Leave it')),
-      soft(`${many ? 'They run' : 'It runs'} with ${upper(chosen.model)}, ${chosen.effort} effort, when ${many ? 'they\u2019re' : 'it\u2019s'} next. ${n && far?.open ? 'What is still open stays as the file has it. ' : ''}You can remove ${many ? 'them' : 'it'} again.`)))
+      acting(t, s)))
 }
+
+// What the unfolded row of the queue shows of each offer: the same in short. The decisions are on their cards, and the rest on the screen.
+export const nextFront = t => waiting(t).map(s => {
+  const n = mine(t, s, 'change').length, more = (words[s.task] || '').trim()
+  return el('div', {className: 'stack'}, t.group ? el('p', {className: 'label'}, s.name) : null, changedLater(s), s.phases.length ? phases(s) : null,
+    n ? el('p', {className: 'small'}, link(`changes-${s.task}`, decisionsAt(t.id), {className: 'link'}, several(n, 'change')), ` ${n === 1 ? 'goes' : 'go'} into ${t.group ? 'it' : `its ${s.type}`}.`) : null,
+    more ? el('p', {className: 'small soft', dir: 'auto'}, `Also: ${more}`) : null, acting(t, s, false))
+})
 
 function one(t, s) {
   const heading = el('h2', {id: headId(s), tabIndex: -1}, `Next: ${s.type === 'build' ? 'build it' : 'a spec'}${t.group ? ` \u00b7 ${s.name}` : ''}`)

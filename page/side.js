@@ -1,7 +1,7 @@
 // The side: what belongs to what is open.
-import {go, nightAt, taskAt} from './address.js'
-import {nights, queue, running, settings} from './data.js'
-import {TONE, count, date, el, head, icon, link, panel, several, upper} from './dom.js'
+import {nightAt, taskAt} from './address.js'
+import {nights, queue, running} from './data.js'
+import {TONE, count, date, el, head, icon, link, panel, several} from './dom.js'
 import {fields} from './form.js'
 import {word} from './onward.js'
 import {starting} from './task.js'
@@ -21,20 +21,6 @@ export function find(id) {
 
 const line = (id, href, on, ...kids) => el('li', {}, link(id, href, {className: 'line', 'aria-current': on ? 'true' : null}, ...kids))
 const list = (name, more, ...lines) => panel('', head(name, more), el('ul', {className: 'lines'}, lines))
-
-// The five settings that change most often, as they are now. A press goes to that setting.
-const QUICK = [['features.wait_until_away', 'Wait until I\u2019m away'], ['features.pause_when_back', 'Pause when I\u2019m back'], ['features.stack_by_default', 'Start before the merge'],
-  ['orchestrator.model', 'Model'], ['orchestrator.effort', 'Effort']]
-export function quickPanel() {
-  if (!settings) return null
-  return list('Quick controls', link('all-settings', '#settings', {className: 'push'}, 'All settings'), QUICK.map(([key, name]) => {
-    const s = settings.find(s => s.key === key), id = `quick-${key}`
-    if (!s) return null
-    const row = line(id, '#settings', false, el('span', {className: 'grow'}, name), el('span', {className: s.value === true ? 'green' : s.value === false ? 'soft' : ''}, s.kind === 'tick' ? (s.value ? 'On' : 'Off') : upper(s.value)), icon('go'))
-    row.firstChild.onclick = e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) go('#settings', `t-${key}`) }
-    return row
-  }))
-}
 
 // What was merged, closed or put away lately.
 export function donePanel() {

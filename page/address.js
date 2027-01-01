@@ -4,6 +4,7 @@ import {$} from './dom.js'
 import {forgetRefused} from './decisions.js'
 import {draw, lines, trail} from './deck.js'
 import {forgetRefusals} from './task.js'
+import {leaveFields} from './quick.js'
 import {reveal} from './queue.js'
 import {checking} from './data.js'
 import {forgetMockups} from './mockups.js'
@@ -39,6 +40,8 @@ export function go(address, focus = null) {
 }
 export const up = () => trail.at(-2)?.[1] || '#'
 
+const rowOf = a => a?.dataset.to ? a.querySelector('[id^=row-]') : a
+
 function arrive() {
   const from = here, again = !!history.state?.seen, closing = again || from !== '#' && ['#', ...trail.map(t => t[1])].includes(now())
   if (from === now()) return
@@ -48,6 +51,7 @@ function arrive() {
   history.replaceState({seen: true}, '')
   forgetRefusals()
   forgetRefused()
+  leaveFields()
   forgetMockups()
   if (here !== '#queue') aim = null
   if (aim) reveal(aim)
@@ -55,8 +59,8 @@ function arrive() {
   const group = aim
   draw()  // goes to the group, if it is there
   if (group) return aim && $('title')?.focus()
-  const links = [...document.querySelectorAll('#main a, #side a')], last = opened[here] && $(opened[here])
-  const first = wanted && $(wanted), row = !first && closing && (last?.getAttribute('href') === from ? last : links.find(a => a.getAttribute('href') === from) || last)
+  const links = [...document.querySelectorAll('#main a, #main [data-to], #side a')], last = opened[here] && $(opened[here])
+  const first = wanted && $(wanted), row = !first && closing && (last?.getAttribute('href') === from ? last : rowOf(links.find(a => (a.dataset.to || a.getAttribute('href')) === from)) || last)
   wanted = null
   scrollTo(0, closing && !first ? scrolls[here] || 0 : 0)
   const to = first || row || null, focused = to || $('title')
@@ -96,7 +100,7 @@ addEventListener('click', e => {
   draw()
 })
 addEventListener('keydown', e => {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dragging || asking || e.target.closest?.('input, textarea, select')) return
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dragging || asking || e.target.closest?.('input:not(.quick input), textarea, select')) return
   const to = e.key === 'Escape' ? here !== '#' && !e.repeat && up() : lines.at < 0 ? null : lines.all[lines.at + ({ArrowLeft: -1, ArrowRight: 1}[e.key] ?? NaN)]
   if (!to) return
   e.preventDefault()

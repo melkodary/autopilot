@@ -322,7 +322,7 @@ is in the run details. A task without a type has no tag.
 A research or spec that waits for your review says under "Merge" what merging means: "Merging it means that
 you approve it." Phase 2 adds: "After that you can queue its build here", or "its spec" for research.
 
-When [phase 2 of the console](2027-01-01-console-design.md) lets rows unfold, a row of "Ready to spec or build" shows
+Rows unfold since [phase 2 of the console](2027-01-01-console-design.md), and a row of "Ready to spec or build" shows
 what an entry of Ideas does: the phases, how many changes, "Build this" and "Leave it", and "Open".
 
 ### The queue skill

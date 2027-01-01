@@ -6,16 +6,17 @@ import {itsNext} from './onward.js'
 import {draw} from './deck.js'
 import {el, icon, post, say} from './dom.js'
 import {alongside, beside, question, starting} from './task.js'
+import {unfoldedHere} from './unfold.js'
 
 const AGAIN = 50000  // the page draws itself every minute, and then reads the PR again
 const HOW = {squash: 'It is squashed into one commit on GitHub.', merge: 'It gets a merge commit on GitHub.', rebase: 'Its commits are put on top of main on GitHub.'}
 const prs = {}, reading = new Set(), merging = new Set()  // {task: what GitHub said of its PR, and when}
 const seen = {}  // the commit it was at when the screen opened: a later one is not what the owner looked at
-const refused = {}, merged = {}  // why it wasn't merged, and [colour, text] for one that just was
+const refused = {}, merged = {}  // why it wasn't merged, and [colour, text, its name] for one that just was
 
-const shown = id => here === taskAt(id) || here === decisionsAt(id)  // whether its button is on the screen
+const own = id => here === taskAt(id) || here === decisionsAt(id), shown = id => own(id) || unfoldedHere(id)  // whether its button is on the screen
 
-export function forgetPrs() { for (const kept of [prs, seen, refused, merged]) for (const id of Object.keys(kept)) delete kept[id] }
+export function forgetPrs(leaving) { for (const kept of [prs, seen, refused, leaving ? merged : {}]) for (const id of Object.keys(kept)) delete kept[id] }
 
 async function read(id) {
   if (reading.has(id)) return
@@ -52,8 +53,8 @@ async function merge(t) {
     return draw()
   }
   const text = left ? `Merged, but main was not pulled: ${left}` : 'Merged, and main is up to date in your checkout.'
-  if (open) merged[t.id] = [left ? 'amber' : 'green', text]
-  say(open && left ? '' : open ? text : `${t.name}: ${text}`)
+  if (open || left && here === '#') merged[t.id] = [left ? 'amber' : 'green', text, t.name]
+  say(own(t.id) ? left ? '' : text : `${t.name}: ${text}`)  // an unfolded row goes to another group, or out of sight
   // Shown as merged at once: reading the queue again takes seconds.
   if (queue.needs.some(n => n.task === t.id)) {
     queue.needs = queue.needs.filter(n => n.task !== t.id)
@@ -119,4 +120,6 @@ export function mergeParts(t, ...links) {
   line('red', refused[t.id], 'alert'),
   busy ? line('soft', 'Merging it, then pulling main.') : pr ? line(pr.tone, pr.text) : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
 }
+// The ones merged from the overview whose main was not pulled: their rows are gone from there.
+export const notPulled = () => here === '#' ? Object.values(merged).filter(m => m[0] === 'amber').map(([, text, name]) => `${name}: ${text}`) : []
 export const mergedNote = id => merged[id] ? line(merged[id][0], merged[id][1], 'status') : null
