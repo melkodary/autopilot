@@ -45,7 +45,7 @@ def told_to_finish():
     return os.path.exists(home + "/finish") or os.path.exists(home + "/finish-" + task)
 
 more = json.load(open(home + "/report.json")) if os.path.exists(home + "/report.json") else {}  # what else the worker reports
-open(home + "/calls", "a").write(json.dumps({"args": a, "said": said, "cwd": os.getcwd()}) + "\n")
+open(home + "/calls", "a").write(json.dumps({"args": a, "said": said, "cwd": os.getcwd(), "waits": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS")}) + "\n")
 
 if "--tools" in a:  # a copy that answers a question
     mode = open(home + "/asked").read() if os.path.exists(home + "/asked") else ""
