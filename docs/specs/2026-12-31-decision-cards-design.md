@@ -354,10 +354,11 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`. The number is the ph
       and can be asked again.
 - [x] (3) Given a follow-up after questions, then its message has the threads, and the next question makes a new
       copy.
-- [ ] (1, 2, 3) Given `<script>` in a decision, a question or an answer, then it shows as text. Given a POST without
+- [x] (1, 2, 3) Given `<script>` in a decision, a question or an answer, then it shows as text. Given a POST without
       an `Origin`, then it is refused.
-- [ ] (2, 3) By hand, on a throwaway repo with the real Claude: ask twice, send two changes, and look at the PR.
-- [ ] (1, 2, 3) In a browser: every state of the mockup, by mouse and by keyboard only, at 1280 px and 375 px, dark
+- [ ] (2, 3) By hand, on a throwaway repo with the real Claude: ask twice, send two changes, and look at the PR. Done on
+      1 January 2027 in a repo without GitHub, so with a branch and not yet with a PR.
+- [x] (1, 2, 3) In a browser: every state of the mockup, by mouse and by keyboard only, at 1280 px and 375 px, dark
       and light.
 
 **Verify with:** `python3 tests/test_autopilot.py`, then the checks by hand.

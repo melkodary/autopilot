@@ -1,6 +1,7 @@
 """Going on in the session of a finished task, to make the changes the owner wants: whether that is still possible, its
 worktree if that is gone, and what the session is told.
 """
+import fcntl
 import json
 from pathlib import Path
 
@@ -61,8 +62,15 @@ def open_in(repo, branch):
 
 
 def bring_back(repo, task, session, branch):
-    """Makes the session's worktree again from its branch. Returns why it can't, or None."""
-    tree = tree_of(repo, task, session)
+    """Makes the session's worktree again from its branch, if it is gone. Returns why it can't, or None. A question and the
+    follow-up may both need it, so the second waits for the first."""
+    with (store.LOCAL / "worktrees.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        tree = tree_of(repo, task, session)
+        return None if tree.is_dir() else make_tree(repo, tree, branch)
+
+
+def make_tree(repo, tree, branch):
     shell.git(repo, "worktree", "unlock", str(tree))  # git keeps what is known of a locked one, also without its folder
     shell.git(repo, "worktree", "prune")
     there = shell.git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")[0] == 0

@@ -18,6 +18,7 @@ const those = (t, ...which) => t.decisions.map((d, i) => ({d, n: i + 1, ...markO
 const waits = q => q.a === undefined && !q.failed
 const answers = m => (m.thread || []).filter(q => q.a !== undefined)
 const talks = session => Object.values(marks?.[session] || {}).flatMap(m => m.thread || [])
+const everyone = () => Object.keys(marks || {}).flatMap(talks)
 const waiting = session => talks(session).some(waits)
 
 // The finished task: from the queue, or from a night when it is long gone there.
@@ -86,7 +87,7 @@ export function forgetRefused() {
 let busy = false
 
 // Returns whether it was done.
-async function decide(c, mark, want = '') {
+async function decide(c, mark, want = '', suggested = false) {
   if (busy) return false
   busy = true
   const before = markOf(c.session, c.n), at = here
@@ -100,7 +101,8 @@ async function decide(c, mark, want = '') {
     return false
   }
   c.editing = false
-  if (mark !== 'change' && before.mark === 'change' && before.want !== c.d.other_way && !c.field.value) c.field.value = c.back = before.want  // their own words aren't lost
+  const theirs = before.mark === 'change' && before.want !== c.d.other_way && !answers(before).some(q => q.change === before.want)
+  if ((mark !== 'change' || suggested) && theirs && !c.field.value) c.field.value = c.back = before.want  // their own words aren't lost
   marked(c.session, now)
   return true
 }
@@ -204,7 +206,7 @@ function waitsFor(c, t, q) {
     return {clock, line: el('li', {}, el('span', {className: 'waits'}, icon('spin', 'spin'), clock), el('p', {className: 'small soft'}, 'You can go on to the next card. The answer is marked at the side. ',
       q.place === undefined ? null : el('button', {className: 'link', id: `stop-${q.place}`, onclick: () => stopAsking(c, q.place)}, 'Stop')))}
   })()
-  const inFront = !q.began && talks(c.session).some(o => o.began && waits(o) && o !== q), from = q.began - q.at > 15 ? q.began : q.at  // it may have waited for another one
+  const inFront = !q.began && everyone().some(o => o.began && waits(o) && o !== q), from = q.began - q.at > 15 ? q.began : q.at  // it may have waited for another one
   const text = inFront ? 'Waits for the question before it' : `${first(t) ? 'Reading the session' : 'Answering'}, ${Math.max(0, Math.round(Date.now() / 1000 - from))} s`
   if (w.clock.textContent !== text) w.clock.textContent = text
   return w.line
@@ -223,7 +225,7 @@ function thread(c, m, t, locked) {
   if (c.sending && again === undefined) all.push(c.sending)
   const lines = all.map(q => [q.at * 1000, [you(q.q), waits(q) ? waitsFor(c, t, q) : q.failed ? el('li', {}, el('p', {className: 'red text'}, q.failed), locked || t.forgotten ? null : el('button', {className: 'link', id: `again-${q.place}`, onclick: () => question(c, q.place)}, 'Ask again'))
     : it(el('span', {className: 'text', dir: 'auto'}, q.a), q.change ? el('div', {className: 'way sug'}, el('span', {className: 'label'}, 'It suggests'), el('span', {className: 'text', dir: 'auto'}, q.change),
-      locked || m.mark === 'change' && m.want === q.change ? null : el('p', {className: 'row'}, el('button', {className: 'key', id: `suggested-${q.place}`, onclick: () => decide(c, 'change', q.change)}, 'Do what it suggests'))) : null)]])
+      locked || m.mark === 'change' && m.want === q.change ? null : el('p', {className: 'row'}, el('button', {className: 'key', id: `suggested-${q.place}`, onclick: () => decide(c, 'change', q.change, true)}, 'Do what it suggests'))) : null)]])
   if (c.d.tried) lines.push([Date.parse(c.d.tried.at) || 0, [you(c.d.tried.want), it(`Not changed. ${c.d.tried.why}`)]])
   return lines.sort((a, b) => a[0] - b[0]).flatMap(l => l[1])
 }
@@ -242,6 +244,7 @@ function talk(c, m, t, locked) {
   c.field.ariaLabel = asks ? 'Your question, or how you want it' : 'How you want it'
   put(c.note, c.unasked ? el('p', {className: 'small red', role: 'alert'}, c.unasked) : null)
   put(c.foot, locked ? null : t.forgotten ? soft('You can\u2019t ask about this any more. Claude Code deleted the session, as it does after 30 days unless you set another time. You can still say how you want it, and queue that as a new task.') : [
+    t.hindered?.kind !== 'branch' && answers(m).at(-1)?.blind ? soft('Its worktree and its branch are gone. The session still knows what it did, but can only look at the files in your checkout.') : null,
     t.hindered?.kind === 'branch' ? soft('Its branch is gone, here and on GitHub. The session still knows what it did, but can\u2019t look at the PR\u2019s files.') : null,
     first(t) && !waiting(c.session) && !c.sending ? soft(`The first question reads the whole session again${t.reading ? `, about $${t.reading.toFixed(2)} at API prices` : ''}. More within an hour cost a few cents.`) : null])
   return c.talk

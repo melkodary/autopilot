@@ -2,7 +2,7 @@
 
 They are kept in `local/decisions/<session>.json`, beside what the owner thinks of the decisions:
 {"asked": [{"number": the decision, "q": the question, "at": when, "began": when its answer was begun, then "a": the answer,
-"change": what it suggests, "answered": when, or "failed": why there is none, "seen": whether the owner saw the answer}],
+"change": what it suggests, "answered": when, or "failed": why there is none, "blind": whether it couldn't see the files, "seen": whether the owner saw the answer}],
 "copy": {"id": its session, "ready": whether it has answered, "runs": how many runs the real session had by then}}.
 
 Each question starts a process, which outlives the page. They take turns, and each answers all that is open in its session.
@@ -22,6 +22,7 @@ from pathlib import Path
 import brake
 import decisions
 import follow_up
+import github
 import history
 import pausing
 import shell
@@ -98,12 +99,22 @@ def saw(task, session, number):
 def threads(session):
     """{number: its questions, oldest first, each with its `place` in the file}, as the page shows them."""
     asked, found = decisions.whole(session).get("asked", []), {}
-    gone = any(decisions.is_open(q) for q in asked) and not alive(session)
-    if gone:  # it may have answered just before it ended
-        asked = decisions.whole(session).get("asked", [])
+    if any(decisions.is_open(q) for q in asked) and not alive(session):
+        asked = cut_off(session, asked)
     for place, q in enumerate(asked):
-        found.setdefault(str(q["number"]), []).append(q | {"place": place} | ({"failed": CUT_OFF} if gone and decisions.is_open(q) else {}))
+        found.setdefault(str(q["number"]), []).append(q | {"place": place})
     return found
+
+
+def cut_off(session, seen):
+    """What answered these is gone, so those still open get no answer. Its Claude may be left, which nobody watches any more."""
+    if copy := decisions.whole(session).get("copy"):
+        worker.stop_session(copy["id"])
+    with decisions.keeping(session) as kept:
+        for q, before in zip(kept["asked"], seen, strict=False):
+            if decisions.is_open(q) and q == before:  # else it was answered just before, or asked again since
+                q["failed"] = CUT_OFF
+        return kept["asked"]
 
 
 def full(config):
@@ -157,7 +168,10 @@ def answer(session):
         raise store.Refused("nothing was asked in that session")
     worker.end_on_signals()
     with holding(session), (decisions.FOLDER / ".asking").open("a") as turn:
-        fcntl.flock(turn, fcntl.LOCK_EX)
+        while not my_turn(turn):
+            if not any(decisions.is_open(q) for q in decisions.whole(session).get("asked", [])):
+                return {"answered": 0}  # all were stopped while they waited
+            time.sleep(LOOK)
         with decisions.keeping(session) as kept:
             for q in kept.get("asked", []):
                 if decisions.is_open(q) and "began" in q:  # by a process that is gone: this one has the turn
@@ -176,6 +190,25 @@ def answer(session):
                     now |= said
             count += 1
     return {"answered": count}
+
+
+def my_turn(turn):
+    try:
+        fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def files_of(repo, result, session):
+    """Where its files are: its worktree, made again if that is gone, or None."""
+    tree, branch, pr = follow_up.tree_of(repo, result["task"], session), result.get("branch"), result.get("pr")
+    if not tree.is_dir() and branch:
+        # Without a PR of its own on main, a result counts as given up once its branch is gone here. Asking must not change that.
+        here = shell.git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")[0] == 0
+        if here or pr and (not result.get("base") or (github.pr_view(repo, pr) or {}).get("state") == "open"):
+            follow_up.bring_back(repo, result["task"], session, branch)
+    return tree if tree.is_dir() else None
 
 
 def begin(session):
@@ -202,10 +235,9 @@ def answer_one(session, place, q):
     if not result:
         return {"failed": "This task has another report by now."}
     repo = Path(config["root"]) / result["repo"]
-    tree = follow_up.tree_of(repo, result["task"], session)
-    if not tree.is_dir() and result.get("branch"):
-        follow_up.bring_back(repo, result["task"], session, result["branch"])
-    there = tree.is_dir()
+    tree = files_of(repo, result, session)
+    if not still(session, place, q):
+        return None
     runs = sum(c["session"] == session for c in store.events("claim"))
     for _ in range(2):
         copy = decisions.whole(session).get("copy") or {}
@@ -217,14 +249,14 @@ def answer_one(session, place, q):
             copy = {"id": str(uuid.uuid4()), "ready": False, "runs": runs}
             store.append({"type": "copy", "task": result["task"], "session": session, "copy": copy["id"]})
             keep_copy(session, copy)
-        said, error = run(config, result, session, copy["id"], new, message(result, session, q, new, there), tree if there else repo,
+        said, error = run(config, result, session, copy["id"], new, message(result, session, q, new, tree), tree or repo,
                           lambda: still(session, place, q))
         if new or not error or not GONE.search(error):
             break
         keep_copy(session, None)  # only the copy is gone
     if said:
         keep_copy(session, copy | {"ready": True})
-        return {"a": said["answer"].strip(), "change": said["change"].strip(), "answered": time.time()}
+        return {"a": said["answer"].strip(), "change": said["change"].strip(), "answered": time.time()} | ({} if tree else {"blind": True})
     return error and {"failed": in_words(error)}
 
 
@@ -233,7 +265,7 @@ def keep_copy(session, copy):
         kept["copy"] = copy
 
 
-def message(result, session, q, new, there):
+def message(result, session, q, new, tree):
     """What the copy is told. A new one also gets what was said so far, by the one before it."""
     decided, asked = decisions.decided(result), decisions.whole(session).get("asked", [])
     lines = []
@@ -245,7 +277,7 @@ def message(result, session, q, new, there):
             for o in sorted(before, key=lambda o: o["at"]):
                 lines += ["", f"About decision {o['number']}, the owner asked: {o['q']}", f"The answer: {o['a']}", *([f"It suggested: {o['change']}"] if o["change"] else [])]
             lines += [""]
-    if not there:
+    if not tree:
         lines += ["Your worktree and its branch can't be opened any more. You are in the owner's own checkout, where the files may not be as you left them. "
                   "Say so if your answer depends on them.", ""]
     d = decided[q["number"] - 1]

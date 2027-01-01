@@ -1,4 +1,5 @@
 """Asking the session about a decision: a copy of it answers, which can only read."""
+import fcntl
 import json
 import os
 import shutil
@@ -8,7 +9,7 @@ import sys
 import time
 
 from base import PATHS
-from test_follow_up import Following, decision
+from test_follow_up import PR, Following, decision
 
 TOOLS = ["--tools", "Read,Grep,Glob"]
 
@@ -168,10 +169,10 @@ class Unanswered(Asking):
         left = (self.home / "answering").read_text()
         os.kill(asker, signal.SIGKILL)
         self.until(lambda: "cut off" in self.thread(1)[0].get("failed", ""), "a question that was cut off")
+        self.assertGone(left)  # nobody watches it any more
         (self.home / "reply").touch()
         self.assertIsNone(self.ask(2, "And this?"))
         self.answered(1)
-        self.assertGone(left)
         self.assertIn("cut off", self.thread(1)[0]["failed"])
         self.no_process()
         # Too long, and then it works.
@@ -184,6 +185,18 @@ class Unanswered(Asking):
         self.assertIsNone(self.ask(1, "", again=0))
         self.answered(2)
         self.assertEqual([(q["q"], q["a"]) for q in self.thread(1)], [("Why?", "To Why?")])
+
+    def test_one_that_waits_for_another_sessions_turn_ends_when_it_is_stopped(self):
+        with (self.home / "decisions/.asking").open("a") as turn:
+            fcntl.flock(turn, fcntl.LOCK_EX)
+            self.ask(1, "Why?")
+            time.sleep(.5)
+            self.assertNotIn("began", self.kept()["asked"][0])
+            began = time.time()
+            self.assertIsNone(self.send())
+            self.assertLess(time.time() - began, 10)  # it doesn't wait for that turn
+            self.no_process()
+        self.assertEqual((self.questions(), self.thread(1)[0]["failed"]), ([], "You stopped it."))
 
     def test_a_usage_limit_says_when_it_resets(self):
         self.mode("error:You've hit your session limit \u00b7 resets 3pm (Europe/Berlin)")
@@ -247,10 +260,22 @@ class Copies(Asking):
         self.answered(2)
         self.assertEqual(self.questions()[-1]["cwd"], str(self.root / "one"))
         self.assertIn("can't be opened", self.questions()[-1]["said"])
+        self.assertEqual([q.get("blind") for q in self.thread(1)], [None, True])
         self.assertEqual(self.ui("data.queue()['needs'][0]['hindered']['kind']"), "branch")
 
+    def test_asking_does_not_bring_back_a_branch_that_was_given_up(self):
+        """Without a PR, a result is closed once its branch is removed here, whatever GitHub still has."""
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text().replace(PR, ""))
+        self.prs({})
+        self.git("one", "worktree", "remove", "--force", str(self.tree))
+        self.git("one", "branch", "-D", self.branch)
+        self.ask(1, "Why?")
+        self.answered(1)
+        self.assertEqual((self.git("one", "branch", "--list", self.branch), self.tree.is_dir()), ("", False))
+
     def test_a_merged_one_can_still_be_asked(self):
-        self.prs({"https://github.com/o/one/pull/1": [self.branch, "MERGED"]})
+        self.prs({PR: [self.branch, "MERGED"]})
         self.ui("[data.check('t'), None][1]")
         self.assertFalse(self.ui("data.queue()['recent'][0]['forgotten']"))
         self.assertIsNone(self.ask(1, "Why?"))
