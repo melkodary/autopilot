@@ -7,12 +7,15 @@ nine in ten sessions stayed under $9 in any ten minutes, and $20 would have stop
 
 `autopilot.py work` looks at its own worker, and `watch` at every other session on this Mac. A worker is
 killed. The owner's own session gets a file in `STOPPED`, which agents/stopped.py sees at its next step.
+The page shows how close each session is (page/climbs.py), with a `Meter` of its own.
 """
 import json
+import math
 import os
 import shlex
 import sys
 import time
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
@@ -51,11 +54,17 @@ def session_of(path):
     return inside[1] if len(inside) > 2 else path.stem
 
 
+def transcripts():
+    """Every session's and every subagent's."""
+    return (Path(folder, file) for folder, _, files in os.walk(owner.TRANSCRIPTS) for file in files if file.endswith(".jsonl"))
+
+
 class Meter:
     """Adds up what sessions used lately. Reads only what is new in a transcript, and nothing that was said."""
 
-    def __init__(self):
-        self.reader, self.requests = transcript.Reader(), {}  # {request: (when, cost, session, path)}
+    def __init__(self, window=WINDOW):
+        """It keeps what was used in the last `window` seconds. The brake itself never looks further back than WINDOW."""
+        self.window, self.reader, self.requests = window, transcript.Reader(), {}  # {request: (when, cost, session, path)}
 
     def read(self, path, since):
         def begin(size):  # new here: only its end can be from lately
@@ -91,7 +100,7 @@ class Meter:
         return time.time()
 
     def look(self, paths):
-        since, lately = time.time() - WINDOW, []
+        since, lately = time.time() - self.window, []
         for path in paths:
             try:
                 stat = path.stat()
@@ -106,10 +115,14 @@ class Meter:
                 pass
         self.requests = {i: r for i, r in self.requests.items() if r[0] >= since}
 
-    def used(self, session, since=0):
-        """(dollars, how many subagents) of the last ten minutes, or since then."""
-        mine = [r for r in self.requests.values() if r[2] == session and r[0] >= since]
+    def used(self, session, since=0, until=math.inf):
+        """(dollars, how many subagents) of all that it keeps, or from `since` to `until`."""
+        mine = [r for r in self.requests.values() if r[2] == session and since <= r[0] <= until]
         return sum(r[1] for r in mine), len({r[3] for r in mine if r[3].stem != session})
+
+    def helped(self, session, since=0, until=math.inf):
+        """The dollars of those that its subagents used."""
+        return sum(r[1] for r in self.requests.values() if r[2] == session and since <= r[0] <= until and r[3].stem != session)
 
 
 def limit(config):
@@ -118,9 +131,15 @@ def limit(config):
     return said if type(said) in (int, float) and said > 0 else LIMIT
 
 
+def exact(dollars):
+    """Without what adding up leaves behind, such as 11.999999999999998."""
+    return round(dollars, 6)
+
+
 def spending(dollars, agents):
+    """Rounded down: "$20 of $20" must not be said of a session that goes on."""
     helped = f", with {agents} subagent{'s' * (agents != 1)}" if agents else ""
-    return f"it used ${dollars:.0f} of tokens at API prices within 10 minutes{helped}"
+    return f"it used ${math.floor(exact(dollars))} of tokens at API prices within 10 minutes{helped}"
 
 
 class Worker:
@@ -152,10 +171,10 @@ class Others:
 
     def look(self):
         most = limit(store.load_config())
-        self.meter.look(Path(folder, file) for folder, _, files in os.walk(owner.TRANSCRIPTS) for file in files if file.endswith(".jsonl"))
+        self.meter.look(transcripts())
         for old in stopped():
             if old["at"] < time.time() - KEPT:
-                let_go(old["session"])
+                let_go(old["session"], forgotten=True)
         already = {s["session"]: s["at"] for s in stopped()}  # before `since`, or one let go right now would be stopped again
         since = self.since()
         for session in {r[2] for r in self.meter.requests.values()}:
@@ -163,19 +182,22 @@ class Others:
             dollars, agents = self.meter.used(session, start)
             if dollars < most:
                 continue
-            why = spending(dollars, agents)
+            why, title = spending(dollars, agents), self.title(session)
+            kept = {"dollars": exact(dollars), "agents": agents, "helped": exact(self.meter.helped(session, start))}
             if session in already:
-                self.warn(session, f"Still going: {self.title(session)}", f"Autopilot stopped it, but {why} since. End it yourself")
+                self.warn(session, "goes on", title, f"Still going: {title}", f"Autopilot stopped it, but {why} since. End it yourself", kept)
             elif connected():
-                stop(session, self.title(session), why)
-                self.notify(f"Stopped: {self.title(session)}", f"{say.upper(why)}. To let it go on, open {store.PAGE}")
+                moment = stop(session, title, why, **kept)
+                self.notify(f"Stopped: {title}", f"{say.upper(why)}. To let it go on, open {store.PAGE}")
+                note("brake", session, title, what="stopped", moment=moment, **kept)
             else:
-                self.warn(session, f"Using a lot: {self.title(session)}", f"{say.upper(why)}. Autopilot can't stop it, because its hook isn't switched on")
+                self.warn(session, "uses a lot", title, f"Using a lot: {title}", f"{say.upper(why)}. Autopilot can't stop it, because its hook isn't switched on", kept)
 
-    def warn(self, session, title, text):
+    def warn(self, session, what, title, head, text, kept):
         if time.time() - self.warned.get(session, 0) > WINDOW:
             self.warned[session] = time.time()
-            self.notify(title, text)
+            self.notify(head, text)
+            note("brake", session, title, what=what, **kept)
 
     @staticmethod
     def since():
@@ -194,14 +216,36 @@ class Others:
     @staticmethod
     def title(session):
         """What the owner calls it, or else its folder."""
-        title = folder = None
+        return Titles().of(session)
+
+
+class Titles:
+    """What the owner calls each session, or else its folder. Remembers that, and then reads only what is new: a transcript can have
+    hundreds of megabytes."""
+
+    def __init__(self):
+        self.known = {}  # {session: (its file, how far that was read, title, folder)}
+
+    def of(self, session):
+        path, at, title, folder = self.known.get(session) or (None, 0, None, None)
         try:
-            with next(owner.TRANSCRIPTS.glob(f"*/{session}.jsonl")).open("rb") as f:
-                for line in f:
-                    if b'"custom-title"' in line or b'"cwd"' in line and not folder:
-                        entry = json.loads(line)
-                        title, folder = entry.get("customTitle") or title, folder or os.path.basename(entry.get("cwd") or "")
-        except (OSError, StopIteration, ValueError, AttributeError):
+            if not path or not path.exists() or path.stat().st_size < at:
+                path, at, title, folder = transcript.of(session), 0, None, None
+            if path:
+                with path.open("rb") as f:
+                    f.seek(at)
+                    for line in f:
+                        if not line.endswith(b"\n"):
+                            break  # it is still being written
+                        at += len(line)
+                        if b'"custom-title"' in line or b'"cwd"' in line and not folder:
+                            try:
+                                entry = json.loads(line)
+                                title, folder = entry.get("customTitle") or title, folder or os.path.basename(entry.get("cwd") or "")
+                            except (ValueError, AttributeError, TypeError):
+                                pass
+                self.known[session] = path, at, title, folder
+        except OSError:
             pass
         return title or (f"A session in {folder}" if folder else "A session")
 
@@ -219,11 +263,23 @@ def keep_looking(notify):
 
 # What is stopped
 
-def stop(session, title, why):
+def note(type, session, title, **more):
+    """A line in the ledger for the page. `moment` in it is exact, as the ledger's own times are whole seconds. Not being able to write
+    it, such as on a full disk, must not hold up the brake."""
+    try:
+        store.append({"type": type, "session": session, "title": title, **more})
+    except Exception as err:
+        print(f"can't write down what the brake did: {err!r}", file=sys.stderr, flush=True)
+
+
+def stop(session, title, why, **kept):
+    """`kept` is what the page shows of it, as numbers. Returns when that was."""
+    at = time.time()
     STOPPED.mkdir(exist_ok=True)
-    store.write_whole(STOPPED / session, json.dumps({"session": session, "title": title, "used": why, "at": time.time(), "why":
+    store.write_whole(STOPPED / session, json.dumps({"session": session, "title": title, "used": why, **kept, "at": at, "why":
                                  f"Autopilot stopped this session, because {why}. Only the owner can let it go on: with \"Let it go on\" at "
                                  f"{store.PAGE}, or `python3 {shlex.quote(str(store.ROOT / 'autopilot.py'))} let-go`."}))
+    return at
 
 
 def stopped():
@@ -236,18 +292,47 @@ def stopped():
     return sorted(found, key=lambda s: s["at"])
 
 
-def let_go(session=None):
-    """Lets one go on, or all of them. Its ten minutes begin anew."""
-    gone = [s for s in stopped() if session in (None, s["session"])]
+def let_go(session=None, forgotten=False):
+    """Lets one go on, or all of them. Its ten minutes begin anew. `forgotten` is when nobody did, for a week."""
+    gone, moments = [s for s in stopped() if session in (None, s["session"])], {}
     for s in gone:
         ALLOWED.mkdir(exist_ok=True)
         (ALLOWED / s["session"]).touch()
         (STOPPED / s["session"]).unlink(missing_ok=True)
+        moments[s["session"]] = time.time()
     try:
         STOPPED.rmdir()  # while it is there, every step of every session starts the hook's script
     except OSError:
         pass  # another one is still stopped
+    for s in gone:  # only now: nothing may keep one of them waiting
+        note("let_go", s["session"], s["title"], forgotten=forgotten, moment=moments[s["session"]])
     return [s["title"] for s in gone]
+
+
+def starts():
+    """{session: every moment from which what it uses counts anew}, for the page. Others.since() is what the brake goes by, and leaves out a
+    running worker. There it is when changes were sent to it, when its run ended, when it was stopped, and when it was let go on."""
+    found, ended = defaultdict(set), {}
+    for r in history.runs():
+        session = r.claim["session"]
+        if r.resumed:  # its own brake counts from before the pause, so the end of that run is no start any more
+            found[session].discard(ended.get(session))
+        elif r.claim.get("round"):
+            found[session].add(datetime.fromisoformat(r.claim["at"]).timestamp())
+        if r.result:
+            ended[session] = datetime.fromisoformat(r.result["at"]).timestamp() + 1
+            found[session].add(ended[session])
+    for e in store.events():
+        if e["type"] in ("brake", "let_go") and "moment" in e:
+            found[e["session"]].add(e["moment"])
+    for s in stopped():  # also one whose line couldn't be written
+        found[s["session"]].add(s["at"])
+    for file in ALLOWED.glob("*"):
+        try:
+            found[file.name].add(file.stat().st_mtime)
+        except OSError:
+            pass  # `watch` removed it just now: it is old
+    return found
 
 
 # The hook in the owner's own settings

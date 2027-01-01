@@ -3,8 +3,8 @@
 **Status:** draft of 1 January 2027, not approved and not built. Open the [mockup](mockups/2027-01-01-brake.html) in a
 browser and choose "Statistics" in the yellow bar. All sessions in it are invented. Where the two differ, this spec is right.
 
-[The brake, live on the page](2027-01-01-brake-design.md) has to be merged first. Its [words](2027-01-01-brake-design.md#words)
-hold here too, and it writes down the stops that this one shows.
+[The brake, live on the page](https://github.com/melkodary/autopilot/blob/25e1787c8f606eede28eedaaab0331f3ed29dabd/docs/specs/2027-01-01-brake-design.md) is built, and its spec deleted. Its [words](https://github.com/melkodary/autopilot/blob/25e1787c8f606eede28eedaaab0331f3ed29dabd/docs/specs/2027-01-01-brake-design.md#words)
+hold here too, and it writes down the stops that this one shows. `brake.starts()` is the function for the starts.
 
 The live part says how close a session is now. This says how often that happens: which sessions the brake stopped, and how
 close the others came. So the owner can tell whether the limit is right.
@@ -19,7 +19,7 @@ close the others came. So the owner can tell whether the limit is right.
 To queue it, once this is approved and on `main`, for `python3 autopilot.py`:
 
 ```
-add --repo autopilot --id autopilot-brake-history --type build --source docs/specs/2027-01-01-brake-history-design.md --model sonnet --effort medium --task "Build it" --after autopilot-brake-live
+add --repo autopilot --id autopilot-brake-history --type build --source docs/specs/2027-01-01-brake-history-design.md --model sonnet --effort medium --task "Build it"
 ```
 
 ## Assumed, for you to check

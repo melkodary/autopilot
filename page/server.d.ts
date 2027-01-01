@@ -98,6 +98,15 @@ export interface Ideas { ideas: Idea[], reading: boolean, approved: string, repo
 export interface OpenSession { id: string, state: string, since: number | null, repo: string, name: string, folder: string, task: string | null }
 export interface Sessions { at: number | null, sessions: OpenSession[], others: number, unread: number, failed: string | null, watching: boolean }
 
+// How close each session is to the brake, the stopped ones first and then those that used the most. Dollars aren't rounded: the page rounds them down.
+export interface Braking {
+  session: string, name: string, task: string | null  // `task` is null for one of the owner's own
+  used: number | null, agents: number | null, helped: number | null  // of its last 10 minutes, or as it was stopped. null if that wasn't kept
+  stopped: number | null, lately: boolean  // when it was stopped, if it still is. `lately` is whether the panels list it: the rest is only for the graph
+  points?: [number, number | null][], stops?: [number, number][]  // only for the Brake screen: [when, dollars], null while it was stopped
+}
+export interface Brake { at: number, limit: number, close: number, watching: boolean, hook: boolean, sessions: Braking[] }
+
 // What a worker does now.
 interface Doing { line: string, code: string, more: number, from: number, unsure: boolean }
 type How = 'cut' | 'held' | 'running' | 'passed' | 'failed'

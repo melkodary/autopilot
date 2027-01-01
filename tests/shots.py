@@ -8,6 +8,8 @@
                                                           the page's own questions are answered with yes
   python3 tests/shots.py --file docs/specs/mockups/x.html a file instead of the page, such as a mockup
   python3 tests/shots.py --merged '#queue'                on other tasks: research and specs that were merged, and one to review
+  python3 tests/shots.py --brake stopped '#' '#brake'      with sessions that used something: none close to the brake (quiet), one close, one
+                                                          stopped, one over it with the hook off, or while autopilot isn't running
   python3 tests/shots.py --stay                           no screenshots: only serve the page, to click around in it
 
 Each screen is taken whole, in dark and light, and as on a tablet and a phone. --look takes only some of these. It also says what went
@@ -34,8 +36,16 @@ from pathlib import Path
 
 from base import Base, PATHS
 
-SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#session/one-dark", "#session/two-search", "#session/two-search/2", "#decisions/one-dark/1", "#ideas", "#nights", "#sessions", "#room", "#settings", "#add")
+SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#session/one-dark", "#session/two-search", "#session/two-search/2", "#decisions/one-dark/1", "#ideas", "#nights", "#sessions", "#room", "#brake", "#settings", "#add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
+# For each state of the brake, what sessions used: {who: [(minutes ago, dollars, by how many subagents)]}. The task is two-search.
+BRAKES = {"quiet": {"task": [(22, 1, 0), (4, 2, 0), (2, 1.1, 2)], "Checkout ideas": [(47, 2, 0), (6, 1.4, 0)]},
+          "close": {"task": [(19, 3, 0), (14, 1.2, 1), (9, 2.3, 0), (8, 1.1, 0), (6, 5.5, 4), (2, 7.5, 9)], "Checkout ideas": [(50, 6, 2), (33, 2, 0), (3, 4.2, 0)], "": [(25, .8, 0), (4, 1.1, 0)],
+                    **{name: [(5 + n, .6 + n / 9, 0)] for n, name in enumerate(("Fix the footer", "A name that is far too long to fit beside anything else on a phone <img src=x onerror=alert(1)>", "Rename the fields",
+                                                                                "Look into the slow tests", "Sort the imports"))}}}
+BRAKES["stopped"] = {"task": BRAKES["quiet"]["task"], "Checkout ideas": [(58, 2, 0), (44, 3.4, 0), (22, 4, 1), (18, 7, 6), (14, 6, 8), (13, 4.3, 14)]}
+BRAKES["hook-off"] = {"task": BRAKES["quiet"]["task"], "Checkout ideas": [(40, 4, 0), (9, 3.2, 0), (6, 6, 8), (3, 8, 11)]}
+BRAKES["not-running"] = {"task": BRAKES["close"]["task"], "Checkout ideas": [(3, 15, 2)]}
 QUIET, PATIENCE = 0.4, 20  # seconds without a request until a screen counts as loaded, and until it is given up
 # Chrome gets its commands through 3 and sends its answers through 4.
 PIPED = "import os, sys; os.dup2(int(sys.argv[1]), 3); os.dup2(int(sys.argv[2]), 4); os.execv(sys.argv[3], sys.argv[3:])"
@@ -51,6 +61,7 @@ MOCKUP = """<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 
 class Demo(Base):
     """A queue with a task in most of the states there are."""
+    brake = None  # one of BRAKES, or sessions used nothing
 
     def runTest(self):
         pass
@@ -103,6 +114,8 @@ class Demo(Base):
         self.wait_for("working")
         self.remember()
         self.open_sessions()
+        if self.brake:
+            self.spend()
 
     def address(self, screen):
         """A session is asked for by its task, as its ID is another one each time."""
@@ -160,6 +173,40 @@ class Demo(Base):
         for n, (role, model, tool, path) in enumerate((("Builder", "sonnet", "Edit", "src/search/sync.ts"), ("Tester", "haiku", "Read", "src/search/cache.test.ts")), 2):
             write(f"{running}/subagents/agent-{n}.meta.json", {"description": role, "model": model, "toolUseId": str(n)})
             write(f"{running}/subagents/agent-{n}.jsonl", step(0, "a", tool, file_path=path))
+
+    def spend(self):
+        """Has sessions use what this state of the brake says."""
+        folder, running = self.dir / "transcripts" / "a-project", self.ledger("claim")[-1]["session"]
+
+        def write(file, line):
+            (folder / file).parent.mkdir(parents=True, exist_ok=True)
+            with (folder / file).open("a") as f:
+                f.write(json.dumps(line) + "\n")
+
+        def request(file, ago, dollars):  # Fable 5.2 costs $40 per million tokens written
+            at = datetime.now(timezone.utc) - timedelta(minutes=ago)
+            write(file, {"type": "assistant", "timestamp": at.isoformat(), "message": {"id": os.urandom(4).hex(), "model": "claude-fable-5-2", "content": [], "usage": {"output_tokens": round(dollars * 25000)}}})
+        for n, (who, used) in enumerate(BRAKES[self.brake].items()):
+            session = running if who == "task" else f"{n}d3a75c8-d9cd-43fe-a95a-57d2037a2510"
+            if who != "task":
+                write(f"{session}.jsonl", {"type": "user", "cwd": "/a/blog"})
+                if who:
+                    write(f"{session}.jsonl", {"type": "custom-title", "customTitle": who})
+            for ago, dollars, agents in used:
+                for a in range(agents):
+                    request(f"{session}/subagents/agent-u{a}.jsonl", ago, dollars * .8 / agents)
+                request(f"{session}.jsonl", ago, dollars * (.2 if agents else 1))
+        code = f"import sys; sys.path[:0] = {PATHS}; import time, brake; "
+        if self.brake != "hook-off":
+            code += "brake.connect(True); "
+        if self.brake == "stopped":
+            code += ("s = '1d3a75c8-d9cd-43fe-a95a-57d2037a2510'; kept = {'dollars': 21.3, 'agents': 14, 'helped': 17.04}; time.time = lambda now=time.time(): now - 12.9 * 60; "
+                     "at = brake.stop(s, 'Checkout ideas', brake.spending(21.3, 14), **kept); brake.note('brake', s, 'Checkout ideas', what='stopped', moment=at, **kept)")
+        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        if self.brake != "not-running":  # as `watch` does while it runs
+            lock = (self.home / "watch.lock").open("a")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.addCleanup(lock.close)
 
     def long_session(self, line, step, result):
         """More steps than are drawn at first."""
@@ -377,6 +424,7 @@ def main():
     p.add_argument("--look", action="append", choices=LOOKS, help="only this one. Can be given more than once")
     p.add_argument("--to", type=Path, help="the folder for the screenshots. Left out, a new temporary one")
     p.add_argument("--merged", action="store_true", help="on a queue with merged research and specs")
+    p.add_argument("--brake", choices=BRAKES, help="how close sessions are to the brake")
     p.add_argument("--stay", action="store_true", help="only serve the page, until this is stopped")
     a = p.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that it cleans up
@@ -384,6 +432,7 @@ def main():
     if not program and not a.stay:
         sys.exit("No browser found. Set AUTOPILOT_BROWSER to the program of Chrome or one like it.")
     demo, bad = (Merged if a.merged else Demo)(), False
+    demo.brake = a.brake
     try:
         if a.file:
             url = a.file.resolve(strict=True).as_uri()

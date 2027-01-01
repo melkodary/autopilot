@@ -235,5 +235,5 @@ The form of `job`, where the tests go, and how `claude.py` is ordered. Also name
 
 ## Needs
 
-Nothing new. The drafts on [the brake on the page](2027-01-01-brake-design.md) and [statistics](2027-01-01-statistics-design.md) read the same files and prices.
+Nothing new. [The brake on the page](https://github.com/melkodary/autopilot/blob/25e1787c8f606eede28eedaaab0331f3ed29dabd/docs/specs/2027-01-01-brake-design.md), which is built, and the draft on [statistics](2027-01-01-statistics-design.md) read the same files and prices.
 None has to come first, but whichever is built later has to follow the other.

@@ -154,6 +154,17 @@ it are not stopped, also not several tasks that run at once. It looks every 15 s
   "Let it go on" on the page or run `python3 autopilot.py let-go`, then tell the session to continue. One that you leave is
   forgotten after a week.
 
+The page shows how close each session is. The limit is a setting, and a worker that runs already keeps the one it started with.
+
+- **"Brake" at the side** is one line until a session is at 60% of the limit. Then it has the two that used the most, and any that was stopped.
+  "Room to run" lists each session that used something in the last 10 minutes, and a running task that is close says so on its screen.
+- **The Brake screen** has a line for each session of the last hour: what it used in the 10 minutes before each moment. So a line falls by
+  itself 10 minutes after the use. A red cross is where one was stopped.
+- **What counts begins anew** when changes are sent to a task, when its run ended, and when your session was stopped or let go on. A paused task that
+  goes on counts from its beginning.
+- **While autopilot isn't running**, your own sessions aren't shown, because nothing would stop them. One that is stopped already still is.
+- Dollars are rounded down.
+
 ## When something goes wrong
 
 - **A task fails twice**: it waits for you. `attempts` in `local/config.json` sets how often it may try. Hitting
@@ -287,7 +298,7 @@ Claude Code keeps only for how long.
 - Besides `/queue`, three [skills](../skills) work in any repo: `write-spec` for a spec that says who should build and review it, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
+- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, each time you send changes or conflicts to a session, or take them back, and each time your own session was stopped or reported for using too much too fast, or let go on.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
 - The [open sessions](#sessions) in your repos are in `local/sessions.json`, with their names and folders. Of others only the number is there.
@@ -314,5 +325,5 @@ Claude Code keeps only for how long.
 
 In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for what it cost), `queued.py` (the queue and
-its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR) and `session.py` (what a worker does now, with `hide.py` for what must not show). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
+its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR) and `session.py` (what a worker does now, with `hide.py` for what must not show) and `climbs.py` (how close each session is to the brake). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
 the browser.

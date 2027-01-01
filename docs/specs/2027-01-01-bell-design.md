@@ -32,8 +32,8 @@ Riskiest first. The last column says what changes if you disagree.
 | A task hit a usage limit, was stopped or paused | Yes. `by_owner` says that you paused it | Nothing |
 | A follow-up or a group ended | Yes, a `result` with `round` or `group` | Nothing |
 | Autopilot stopped itself | Not as a line, but it follows from the results: `history.stopped_itself()` is true from one line on, and false again from a later one | The same rule, asked after each line instead of only for now |
-| One of your own sessions was stopped for using too much too fast | **No.** Only a file in `local/stopped/`, which goes when you let it go on, or after a week | A new line in the ledger |
-| A session uses a lot and can't be stopped, or goes on after it was | **No.** Only the Mac's notification | The same new line |
+| One of your own sessions was stopped for using too much too fast | Yes, a `brake` line | Nothing |
+| A session uses a lot and can't be stopped, or goes on after it was | Yes, the same kind of line | Nothing |
 | What you have seen | **No** | A new file, `local/bell.json` |
 
 **The mark must not be a line in the ledger.** `watch` looks at the whole queue again, and asks GitHub,
@@ -106,8 +106,8 @@ the same one.
   night after the update counts, also if you don't open the page before it.
 - If the ledger is shorter than the number, because you put back an old copy, the number becomes the ledger's
   length. A number that a tab sends is never taken as more than that either.
-- **A new line in the ledger**, written by `watch` each time it notifies you of a session: type `brake`, the
-  session, its title, whether it was stopped, goes on or uses a lot, and what it used. The brake and
+- **A line in the ledger**, which is there already, written by `watch` each time it notifies you of a session: type `brake`, the
+  session, its title, in `what` whether it was "stopped", "goes on" or "uses a lot", and what it used. The brake and
   the notification come first. A line that can't be written is only logged, and the other sessions are still
   looked at.
 - A session that was stopped before this is built gets no row. Its notice still shows.
@@ -167,7 +167,7 @@ of that script needs a `bell.json` with a low number, or nothing in it is new. T
 
 Exact wording and sizes, the names in the new file and line, whether the list is a native `popover` or the
 page's own, and how the answer is kept between two looks at the same ledger. `docs/how-it-works.md` gets a
-line on the bell, one on `local/bell.json`, and the new line in its list of what the history holds.
+line on the bell, and one on `local/bell.json`.
 
 ## Needs
 
