@@ -2,7 +2,7 @@
 import {nightAt} from './address.js'
 import {nights, trouble} from './data.js'
 import {HOW_TO_ADD, chip, clock, count, el, head, icon, label, length, link, panel, reading, several, title, wrong} from './dom.js'
-import {details, ends, part, point, prLink, report, reported, runFacts, runPanels} from './report.js'
+import {details, ends, part, point, prLink, report, reported, runFacts, runPanels, sessionPanel} from './report.js'
 import {roomPanel} from './room.js'
 import {mockupButton} from './mockups.js'
 import {isLit, shape, summary} from './shape.js'
@@ -39,7 +39,7 @@ export function nightScreen(id) {
 export function ranScreen(id, n) {
   const {night, other} = chosen(id)
   if (other) return other
-  const at = /^[1-9]\d*$/.test(n) ? n - 1 : -1, t = night.tasks[at], up = [night.label, nightAt(night)], side = [runPanels(night.tasks[at]), night.tasks.length ? ranList(night, at) : null]
+  const at = /^[1-9]\d*$/.test(n) ? n - 1 : -1, t = night.tasks[at], up = [night.label, nightAt(night)], side = [runPanels(night.tasks[at]), sessionPanel(night.tasks.slice(at < 0 ? night.tasks.length : at, at + 1)), night.tasks.length ? ranList(night, at) : null]
   if (!t) return {trail: [up, ['Not found']], side, main: wrong(`That night has no task ${n}.`)}
   return {trail: [up, [`Task ${n} of ${night.tasks.length}`]], side, lines: {all: night.tasks.map((_, i) => nightAt(night, i + 1)), at}, main: [
     panel('lead stack', el('div', {className: 'row'}, chip(t.status), tag(t.type), el('span', {className: 'mono soft'}, `${t.repo} \u00b7 ${clock(t.from)} to ${ends(t)} \u00b7 ${length(t.to - t.from)}${t.by_hand ? ' \u00b7 started by hand' : ''}`)),

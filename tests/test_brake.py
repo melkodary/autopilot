@@ -69,8 +69,8 @@ class Braking(Watching):
             f.write((json.dumps({"type": "user", "timestamp": "2026-01-01T00:00:00Z", "x": "y" * 1000}) + "\n") * 3000)
         self.spend("p/s.jsonl", 2)
         self.spend("p/s.jsonl", 1, more="{}\n" * 700_000)  # nothing in the last part says when it was
-        said = self.python("p = brake.owner.TRANSCRIPTS / 'p/s.jsonl'; m = brake.Meter(); m.look([p]); a = m.used('s'); n = m.read_to[p]; "
-                           "f = p.open('a'); f.write('{\"type\": '); f.flush(); m.look([p]); print(a, m.used('s'), n == m.read_to[p])")
+        said = self.python("p = brake.owner.TRANSCRIPTS / 'p/s.jsonl'; m = brake.Meter(); m.look([p]); a = m.used('s'); n = m.reader.read_to[p]; "
+                           "f = p.open('a'); f.write('{\"type\": '); f.flush(); m.look([p]); print(a, m.used('s'), n == m.reader.read_to[p])")
         self.assertEqual(said, "(3.0, 0) (3.0, 0) True")
 
     def test_models_differ_and_an_unknown_one_counts_as_the_dearest(self):

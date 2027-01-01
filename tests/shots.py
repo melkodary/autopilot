@@ -92,6 +92,36 @@ class Demo(Base):
         self.addCleanup(worker.communicate)
         self.addCleanup((self.home / "finish").touch)
         self.wait_for("working")
+        self.remember()
+
+    def remember(self):
+        """What Claude Code keeps of the sessions. The running one waits for its tests, with two subagents at work."""
+        folder, now = self.dir / "transcripts" / "a-project", time.time()
+        folder.mkdir(parents=True)
+
+        def write(file, *lines):
+            (folder / file).parent.mkdir(parents=True, exist_ok=True)
+            (folder / file).write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+        def line(ago, kind, *content, **more):
+            return {"type": kind, "timestamp": datetime.fromtimestamp(now - ago, timezone.utc).isoformat(), "message": {"content": list(content)}, **more}
+
+        def step(ago, id, tool, **asked):
+            return line(ago, "assistant", {"type": "tool_use", "id": id, "name": tool, "input": asked})
+
+        def result(ago, id, failed=False, **more):
+            return line(ago, "user", {"type": "tool_result", "tool_use_id": id, "content": "x", "is_error": failed}, toolUseResult=more)
+        sessions = [c["session"] for c in self.ledger("claim")]
+        for session in sessions[:-1]:
+            write(f"{session}.jsonl", line(0, "user", {"type": "text", "text": "x"}))
+        running = sessions[-1]
+        write(f"{running}.jsonl", line(0, "user", {"type": "text", "text": "x"}), step(0, "1", "Read", file_path="src/search/store.ts"), result(0, "1"),
+              *(part for n, role in ((2, "Builder"), (3, "Tester")) for part in (step(0, str(n), "Agent", description=role), result(0, str(n), isAsync=True))),
+              step(0, "4", "Edit", file_path="src/search/menu.ts"), result(0, "4"), step(0, "5", "Bash", command="npx tsc --noEmit"), result(0, "5", failed=True),
+              step(0, "6", "Bash", command="cd /tmp && SEARCH_TOKEN=made-up npm test -- --run src/search"))
+        for n, (role, model, tool, path) in enumerate((("Builder", "sonnet", "Edit", "src/search/sync.ts"), ("Tester", "haiku", "Read", "src/search/cache.test.ts")), 2):
+            write(f"{running}/subagents/agent-{n}.meta.json", {"description": role, "model": model, "toolUseId": str(n)})
+            write(f"{running}/subagents/agent-{n}.jsonl", step(0, "a", tool, file_path=path))
 
     def report(self, **said):
         (self.home / "report.json").write_text(json.dumps(said))

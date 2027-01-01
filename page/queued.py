@@ -7,6 +7,7 @@ import groups
 import history
 import look
 import say
+import session
 import store
 import taskfile
 import tasks
@@ -65,7 +66,7 @@ def read_queue():
         t = next((t for t in queued if t["id"] == claim["task"]), None)
         asked = store.asked(claim["session"]).exists()
         called_it = called_task(t) if t else title(claim)
-        return {"id": claim["task"], "session": claim["session"], **basics(claim["task"], claim["repo"], t and t.get("round"), called_it), "of": called_it,
+        return {"id": claim["task"], **session.about(config, claim, True), **basics(claim["task"], claim["repo"], t and t.get("round"), called_it), "of": called_it,
                 "type": t.get("type", "") if t else claim.get("task_type", ""),  # the file's, or the claim's if the file is gone
                 **(about(config, t) | of_group(t) if t else {}), "from": ms(when(claim)),
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}

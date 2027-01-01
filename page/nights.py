@@ -9,6 +9,7 @@ import say
 import store
 from common import PARTS, basics, group_sections, led, ms, sections, title, when
 from spent import spent
+import session
 
 NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
@@ -77,7 +78,7 @@ def nights():
                 "reported": bool(r.get("report")), "pr": r.get("pr"), "by_hand": c["run"].endswith(store.BY_HAND),
                 "lead": led(r) if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
-                "branch": r.get("branch") or c["branch"],
+                "branch": r.get("branch") or c["branch"], **session.about(config, c, status == "running"),
                 "cards": (of := decisions.cards_of(shown) if shown else None), "forgotten": bool(of) and not follow_up.remembered(of),
                 # Its `changes` are what it reported, not how many were sent. Each task of a group has its own.
                 **{k: report[k] for k in (*PARTS, "question")}, **({"changes": []} if grouped else {}),

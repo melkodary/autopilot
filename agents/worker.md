@@ -26,6 +26,9 @@ Two rules always hold, whatever the spec, the split, a group or a later message 
 Give each agent the goal and the context it needs, and have it report what was unclear and what it chose. You settle that, and
 it goes in your decisions. Its report is a claim: check the result, and say what wasn't checked.
 
+**Give every command a short description**, such as "Running the tests", and tell your agents to do so too. The owner sees
+it while you work.
+
 The task is at the end, with its sources: files in the repo or links. The result is what your type of task
 says below: what the task asks for and nothing more. How you get there is up to you, within the repo's own guide
 and conventions. If earlier attempts are named, build on what is sound in them.

@@ -1,0 +1,353 @@
+"""What a worker does now, read from what Claude Code keeps of its session: the step it is at, the subagents at work and its last steps.
+
+It reads a session once, then only what is new, and forgets it when nobody has asked for ten minutes. It keeps no copy of it. A
+line of a kind it doesn't know is passed over, as Claude Code may change what it keeps. All words go through `hide` before they are cut.
+"""
+import json
+import re
+import shlex
+import threading
+from datetime import datetime
+from pathlib import Path
+
+import brake
+import store
+import transcript
+from hide import hide
+from spent import model_name
+
+LONGEST = 100  # characters of a line
+LAST = 5  # steps that show
+FORGET = 600  # seconds
+KEPT = 30  # days until Claude Code deletes a session, unless the owner set another time
+KNOWN = ("user", "assistant", "attachment", "queue-operation")  # kinds of lines that say the format is still the one we know
+AGENT, REPORT, HANDBACK = ("Agent", "Task"), "StructuredOutput", "SubagentHandback"
+THINKING = "Thinking, or writing its next step"
+ENDED = re.compile(r"\s*<task-notification>.*?<task-id>([^<]+)</task-id>.*?<status>", re.S)
+IN_BACKGROUND = re.compile(r"(?:Command running in background with ID: |Command did not complete within .{1,60} moved to the background \(ID: )(\w+)")
+NOT_RUN = "A PreToolUse hook deferred this call"  # what it gets for the steps beside the one it paused at
+GO_THERE = re.compile(r"""\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*""")
+
+# What a command is called, if the worker didn't say. Only what stands where a command begins counts, and not `a|b` in a search. The first that fits is taken.
+BEGINS = r"(?:^|[&;\n(]|\|\||\|(?=\s)|\bdo\s|\bthen\s)\s?(?:\w+=\S*\s+)*(?:(?:timeout|time|nice)\s+(?:[\d.]+\w?\s+)?)?(?:(?:uv|poetry|pipx)\s+run\s+|npx\s+|bunx\s+)?"
+COMMANDS = [(re.compile(BEGINS + rf"(?:{what})(?![\w-])"), line) for what, line in (
+    (r"gh pr create", "Opening a PR"),
+    (r"gh pr checks|gh run watch", "Waiting for the checks of its PR"),
+    (r"gh pr (?:view|diff|list)", "Looking at a PR"),
+    (r"git (?:-C \S+ )?push", "Pushing its work"),
+    (r"git (?:-C \S+ )?commit", "Committing its work"),
+    (r"(?:npm|pnpm|yarn|bun|deno) (?:run )?test[\w:-]*|(?:vitest|jest|playwright test|pytest|rspec|phpunit|go test|cargo test|swift test|make test"
+     r"|mvn test|xcodebuild test|(?:\./)?gradlew? test)|python3? (?:-m (?:pytest|unittest)|\S*tests?/\S+\.py|\S*test_\w+\.py)", "Running the tests"),
+    (r"tsc|mypy|pyright|(?:npm|pnpm|yarn|bun) (?:run )?(?:typecheck|type-check)", "Running the type check"),
+    (r"eslint|ruff|biome|(?:npm|pnpm|yarn|bun) (?:run )?lint", "Running the linter"))]
+SEARCHES, READS = re.compile(r"\s*(?:git )?(?:rg|grep|find)\s"), re.compile(r"\s*(?:cat|head|tail|less|ls|sed -n)(?![\w-]|\s*[<>])")
+HEREDOC = re.compile(r"(<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n).*?(?:\n\s*\2\b|\Z)", re.S)  # a text inside a command, which isn't one
+
+
+def one_line(text):
+    """Hidden first, then cut."""
+    return cut(hide(text))
+
+
+def cut(text):
+    text = " ".join(text.split())
+    return text if len(text) <= LONGEST else text[:LONGEST - 1] + "\u2026"
+
+
+class Step:
+    """One thing that a worker or a subagent did."""
+
+    def __init__(self, id, name, at, asked, tree, answer):
+        self.id, self.name, self.at, self.answer = id, name, at, answer
+        self.ended, self.failed, self.not_run = None, False, False
+        self.stops = asked.get("task_id") if name == "TaskStop" else None
+        self.line, self.code = called(name, asked, tree)
+
+
+def called(name, asked, tree):
+    """(what a step is called, the command under it or nothing)"""
+    def given(key):
+        return asked[key] if isinstance(asked.get(key), str) else ""
+
+    def path(key):
+        return shorter(given(key), tree)
+
+    def quoted(key):
+        return f"\u201c{given(key)}\u201d"
+    if name == "Bash":
+        return command(shorter(given("command"), tree), given("description"))
+    line = {"Read": lambda: f"Reading {path('file_path')}", "Write": lambda: f"Writing {path('file_path')}",
+            "Edit": lambda: f"Editing {path('file_path')}", "MultiEdit": lambda: f"Editing {path('file_path')}",
+            "NotebookEdit": lambda: f"Editing {path('notebook_path')}", "Grep": lambda: f"Searching the files for {quoted('pattern')}",
+            "Glob": lambda: f"Looking for files named {quoted('pattern')}", "WebFetch": lambda: f"Reading {given('url')}",
+            "WebSearch": lambda: f"Searching the web for {quoted('query')}", "Skill": lambda: f"Loading the skill {given('skill')}",
+            "ToolSearch": lambda: "Looking for a tool", "SendMessage": lambda: "Writing to a subagent", "TaskStop": lambda: "Stopping what runs in the background",
+            REPORT: lambda: "Writing its report", HANDBACK: lambda: "Handing back its report",
+            **dict.fromkeys(AGENT, lambda: f"Starting a subagent: {given('description')}")}.get(name)
+    return one_line(line() if line else given("description") or f"Using {name}"), ""
+
+
+def command(text, description):
+    text = GO_THERE.sub("", text, count=1) if GO_THERE.match(text) else text
+    hidden = hide(text)
+    code = cut(hidden)
+    if description.strip():
+        return one_line(description), code
+    alone = "\n".join(filter(None, map(str.strip, HEREDOC.sub(r"\1", hidden).split("\n"))))
+    for what, line in COMMANDS:
+        if what.search(alone):
+            return line, code
+    if SEARCHES.match(hidden):
+        return "Searching the files", code
+    if READS.match(hidden):
+        return "Reading files", code
+    return cut(f"Running {hidden}"), ""
+
+
+def shorter(text, tree):
+    """Paths as seen from the worktree, or with ~."""
+    for folder, short in ((f"{tree}/", ""), (str(tree), "."), (f"{Path.home()}/", "~/")):
+        text = text.replace(folder, short)
+    return text
+
+
+class File:
+    """What one file says: that of the worker, or of a subagent."""
+
+    def __init__(self, path, tree):
+        self.path, self.tree = path, tree
+        self.begin()
+
+    def begin(self):
+        self.steps, self.by_id = [], {}
+        self.known = self.any = False
+        self.newest = self.said = self.last = 0  # when its newest line is from, its newest answer, and what it may be thinking about
+        self.paused_at, self.paused = None, 0  # the step that a pause held back, until it goes on without it, and when that was
+        self.told = 0  # when it was last sent a message
+        self.over, self.background = {}, {}  # {what runs in the background, or the step that began it: when it ended}, {its id: its step}
+
+    def read(self, reader):
+        lines, anew = reader.new(self.path)
+        if anew:
+            self.begin()
+        for line in lines:
+            self.any = True
+            try:
+                self.take(json.loads(line))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                pass  # not as we know it
+
+    def take(self, line):
+        kind, at = line["type"], datetime.fromisoformat(line["timestamp"]).timestamp() if line.get("timestamp") else 0
+        self.newest = max(self.newest, at)
+        if kind not in KNOWN or not at:
+            return
+        if kind == "queue-operation":
+            self.known = True
+            return self.heard(line.get("content"), at)
+        if kind == "attachment":
+            self.known = True
+            about = line["attachment"]
+            if about["type"] == "hook_deferred_tool":
+                self.paused_at, self.paused = about["toolUseID"], at
+            return self.heard(about.get("prompt"), at)
+        said = line["message"]["content"]
+        self.known = True
+        if isinstance(said, str):
+            if not self.heard(said, at):
+                self.told = at
+                if not line.get("isMeta"):
+                    self.last, self.paused_at = at, None
+            return
+        for part in said:
+            if part["type"] == "tool_use" and part["id"] not in self.by_id:
+                self.said = max(self.said, at)
+                step = self.by_id[part["id"]] = Step(part["id"], str(part["name"]), at, part["input"] if isinstance(part["input"], dict) else {}, self.tree, line["message"].get("id"))
+                self.steps.append(step)
+                held = self.by_id.get(self.paused_at)
+                # A subagent's report woke it, and it went on with something else. The rest of the same answer can also come after the pause.
+                if held and not held.ended and at > self.paused and step.answer != held.answer:
+                    held.not_run, self.paused_at = True, None
+            elif part["type"] == "tool_result" and part["tool_use_id"] in self.by_id:
+                self.last = at
+                self.result(self.by_id[part["tool_use_id"]], part, line.get("toolUseResult"), at)
+            elif part["type"] == "text" and not line.get("isMeta"):
+                self.last = at
+                if kind == "assistant":
+                    self.said = max(self.said, at)
+
+    def heard(self, text, at):
+        """Whether this says that something in the background ended."""
+        ended = ENDED.match(text) if isinstance(text, str) else None
+        if ended:
+            self.over[ended[1].strip()] = at
+        return bool(ended)
+
+    def result(self, step, part, more, at):
+        text = part.get("content")
+        if isinstance(text, list):
+            text = "".join(p.get("text") or "" for p in text if p.get("type") == "text")
+        text, more = text or "", more if isinstance(more, dict) else {}
+        step.ended, step.failed, step.not_run = at, bool(part.get("is_error")), text.startswith(NOT_RUN)
+        if step.name in AGENT and not (more.get("isAsync") or more.get("status") == "async_launched" or text.startswith(("Async agent launched", "Fork started"))):
+            self.over[step.id] = at
+        elif step.stops and not step.failed:
+            self.over[step.stops] = at
+        elif step.name == "Bash" and (task := more.get("backgroundTaskId") or not more and (found := IN_BACKGROUND.match(text)) and found[1]):
+            self.background[task] = step
+
+    def open(self, since):
+        """The steps without a result that it is at. One from before it went on was cut off, unless the pause held it back."""
+        return [s for s in self.steps if not s.ended and not s.not_run and (s.at >= since or s.id == self.paused_at)]
+
+
+class Session:
+    def __init__(self, path, tree):
+        self.path, self.tree, self.lock = path, tree, threading.Lock()
+        self.reader, self.main, self.agents = transcript.Reader(), File(path, tree), {}  # {the small file of a subagent: what its own says}
+        self.timer = None
+
+    def now(self, went_on):
+        """What it does now. `went_on` is when each run in this session began, the latest at the end."""
+        since = went_on[-1]
+        self.main.read(self.reader)
+        if not self.main.known:
+            return {"state": "unread" if self.main.any else "starting"}
+        working = self.working(since)
+        files = [self.main, *self.agents.values()]
+        over = {}
+        for file in files:
+            for what, at in file.over.items():
+                over[what] = max(at, over.get(what, 0))
+        agents = []
+        for meta, about, file in working:
+            stopped = max(over.get(meta.name.removeprefix("agent-").removesuffix(".meta.json"), 0), over.get(about.get("toolUseId"), 0))
+            if not ended(file, stopped):  # what it was at when it was stopped is over, also if it went on since
+                agents.append({"id": meta.name, "role": one_line(about["description"]), "on": one_line(model_name(str(about.get("model") or ""))),
+                               **doing(file, [*went_on, stopped] if stopped > since else went_on)})
+        commands = [(task, step) for task, step in self.main.background.items() if task not in over and step.at >= since]
+        ends = [(s.ended, file is not self.main) for file in files for s in file.steps if s.ended and s.ended >= since]
+        last = max(ends, default=(None, False))
+        return {"state": "now", **doing(self.main, went_on, agents, commands), "agents": agents,
+                "commands": [{"id": task, "line": step.line, "code": step.code, "from": ms(step.at)} for task, step in commands],
+                "steps": [about_step(n, s, self.main, went_on) for n, s in list(enumerate(self.main.steps))[-LAST:]],
+                "newest": ms(max(since, *(f.newest for f in files))), "ended": last[0] and ms(last[0]), "by_agent": last[1], "again": len(went_on) > 1}
+
+    def working(self, since):
+        """[(its small file, what that says, what it did)] of each subagent that had a new line since then, the first one first."""
+        found = []
+        for meta in transcript.agents(self.path):
+            try:
+                about = json.loads(meta.read_text())
+                if not isinstance(about.get("description"), str):  # not one that the worker started
+                    continue
+                file = self.agents.setdefault(meta, File(transcript.lines_of(meta), self.tree))
+                file.read(self.reader)
+            except (OSError, ValueError, AttributeError):
+                continue  # it is just being made
+            if file.newest >= since:
+                found.append((meta, about, file))
+        return sorted(found, key=lambda f: (f[2].steps[0].at if f[2].steps else f[2].newest, f[0].name))
+
+
+def ended(file, stopped):
+    """Whether this subagent handed back its report or was stopped then. One that was sent another message goes on."""
+    if file.steps and file.steps[-1].name == HANDBACK and not file.steps[-1].failed and max(file.said, file.told) <= file.steps[-1].at:
+        return True
+    return stopped > 0 and stopped >= max(file.said, file.told)
+
+
+def doing(file, went_on, agents=(), commands=()):
+    """What it is at: the line, the command under it, how many steps are after it, and since when."""
+    since = went_on[-1]
+    steps = file.open(since)
+    waits = [s for s in steps if s.name in AGENT]
+    if file.steps and file.steps[-1].name == REPORT and not file.steps[-1].failed and (file.steps[-1] in steps or (file.steps[-1].ended or 0) >= since):
+        return said("Finishing", began(file.steps[-1], went_on))
+    if own := [s for s in steps if s not in waits]:
+        return said(own[0].line, began(own[0], went_on), code=own[0].code, more=len(steps) - 1)
+    if waits:
+        n = max(len(waits), len(agents))
+        return said(f"Waiting for {n} subagent{'s' * (n != 1)}", began(waits[0], went_on))
+    at = max(since, file.last)
+    if agents or commands:
+        names = [f"{len(agents)} subagent{'s' * (len(agents) != 1)}"] * bool(agents) + (
+            [f"{len(commands)} commands" if len(commands) > 1 else commands[0][1].code or commands[0][1].line.removeprefix("Running ")] if commands else [])
+        return said(one_line(f"Waiting for {' and '.join(names)}"), at, unsure=True)
+    return said(THINKING, at)
+
+
+def said(line, at, code="", more=0, unsure=False):
+    return {"line": line, "code": code, "more": more, "from": ms(at), "unsure": unsure}
+
+
+def began(step, went_on):
+    """When it began, or went on after a pause in its middle."""
+    return max([step.at, *(at for at in went_on if step.at < at <= (step.ended or float("inf")))])
+
+
+def about_step(n, step, file, went_on):
+    at = began(step, went_on)
+    how = "cut" if step.not_run or not step.ended and step not in file.open(went_on[-1]) else "failed" if step.failed else "passed" if step.ended else "running"
+    return {"n": n, "at": ms(step.at if how == "cut" else at), "line": step.line, "code": step.code, "how": how, "took": ms(step.ended - at) if step.ended else None}
+
+
+def ms(seconds):
+    return round(seconds * 1000)
+
+
+sessions, guard = {}, threading.Lock()
+
+
+def forget(id):
+    with guard:
+        sessions.pop(id, None)
+
+
+def live(id):
+    """What the worker with this session does now, or None if no worker has it. The ID only ever gets compared with the ledger's."""
+    claims = [c for c in store.events("claim") if c["session"] == id]
+    if not claims:
+        return None
+    path = transcript.of(claims[-1]["session"])
+    if not path:
+        return {"state": "starting"}
+    with guard:
+        session = sessions.get(id)
+        if not session or session.path != path:
+            session = sessions[id] = Session(path, folder(store.load_config(), claims[-1]))
+        if session.timer:
+            session.timer.cancel()
+        session.timer = threading.Timer(FORGET, forget, [id])
+        session.timer.daemon = True
+        session.timer.start()
+    with session.lock:
+        return session.now([datetime.fromisoformat(c["at"]).timestamp() for c in claims])
+
+
+def folder(config, claim):
+    """The worktree of this run."""
+    return Path(config["root"]) / claim["repo"] / ".claude" / "worktrees" / claim["branch"].removeprefix("worktree-")
+
+
+def about(config, claim, running=False):
+    """For each run: its session, the command that opens a copy of it, and until when Claude Code keeps it. Without a command it is gone.
+    The command never opens the session itself: a paused task couldn't go on after that. In plan mode the copy changes no files."""
+    path = transcript.of(claim["session"])
+    if not path and not running:
+        return {"session": claim["session"], "command": "", "kept": None}
+    tree = folder(config, claim)
+    command = f"cd {shlex.quote(str(tree if tree.is_dir() else tree.parents[2]))} && claude --resume {shlex.quote(claim['session'])} --fork-session --permission-mode plan"
+    try:
+        kept = path and ms(path.stat().st_mtime + days_kept() * 24 * 3600)
+    except OSError:  # deleted just now
+        kept = None
+    return {"session": claim["session"], "command": command, "kept": kept}
+
+
+def days_kept():
+    try:
+        days = json.loads(brake.SETTINGS.read_text()).get("cleanupPeriodDays")
+        return days if type(days) in (int, float) and 0 < days < 100_000 else KEPT
+    except (OSError, ValueError, AttributeError):
+        return KEPT

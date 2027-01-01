@@ -1,11 +1,12 @@
 """What a worker cost and which subagents it started, read from what Claude Code keeps of its session.
 
-Claude Code deletes that after a while (30 days, unless the owner set another time). Then nothing is known.
+Claude Code deletes that after a while (30 days, unless the owner set another time). Then nothing is known. What a worker does now is in
+session.py.
 """
 import json
 from datetime import datetime
 
-import owner
+import transcript
 
 PLAIN = ("general-purpose", "claude", "fork")  # kinds of agent that say nothing about the role
 known = {}
@@ -47,7 +48,7 @@ def agent(meta):
     about = json.loads(meta.read_text())
     if not about.get("description"):
         return None
-    at = next(filter(None, map(time_of, lines(meta.with_name(meta.name.replace(".meta.json", ".jsonl"))))), None)
+    at = next(filter(None, map(time_of, lines(transcript.lines_of(meta)))), None)
     kind, model, effort = about.get("agentType"), about.get("model"), about.get("effort")
     on = [kind if kind not in PLAIN else None, model_name(model) if model else None, f"{effort} effort" if effort else None]
     return at and (at, about["description"], ", ".join(filter(None, on)))
@@ -67,10 +68,10 @@ def spent(session, start, end):
     on after a pause, or None. The cost is empty until the worker ends, and the subagents are None if
     nothing is left to read."""
     try:
-        path = next(owner.TRANSCRIPTS.glob(f"*/{session}.jsonl"), None)
+        path = transcript.of(session)
         if not path:
             return {"cost": "", "agents": None}
-        agents = [cached(agent, m) for m in path.with_suffix("").glob("subagents/**/*.meta.json")]
+        agents = [cached(agent, m) for m in transcript.agents(path)]
         return part(cached(told, path), agents, start, end)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {"cost": "", "agents": None}  # Claude Code may change what it keeps, and the page must go on

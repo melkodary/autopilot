@@ -2,11 +2,11 @@
 """The autopilot page, on this Mac only: python3 autopilot.py page
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
-keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
+keeps of the workers' sessions: also what one does now, while you look at its task. It can add, edit, reorder, run, open, retry and
 remove a task, group tasks, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, queue what comes after research or a spec, put away a report you read or that next step, pause one that runs,
 switch the program that starts them, and change its settings, nothing else.
 
-data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, and actions.py is what its buttons do. This file only serves them.
+data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py what a worker does now, and actions.py is what its buttons do. This file only serves them.
 """
 import json
 import os
@@ -23,6 +23,7 @@ import merging
 import mockups
 import peer
 import restart
+import session
 import store
 from actions import ACTIONS
 from data import answers, check, marks
@@ -94,6 +95,8 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(would_be(parse_qs(asked.query).get("task", []))))
             elif asked.path == "/check":
                 self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
+            elif asked.path == "/live":
+                self.reply(*self.live(parse_qs(asked.query).get("session", [""])[0]))
             elif asked.path in ("/mockups", "/mockup"):
                 task, number, blob = (parse_qs(asked.query).get(k, [""])[0] for k in ("task", "pr", "blob"))
                 if asked.path == "/mockups":
@@ -108,6 +111,17 @@ class Page(BaseHTTPRequestHandler):
             else:
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)
+
+    def live(self, id):
+        """What a worker does now, for the page alone. An error says nothing more: it could hold a part of what was read."""
+        if self.headers.get("Sec-Fetch-Site") != "same-origin":  # another program's page on localhost counts as another website
+            return 403, "Not allowed", "text/plain"
+        try:
+            found = session.live(id)
+        except Exception as err:
+            self.log_error("can't read a session: %s", type(err).__name__)
+            return 500, "This session can\u2019t be read now", "text/plain"
+        return (200, json.dumps(found)) if found else (404, "Not found", "text/plain")
 
     def do_POST(self):
         def make():

@@ -30,7 +30,7 @@ flowchart LR
 - **One PR for several tasks**: group them, and one worker does them all, with commits and a report for each.
 - **Stacked PRs**: a task can start from the open PR of the one before it, and autopilot keeps the stack up to date.
 - **You decide what lands**: workers are kept from merging or pushing to `main`. This catches mistakes, but is not a sandbox.
-- **One page for it all**: reports, order, limits, and merging with one click.
+- **One page for it all**: reports, order, limits, and merging with one click. See what a worker does now, and open a copy of its session.
 
 [How it works](docs/how-it-works.md) has the rules and limits behind these.
 

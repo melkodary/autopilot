@@ -77,7 +77,7 @@ Several queued tasks of one repo can be one group: **one worker, one PR**. Say "
 With the switch on, the next task starts once nothing else runs, also none that you started, and all of this holds:
 
 - **You are away**: you haven't used Claude Code on this Mac for 30 minutes. It reads the times in Claude Code's
-  transcripts, not what was said. You can also let tasks start while you work.
+  transcripts, [not what was said](#what-it-reads-of-your-sessions). You can also let tasks start while you work.
 - **Your usage is under the marks for starting**: 70% of the 5-hour limit and 80% of the weekly one. Tasks led by
   Fable also wait at 80% of the weekly Fable limit. That mark is only in `local/config.json`, as
   `stop_at_fable_weekly_percent`.
@@ -233,6 +233,22 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
   that reason go when Claude Code deletes the session, after 30 days by default. The page keeps the latest 14 nights, so a task
   that last ran before them shows none.
 
+## What it reads of your sessions
+
+- **Of your own sessions** it reads times, token counts, their name and their folder, to tell whether you are
+  away and to stop one that uses too much. Never what was said.
+- **Of a worker's session** the page also shows what it does now and its last steps, commands included, while you have that
+  task open. It reads this from Claude Code's own file each time, keeps no copy and sends it nowhere.
+- **Known kinds of keys are hidden** there. Others can still show, so look before you share your screen.
+- **Claude Code deletes a session** after 30 days by default. Then it is gone here too. `cleanupPeriodDays` in your Claude
+  settings changes that, for all your sessions.
+
+Every task that ran has a "Session" panel with the session's ID and a command that opens a copy of it in Claude Code. The copy
+starts in plan mode. Don't open the session of a paused task itself: autopilot couldn't go on with it.
+
+"Now", on a running task, lags a few seconds behind. It can't tell thinking from writing, or how far a command is, and a long
+command is quiet. So it says how long nothing new has come, and leaves it to you what that means.
+
 ## Your files
 
 - `local/` holds your config, queue and history. Git ignores it, so back it up yourself. Only your user can open it.
@@ -254,7 +270,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 - **What the rest builds on**: `store.py` (what is kept in `local/`), `history.py` (what the ledger says
   of each run, task and follow-up), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
-- **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
+- **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `transcript.py` (Claude Code's files of a session), `usage.py` (your plan)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
@@ -266,5 +282,5 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for what it cost), `queued.py` (the queue and
-its form), `cards.py` (what needs you, and what was done) and `mockups.py` (the mockups in a PR). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
+its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR) and `session.py` (what a worker does now, with `hide.py` for what must not show). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
 the browser.

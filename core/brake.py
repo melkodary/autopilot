@@ -20,6 +20,7 @@ import owner
 import say
 import history
 import store
+import transcript
 
 SETTINGS = Path(os.environ.get("AUTOPILOT_SETTINGS", Path.home() / ".claude" / "settings.json"))
 STOPPED = Path(os.path.abspath(store.LOCAL / "stopped"))  # a file here, named after a session, ends it. It says why.
@@ -54,23 +55,15 @@ class Meter:
     """Adds up what sessions used lately. Reads only what is new in a transcript, and nothing that was said."""
 
     def __init__(self):
-        self.read_to, self.requests = {}, {}  # {path: bytes}, {request: (when, cost, session, path)}
+        self.reader, self.requests = transcript.Reader(), {}  # {request: (when, cost, session, path)}
 
     def read(self, path, since):
-        size, at = path.stat().st_size, self.read_to.get(path)
-        if at is None or at > size:  # new here: only its end can be from lately
-            at, back = 0, 1 << 20
+        def begin(size):  # new here: only its end can be from lately
+            back = 1 << 20
             while back < size and self.begins(path, size - back) > since:
                 back *= 4
-            at = max(0, size - back)
-        if at == size:
-            return
-        with path.open("rb") as f:
-            f.seek(at)
-            new = f.read(size - at)
-        whole = new[:new.rfind(b"\n") + 1]  # the last line may still be being written
-        self.read_to[path] = at + len(whole)
-        for line in whole.splitlines():
+            return max(0, size - back)
+        for line in self.reader.new(path, begin)[0]:
             if b'"usage"' not in line or b'"assistant"' not in line:
                 continue
             try:

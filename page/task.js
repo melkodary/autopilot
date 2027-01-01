@@ -5,11 +5,12 @@ import {draw} from './deck.js'
 import {chip, clock, count, date, el, head, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
 import {comesBack, inShort, itsTasks, mind, takeOut, thisGroup} from './group.js'
+import {livePanel} from './live.js'
 import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
 import {mockupButton} from './mockups.js'
 import {move, sentFirst} from './move.js'
 import {forgetNext, nextFront, nextPanels} from './onward.js'
-import {details, facts, fold, prLink, report, reported, runFacts, runPanels, spent} from './report.js'
+import {details, facts, fold, prLink, report, reported, runFacts, runPanels, sessionPanel, spent} from './report.js'
 import {find, member, taskLines, tasksList} from './side.js'
 import {turn} from './queue.js'
 import {kindTag} from './types.js'
@@ -176,7 +177,7 @@ const SCREENS = {
   needs: n => [lead(n, n.kind, undefined, Array.isArray(n.group) ? said(n, n.task_text) : null), panel('alert body stack', needed(n)), Array.isArray(n.group) ? [itsTasks(n, false, false, true), comesBack(n)] : null, report(n, reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.' + goOn(t))),
-  inside(t, true), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
+  livePanel(t), inside(t, true), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
   paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(beside(t)), gone(t)), inside(t, true), about(t, t.note, goesOn(t)), report(t, ran(t.id))],
   next: t => {
     const n = queue.tonight.findIndex(x => x.id === t.id) + 1
@@ -204,7 +205,7 @@ export function taskScreen(id) {
   // One that was done in a group is on its group's screen.
   if (!find(id) && queue?.inside?.[id] && find(queue.inside[id])) id = queue.inside[id]
   const found = find(id), its = Array.isArray(found?.t.group) ? thisGroup(found.t, ['running', 'paused'].includes(found.kind)) : null
-  const side = [its, runPanels(runs(id)[0], true), queue ? tasksList(id) : null]
+  const ran = runs(id), side = [its, runPanels(ran[0], true), sessionPanel(ran.length ? ran : running().filter(t => t.id === id)), queue ? tasksList(id) : null]
   if (found) {
     const all = taskLines().map(l => taskAt(l.t.id))
     return {trail: [queueLevel, [found.t.name, taskAt(id)]], main: found.t.changes && queue.sent[id] ? SCREENS.sent(queue.sent[id]) : SCREENS[found.kind](found.t), side, lines: {all, at: all.indexOf(taskAt(id))}}

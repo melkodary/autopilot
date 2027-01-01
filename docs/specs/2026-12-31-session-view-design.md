@@ -1,7 +1,8 @@
 # The session view, and a live check
 
 **Status:** approved by the owner on 1 January 2027, with the assumed answers as written. Written by a worker
-on 31 December 2026. Not built yet. Open the
+on 31 December 2026. Phase 1, the live check, is built: see [Decided while building](#decided-while-building). Phases 2
+and 3 are not. Open the
 [mockups](mockups/2026-12-31-session-view.html) in a browser: the yellow bar switches between the screens, their
 states, and dark and light. The mockups are the reference for the look, and this spec for the behaviour. They show
 fewer steps than a real session has.
@@ -314,15 +315,15 @@ the change.
 With the tests' stand-ins and made-up sessions in a throwaway `AUTOPILOT_TRANSCRIPTS`. The number is the phase that
 a check belongs to:
 
-- [ ] (1) Given a session that ends with a test command without a result, then the live check says "Running the
+- [x] (1) Given a session that ends with a test command without a result, then the live check says "Running the
       tests", the command and since when. When the result is added, it says "Thinking, or writing its next step",
       and the step is the last of the five.
-- [ ] (1) Given two subagents at work and one that ended, then two show, each with its own line. Given one that the
+- [x] (1) Given two subagents at work and one that ended, then two show, each with its own line. Given one that the
       worker stopped, then it doesn't show.
-- [ ] (1) Given a last line of 8 minutes ago, then it says "Nothing new for 8 min", with the sentence on long
+- [x] (1) Given a last line of 8 minutes ago, then it says "Nothing new for 8 min", with the sentence on long
       commands. Given a subagent's line of 10 seconds ago, then it doesn't.
-- [ ] (1) Given a last line that is half written, then it is left out, and there once it is whole.
-- [ ] (1) Given a task that paused at a test command and went on two hours later, then the live check counts from
+- [x] (1) Given a last line that is half written, then it is left out, and there once it is whole.
+- [x] (1) Given a task that paused at a test command and went on two hours later, then the live check counts from
       when it went on. Given one that was cut off with a subagent at work, then that subagent doesn't show as at
       work.
 - [ ] (2) Given a step that runs when the view opens, when its result is added, then its row shows the outcome and
@@ -330,13 +331,13 @@ a check belongs to:
 - [ ] (2) Given a merged task that the queue no longer shows, when its session is opened from its night and closed,
       then you are back at that night's run.
 - [ ] (2) Given a paused, continued and retried task, then both sessions are listed, and the first shows its pause.
-- [ ] (1) Given each kind of secret listed above in a command, a result, a text and a one-line step, also where the
+- [x] (1) Given each kind of secret listed above in a command, a result, a text and a one-line step, also where the
       line is cut, and in an error, then none of the answers holds it, and neither does the log. Phase 2 repeats
       this for results.
-- [ ] (1) Given `<script>`, `<img onerror>`, colour codes and characters that turn the direction of text in a
+- [x] (1) Given `<script>`, `<img onerror>`, colour codes and characters that turn the direction of text in a
       command, a result, a role and a tool's name, then they show as text and nothing runs. Given a script put into
       the page by hand, then the policy stops it, and the meters still have their colours.
-- [ ] (1) Given the ID of a session that isn't in the ledger, `../` in either part, or a request from another
+- [x] (1) Given the ID of a session that isn't in the ledger, `../` in either part, or a request from another
       website, then nothing is given.
 - [ ] (2) Given a deleted session, an empty one, and one with only unknown lines, then each says what the table
       says, and the rest of the page works.
@@ -344,8 +345,8 @@ a check belongs to:
       is new.
 - [ ] (2) Given a running session with a step unfolded and text selected, when steps are added, then both stay and
       nothing jumps.
-- [ ] (1) The tests of the brake still pass with the shared reader.
-- [ ] (1) By hand, in a terminal: copy the command for a running, a paused and an ended throwaway task. The copy
+- [x] (1) The tests of the brake still pass with the shared reader.
+- [x] (1) By hand, in a terminal: copy the command for a running, a paused and an ended throwaway task. The copy
       opens in plan mode, and the paused task then goes on in its own session. Only `claude -p` was tried for this
       spec.
 - [ ] (1, 2) In a browser on a throwaway `AUTOPILOT_HOME`: every screen and state of the mockup, by mouse and by
@@ -404,3 +405,16 @@ Nothing new.
   it is deleted after `cleanupPeriodDays`.
 - **Why one night was quiet for 9 hours** wasn't looked into.
 - **How good the descriptions and to-do lists of workers will be** shows only once they are asked for.
+
+## Decided while building
+
+Phase 1, on 1 January 2027. None of it was settled above.
+
+| Decided | Why | If you disagree |
+|---|---|---|
+| The section "Session" is a panel at the side, under "This run", not a part of the report | In the console the report is tabs, where only one is open. At the side it is always open, as the second mockup has it | It becomes a tab beside "Run details", closed until you press it |
+| A command is cut at 100 characters too, also the one under "Now" | The rule for lines, and a long script would fill the screen | One number in `session.py` for that one place |
+| The steps beside the one a task paused at say "didn't finish" | Claude Code marks them as failed, but they never ran | They show as failed |
+| A subagent that was sent another message after its end counts as at work again | It does work again, in the same file | It stays away once it ended |
+| A hidden value shows as `[hidden]`, and everything up to its end goes, also the quotes around it | Hiding too much is the safe side | A mark of its own look needs more than plain text from the server |
+| Also hidden: keys of Stripe, npm, PyPI and Hugging Face, cookies, and the rest of an `Authorization` line | They are as easily recognised | Fewer rules in `hide.py` |
