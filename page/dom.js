@@ -13,6 +13,7 @@ const ICONS = {
   overview: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   queue: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   ideas: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  sessions: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M13 15h3.5"/>',
   room: '<path d="M12 21a9 9 0 1 1 9-9M12 12l4-3"/>',
   move: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
   top: '<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>',
@@ -72,11 +73,12 @@ export const date = m => new Date(m).toLocaleDateString('en-GB', {weekday: 'shor
 
 export const length = ms => { const m = Math.round(ms / 6e4); return (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min' }
 export const since = from => length(Math.max(0, Date.now() - from))
-// How long ago, in one number.
-export function ago(from) {
+// How long since then, in one number.
+export function age(from) {
   const m = Math.max(0, Math.round((Date.now() - from) / 6e4))
-  return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
+  return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`
 }
+export const ago = from => `${age(from)} ago`
 
 let quiet
 

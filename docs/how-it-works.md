@@ -248,10 +248,20 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
   that reason go when Claude Code deletes the session, after 30 days by default. The page keeps the latest 14 nights, so a task
   that last ran before them shows none.
 
+## Sessions
+
+"Sessions" in the page's menu lists every session of Claude Code that is open in the folder of one of your repos, also in a worktree under it. It says
+what each does now, and "Autopilot task" leads to the task of one that autopilot started. Nothing there stops or starts anything.
+
+- **Where it comes from**: autopilot asks `claude agents --json` every 30 seconds while it runs, also with its switch off.
+- **The states**: "Working", "Waits for you" when it asks for a permission or an answer, and "Idle". "Open" means that Claude Code said something else.
+- **When the list is over 2 minutes old**, the states go and the screen says why, such as when autopilot isn't running.
+- **Sessions in other folders** are only counted. A session you close goes from the list, and comes back when you resume it.
+
 ## What it reads of your sessions
 
 - **Of your own sessions** it reads times, token counts, their name and their folder, to tell whether you are
-  away and to stop one that uses too much. Never what was said.
+  away and to stop one that uses too much. For [the list](#sessions) also whether it is open and working. Never what was said.
 - **Of a worker's session** the page also shows what it wrote and ran, when you open that task. It reads this from Claude Code's own file each time, keeps no copy and sends it nowhere.
 - **Known kinds of keys are hidden** there. Others can still show, so look before you share your screen.
 - **Claude Code deletes a session** after 30 days by default. Then it is gone here too. `cleanupPeriodDays` in your Claude
@@ -278,6 +288,7 @@ Claude Code keeps only for how long.
 - The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
+- The [open sessions](#sessions) in your repos are in `local/sessions.json`, with their names and folders. Of others only the number is there.
 - The last reading of the [ideas](#ideas) is in `local/ideas.json`. Without it the repos are read again.
 - Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
 - What you said of each decision, your questions and the answers are in `local/decisions/`, one file per session. Nothing removes them.
@@ -289,7 +300,7 @@ Claude Code keeps only for how long.
 
 - **What the rest builds on**: `store.py` (what is kept in `local/`), `history.py` (what the ledger says
   of each run, task and follow-up), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
-- **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `transcript.py` (Claude Code's files of a session), `usage.py` (your plan)
+- **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `transcript.py` (Claude Code's files of a session), `usage.py` (your plan), `sessions.py` (what is open now)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`

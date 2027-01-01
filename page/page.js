@@ -1,6 +1,6 @@
 // Where the page starts.
 import {where} from './address.js'
-import {check, load, look, refresh} from './data.js'
+import {check, load, look, readSessions, refresh} from './data.js'
 import {draw} from './deck.js'
 import {$, icon} from './dom.js'
 
@@ -35,6 +35,6 @@ function opened() {
 opened()
 addEventListener('hashchange', opened)
 // So that what starts and ends shows by itself.
-setInterval(() => { if (!document.hidden) look() }, 10000)
+setInterval(() => { if (!document.hidden) { look(); readSessions() } }, 10000)
 setInterval(() => { if (!document.hidden) refresh() }, 60000)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })

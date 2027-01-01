@@ -7,6 +7,7 @@ import './unsent.js'
 export let program = null, queue = null, usage = null, nights = null, settings = null
 export let marks = null  // what the owner thinks of each decision: {session: {number: its mark}}
 export let ideas = null, noIdeas = ''  // the specs and research on main, or why they can't be read
+export let sessions = null  // those that are open in the repos, as autopilot last saw them
 export let trouble = '', unread = ''  // why the queue, or the settings, can't be read
 export let updated = false  // the server is newer than the page that is open here
 let version = null, stale = true, loading = false, loads = 0, pressed = 0, latest = null
@@ -41,6 +42,22 @@ export async function look() {
     if (behind && !loading && !dragging) load()
     if (program.starts || before !== JSON.stringify(program)) draw()  // a countdown goes on while the answer stays the same
   } catch {}  // load() says so when the page is gone
+}
+
+// After 2 minutes nobody knows what the sessions do. One look that failed doesn't count yet.
+export const sessionsOld = () => !sessions?.at || Date.now() - sessions.at > 12e4
+let asksSessions = 0, shownSessions = ''
+export async function readSessions() {
+  const mine = ++asksSessions
+  try {
+    const r = await fetch('/sessions'), said = r.ok ? await r.json() : null  // the server from before an update doesn't know it
+    if (mine !== asksSessions) return
+    sessions = said || sessions
+  } catch {}  // load() says so when the page is gone
+  const now = JSON.stringify([sessions && {...sessions, at: 0}, sessionsOld() && sessions?.at])
+  if (now === shownSessions) return
+  shownSessions = now
+  draw()
 }
 
 // What git says takes a moment, and seconds on a busy Mac. Until then the page shows the queue as it was last worked out.
@@ -140,6 +157,7 @@ async function readAll() {
     readSettings()
     readMarks()
     look()
+    readSessions()
     if (stale) readSaved(wanted)
     await Promise.all([readQueue(wanted), readNights(), readIdeas()])
     if (mine !== loads) return latest

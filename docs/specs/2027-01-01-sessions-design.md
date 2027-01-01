@@ -1,6 +1,7 @@
 # Your own sessions, on the page
 
-**Status:** draft of 1 January 2027, not approved and not built. Open the [mockup](mockups/2027-01-01-sessions.html) in a
+**Status:** approved by the owner on 1 January 2027 and built the same day, with the five assumptions as written: see
+[Decided while building](#decided-while-building). Open the [mockup](mockups/2027-01-01-sessions.html) in a
 browser: "Step 1" in its yellow bar is this spec, and "Step 2" is [adopting a session](2027-01-01-adopt-design.md), which is
 built after this one. All sessions in it are invented. Where the two differ, this spec is right.
 
@@ -156,6 +157,18 @@ what it kept. Only open sessions.
 
 **One thing turned out otherwise.** The command isn't slow here: it took 0.2 seconds with 10 sessions. `watch` still
 fetches the list, because the page is asked every 10 seconds by each tab, a busy Mac takes longer, and step 2 needs the list with no page open.
+
+## Decided while building
+
+Riskiest first.
+
+1. **A session of autopilot shows its task's name**, as in the mockup, and not "autopilot: " with the task's ID. One that answers a question says
+   "A question about" that task. If you gave the session another name, that one shows.
+2. **What the command prints instead of a list is quoted only if it is plain words.** Something like a list in an unknown form could name sessions
+   outside your repos, and those are never written down. Then the notice has words of its own, such as "It didn't give a list".
+3. **A list from another day says which**: "This is how it was on Thu 31 Dec at 14:05."
+4. **A session with neither a name nor a usable ID** is "A session in" its folder.
+5. **While the queue is still being read**, a task that the nights don't have either leads to its screen in the queue.
 
 ## Agent may decide
 

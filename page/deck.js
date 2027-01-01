@@ -15,6 +15,7 @@ import {addedInForm, inForm, stepName} from './onward.js'
 import {queueScreen} from './queue.js'
 import {roomScreen} from './room.js'
 import {sessionScreen} from './session.js'
+import {sessionsScreen} from './sessions.js'
 import {settingsScreen} from './settings.js'
 import {nightsList} from './side.js'
 import {taskScreen} from './task.js'
@@ -27,7 +28,7 @@ const fromChanges = at => ({at: changesAt(at.id, at.n), give: () => filled(at.id
 const fromNext = id => ({at: nextAt(id), give: () => inForm(id), says: `Filled in from \u201c${stepName(id)}\u201d.`, added: () => addedInForm(id), back: [taskAt(id), 'See the task'], none: 'This can\u2019t be queued from here now. It may be in the queue already.'})
 
 const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : queueScreen(), nights: at => at.n ? ranScreen(at.id, at.n) : nightScreen(at.id),
-  ideas: () => ideasScreen(), room: () => roomScreen(), settings: () => settingsScreen(), add: at => formScreen(null, at.id && fromChanges(at)), next: at => formScreen(null, fromNext(at.id)), edit: at => formScreen(at.id),
+  ideas: () => ideasScreen(), sessions: () => sessionsScreen(), room: () => roomScreen(), settings: () => settingsScreen(), add: at => formScreen(null, at.id && fromChanges(at)), next: at => formScreen(null, fromNext(at.id)), edit: at => formScreen(at.id),
   decisions: at => at.n ? cardScreen(at.id, at.n) : changesScreen(at.id),
   session: at => sessionScreen(at.id, at.n),
   mockup: at => mockupScreen(at.id, at.n, at.of),

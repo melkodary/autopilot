@@ -10,10 +10,11 @@ import github
 import history
 import ideas
 import onward
+import sessions
 import settings
 import store
 import taskfile
-from common import called
+from common import called, name, title
 from nights import nights
 from queued import queue, saved_queue
 from usage import usage
@@ -87,6 +88,21 @@ def all_settings():
     return [{**s, "key": settings.key(s), "value": config[s["at"][0]][s["at"][1]], "options": options.get(s["at"][1])} for s in settings.SETTINGS]
 
 
+def open_sessions():
+    """What `watch` last kept of the open sessions, in the order they are shown. Which of them are autopilot's is worked out now, so that a
+    task that just started isn't taken for the owner's."""
+    kept, started, order = sessions.kept(), sessions.autopilots(), ("Waits for you", "Working")
+
+    def shown(s):
+        its, called_it = started.get(s["id"]), s["name"]
+        if its and (not called_it or called_it.startswith(sessions.OWN)):
+            called_it = f"A question about {name(its['task'], its['repo'])}" if its.get("asked") else title(its)
+        return {k: s[k] for k in ("id", "state", "since", "repo")} | {"name": called_it, "folder": Path(s["cwd"]).name, "task": its and its["task"]}
+    found = sorted(kept.get("sessions", []), key=lambda s: (order.index(s["state"]) if s["state"] in order else len(order), -(s["since"] or 0)))
+    return {"at": int(kept["at"] * 1000) if "at" in kept else None, "sessions": [shown(s) for s in found], "others": kept.get("others", 0),
+            "unread": kept.get("unread", 0), "failed": kept.get("failed"), "watching": store.watching()}
+
+
 class Cached:
     """Keeps a slow answer for a while. One request works it out, the others wait for it."""
 
@@ -116,5 +132,5 @@ def last_event():
 
 
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15, last_event), "/queue-saved": Cached(saved_queue, 0), "/usage": Cached(usage, 180),
-           "/program": Cached(always.program, 0), "/decisions": Cached(marks, 0), "/settings": Cached(all_settings, 0),
+           "/program": Cached(always.program, 0), "/sessions": Cached(open_sessions, 0), "/decisions": Cached(marks, 0), "/settings": Cached(all_settings, 0),
            "/ideas": Cached(lambda: ideas.answer(store.load_config()), 0)}

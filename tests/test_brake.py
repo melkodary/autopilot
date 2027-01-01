@@ -190,6 +190,15 @@ class Braking(Watching):
         said = self.python("print([brake.limit({'limits': {'stop_at_dollars_per_10_minutes': v}}) for v in (None, '30', 0, -1, True, 35, 2.5)])")
         self.assertEqual(said, "[20, 20, 20, 20, 20, 35, 2.5]")
 
+    def test_a_list_of_sessions_that_hangs_does_not_hold_it_up(self):
+        self.connect()
+        (self.home / "agents-hang").touch()
+        self.watch()
+        self.until(lambda: (self.home / "agents-hang").read_text(), "the command hangs")
+        self.spend("p/s.jsonl", 21)
+        self.until(lambda: self.stopped() == ["s"], "the stop")
+        os.kill(int((self.home / "agents-hang").read_text()), 0)  # it still hangs
+
     def test_the_hook_blocks_nothing_when_something_is_missing(self):
         self.connect()
         (self.home / "stopped").mkdir()
