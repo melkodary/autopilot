@@ -164,6 +164,19 @@ class Types(Base):
         self.assertEqual(result["status"], "done")
         self.assertIn(f"this one reported {OTHER}", result["misfit"])
 
+    def test_the_hooks_of_a_fork_are_not_taken_up(self):
+        """Claude Code runs those of whatever is checked out. Only the owner's own settings are loaded then, and the guard."""
+        self.prs({PR: ["feat", "OPEN"], OTHER: ["new", "OPEN"]})
+        (self.home / "github.json").write_text(json.dumps({"forks": [OTHER]}))
+        self.limit(unreviewed_per_repo=9)
+        for id, source, task, foreign in (("own", PR, "x", False), ("fork", OTHER, "x", True), ("gone", PR + "9", "x", True), ("file", "docs/a.md", "x", False),
+                                          ("elsewhere", "https://www.github.com/o/two/pull/1", "x", True), ("said", "docs/a.md", f"Look at {OTHER}.", True)):
+            self.prs({PR: ["feat", "OPEN"], OTHER: ["new", "OPEN"], "https://github.com/o/two/pull/1": ["x", "OPEN"]})
+            self.add(id, source=source, task=task)
+            self.work()
+            self.assertEqual("--setting-sources user" in (self.home / "args").read_text(), foreign, id)
+            self.assertEqual("don't check it out" in (self.home / "brief").read_text(), foreign, id)
+
     def test_without_a_remote_the_branch_stands_in_for_the_pr(self):
         self.wants(docs__research__x=1)
         (self.home / "report.json").write_text(json.dumps({"file": "docs/research/x.md"}))

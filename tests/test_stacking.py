@@ -188,7 +188,7 @@ class Stacking(Base):
     def setUp(self):
         super().setUp()
         self.remote("one")
-        self.pr = {n: f"https://github.com/o/r/pull/{i}" for i, n in enumerate("abcd", 1)}
+        self.pr = {n: f"https://github.com/o/one/pull/{i}" for i, n in enumerate("abcd", 1)}
         self.add("a")
         for before, id in ("ab", "bc", "cd"):
             self.add(id, "--after", before, "--stack")
@@ -300,7 +300,7 @@ class StackStarting(Stacking):
         self.add("both", "--after", "a", "--after", "b", "--stack")
         self.assertEqual(self.states()["both"], "ready")
         self.add("e")
-        self.pr["e"] = "https://github.com/o/r/pull/9"
+        self.pr["e"] = "https://github.com/o/one/pull/9"
         self.call("order", "e")
         self.limit(unreviewed_per_repo=9)
         self.build("e")
@@ -519,6 +519,16 @@ class StackOddly(Stacking):
         self.commit_to(self.open["a"][0], "fix.txt", "again\n")
         self.catch_up(says="doesn't push to")
         self.assertEqual(self.remote_git("rev-parse", "main"), main)
+
+    def test_a_pr_of_another_repo_moves_no_branch_here(self):
+        """Its branch may have the name of one here, and only the worker said that this is its PR."""
+        self.build("a")
+        b = self.build("b")
+        self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
+        before = self.remote_git("rev-parse", b["branch"])
+        (self.home / "github.json").write_text(json.dumps({"name": "o/other"}))
+        self.catch_up(says="isn't in the GitHub repo")
+        self.assertEqual(self.remote_git("rev-parse", b["branch"]), before)
 
     def test_the_repos_own_hooks_do_not_run(self):
         self.build("a")
