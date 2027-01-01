@@ -189,20 +189,30 @@ def line_of(run, earlier, saved, path, seen):
     total = session_cost(run)
     if total == 0:  # Claude wasn't started
         return {"cost": 0, "how": "told", "models": {}, "lead": 0, "agents": []}
-    found = None
+    found, start, end = None, datetime.fromisoformat(run.claim["at"]), run.went_on and datetime.fromisoformat(run.went_on)
     if path:
         try:
             if path not in seen:
                 seen[path] = files(path)
-            found = part(*seen[path], datetime.fromisoformat(run.claim["at"]), run.went_on and datetime.fromisoformat(run.went_on))
+            found = part(*seen[path], start, end)
         except UNKNOWN as err:
-            wrong(f"can't read the session of {run.claim['task']}, so its cost comes from its result, if that has one: {err!r}")
+            wrong(f"can't read all of the session of {run.claim['task']}, so only its whole cost is saved, if that was told: {err!r}")
+            found = told_alone(path, start, end)
     if found and found["how"] != "counted":
         return found
     before = told_before(earlier, saved) if total is not None else None
     if before is not None and total >= before:
         return {"cost": round(total - before, 4), "how": "told"}
     return found
+
+
+def told_alone(path, start, end):
+    """What the session's own file tells when one of a subagent can't be read. Who spent it can't be worked out then."""
+    try:
+        line = part(read(path), [], start, end)
+    except UNKNOWN:
+        return None
+    return {k: line[k] for k in ("cost", "how", "models")} if line and line["how"] != "counted" else None
 
 
 def session_cost(run):

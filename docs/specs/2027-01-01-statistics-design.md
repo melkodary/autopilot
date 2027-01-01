@@ -309,6 +309,7 @@ On 1 January 2027, after the spec was written. Riskiest first.
 | A part that was `counted` is taken as never told, when a later cost has to be worked out from `session_cost` alone | Claude Code leaves such a part out of every later total. The rule above would save nothing for the later part, though its cost is known | `told_before` in `core/costs.py` gives up at a `counted` line |
 | "Run details" say "About $4.00" for a cost that autopilot counted | It can be some percent off, and such a run showed no cost before | One word in `page/spent.py` |
 | A subagent that never got an answer is listed with $0, in the part it began in | "Run details" showed it until now | It is left out |
+| If the file of a subagent is damaged, the told cost is saved without `lead` and `agents` | One bad file must not lose the cost of the whole run | `told_alone` in `core/costs.py` |
 | A total that is lower than the one before is not used, and the part is counted | It can't be a total so far | Nothing is saved then |
 | A result's `cost`, which came with groups, is now `session_cost`. The old name is still read | `cost` in a `spent` line is for one run, and this is for the whole session | Both are called `cost` again |
 

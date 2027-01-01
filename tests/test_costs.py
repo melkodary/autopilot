@@ -78,14 +78,21 @@ class Saving(Watching):
         self.watch()
         self.until(lambda: self.saved(), "the line")
         self.assertEqual((self.ledger()[0]["orphan"], self.saved()[0]["cost"]), (True, 1.5))
+        kinds = [e["type"] for e in map(json.loads, (self.home / "ledger.jsonl").read_text().splitlines())]
+        self.assertEqual(kinds[kinds.index("result") + 1], "spent")  # and not only once the next run ends
 
     def test_a_try_that_never_started_costs_nothing(self):
         self.add("t")
         # A whole path: a stand-in that can't start would have the system look for the real one, and run that.
         self.assertEqual(self.work(AUTOPILOT_CLAUDE="/nowhere/claude")["session_cost"], 0)
+        code = f"import sys; sys.path[:0] = {PATHS}; import kinds, worker; kinds.New.get_ready = lambda self: 'no worktree'; worker.work('n')"
+        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.assertEqual((self.ledger()[1]["error"], self.ledger()[1]["session_cost"]), ("no worktree", 0))
+        self.call("go-on")  # two in a row failed
+        self.call("retry", "t")
         self.spends({"lead": 5, "told": 5})
         self.work()
-        self.assertEqual([(s["cost"], s["how"]) for s in self.saved()], [(0, "told"), (5, "told")])
+        self.assertEqual([(s["cost"], s["how"]) for s in self.saved()], [(0, "told"), (0, "told"), (5, "told")])
 
     def test_a_session_that_cannot_be_read_ends_no_run_and_its_result_has_the_cost(self):
         self.limit(unreviewed_per_repo=9)
@@ -101,7 +108,7 @@ class Saving(Watching):
             ran.communicate(timeout=50)
             self.assertEqual(self.ledger()[-1]["status"], "done", name)
             self.assertEqual({k: v for k, v in self.saved()[-1].items() if k in ("task", "cost", "how", "models", "lead", "agents")}, {"task": name, "cost": 4, "how": "told"})
-        self.assertIn("can't read the session of c", (self.home / "watch.log").read_text())
+        self.assertIn("can't read all of the session of c", (self.home / "watch.log").read_text())
 
     def test_when_watch_starts_the_earlier_runs_are_saved_once(self):
         self.limit(unreviewed_per_repo=9)
@@ -216,6 +223,16 @@ class Reading(Watching):
         self.assertEqual([(a["role"], a["cost"]) for a in first["agents"]], [("both", 1)])
         self.assertEqual([(a["role"], a["cost"]) for a in second["agents"]], [("both", 1), ("late", 1.8)])
         self.assertEqual((second["cost"], second["lead"]), (3.8, 1))
+
+    def test_a_damaged_file_of_a_subagent_does_not_lose_what_was_told(self):
+        self.claim(0)
+        self.asks(1, 3)
+        self.asks(1, 1, file=self.agent("a"))
+        self.tells(opus=4)
+        self.result(2, status="stopped")
+        (self.dir / "transcripts/p/s/subagents/agent-a.meta.json").write_text('{"descr')
+        (line,) = self.save()
+        self.assertEqual((line["cost"], line["how"], line["models"][OPUS]["cost"], "lead" in line, "agents" in line), (4, "told", 4, False, False))
 
     def test_a_wrong_price_does_not_show_when_the_cost_was_told(self):
         self.claim(0)
