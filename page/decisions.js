@@ -75,7 +75,7 @@ function place(t) {
 }
 
 // The changes as a task's text has them, each with what was asked about it.
-export const asText = (list, before = '') => list.map((c, i) => [`${i + 1}. ${before}${c.d.what}`, `I want: ${c.want}`, ...answers(c).flatMap(q => [`I asked: ${q.q}`, `The session said: ${q.a}`])].join('\n   ')).join('\n\n')
+export const asText = (list, before = '') => list.map((c, i) => [`${i + 1}. ${before}${c.late && c.d.was || c.d.what}`, `I want: ${c.want}`, ...answers(c).flatMap(q => [`I asked: ${q.q}`, `The session said: ${q.a}`])].join('\n   ')).join('\n\n')
 const goesOn = t => { const numbers = offered(t).flatMap(s => s.numbers); return c => numbers.includes(c.n) }  // whether a change is to something that has a next step
 
 // What the form of a new task is filled in with, or nothing if there is nothing to change. Of a group, `part` tells the changes that

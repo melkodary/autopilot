@@ -37,7 +37,7 @@ is queued until you press it.
 - **A spec with several phases** becomes one task for each phase you leave ticked. Each waits for the one before it, or starts from its PR if
   that is your default for new tasks.
 - **A change that you queued as a task of its own** isn't in the next task, which waits until that one is merged. If its PR is closed, the
-  change is "To change" again.
+  change is "To change" again. So is one that the session made only after you merged the PR on GitHub.
 - **Remove the queued task** and the offer is back. A build of the same file that you queued yourself counts as the next step too.
 - There is no offer when the report names no file, as before there were types, or when that file isn't on `main`. After a merge on GitHub,
   open the task once, so that `main` is fetched.

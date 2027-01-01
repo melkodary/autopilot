@@ -49,6 +49,8 @@ def task_files():
         except (OSError, ValueError):
             continue
         queued = data.get("queued")  # in local time, unless it says another one. The ledger has UTC
+        if not isinstance(data.get("sources", []), list):
+            continue  # edited by hand, and the queue says what is wrong with it
         found.append((path.stem, data, queued.astimezone(UTC) if isinstance(queued, datetime) else None))
     return sorted(found, key=lambda f: (str(f[2]), f[0]))
 
@@ -57,7 +59,7 @@ class Steps:
     """One look at what comes next. It keeps what it found, so make a new one for the next look."""
 
     def __init__(self, config):
-        self.root, self.refs, self.found = Path(config["root"]), {}, {}
+        self.root, self.refs, self.found, self.files_on = Path(config["root"]), {}, {}, {}
         self.last, self.sent, self.files = history.last_results(), history.sent(), task_files()
         self.left = {(e["task"], e["session"]) for e in store.events("leave")}
 
@@ -99,7 +101,7 @@ class Steps:
         stem, later = self.stem(r), self.reviewed_later(r)
         step = {"task": r["task"], "session": r["session"], "name": say.title(r["task"], r["repo"]), "stem": say.title(stem, r["repo"]),
                 "from": r["task_type"], "type": NEXT[r["task_type"]], "file": self.file(r), "phases": self.phases(r), "numbers": self.numbers(r),
-                "state": state, "left": self.is_left(r), "queued": [self.named(name, r) for name, _, _ in queued], "waits": [],
+                "state": state, "left": self.is_left(r), "unread": decisions.broken(r["session"]), "queued": [self.named(name, r) | {"over": (store.FINISHED / f"{name}.toml").exists()} for name, _, _ in queued], "waits": [],
                 "later": later and self.named(later["task"], r)}
         if state == "offered":
             step["waits"] = [self.named(name, r) | {"n": n} for name, (n, became) in self.holders(r).items() if became == "open"]
@@ -118,14 +120,28 @@ class Steps:
         became = outcome(self.root, self.refs, r)
         if became != "merged" or came_to_nothing(r):
             return "open" if became == "open" else None
-        repo = self.root / r["repo"]
-        try:
-            ref = github.main_ref(repo)
-        except (RuntimeError, OSError):
+        there, file = self.on_main(r["repo"]), self.file(r)
+        if there is None:
             return "reading"
-        if not has_merge(repo, ref, r):
-            return "reading"
-        return "gone" if shell.git(repo, "rev-parse", "--verify", "--quiet", f"{ref}:{self.file(r)}")[0] else "offered"
+        if file in there:
+            return "offered"
+        if any(f.startswith(f"{file}/") for f in there):
+            return None  # a folder is no document
+        return "gone" if has_merge(self.root / r["repo"], self.refs[r["repo"]], r) else "reading"
+
+    def on_main(self, name):
+        """All files on the main of this repo, or None if that can't be read. In one go, as many results may ask."""
+        if name not in self.files_on:
+            repo, found = self.root / name, None
+            try:
+                ref = self.refs.get(name) or github.main_ref(repo)
+                self.refs[name] = ref
+                code, out = shell.git(repo, "ls-tree", "-r", "-z", "--name-only", ref)
+                found = None if code else set(out.split("\0"))
+            except (RuntimeError, OSError):
+                self.refs.pop(name, None)
+            self.files_on[name] = found
+        return self.files_on[name]
 
     def queued(self, r):
         """The tasks that take this step, also those queued with the skill or the form."""
@@ -170,23 +186,34 @@ class Steps:
 
 def has_merge(repo, ref, r):
     """Whether main was fetched since this was merged. Before that it can't be told that a file isn't there."""
-    if not r.get("pr") or ref != "origin/main":
+    pr = ref == "origin/main" and (r.get("pr") or r.get("branch") and github.unnamed_pr(repo, r["branch"]))
+    if not pr:
         return True
-    view = (github.ground(repo, r) or (None, None))[1] if r.get("base") else github.pr_view(repo, r["pr"])
+    view = (github.ground(repo, r) or (None, None))[1] if r.get("base") and r.get("pr") else github.pr_view(repo, pr)
     # A stranded one only counts as merged because main has what is on its branch.
     return not view or not view["commit"] or view["state"] == "stranded" or stacking.within(repo, view["commit"], ref)
 
 
-def let_go_of_closed(config):
-    """A change in a task of its own whose PR was closed is still to be made. Else the next task would wait for it forever."""
+def let_go_of_unmade(config):
+    """A change in a task of its own whose PR was closed is still to be made. Else the next task would wait for it forever.
+    So is one that its session made after the PR was merged. Else nobody would notice that it isn't on main."""
     with github.reading(shown=True, part=True):
         steps = Steps(config)
         for r in steps.last.values():
-            if r.get("task_type") in NEXT and r["status"] == "done" and any(d.get("task") for d in decisions.read(r["session"]).values()) \
+            if r.get("task_type") in NEXT and r["status"] == "done" and any(d.get("task") or d.get("round") for d in decisions.read(r["session"]).values()) \
                     and steps.file(r) and (steps.step(r) or {}).get("state") == "offered":
                 for name, (_, became) in steps.holders(r).items():
                     if became == "closed":
                         decisions.let_go(name)
+                for number in late_rounds(steps.root / r["repo"], r["session"]):
+                    decisions.let_go_of_round(r["session"], number)
+
+
+def late_rounds(repo, session):
+    """The follow-ups of this session whose commits came after its PR was merged."""
+    return [e["round"] for e in store.events("result") if e["session"] == session and e.get("round") and e.get("pr") and e.get("head")
+            and (view := github.pr_view(repo, e["pr"])) and view["state"] == "merged" and view.get("head") not in (None, e["head"])
+            and stacking.within(repo, view["head"], e["head"])]
 
 
 REFUSED = {"sent": "changes were sent to its session. Wait until they are made, or take them back first",
@@ -197,7 +224,7 @@ def queue(config, task, session, asked, parts):
     """Queues the step after this one: a task for each of `parts`, [{"phase": its number, or 0 if there are none, "text": ...}].
     `asked` is {number: the owner's words} as the page showed them, and goes along. Returns the name of the first task.
     It holds the lock of the decisions meanwhile, so that two tabs can't queue it twice."""
-    let_go_of_closed(config)
+    let_go_of_unmade(config)
     result = history.last_results().get(task)
     if not result or result["session"] != session or result.get("task_type") not in NEXT:
         raise store.Refused("this task has another report by now. Reload the page")
@@ -220,6 +247,9 @@ def queue(config, task, session, asked, parts):
             raise store.Refused("its phases are different by now. Look at it again first")
         names = []
         with github.reading():  # main is read once, so what is refused is refused before the first is written
+            there = Steps(config).on_main(result["repo"])
+            if there is not None and step["file"] not in there:  # `add` takes one that was there once, and it would wait forever
+                raise store.Refused(f"{step['file']} isn't on main any more")
             for part in parts:
                 suffix = f"-phase-{part['phase']}" if part["phase"] else f"-{step['type']}"
                 # After a task with one of the changes it always waits for the merge: it has to read the file as that left it.

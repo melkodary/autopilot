@@ -213,6 +213,8 @@ The decision cards do this, as they are. Nothing about a decision is typed in th
 - **If the PR of that task is closed without a merge**, its changes are "To change" again, and the next task doesn't wait
   for it. Else the build would wait forever, as a finished task can't be removed. A build that was queued before that
   says what it waits for, and you take that out with "Edit".
+- **If its session made a change only after the merge**, because you merged on GitHub meanwhile, the change isn't on `main`. So it is
+  "To change" again once the task is opened or the button is pressed, and the panel says why.
 - **Once the next task is queued**, its changes are marked "In a new task" too. The card links that task. If you remove
   it, they are "To change" again. That is what the cards do today.
 

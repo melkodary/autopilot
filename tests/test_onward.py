@@ -111,7 +111,7 @@ class Onward(Base):
         self.assertNotIn("after", text)
         queue = self.queue()
         self.assertEqual((queue["onward"], [t["id"] for t in queue["recent"]]), ([], ["one-menu-spec"]))
-        self.assertEqual(self.steps("one-menu-spec", queue)[0]["queued"], [{"id": "one-menu-build", "name": "Menu build"}])
+        self.assertEqual(self.steps("one-menu-spec", queue)[0]["queued"], [{"id": "one-menu-build", "name": "Menu build", "over": False}])
         self.assertEqual(self.ui("data.marks()")[self.sessions["one-menu-spec"]]["1"]["task"]["id"], "one-menu-build")
         self.call("remove", "one-menu-build")
         self.assertEqual((self.offered(), self.marks("one-menu-spec")), (["one-menu-spec"], {"1": "change"}))
@@ -245,6 +245,78 @@ class Onward(Base):
         self.assertEqual((step["file"], len(step["phases"]), step["state"], [q["id"] for q in step["queued"]]), (SPEC, 2, "queued", ["early"]))
         self.call("remove", "early")
         self.assertEqual(self.offered(), ["one-s"])
+
+    def session_commits(self):
+        """What its session does to the spec when it makes a change. The stand-in only writes a report then."""
+        tree = self.root / "one/.claude/worktrees" / self.ledger("result")[-1]["branch"].removeprefix("worktree-")
+        (tree / SPEC).write_text("changed\n")
+        for args in (["commit", "-qam", "change"], ["push", "-q", "origin", "HEAD"]):
+            subprocess.run(["git", "-C", str(tree), *args], env=self.env, check=True)
+
+    def test_a_change_made_after_the_merge_is_still_to_be_made(self):
+        self.done("one-s")
+        self.decide("one-s", 1)
+        self.ui(f"actions.send({dict(task='one-s', session=self.sessions['one-s'], asked={'1': 'Mine'}, now=False)!r})")
+        head = self.ledger("result")[-1]["head"]
+        self.session_commits()
+        (self.home / "report.json").write_text(json.dumps({"asked": [{"decision": 1, "done": True, "now": "Now", "why": ""}], "file": SPEC, "phases": []}))
+        self.assertEqual(self.call("run", "one-s", PR=self.pulls["one-s"])["status"], "done")
+        self.ends(self.pulls["one-s"], head=head)  # while its session was making the change
+        self.assertEqual(self.marks("one-s"), {"1": "changed"})
+        self.queue("one-s")
+        self.assertEqual((self.state("one-s"), self.marks("one-s")), ("offered", {"1": "change"}))
+        self.assertTrue(self.ui("data.marks()")[self.sessions["one-s"]]["1"]["late"])
+        self.assertIn("different by now", self.press("one-s")[0])
+        self.assertEqual(self.press("one-s", {"1": "Mine"}), [None, "one-s-build"])
+
+    def test_a_change_made_before_the_merge_is_not_made_again(self):
+        self.done("one-s")
+        self.decide("one-s", 1)
+        self.ui(f"actions.send({dict(task='one-s', session=self.sessions['one-s'], asked={'1': 'Mine'}, now=False)!r})")
+        self.session_commits()
+        (self.home / "report.json").write_text(json.dumps({"asked": [{"decision": 1, "done": True, "now": "Now", "why": ""}], "file": SPEC, "phases": []}))
+        self.call("run", "one-s", PR=self.pulls["one-s"])
+        self.became("one-s")
+        self.queue("one-s")
+        self.assertEqual((self.state("one-s"), self.marks("one-s")), ("offered", {"1": "changed"}))
+
+    def test_what_was_said_of_the_decisions_and_cannot_be_read_is_told(self):
+        self.merged("one-s")
+        self.decide("one-s", 1)
+        self.assertFalse(self.steps("one-s")[0]["unread"])
+        (self.home / f"decisions/{self.sessions['one-s']}.json").write_text('{"decisions": {"1"')
+        self.assertTrue(self.steps("one-s")[0]["unread"])
+        self.assertIn("can't be read", self.press("one-s")[0])
+        self.assertEqual(self.states(), {})
+
+    def test_a_file_deleted_since_main_was_read_is_refused(self):
+        self.merged("one-s")
+        other = self.dir / "other"
+        subprocess.run(["git", "clone", "-q", str(self.dir / "one.git"), str(other)], env=self.env, check=True)
+        for args in (["rm", "-q", SPEC], ["commit", "-qm", "gone"], ["push", "-q", "origin", "HEAD:main"]):
+            subprocess.run(["git", "-C", str(other), *args], env=self.env, check=True)
+        self.assertEqual(self.state("one-s"), "offered")
+        self.assertIn("isn't on main any more", self.press("one-s")[0])
+        self.assertEqual(self.states(), {})
+
+    def test_odd_task_files_and_folders_do_not_break_the_queue(self):
+        self.merged("one-s")
+        self.merged("one-folder", file="docs/specs/x.md")
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text().replace('"docs/specs/x.md"', '"docs/specs/"'))
+        (self.home / "queue/finished").mkdir(exist_ok=True)
+        for odd in ("3", "true", '"x"'):
+            (self.home / "queue/finished/odd.toml").write_text(f'type = "build"\nrepo = "one"\ntask = "x"\nsources = {odd}\n')
+            self.assertEqual(self.offered(), ["one-s"])
+
+    def test_a_file_is_not_called_gone_when_its_pr_was_found_by_its_branch(self):
+        self.done("one-s")
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text().replace(f'"{self.pulls["one-s"]}"', '""'))
+        self.queue("one-s")
+        self.became("one-s")
+        self.ui("__import__('github').pr_view(__import__('pathlib').Path(%r), %r)" % (str(self.root / "one"), self.pulls["one-s"]))
+        self.assertEqual(self.state("one-s"), "reading")
 
     def test_a_build_queued_another_way_counts_and_an_older_one_does_not(self):
         self.merged("one-s")

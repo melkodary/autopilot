@@ -2,7 +2,8 @@
 the changes to that session, or asking it to solve the PR's conflicts, and taking that back.
 
 It holds {"decisions": {number: {"mark": "kept"} or {"mark": "change", "want": their words, "task": the new task that
-makes the change, if there is one, "round": the follow-up it was last sent with}}}. A decision that isn't in it is still open.
+makes the change, if there is one, "round": the follow-up it was last sent with, "late": whether that one made it only after the
+merge}}}. A decision that isn't in it is still open.
 Its number is its place in the reports of its session, one after the other. asking.py keeps its questions in the same file.
 """
 import fcntl
@@ -33,6 +34,12 @@ def whole(session):
 
 def read(session):
     return whole(session).get("decisions", {})
+
+
+def broken(session):
+    """Whether what is kept of it is there and can't be read."""
+    file = FOLDER / f"{session}.json"
+    return file.exists() and store.read_json(file) is None
 
 
 def is_open(question):
@@ -76,7 +83,7 @@ def keeping(session):
     """All that is kept of this session, to change it. Nothing else writes meanwhile, and nothing is written after an error."""
     with locked():
         file = FOLDER / f"{session}.json"
-        if file.exists() and store.read_json(file) is None:
+        if broken(session):
             raise store.Refused(f"{file.name} in local/decisions can't be read. Mend or remove it first")
         kept = {"decisions": {}} | whole(session)
         yield kept
@@ -149,6 +156,15 @@ def let_go(task):
                 for d in kept.values():
                     if d.get("task") == task:
                         del d["task"]
+
+
+def let_go_of_round(session, number):
+    """What this follow-up changed came after the merge, so it is on no main and still to be made. `late` says so."""
+    with changing(session) as kept:
+        for d in kept.values():
+            if d.get("round") == number and not d.get("task"):
+                del d["round"]
+                d["late"] = True
 
 
 def refuse_sent(task, what):

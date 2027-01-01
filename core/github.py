@@ -167,8 +167,8 @@ def is_on(repo, ref, commit):
 
 
 def pr_view(repo, pr):
-    """{state, branch, into, commit, at, fork}: the branch it is on and the one it goes into, its merge commit and
-    when it was merged. None if it can't be read."""
+    """{state, branch, into, commit, at, fork, head}: the branch it is on and the one it goes into, its merge commit and
+    when it was merged, and its last commit, for a merged one the last that was merged. One kept from before has no `head`. None if it can't be read."""
     if view := known().get(pr):
         return view
     if from_disk():
@@ -199,11 +199,11 @@ def remember(pr, view):
 
 
 def ask_pr(repo, pr):
-    code, out = shell.gh(repo, "pr", "view", pr, "--json", "state,headRefName,baseRefName,mergeCommit,mergedAt,isCrossRepository")
+    code, out = shell.gh(repo, "pr", "view", pr, "--json", "state,headRefName,headRefOid,baseRefName,mergeCommit,mergedAt,isCrossRepository")
     try:
         found = json.loads(out) if code == 0 else {}
         view = {"state": found["state"].lower(), "branch": found["headRefName"], "into": found["baseRefName"],
-                "commit": (found["mergeCommit"] or {}).get("oid"), "at": found["mergedAt"] or "", "fork": found["isCrossRepository"]}
+                "commit": (found["mergeCommit"] or {}).get("oid"), "at": found["mergedAt"] or "", "fork": found["isCrossRepository"], "head": found["headRefOid"]}
     except (ValueError, KeyError):
         return None
     remember(pr, view)

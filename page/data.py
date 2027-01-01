@@ -71,7 +71,7 @@ def check(id):
             while below:
                 read = bool(not below.get("pr") or github.pr_view(root / r["repo"], below["pr"])) and read
                 below = below.get("base")
-    onward.let_go_of_closed(config)
+    onward.let_go_of_unmade(config)
     answers["/queue"].forget()
     return {"read": read}
 

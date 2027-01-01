@@ -261,6 +261,8 @@ $('queue-next-one-menu').click()
 $('queue-next-one-menu').click()
 await until(() => location.hash === '#queue/one-menu-build' && $('remove-one-menu-build'), 'the new task')
 need(text('#main .text') === words, `its text is ${text('#main .text')}`)
+await to('#decisions/one-menu/1', 'title')
+need(text('#main').includes('In a new task') && document.querySelector('#main a[href="#queue/one-menu-build"]'), 'the card does not link the new task')
 await to('#queue/one-menu', 'next-one-menu')
 need(text('#main').includes('Queued as Menu build, with 1 change.') && !$('queue-next-one-menu'), 'it is still offered')
 await to('#queue/one-menu-build', 'remove-one-menu-build')
@@ -290,6 +292,44 @@ need(document.activeElement !== document.body, 'the focus is lost')
 const ahead = location.hash
 document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
 await until(() => location.hash === '#queue', `Escape from ${ahead}`)"""
+# What was refused, and what is typed while it is on its way. Then every phase has the change, and an open decision is in none.
+ON_ITS_WAY = HELP + """
+const real = window.fetch, sent = []
+let answer
+window.fetch = (at, what) => { if (at !== '/next') return real(at, what); sent.push(JSON.parse(what.body)); return new Promise(done => { answer = said => done(new Response(said, {status: 409})) }) }
+await to('#decisions/one-searches-spec', 'go-on')
+$('go-on').click()
+await to('#decisions/one-searches-spec/1', 'other')
+$('other').click()
+await until(() => text('#other').includes('To change'), 'the mark')
+await to('#queue/one-searches-spec', 'more-one-searches-spec')
+$('phase-one-searches-spec-2').click()
+type('more-one-searches-spec', 'first')
+$('queue-next-one-searches-spec').click()
+await until(() => answer, 'the request')
+type('more-one-searches-spec', 'first and second')
+answer('It is older here.')
+await until(() => text('.next [role=alert]') === 'It is older here.', 'the reason')
+need($('more-one-searches-spec').value === 'first and second' && !$('phase-one-searches-spec-2').checked, 'the refusal took the words or the ticks')
+need(sent[0].tasks.map(t => t.phase).join() === '1,3' && sent[0].tasks.every(t => t.text.includes('I want: Save as many as they like.') && !t.text.includes('its filters')), `it sent ${JSON.stringify(sent)}`)
+window.fetch = async (at, what) => { if (at === '/next') type('more-one-searches-spec', 'third'); return real(at, what) }
+$('queue-next-one-searches-spec').click()
+await until(() => $('remove-one-searches-phase-1'), 'the new task')
+need(text('#main .text').includes('Also: first and second'), 'the words are not in it')
+await to('#queue/one-searches-phase-3', 'remove-one-searches-phase-3')
+$('remove-one-searches-phase-3').click()
+await until(() => location.hash === '#queue', 'the queue')
+await to('#queue/one-searches-phase-1', 'remove-one-searches-phase-1')
+$('remove-one-searches-phase-1').click()
+await until(() => location.hash === '#queue', 'the queue')
+await to('#queue/one-searches-spec', 'more-one-searches-spec')
+need($('more-one-searches-spec').value === 'third', `the field has ${$('more-one-searches-spec').value}`)
+await to('#queue/one-group-tags', 'leave-one-tags')
+$('leave-one-tags').click()
+await until(() => document.body.textContent.includes('The rest of the group is still offered.'), 'the rest is offered')
+await until(() => $('leave-one-links').ariaDisabled !== 'true' && !$('leave-one-tags'), 'one was left')
+$('leave-one-links').click()
+await until(() => document.body.textContent.includes('Recently done\u201d now.'), 'both were left')"""
 # The ticks of the phases, and the form for the one that is left.
 PHASES = HELP + """
 const button = () => text('#queue-next-one-searches-spec')
@@ -402,6 +442,9 @@ class Shots(unittest.TestCase):
 
     def test_the_offer_works_without_a_mouse(self):
         self.onward("#queue/one-searches-spec", KEYS)
+
+    def test_what_is_typed_while_it_is_sent_stays(self):
+        self.onward("#queue/one-searches-spec", ON_ITS_WAY)
 
     def test_phases_are_ticked_and_queued(self):
         self.onward("#queue/one-searches-spec", PHASES)
