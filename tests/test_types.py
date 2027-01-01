@@ -236,6 +236,12 @@ class Types(Base):
                "print(fits.look(repo, {'type': 'custom'}, {'pr': None, 'branch': 'main'}))"
         self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "{'only_report': True}")
 
+    def test_a_run_that_changed_nothing_is_done_and_not_merged(self):
+        (self.home / "files").write_text("{}")  # the worker commits nothing
+        self.add("t", type="build")
+        self.assertNotIn("only_report", self.work())  # only a custom task answers with its report
+        self.assertEqual([(r["id"], r["how"]) for r in self.queue()["recent"]], [("t", "done")])
+
     def test_a_spec_cant_lose_the_sources_its_text_points_at(self):
         self.add("s", type="spec", source="docs/a.md", task="")
         self.assertIn("empty", self.call("edit", "s", "--source", ""))

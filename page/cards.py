@@ -100,8 +100,10 @@ def cards(config, queued):
         unread = only_report and r["session"] not in left
         if ended in ("merged", "closed") and not unread:
             left_work = r.get("pr") or r.get("branch")
+            # With no PR and no changes of its own, there was nothing to merge, though its branch is on main.
+            nothing = only_report or not r.get("pr") and (r.get("report") or {}).get("changes") == []
             recent.append({"id": r["task"], "built": report["built"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
-                           "how": "done" if only_report else "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
+                           "how": "done" if nothing else "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended or r["task"] in stuck:
             # `at` is when it ended, which is when it began to need the owner. A stuck task without a result has none.
             card = {"task": r["task"], "repo": r["repo"], "name": called_it, "title": called_it, "pr": r.get("pr"), "at": ms(when(r)) if r.get("at") else None, **told}
