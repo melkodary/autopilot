@@ -149,8 +149,7 @@ def tidy(source):
     return source if taskfile.LINK.fullmatch(source) else os.path.normpath(source)
 
 
-def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=None, effort=None, by_itself=False):
-    """`by_itself` is the switch to merge by itself, which only the page gives."""
+def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=None, effort=None):
     if not type:
         gives = "".join(f"\n  {name:9} {what}" for name, what in taskfile.TYPES.items())
         raise store.Refused(f"say what type of task it is, with --type. What each gives:{gives}")
@@ -185,7 +184,7 @@ def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=No
             stack = config["features"]["stack_by_default"] and repo in {repos.get(a) for a in after}
         if stack:
             data["stack"] = True
-    auto_merge.turn(name, data, by_itself)
+    auto_merge.turn(name, data, False)  # a task removed earlier may have left its switch on under this name
     taskfile.write_task(name, data | {"orchestrator": {"model": model, "effort": effort}})
     return {"queued": name, "file": str(store.QUEUE / f"{name}.toml"), "model": model, "effort": effort,
             "stack": data.get("stack", False), "waits_for_main": waits}

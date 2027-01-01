@@ -7,7 +7,7 @@ import type {Queue} from '../../api/server'
 import {$, cameFrom, editAt, go, here, taskAt, type Crumb} from '../../lib/place'
 import {upper} from '../../lib/text'
 import {Reading, Title, To, Wrong} from '../../parts/Basics'
-import {AutoTag, TypeMark} from '../../parts/Chip'
+import {TypeMark} from '../../parts/Chip'
 import {Icon} from '../../parts/Icon'
 import {Screen} from '../../parts/Screen'
 import {NextLines} from '../../parts/Side'
@@ -15,7 +15,7 @@ import {NO_TYPE, TYPES, known, type TypeName} from '../../parts/types'
 import {drafts} from '../../state'
 import {find, member} from '../../tasks'
 import {fromChanges, fromNext, type From} from './given'
-import {canMerge, canStack, change, choices, forms, make, nowFor, rebase, renewed, submit, titled, touched, write, type Field as Name, type Form, type Slot} from './writing'
+import {canStack, change, choices, forms, make, nowFor, rebase, renewed, submit, titled, touched, write, type Field as Name, type Form, type Slot} from './writing'
 
 const Field = ({of, label, children}: {of: string, label: ReactNode, children: ReactNode}) => <div className="field"><label htmlFor={`f-${of}`}>{label}</label>{children}</div>
 const Hint = ({id, children}: {id?: string, children: ReactNode}) => <span className="small soft" id={id}>{children}</span>
@@ -44,9 +44,9 @@ function lists(f: Form, {form, edit}: Queue) {
 
 /** The types are cards at the top. Then what the task is, and folded under it when and how it runs. */
 function TaskFields({f, slot, queue, filling}: {f: Form, slot: Slot, queue: Queue, filling: boolean}) {
-  const {values: v} = f, old = !!f.id && !queue.edit[f.id]?.type, words = TYPES[known(v.type) as TypeName] ?? NO_TYPE, stacks = canStack(f, queue), merges = canMerge(f, queue), {models, efforts, earlier} = lists(f, queue)
+  const {values: v} = f, old = !!f.id && !queue.edit[f.id]?.type, words = TYPES[known(v.type) as TypeName] ?? NO_TYPE, stacks = canStack(f, queue), {models, efforts, earlier} = lists(f, queue)
   const count = v.after.split('\n').length
-  const said = `${v.after ? `After ${count > 1 ? `${count} tasks` : textOf(f, 'after', earlier).replace(/, in [^,]*$/, '')}${stacks && v.stack ? ', before it is merged' : ''}` : 'When it’s next'} · ${textOf(f, 'model', models)}, ${textOf(f, 'effort', efforts).toLowerCase()}${merges && v.auto_merge ? ' · merges by itself' : ''}`
+  const said = `${v.after ? `After ${count > 1 ? `${count} tasks` : textOf(f, 'after', earlier).replace(/, in [^,]*$/, '')}${stacks && v.stack ? ', before it is merged' : ''}` : 'When it’s next'} · ${textOf(f, 'model', models)}, ${textOf(f, 'effort', efforts).toLowerCase()}`
   return <>
     <fieldset><legend className="sr">What kind of task</legend><div className="types">{(Object.keys(TYPES) as TypeName[]).map(key => <label key={key} className="type">
       <input type="radio" name="type" value={key} id={`f-type-${key}`} required={!old} checked={v.type === key} onChange={() => write(slot, 'type', key)} /><span className={`tag ${key}`}><Icon what={key} />{TYPES[key].name}</span><span className="small soft">{TYPES[key].gives}</span></label>)}</div>
@@ -63,9 +63,7 @@ function TaskFields({f, slot, queue, filling}: {f: Form, slot: Slot, queue: Queu
       <div className="inside"><div className="some"><Field of="after" label="Run after"><Select f={f} slot={slot} name="after" aria-describedby="h-after" all={earlier} /><Hint id="h-after">It waits until that task is done{stacks && v.stack ? '' : ' and merged'}.</Hint></Field>
         <Field of="model" label="Model"><Select f={f} slot={slot} name="model" all={models} /></Field><Field of="effort" label="Effort"><Select f={f} slot={slot} name="effort" all={efforts} /></Field></div>
         {stacks ? <label className="choice"><input type="checkbox" className="tick" name="stack" id="f-stack" aria-describedby="h-stack" checked={v.stack} onChange={e => write(slot, 'stack', e.target.checked)} /><span>Start before it is merged
-          <Hint id="h-stack">It starts from that task’s PR once it is done. If you then reject that PR, this work may be wasted.</Hint></span></label> : null}
-        {merges ? <label className="choice"><input type="checkbox" className="tick" name="auto_merge" id="f-auto" role="switch" aria-describedby="h-auto" checked={v.auto_merge} onChange={e => write(slot, 'auto_merge', e.target.checked)} /><span>Merge by itself
-          <Hint id="h-auto">Merged into main without your review, once no CI check fails or still runs. What the worker reports doesn’t hold it back.</Hint></span></label> : null}</div></details></>
+          <Hint id="h-stack">It starts from that task’s PR once it is done. If you then reject that PR, this work may be wasted.</Hint></span></label> : null}</div></details></>
 }
 
 /** What is different since it was begun. What is typed stays either way. */
@@ -108,7 +106,7 @@ function Lands({f}: {f: Form | null}) {
   if (!queue) return null
   const {name = '', after = '', type = ''} = f?.values ?? {}, n = queue.tonight.length
   return <NextLines name="Where it lands in Next" n={n + (after ? 0 : 1)} at={n}><li><span className="line" aria-current="true"><span className="n">{after ? '–' : n + 1}</span><span className="grow">{name || 'The new task'}</span>
-    <AutoTag on={!!f && canMerge(f, queue) && f.values.auto_merge} /><TypeMark type={type} /><span className="chip green">{after ? 'Waits' : 'New'}</span></span></li></NextLines>
+    <TypeMark type={type} /><span className="chip green">{after ? 'Waits' : 'New'}</span></span></li></NextLines>
 }
 function Edited({id}: {id: string}) {
   const queue = useQueue(), at = member(queue, id)?.t.id ?? id

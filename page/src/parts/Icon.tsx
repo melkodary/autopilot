@@ -39,6 +39,7 @@ const ICONS = {
   group: <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>,
   out: <path d="M14 5H5v14h9M11 12h10M17 8l4 4-4 4"/>,
   apart: <path d="M10 5H5v14h5M14 5h5v14h-5M12 9v6"/>,
+  auto: <><circle cx="6" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="15" r="2.5"/><path d="M6 8v8M6 8c0 4 4 7 9.5 7"/></>,
   retry: <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4v5.5h-5.5"/>,
   open: <path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5"/>,
   go: <path d="M9 5l7 7-7 7"/>,

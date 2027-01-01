@@ -22,7 +22,13 @@ export function PauseButton({t}: {t: One & {asked: boolean, pausing: boolean}}) 
   const label = t.asked ? 'Don’t pause' : t.pausing ? 'Keep it paused' : 'Pause'
   return <TaskButton what="pause" t={t} aria-label={`${label}: ${t.name}`} onClick={() => act('/pause', t.id, !t.asked)}>{label}</TaskButton>
 }
-/** Turns off that it merges by itself. Before a task runs, its form does that. */
+/** The switch of a task in the queue. */
+export function MergeSwitch({t}: {t: {id: string, name: string, auto_merge?: boolean}}) {
+  const on = !!t.auto_merge
+  return <TaskButton what="auto" t={t} aria-pressed={on} aria-label={`Merge by itself: ${t.name}`}
+    title="Merged into main without your review, once no CI check fails or still runs." onClick={() => act('/merge-by-itself', t.id, !on)}>Merge by itself</TaskButton>
+}
+/** Turns off that it merges by itself, for a task that has begun. */
 export function ByHand({t}: {t: {id: string, auto_merge?: boolean}}) {
   const busy = !!doing.use('busy')[t.id]
   return t.auto_merge ? <Button className="key" id={`dont-${t.id}`} off={busy} onClick={() => dontMerge(t)}>Don’t merge by itself</Button> : null
@@ -51,7 +57,7 @@ export function Tools({t, open}: {t: Task & {group?: Member[] | true}, open?: Re
   return <div className="row">{t.group ? open : null}
     {t.able || starting ? <RunButton t={t} className={t.group && open ? 'key' : 'act'} /> : null}<EditLink t={t} className="key">Edit</EditLink>
     {t.ready && queue.tonight.findIndex(x => x.id === t.id) > sentFirst(queue) ? <TaskButton what="top" t={t} onClick={() => move(t.id, 0)}>Move to the top</TaskButton> : null}
-    {t.group ? <BreakUp t={t} /> : <Remove t={t} />}{t.group ? null : open}{paused ? <ByHand t={paused} /> : null}<TaskRefusal id={t.id} /></div>
+    {t.group ? <BreakUp t={t} /> : <Remove t={t} />}{t.group ? null : open}{t.can_merge ? <MergeSwitch t={t} /> : paused ? <ByHand t={paused} /> : null}<TaskRefusal id={t.id} /></div>
 }
 /** What runs now, next to which this one can. Nothing while something else is said of it. */
 export function useBeside(t: Task) {

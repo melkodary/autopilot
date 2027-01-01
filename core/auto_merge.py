@@ -40,6 +40,11 @@ def may(task):
     return "group" not in task and task.get("type") in TYPES and not task.get("stack")
 
 
+def can_switch(task):
+    """Whether the page has the switch on this task, from mark(). One that has begun only has the button that turns it off."""
+    return may(task) and not (task.get("in_group") or task.get("paused") or task.get("round"))
+
+
 def lines():
     """{task: the latest line about its switch}"""
     return {e["task"]: e for e in store.events("auto_merge")}
