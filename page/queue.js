@@ -12,12 +12,14 @@ import {roomPanel} from './room.js'
 import {pauseButton, refusal, starting} from './task.js'
 import {kindTag} from './types.js'
 import {row} from './unfold.js'
+/** @import {Item, Task} from './server.js' */
 
 let repo = ''  // what the list is filtered by, with what is in the search field
 export const LIMIT = {next: 10, waiting: 6, ready: 6}, all = {}
 const words = el('input', {type: 'search', id: 'words', placeholder: 'Find a task', ariaLabel: 'Find a task', autocomplete: 'off', oninput: () => draw()})
 const repos = el('div', {className: 'row', role: 'group', ariaLabel: 'Show one repo'}), top = el('div', {className: 'row find'}, title('Queue', 'grow'), words)
 const filtered = () => !!(repo || words.value)
+/** @param {Task} t */
 const match = t => (!repo || t.repo === repo) && t.name.toLowerCase().includes(words.value.trim().toLowerCase())
 const inLine = groups => [...groups.running, ...groups.paused, ...groups.next, ...groups.waiting]
 const cut = (kind, list) => (!choosing() || kind === 'ready') && LIMIT[kind] && !all[kind] && list.length > LIMIT[kind] + 2  // never hides just one or two
@@ -38,16 +40,19 @@ export const blank = () => panel('', el('p', {className: 'soft body'}, 'Reading 
 // A fact with its name above it.
 const fact = (name, value) => value ? el('div', {}, el('span', {className: 'small soft'}, name), el('span', {className: 'mono'}, value)) : null
 // What the page knows of this run. Only the nights have its subagents and its cost.
+/** @param {Task} t */
 function known(t) {
   const run = (nights || []).flatMap(n => n.tasks).find(r => r.task === t.id && r.status === 'Running')
   return el('div', {className: 'facts'}, fact('Repo', t.repo), fact('Started', `${clock(t.from)} \u00b7 ${since(t.from)}`), fact('Led by', t.led),
     fact('Subagents', run?.agents?.length ? `${run.agents.length} started` : ''), fact('Cost so far', run?.cost))
 }
 // The one that runs alone is the largest thing on the overview, with its text and what is known of the run.
+/** @param {Task} t */
 const largest = t => panel('running', el('div', {className: 'row'}, chip(t.pausing ? 'Pausing' : 'Running', 'green live'), el('span', {className: 'named'}, el('h2', {className: 'big'}, t.name), kindTag(t)),
   pauseButton(t), link(`row-${t.id}`, taskAt(t.id), {className: 'key'}, 'Open', icon('go')), refusal(t.id)),
 t.task ? el('p', {className: 'soft text clamp', dir: 'auto'}, t.task) : null, known(t))
 // A running task's row has its own Pause, and on the overview what is known of the run.
+/** @param {Task} t */
 const runs = (t, full) => row('running', t, {className: 'running', first: chip(t.pausing ? 'Pausing' : 'Running', 'green live'), last: `for ${since(t.from)}`, after: pauseButton(t), more: [refusal(t.id), full ? known(t) : null]})
 export function runningPanel(list, full = false) {
   if (!list.length) return null
@@ -59,6 +64,7 @@ export function runningPanel(list, full = false) {
 
 // When a task that is next gets its turn: after the one before it, after all that run, or the countdown for the first one.
 // Nothing while nothing starts by itself.
+/** @param {Task} t @param {boolean} [short] */
 export function turn(t, short) {
   if (starting.has(t.id)) return 'starting'
   if (!program?.auto) return ''
@@ -70,10 +76,12 @@ export function turn(t, short) {
 }
 
 const SHORT = {'To read': 'Its answer', Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
+/** @param {Task} n */
 const review = n => n.conflicts?.some(c => c.yours) ? 'A conflict to decide' : n.left.length ? 'Left for you' : n.sent?.failed ? n.sent.conflict ? 'Conflicts not resolved' : 'Changes not made' : n.came ? n.came.conflict ? n.conflicts.length ? 'Conflicts resolved' : 'No conflict found' : 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
+/** @type {{[kind: string]: (t: Task) => any[]}} */
 const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), n.ask || SHORT[n.kind] || review(n), n.at ? ago(n.at) : ''],
-  next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), t.note || t.group?.map(m => m.name).join(' \u00b7 '), turn(t)], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
+  next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(/** @type {Item} */ (t)) + 1), t.note || t.group?.map(m => m.name).join(' \u00b7 '), turn(t)], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
   ready: t => [el('span', {className: 'kind soft'}, word(t)), under(t), `merged, ${date(t.at)}`],
   done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
 
@@ -89,7 +97,9 @@ function group(kind, name, list) {
     some.length < list.length ? el('p', {className: 'head'}, el('button', {className: 'link', id: `all-${kind}`, onclick: () => {
       all[kind] = true
       draw()
-      $(`group-${kind}`).closest('section').querySelectorAll('.lines .line')[LIMIT[kind]]?.focus()
+      /** @type {NodeListOf<HTMLElement>} */
+      const lines = $(`group-${kind}`).closest('section').querySelectorAll('.lines .line')
+      lines[LIMIT[kind]]?.focus()
     }}, `Show ${list.length - some.length} more`)) : null)
 }
 

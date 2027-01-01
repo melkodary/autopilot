@@ -8,8 +8,11 @@ import {mockupButton} from './mockups.js'
 import {isLit, shape, summary} from './shape.js'
 import {nightsList, ranList} from './side.js'
 import {tag} from './types.js'
+/** @import {Night} from './server.js' */
 
+/** @param {Night} night */
 const span = night => `${clock(Math.min(...night.tasks.map(t => t.from)))} to ${ends(night.tasks.reduce((last, t) => t.to > last.to ? t : last))}`
+/** @param {Night} night */
 const sums = night => {
   const prs = new Set(night.tasks.map(t => t.pr).filter(Boolean)).size
   return `${prs ? `${several(prs, 'PR')} \u00b7 w` : 'W'}orked ${length(night.tasks.reduce((sum, t) => sum + t.to - t.from, 0))}`

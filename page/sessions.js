@@ -4,6 +4,7 @@ import {checking, nights, queue, sessions, sessionsOld} from './data.js'
 import {age, clock, count, date, el, head, link, panel, several, title} from './dom.js'
 import {roomPanel} from './room.js'
 import {find} from './side.js'
+/** @import {OpenSession} from './server.js' */
 
 const TONE = {Working: 'green live', 'Waits for you': 'amber', Idle: 'soft', Open: 'soft'}
 
@@ -17,12 +18,14 @@ function whereIs(task) {
   return !queue || checking() ? taskAt(task) : null
 }
 
+/** @param {OpenSession} s */
 function whose(s) {
   if (!s.task) return el('span', {className: 'chip soft'}, 'Yours')
   const to = whereIs(s.task)
   return to ? link(`task-of-${s.id}`, to, {className: 'chip green'}, 'Autopilot task') : el('span', {className: 'chip green'}, 'Autopilot task')
 }
 
+/** @param {OpenSession} s */
 const row = (s, old) => el('li', {className: 'line open-session'}, old ? null : el('span', {className: `kind ${TONE[s.state]}`}, s.state),
   el('span', {className: 'grow'}, el('b', {className: s.name ? '' : 'mono', dir: 'auto'}, s.name || s.id || `A session in ${s.folder}`)),
   el('span', {className: 'meta'}, el('span', {className: 'mono repo'}, s.repo), el('span', {className: 'mono last'}, old || !s.since ? '' : `open ${age(s.since)}`)),

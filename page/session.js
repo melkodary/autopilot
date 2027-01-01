@@ -8,16 +8,19 @@ import {ASK, SECRETS, lasted, words} from './live.js'
 import {copied} from './report.js'
 import {find, line, list, member} from './side.js'
 import {runs} from './task.js'
+/** @import {Agent, Break, Entry, StepHeld, Task, WholeSession} from './server.js' */
 
 const MOST = 200  // how many lines are drawn at first
 const KEEP = 8  // views that are kept, so that going back to one shows it as it was
 const short = id => id.length > 12 ? `${id.slice(0, 4)}\u2026${id.slice(-4)}` : id
 const HOW = {cut: 'didn\u2019t finish', held: 'goes on after the pause', running: '', passed: '', failed: 'failed'}
+/** @param {Entry} x */
 const ended = x => [HOW[x.how], x.took === null ? '' : lasted(x.took)].filter(Boolean).join(' \u00b7 ')
 const time = at => el('time', {className: 'mono soft'}, clock(at))
 
 // What is under a step once it is unfolded.
 const CUT = 'This is as much of it as the page shows.'
+/** @param {Entry} x @param {StepHeld} said */
 function note(x, said) {
   if (said.not_run) return 'It never ran: the task paused before it began.'
   return {running: 'What came back shows when it ends.', held: 'It has no result yet: the task paused at it, and goes on with it.', cut: 'It has no result: it was stopped before it ended.'}[x.how] || ''
@@ -25,6 +28,9 @@ function note(x, said) {
 
 // A line that unfolds: a step, or what it was told.
 class Fold {
+  /** @type {StepHeld} */ said
+  /** @type {Entry} */ x
+
   constructor(view, x) {
     this.view = view
     this.parts = {}  // those that were asked for whole, by their place
@@ -53,6 +59,7 @@ class Fold {
   async read(part) {
     const x = this.x, rest = part !== undefined, asked = rest ? 0 : this.reads = (this.reads || 0) + 1
     if (!this.inside.children.length) put(this.inside, el('p', {className: 'small soft'}, 'Reading it\u2026'))
+    /** @type {StepHeld} */
     let said = null
     try {
       const r = await fetch(`/step?${this.view.asks}&n=${x.n}${part === undefined ? '' : '&all=1'}`)
@@ -108,11 +115,15 @@ class Started {
   }
 }
 
+/** @param {Entry} x */
 const wrote = x => ({at: el('div', {className: 'entry wrote'}, el('p', {className: 'mono soft'}, `${clock(x.at)} \u00b7 It wrote`), el('p', {className: 'text', dir: 'auto'}, x.text)), fill() {}})
+/** @param {Entry} x */
 const thought = x => ({at: el('div', {className: 'entry'}, el('span', {className: 'blank'}), time(x.at), el('span', {className: 'grow soft'}, 'Thought about it'), el('span', {className: 'mono soft took'}, lasted(x.took))), fill() {}})
+/** @param {Entry} x */
 const make = (view, x) => x.kind === 'text' ? wrote(x) : x.kind === 'thought' ? thought(x) : x.agent ? new Started(view, x) : new Fold(view, x)
 
 // Where the session stood still, in words.
+/** @param {Break} b */
 function stood(b) {
   const day = at => date(at) === date(b.at ?? b.on) ? '' : `${date(at)}, `, paused = b.how === 'paused', at = b.at ? ` at ${clock(b.at)}` : ''
   const on = b.on ? `It went on at ${day(b.on)}${clock(b.on)}` : ''
@@ -121,6 +132,14 @@ function stood(b) {
 }
 
 class Whole {
+  /** @type {string} */ id
+  /** @type {string} */ agent
+  /** @type {string} */ asks
+  /** @type {Entry[]} */ items
+  /** @type {Entry[]} */ news
+  /** @type {Agent[]} */ agents
+  /** @type {number} */ steps
+
   constructor(id, agent) {
     Object.assign(this, {id, agent, asks: `id=${encodeURIComponent(id)}&agent=${encodeURIComponent(agent)}`, items: [], from: 0, read: 0, news: [], only: false, state: ''})
     this.rows = new Map()
@@ -172,6 +191,7 @@ class Whole {
     draw()
   }
 
+  /** @param {WholeSession} said */
   take(said) {
     const shown = this.at.isConnected, opens = this.state !== 'there' && said.state === 'there', follows = shown && this.atEnd(), bottom = this.at.getBoundingClientRect().bottom
     if (said.state !== 'there' && this.state === 'there' && said.state !== 'gone') return
@@ -314,7 +334,7 @@ function view(id, agent) {
 // The runs of this session, the latest first, and where that is on the page: under its task while the queue shows that, else under its night.
 function place(id) {
   const all = (nights || []).flatMap(night => night.tasks.map((t, i) => ({t, night, n: i + 1}))).filter(r => r.t.session === id).sort((a, b) => b.t.from - a.t.from)
-  const now = running().find(t => t.session === id), run = all[0]?.t || now, task = run && (run.task ?? run.id)
+  const now = running().find(t => t.session === id), run = /** @type {Task} */ (all[0]?.t || now), task = run && (run.task ?? run.id)
   const part = task && !find(task) && member(task), name = find(task)?.t.name
   return {run: run && {...run, command: now?.command || run.command, kept: now?.kept || run.kept}, task, trail: !run ? [['Queue', '#queue']] : name ? [['Queue', '#queue'], [name, taskAt(task)]]
     : part ? [['Queue', '#queue'], [part.t.name, taskAt(part.t.id)], [part.m.name, taskAt(task)]]

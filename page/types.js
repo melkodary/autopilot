@@ -1,5 +1,6 @@
 // The types a task can be: how each is named, shown, and asked for in the form. taskfile.py has their rules.
 import {el, icon} from './dom.js'
+/** @import {Task} from './server.js' */
 
 const SOURCES = 'Optional, one per line: a path from the repo\u2019s root, or a link.'
 export const TYPES = {
@@ -14,5 +15,6 @@ export const typeName = type => TYPES[type]?.name
 // Build, spec and review have a colour of their own in page.css. A task without a type, or with one this page doesn't know, shows nothing.
 export const tag = type => TYPES[type] ? el('span', {className: `tag ${type}`}, icon(type), TYPES[type].name) : null
 // What stands right of a name: the type, or of how many tasks a group is.
+/** @param {Task} t */
 export const kindTag = t => Array.isArray(t.group) ? el('span', {className: 'tag'}, icon('group'), `Group of ${t.group.length}`) : tag(t.type)
 export const typeMark = type => TYPES[type] ? el('span', {className: `type-mark ${type}`, title: TYPES[type].name}, icon(type), el('span', {className: 'sr'}, TYPES[type].name)) : null

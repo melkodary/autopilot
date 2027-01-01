@@ -7,8 +7,10 @@ import {forIdea} from './onward.js'
 import {fold} from './report.js'
 import {find, mark} from './side.js'
 import {row} from './unfold.js'
+/** @import {Idea} from './server.js' */
 
 const DAY = 864e5
+/** @type {[string, string, string][]} */
 const GROUPS = [['build', 'Ready to build', 'Approved specs with no build'], ['approve', 'To approve', 'Drafts. Building one approves it'], ['spec', 'Ready to spec', 'Research with no spec']]
 const SAID = {later: 'It is back in 14 days.', left: 'It is under \u201cBuilt or left\u201d now.', back: 'It is back.'}
 let repo = ''  // what the list is filtered by
@@ -18,12 +20,14 @@ const pills = el('div', {className: 'row', role: 'group', ariaLabel: 'Show one r
 const all = () => ideas?.ideas || []
 const waiting = () => all().filter(i => GROUPS.some(([state]) => state === i.state) && !i.until)
 export const howMany = () => waiting().length
+/** @param {Idea} i */
 const late = i => !!i.at && Date.now() - i.at > 7 * DAY
 export const lateOnes = () => waiting().filter(late).length
 
 const days = at => at ? Date.now() - at < DAY ? 'today' : several(Math.floor((Date.now() - at) / DAY), 'day') : ''
 const day = at => date(at).split(' ').slice(1).join(' ')
 
+/** @param {Idea} i */
 async function act(i, path, body, done) {
   if (busy.has(i.id)) return
   busy.add(i.id)
@@ -38,11 +42,15 @@ async function act(i, path, body, done) {
   changed()  // the queue takes longer
 }
 export const forgetIdeas = () => { for (const id of Object.keys(refused)) delete refused[id] }
+/** @param {Idea} i */
 const hide = (i, how) => act(i, '/idea', {how}, SAID[how])
+/** @param {Idea} i */
 const button = (i, how, text) => el('button', {className: 'key', id: `${how}-${i.id}`, ariaLabel: how === 'back' ? `${text}: ${i.name}` : null, ariaDisabled: busy.has(i.id) ? 'true' : null, onclick: () => hide(i, how)}, text)
+/** @param {Idea} i */
 const refusal = i => refused[i.id] ? el('p', {className: 'small red refusal', role: 'alert'}, refused[i.id]) : null
 
 // What an unfolded row holds. One that is also the next step of a finished task has that one's phases, changes and button.
+/** @param {Idea} i */
 function inside(i) {
   const stuck = busy.has(i.id), what = i.type === 'spec' ? 'build' : 'spec', {model, effort} = queue?.form.chosen || {}
   const more = [i.url ? outside(`read-${i.id}`, i.url, 'key', 'Read it') : null, button(i, 'later', 'Not now')]
@@ -59,6 +67,7 @@ function inside(i) {
 const group = ([state, name, hint], list) => list.length ? panel(state === 'approve' ? 'alert' : '', head(name, count(list.length), el('span', {className: 'push soft'}, hint)),
   el('ul', {className: 'lines'}, list.map(i => row('idea', i, {under: i.line ? el('span', {className: 'clamp'}, i.line) : '', last: el('span', {className: late(i) ? 'amber' : ''}, days(i.at)), inside: () => inside(i)})))) : null
 
+/** @param {Idea} i */
 const hidden = (i, note) => el('li', {className: 'row'}, el('span', {className: 'grow'}, i.name, el('span', {className: 'soft'}, ` \u00b7 ${i.repo}${note}`)), i.until || i.state === 'left' ? button(i, 'back', 'Bring it back') : null, refusal(i))
 function folded(list) {
   const off = list.filter(i => i.until).sort((a, b) => a.until - b.until), over = list.filter(i => i.state === 'left' || i.state === 'built')
@@ -69,6 +78,7 @@ function folded(list) {
 // Where a file is that is on its way: its task, as the queue has it.
 const ENDS = {Review: 'is done, and waits for you', 'To read': 'is done, and waits for you', Question: 'has a question'}
 const DOES = {running: 'is running', paused: 'is paused', next: 'is queued', waiting: 'is queued', needs: 'needs you'}
+/** @param {Idea} i */
 function way(i) {
   const places = i.tasks.map(w => ({w, ...(find(w.id) || find(queue?.inside?.[w.id]))})), order = ['running', 'needs', 'paused', 'next', 'waiting']
   const {w, kind, t} = places.sort((a, b) => (order.indexOf(a.kind) + 9) % 9 - (order.indexOf(b.kind) + 9) % 9)[0]

@@ -6,6 +6,7 @@ import {$, el, icon, post, say} from './dom.js'
 import {MOST} from './home.js'
 import {LIMIT, all} from './queue.js'
 import {find} from './side.js'
+/** @import {Task} from './server.js' */
 
 export let moves = 0, sending = Promise.resolve(), dragging = false
 
@@ -100,11 +101,13 @@ function moveByKey(line, id, event) {
 }
 
 // The handle of a row, if its task can be moved: it is ready, and there is another one that can.
+/** @param {Task} t */
 export function grip(t) {
   if (!t.ready || t.changes || queue.tonight.filter(x => !x.changes).length < 2) return null
   return handle(NEXT, t)
 }
 export const gripIn = (group, m) => handle(tasksOf(group), m)
+/** @param {Task} t */
 function handle(line, t) {
   const label = `Move ${t.name}: drag it, or use the up and down arrow keys`
   return el('button', {className: 'icon grip', id: `move-${t.id}`, title: label, ariaLabel: label, onpointerdown: e => drag(line, t.id, e), onkeydown: e => moveByKey(line, t.id, e)}, icon('move'))
