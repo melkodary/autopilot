@@ -141,7 +141,7 @@ class Look:
     def goes_on(t):
         t["able"] = True
         held = t["paused"]
-        return State(Kind.HELD, "paused by you") if held.get("by_owner") else State(Kind.PAUSED, f"paused, because {held['error']}")
+        return State(Kind.HELD, "paused by you") if held.get("by_owner") else State(Kind.PAUSED, f"paused, because {'it hit a usage limit' if held['status'] == 'limited' else held['error']}")
 
     def follow_up(self, t):
         """Changes were sent to its session. They add no PR to review, so they don't wait for the owner's reviews."""

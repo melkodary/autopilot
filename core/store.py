@@ -169,10 +169,11 @@ def retries(task):
 
 
 def paused():
-    """{task: its result} for each task whose latest run was paused, whatever became of its file. The pause of a follow-up is
-    gone once its changes were taken back."""
+    """{task: its result} for each task whose latest run was paused, whatever became of its file. So is a paused one that
+    hit a usage limit as it went on: only such a limit has `seconds`. The pause of a follow-up is gone once its changes
+    were taken back."""
     latest, now = {c["task"]: r for c, r in runs()}, sent()
-    return {task: r for task, r in latest.items() if r and r["status"] == "paused"
+    return {task: r for task, r in latest.items() if r and (r["status"] == "paused" or r["status"] == "limited" and "seconds" in r)
             and (not r.get("round") or task in now and now[task]["round"] == r["round"])}
 
 

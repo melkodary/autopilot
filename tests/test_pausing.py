@@ -83,6 +83,22 @@ class Pausing(Pauses):
         told = [json.loads(line)[-2] for line in (self.home / "osascript").read_text().splitlines()]
         self.assertEqual(told, ["t is done"])
 
+    def test_a_usage_limit_as_it_goes_on_keeps_the_session(self):
+        self.pause()
+        self.fake("error:You've hit your session limit")
+        for _ in range(2):  # the second time, it goes on from the limit
+            self.run_again().communicate(timeout=50)
+        self.assertEqual([r["status"] for r in self.ledger()], ["paused", "limited", "limited"])
+        self.assertEqual(self.states(), {"t": "paused, because it hit a usage limit"})
+        self.assertEqual(self.call("next", "--run", "x")["next"]["attempt"], 1)
+        self.fake("done")
+        self.run_again().communicate(timeout=50)
+        self.assertEqual(self.ledger()[-1]["status"], "done")
+        self.assertEqual(len({c["session"] for c in self.ledger("claim")}), 1)
+        last = self.calls()[-1]
+        self.assertIn("--resume", last["args"])
+        self.assertTrue(last["said"])  # it was cut off, so it gets a word
+
     def test_a_mark_pauses_it_and_costs_no_attempt(self):
         for over, under in (({"weekly": 5, "five": 86}, {"weekly": 5, "five": 84}), ({"weekly": 91}, {"weekly": 89})):
             with self.subTest(over):

@@ -385,8 +385,11 @@ def run_task(config, run, task):
     result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,
               "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None,
               "model": task["model"], "effort": task["effort"], "models": sorted({*models, *(going_on["models"] if going_on else [])}), "report": report}
-    if status == "paused":  # how long it has worked, for `worker_hours`
-        result |= {"seconds": round(before + time.monotonic() - begun), "by_owner": by_owner, "cut": cut}
+    # A usage limit says nothing about a session that went on, so it is kept. The step it paused at may be done
+    # by now, so it needs a word to go on.
+    kept = status == "limited" and bool(going_on)
+    if status == "paused" or kept:  # how long it has worked, for `worker_hours`
+        result |= {"seconds": round(before + time.monotonic() - begun), "by_owner": by_owner, "cut": cut or kept}
         if by_owner:
             result["error"] = store.BY_OWNER
     store.append({"type": "result", **result})
