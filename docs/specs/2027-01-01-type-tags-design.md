@@ -1,6 +1,6 @@
 # A tag for each task's type
 
-**Status:** approved on 1 January 2027 from the [mockup](mockups/2027-01-01-type-tags.html), not built. The
+**Status:** approved on 1 January 2027 from the [mockup](mockups/2027-01-01-type-tags.html), and built. The
 yellow bar of the mockup switches between three layouts, and dark and light. **A, its own column,** is the one
 to build. B and C are there for comparison.
 

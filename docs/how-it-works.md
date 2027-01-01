@@ -5,17 +5,29 @@ commands. The numbers here are the defaults. Most are settings: the sliders icon
 
 ## What to queue
 
-- **An approved spec** gets built. It can be in the repo's own format or from [spec-template.md](../skills/queue/spec-template.md).
-- **An idea** comes back as a spec with mockups, and the answers the worker assumed. It is built only when you queue that too.
-  For example `task = "Research the 'saved searches' idea and write a spec with mockups. Don't build it."` and `sources = ["ideas.md"]`.
-- **A PR to review** gets its fixes pushed to its own branch. For example `task = "Review this PR and fix the real problems."`,
-  with the PR's link in `sources`.
+Each task has a type, which says what you get back. The page shows it as a tag.
 
-How ideas and specs look, and where they live, is up to each repo.
+| Type | You give | You get |
+|---|---|---|
+| `research` | A question | A PR that adds one file in `docs/research/`: what was found, and where |
+| `spec` | A clear idea, or research you approved | A PR with a spec file, and mockups if it has a screen |
+| `build` | A spec you approved, in the sources | A PR with the working change |
+| `review` | The link of an open PR, in the sources | Fixes pushed to that PR's own branch |
+| `custom` | Anything else | What the task says |
+
+- `add --type` is required. The text can be left out for a build, a review and a spec with sources.
+- A spec can be in the repo's own format or from [spec-template.md](../skills/queue/spec-template.md). It is built only
+  when you queue that too. How ideas and specs look, and where they live, is up to each repo.
+- A task file from before there were types has none. It runs as a `custom` one, and nothing rewrites it.
+- When a worker says it is done, autopilot looks once at the files the PR changes. If they don't fit the type, such as a
+  research task that also changed code, the task is still done, and the page says what is off beside "Merge".
+- A `custom` task that ends with no PR and no commits has only its report. It waits under "Needs you" as "To read" until
+  you press "Got it". Tasks that run after it don't wait for that.
 
 ## The workers
 
-- Each follows [this brief](../agents/worker.md) in its own worktree and branch, and chooses its own agents.
+- Each follows [this brief](../agents/worker.md), with the [rules of its task's type](../agents/types), in its own
+  worktree and branch, and chooses its own agents.
 - They can't merge or push to `main`: [guard.py](../agents/guard.py) refuses it, for workers only. It catches mistakes. It is not a sandbox.
 - They get none of your connectors (Drive, 1Password and so on). They can open public pages and what `gh` can reach.
 - The Mac must be awake with its lid open. On power, a running task keeps it awake.
@@ -145,7 +157,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - Besides `/queue`, three [skills](../skills) work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, and each time you send changes or take them back.
+- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", and each time you send changes or take them back.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again. It is safe to remove.
 - What GitHub last said of the other PRs is in `local/seen.json`. The page shows the queue from that at once, and then checks. What starts a task always asks GitHub.
 - What you said of each decision is in `local/decisions/`, one file per session. Nothing removes them.
@@ -156,11 +168,11 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 `autopilot.py` has the commands and starts everything else. Each file says at its top what it is for. In `core/`:
 
 - **What the rest builds on**: `store.py` (what is kept in `local/`), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
-- **What it reads**: `taskfile.py`, `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
+- **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next)
 - **PRs**: `stacking.py`, `merging.py`
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session)
-- **A run**: `worker.py`, `pausing.py`, `brake.py` (stops what uses too much too fast)
+- **A run**: `worker.py`, `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
 In `page/`, `ui.py` serves the page, `data.py` works out what it shows, `actions.py` is what its buttons do, and

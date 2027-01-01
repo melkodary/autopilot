@@ -1,6 +1,6 @@
 # Task types
 
-**Status:** written by a worker on 31 December 2026. Phase 1 approved on 1 January 2027 and not built yet;
+**Status:** written by a worker on 31 December 2026. Phase 1 approved and built on 1 January 2027;
 phase 2 is still a draft. Open the
 [mockups](mockups/2026-12-31-task-types.html) in a browser: the yellow bar switches between the screens, their
 states, and dark and light. The mockups are the reference for the look, and this spec for the behaviour.
@@ -237,7 +237,7 @@ to be merged". A row without a type looks as it does today. For the lists, [type
 replaces this with a tag. The screens of a night show it beside the repo.
 
 A research or spec that waits for your review says under "Merge" what merging means: "Merging it means that
-you approve it. After that you can queue its spec here."
+you approve it. After that you can queue its spec here." The second sentence comes with phase 2.
 
 ### The queue skill
 
