@@ -61,7 +61,7 @@ def of_group(e, name, section):
     """The result that a task has from a run of its group: its own status and section, with the run's session, branch
     and PR. Nothing of a blocked one is in those."""
     blocked, report = section["status"] == "blocked", e["report"]
-    own = {k: section.get(k) or [] for k in ("changes", "decisions", "left", "commits")}
+    own = {k: section.get(k) or [] for k in ("changes", "decisions", "left", "commits", "phases")} | {"file": section.get("file") or ""}
     found = {k: e.get(k) for k in ("type", "repo", "session", "model", "effort", "models", "at", "branch", "pr", "head", "base")} | {
         "task": name, "of": e["task"], "version": e["group"][name], "status": section["status"], "error": None,
         "report": own | {"status": section["status"], "built": section.get("built") or "", "question": section.get("question") or {},
@@ -96,7 +96,10 @@ def whole(before, e, sent):
     kept = {k: before[k] for k in ("misfit", "only_report") if k in before}  # said of the task, when it finished
     grouped = {k: before[k] for k in ("group", "types") if k in before}
     sections = {"tasks": before["report"]["tasks"]} if "tasks" in (before.get("report") or {}) else {}
-    return e | kept | grouped | {"status": before["status"], "report": e["report"] | sections | left | {"decisions": decided + new},
+    # What it made stays what it is, unless this one names another file or other phases.
+    made = {k: e["report"].get(k) or (before.get("report") or {}).get(k) for k in ("file", "phases")}
+    made = {k: v for k, v in made.items() if v}
+    return e | kept | grouped | {"first": before.get("first") or before.get("at"), "status": before["status"], "report": e["report"] | made | sections | left | {"decisions": decided + new},
                 "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)} | (
                     {"conflicts": conflicts(e["report"])} if sent.get("conflict") else {})}
 

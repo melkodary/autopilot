@@ -8,6 +8,7 @@ import {comesBack, inShort, itsTasks, mind, takeOut, thisGroup} from './group.js
 import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
 import {mockupButton} from './mockups.js'
 import {move, sentFirst} from './move.js'
+import {forgetNext, nextFront, nextPanels} from './onward.js'
 import {details, facts, fold, prLink, report, reported, runFacts, runPanels, spent} from './report.js'
 import {find, member, taskLines, tasksList} from './side.js'
 import {turn} from './queue.js'
@@ -22,6 +23,7 @@ export const starting = new Map()  // the tasks that "Run now" was pressed on, u
 export function forgetRefusals(leaving = true) {
   for (const id of Object.keys(refused)) delete refused[id]
   forgetPrs(leaving)
+  forgetNext()
 }
 export const refusal = id => refused[id] ? el('p', {className: 'small red refusal', role: 'alert'}, refused[id]) : null
 
@@ -157,7 +159,8 @@ const FRONTS = {
   paused: (t, open) => [words(t), tools(t, open), note(beside(t)), gone(t)],
   next: (t, open) => [words(t), tools(t, open), note(beside(t))],
   waiting: (t, open) => [words(t), tools(t, open), note(t.able ? beside(t) : '')],
-  done: (t, open) => [t.built ? el('p', {}, t.built) : null, el('div', {className: 'row'}, prLink(t, 'key'), mockupButton(t), open), mergedNote(t.id)]}
+  done: (t, open) => [t.built ? el('p', {}, t.built) : null, el('div', {className: 'row'}, prLink(t, 'key'), mockupButton(t), open), mergedNote(t.id)],
+  ready: (t, open) => [t.built ? el('p', {}, t.built) : null, nextFront(t), el('div', {className: 'row'}, prLink(t, 'key'), mockupButton(t), open), mergedNote(t.id)]}
 export function front(kind, t) {
   const first = Array.isArray(t.group) && ['next', 'waiting', 'paused'].includes(kind)
   const open = link(`go-${t.id}`, taskAt(t.id), {className: first ? 'act' : 'key', ariaLabel: `Open ${t.name}`}, first ? 'Open the group' : 'Open', icon('go')), sent = t.changes && queue.sent[t.id]
@@ -180,8 +183,9 @@ const SCREENS = {
     return [lead(t, starting.has(t.id) ? 'Starting' : `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(beside(t)), apart(t)), inside(t), about(t, starting.has(t.id) ? 'Starting' : `Number ${n} in line${t.group && turn(t) ? `, ${turn(t)}` : ''}`), report(t, ran(t.id))]
   },
   waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t), note(t.able ? beside(t) : ''), apart(t)), inside(t), about(t, t.note), report(t, ran(t.id))],
-  done: t => [lead(t, upper(t.how), {merged: 'purple', done: 'green'}[t.how] || 'soft', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t), mockupButton(t)) : null, mergedNote(t.id)),
+  done: t => [lead(t, upper(t.how), {merged: 'purple', done: 'green'}[t.how] || 'soft', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t, t.next?.length ? 'key' : 'act'), mockupButton(t)) : null, mergedNote(t.id)), nextPanels(t),
     panel('body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(t, reported(t), ran(t.id))]}
+SCREENS.ready = SCREENS.done
 
 // A task that is in a group: it runs with that, but can be changed and taken out.
 function memberScreen({kind, t, m, n}) {

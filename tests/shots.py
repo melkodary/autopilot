@@ -6,6 +6,7 @@
   python3 tests/shots.py '#queue' --js "$('theme').click()" after this ran on the page. It may use `await`, and
                                                           the page's own questions are answered with yes
   python3 tests/shots.py --file docs/specs/mockups/x.html a file instead of the page, such as a mockup
+  python3 tests/shots.py --merged '#queue'                on other tasks: research and specs that were merged, and one to review
   python3 tests/shots.py --stay                           no screenshots: only serve the page, to click around in it
 
 Each screen is taken whole, in dark and light, and as on a tablet and a phone. --look takes only some of these. It also says what went
@@ -30,7 +31,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from base import Base
+from base import Base, PATHS
 
 SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
@@ -113,6 +114,53 @@ class Demo(Base):
         if not page.stdout.readline():
             sys.exit(page.stderr.read())
         return f"http://localhost:{port}/"
+
+
+def decided(*all):
+    return [{"what": what, "why": why, "other_way": other, "size": "small", "if_you_disagree": "The menu."} for what, why, other in all]
+
+
+class Merged(Demo):
+    """A queue with research and specs that were merged, so that what comes next is offered, and a spec to review."""
+
+    def setUp(self):
+        Base.setUp(self)
+        (self.home / "usage").write_text("")
+        self.remote("one")
+        (self.home / "push").touch()
+        self.limit(unreviewed_per_repo=99)
+        self.pulls = 0
+        limits = decided(("At most 20 searches are saved.", "The menu gets hard to scan past that.", "Save as many as they like."),
+                         ("A search keeps its filters, not its order.", "Others do it that way.", "Save the order too."), ("Deleting can't be undone.", "Saving it again is quick.", "Show \u201cUndo\u201d."))
+        self.land("one-searches-spec", "spec", "docs/specs/searches.md", decisions=limits, phases=["Phase 1 only: save a search and open it.", "Phase 2 only: rename and delete.", "Phase 3 only: the shortcut keys."])
+        menu = self.land("one-menu", "spec", "docs/specs/menu.md", decisions=limits[:2])
+        (self.home / "decisions").mkdir(exist_ok=True)
+        (self.home / f"decisions/{menu['session']}.json").write_text(json.dumps({"asked": [{"number": n, "q": q, "at": 1, "began": 1, "a": a, "change": "", "answered": 2, "seen": True}
+            for n, q, a in ((1, "Does it get slow?", "No, it loads them when it opens."), (2, "Who does it?", "Every mail app."))]}))
+        self.land("one-sharing-research", "research", "docs/research/sharing.md")
+        for id, kind in (("one-tags", "spec"), ("one-fix", "build"), ("one-links", "research")):
+            self.add(id, type=kind)
+        group = self.call("group", "one-tags", "one-fix", "one-links")["grouped"]
+        parts = {"one-tags": ("docs/specs/tags.md", limits[:1]), "one-fix": ("fix.txt", limits[1:2]), "one-links": ("docs/research/links.md", limits[2:])}
+        self.land(group, None, "", tasks={id: {"status": "done", "built": "It is there.", "changes": ["One file."], "commits": [], "left": [], "branch": "", "phases": [], "decisions": made,
+                                               "file": file if "docs" in file else "", "question": {"ask": "", "why": "", "recommend": ""}, "files": {file: "x\n"}} for id, (file, made) in parts.items()})
+        self.land("one-maps-spec", "spec", "docs/specs/maps.md", merged=False, decisions=limits[:2])
+        self.add("one-export", task="Export the list.")
+
+    def land(self, id, kind, file, merged=True, **said):
+        if kind:
+            self.add(id, type=kind)
+        self.pulls += 1
+        (self.home / "files").write_text(json.dumps({file or "x.txt": "x\n"}))
+        self.report(**{"built": f"What {id} says.", "changes": ["One file was added."], "file": file} | said)
+        url = f"https://github.com/o/one/pull/{self.pulls}"
+        done = self.call("run", id, PR=url)
+        self.prs(json.loads((self.home / "prs.json").read_text()) | {url: [done["branch"], "OPEN", "main"]})
+        if merged:
+            self.ends(url)
+            code = f"import sys; sys.path[:0] = {PATHS}; import data; data.check({id!r})"  # as when its screen was opened
+            subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        return done
 
 
 def find_browser():
@@ -252,13 +300,14 @@ def main():
     p.add_argument("--file", type=Path, help="a file to show instead of the page")
     p.add_argument("--look", action="append", choices=LOOKS, help="only this one. Can be given more than once")
     p.add_argument("--to", type=Path, help="the folder for the screenshots. Left out, a new temporary one")
+    p.add_argument("--merged", action="store_true", help="on a queue with merged research and specs")
     p.add_argument("--stay", action="store_true", help="only serve the page, until this is stopped")
     a = p.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that it cleans up
     program = find_browser()
     if not program and not a.stay:
         sys.exit("No browser found. Set AUTOPILOT_BROWSER to the program of Chrome or one like it.")
-    demo, bad = Demo(), False
+    demo, bad = (Merged if a.merged else Demo)(), False
     try:
         if a.file:
             url = a.file.resolve(strict=True).as_uri()
