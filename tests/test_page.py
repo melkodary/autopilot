@@ -418,8 +418,8 @@ print(got, len(made), slow.get())"""
             except urllib.error.HTTPError as err:
                 return err.code, ""
         self.assertIn("<title>Autopilot</title>", get("/")[1])
-        loaded = re.findall(r'"/(page\.\w+)"', get("/")[1])
-        self.assertEqual(set(loaded), {"page.css", "page.js"})
+        loaded = re.findall(r'"/(\w+\.(?:css|js))"', get("/")[1])
+        self.assertLessEqual({"page.css", "narrow.css", "page.js"}, set(loaded))
         for path in loaded:
             self.assertEqual(get(f"/{path}"), (200, (ROOT / "page" / path).read_text()))
         self.assertEqual(get("/icon.svg"), (200, (ROOT / "page/icon.svg").read_text()))

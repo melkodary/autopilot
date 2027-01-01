@@ -1,0 +1,7 @@
+/* What comes after merged research or a spec: its decisions, its phases and the button. */
+.decided-line{align-items:flex-start;padding-block:10px}
+.decided-line .mark{flex:none;margin-top:2px}.decided-line .mark svg,.decided-line>svg{display:block}
+.decided-line>svg,.decided-line .word{margin-top:2px}
+.decided-line .word{flex:none;font-size:13px;font-weight:500}
+.next>.lines{border-bottom:1px solid var(--line)}
+.phases .choice{padding:6px 0}

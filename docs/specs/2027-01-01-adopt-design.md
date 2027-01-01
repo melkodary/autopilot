@@ -159,7 +159,7 @@ reason in words:
 
 - **`core/meter.py`**, new, gets `PRICES`, `cost`, `session_of` and `Meter` from `brake.py`, which imports them, so `brake.cost` and `brake.Meter` still work. `Meter` can then
   also add up a whole session, from its beginning. `used()` gives the same for it: dollars, and how many subagents. The brake's own two meters stay at 10 minutes.
-  [The brake on the page](https://github.com/melkodary/autopilot/blob/25e1787c8f606eede28eedaaab0331f3ed29dabd/docs/specs/2027-01-01-brake-design.md) is built, and gave `Meter` a `window` in seconds. Use that.
+  [The brake on the page](https://github.com/melkodary/autopilot/blob/a02faa380ef4d6ecbfa1dc10fdf4dfa4f2c9c2e2/docs/specs/2027-01-01-brake-design.md) is built, and gave `Meter` a `window` in seconds. Use that.
 - **One `Meter` for all adopted sessions** is kept in the page's server, with a lock around it, and one in `watch` for the result lines. The oldest file is read first, so a request
   that a copied session repeats counts once, if both are adopted. When another one is adopted or is over, it starts anew. Else the order of adopting would decide who pays.
 - **Counted, not told.** Claude Code also writes its own total into a session, which the page shows for workers. That one is for the whole window: after `/clear` it holds the session before

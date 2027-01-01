@@ -1,0 +1,13 @@
+/* The shape of a night. A text that doesn't fit whole wraps to a second line, which is out of sight. */
+.about{display:grid}.about>*{grid-area:1/1;min-width:0}.about.on>:first-child{visibility:hidden}
+.about .one{display:flex}.about .one>:last-child{flex:none;white-space:pre}
+.bars{position:relative;isolation:isolate;height:34px;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+.bar,.gap{position:absolute;top:0;bottom:0;display:flex;flex-wrap:wrap;justify-content:center;overflow:hidden;font-size:13px;line-height:32px;white-space:nowrap}
+.bar::before,.gap::before{content:"";height:100%}
+.bar>*,.gap>*{flex:none;padding:0 6px}
+.bar{min-width:4px;border-right:1px solid var(--ground);color:light-dark(#fff,#070b16);font-weight:700;cursor:pointer}
+.ring{display:none;position:absolute;z-index:1000;top:0;bottom:0;min-width:4px;outline:2px solid var(--text);outline-offset:1px;pointer-events:none}.bar.on+.ring{display:block}
+.gap{color:var(--soft)}
+.axis{position:relative;height:20px;margin:5px 1px 0;font-size:12px}
+.axis span{position:absolute;padding-left:5px;border-left:1px solid var(--edge);line-height:16px}
+.ran.on{background:var(--raised)}

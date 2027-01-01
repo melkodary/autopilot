@@ -3,7 +3,7 @@
 **Status:** draft of 1 January 2027, not approved and not built. Open the [mockup](mockups/2027-01-01-brake.html) in a
 browser and choose "Statistics" in the yellow bar. All sessions in it are invented. Where the two differ, this spec is right.
 
-[The brake, live on the page](https://github.com/melkodary/autopilot/blob/25e1787c8f606eede28eedaaab0331f3ed29dabd/docs/specs/2027-01-01-brake-design.md) is built, and its spec deleted. Its [words](https://github.com/melkodary/autopilot/blob/25e1787c8f606eede28eedaaab0331f3ed29dabd/docs/specs/2027-01-01-brake-design.md#words)
+[The brake, live on the page](https://github.com/melkodary/autopilot/blob/a02faa380ef4d6ecbfa1dc10fdf4dfa4f2c9c2e2/docs/specs/2027-01-01-brake-design.md) is built, and its spec deleted. Its [words](https://github.com/melkodary/autopilot/blob/a02faa380ef4d6ecbfa1dc10fdf4dfa4f2c9c2e2/docs/specs/2027-01-01-brake-design.md#words)
 hold here too, and it writes down the stops that this one shows. `brake.starts()` is the function for the starts.
 
 The live part says how close a session is now. This says how often that happens: which sessions the brake stopped, and how
