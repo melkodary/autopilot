@@ -6,23 +6,13 @@ import follow_up
 import github
 import history
 import look
+import onward
 import say
 import stacking
 import store
 from common import PARTS, group_sections, ms, name, sections, title, when
 
 RECENT = 5
-
-
-def outcome(root, refs, result):
-    """merged | open | closed, for a finished result."""
-    repo = result["repo"]
-    if (not result.get("pr") or result.get("base")) and repo not in refs:
-        try:
-            refs[repo] = github.main_ref(root / repo)
-        except (RuntimeError, OSError):
-            return "open"  # can't tell now, so keep showing it
-    return github.review_state(root / repo, refs.get(repo), result)
 
 
 def stacked(repo, result):
@@ -61,16 +51,18 @@ def where(repo, result):
 
 
 def cards(config, queued):
-    """What needs the owner, what was merged or closed lately, what became of each finished task: {task: merged, open or closed},
-    and the finished ones whose changes were sent: {task: its card}."""
-    root, states, refs, needs, recent = Path(config["root"]), {t["id"]: t["state"] for t in queued}, {}, [], []
+    """What needs the owner, what was merged or closed lately, the merged research and specs whose next step is offered, what became of
+    each finished task: {task: merged, open or closed}, and the finished ones whose changes were sent: {task: its card}."""
+    root, states, needs, recent, offered = Path(config["root"]), {t["id"]: t["state"] for t in queued}, [], [], []
+    steps, later = onward.Steps(config), {}  # and when something was last done with a finished task
+    refs = steps.refs
     became, sent, follow_ups = {}, {}, history.follow_ups()
     states_of = {t["id"]: t for t in queued}
     left = {e["session"] for e in store.events("leave")}  # the reports the owner has read and put away
     stuck = {t["id"]: {"task": t["id"], "task_type": t.get("type", ""), "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
              | ({"group": {m["id"]: "" for m in t["members"]}} if "members" in t else {})
              for t in queued if t["state"].kind in look.STUCK}
-    for r in (stuck | history.last_results()).values():
+    for r in (stuck | steps.last).values():
         report = sections(r)
         told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch"), "type": r.get("task_type", ""),
                 "only_report": bool(r.get("only_report"))}
@@ -78,7 +70,7 @@ def cards(config, queued):
             told |= {"group": True, "sections": group_sections(r, r), "changes": []}  # each task has its own
         called_it = title(r)
         only_report = r.get("only_report") and r["status"] == "done"  # nothing to merge, and no need to ask anyone
-        ended = r["status"] == "done" and ("merged" if only_report else outcome(root, refs, r))
+        ended = r["status"] == "done" and ("merged" if only_report else onward.outcome(root, refs, r))
         if ended and r.get("of"):  # it is in its group's row
             became[r["task"]] = ended
             continue
@@ -100,9 +92,10 @@ def cards(config, queued):
         unread = only_report and r["session"] not in left
         if ended in ("merged", "closed") and not unread:
             left_work = r.get("pr") or r.get("branch")
-            # With no PR and no changes of its own, there was nothing to merge, though its branch is on main.
-            nothing = only_report or not r.get("pr") and (r.get("report") or {}).get("changes") == []
-            recent.append({"id": r["task"], "built": report["built"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
+            nothing = only_report or onward.came_to_nothing(r)
+            if at := steps.moved(r):
+                later[r["task"]] = ms(at)
+            (offered if steps.offers(r) else recent).append({"id": r["task"], "built": report["built"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
                            "how": "done" if nothing else "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended or r["task"] in stuck:
             # `at` is when it ended, which is when it began to need the owner. A stuck task without a result has none.
@@ -110,19 +103,27 @@ def cards(config, queued):
             if unread:
                 needs.append(card | {"kind": "To read", "text": report["built"]})
                 continue
+            if ended:
+                card["next"] = steps.after(r)
             needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
             if ended and (told["cards"] or r.get("pr")):
                 needs[-1] |= {"session": r["session"], **can_go_on(root / r["repo"], r)}
     # Merged or put away on this page: it may have finished long before.
-    later = {e["task"]: ms(when(e)) for e in store.events() if e["type"] in ("merge", "leave")}
+    for e in store.events():
+        if e["type"] in ("merge", "leave"):  # what is left may be one task of a group, whose row it moves
+            row = steps.last.get(e["task"], {}).get("of") or e["task"]
+            later[row] = max(later.get(row, 0), ms(when(e)))
     recent = sorted(reversed(recent), key=lambda r: -max(r["at"], later.get(r["id"], 0)))  # of two in the same second, the later one first
     kinds = ("Too fast", "Question", "Review", "To read", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     recent = recent[:RECENT]
-    for t in [*needs, *recent, *sent.values()]:
+    offered.sort(key=lambda r: -max(r["at"], later.get(r["id"], 0)))
+    for t in [*recent, *offered]:
+        t["next"] = steps.after(steps.last[t["id"]])
+    for t in [*needs, *recent, *offered, *sent.values()]:
         if session := t.get("cards") or t.get("session"):  # whether it can be asked, and what reading it again costs
             t |= {"forgotten": not follow_up.remembered(session), "reading": follow_up.reading(session)}
-    return needs, recent, became, sent
+    return needs, recent, offered, became, sent
 
 
 def about_sent(follows):

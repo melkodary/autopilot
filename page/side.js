@@ -3,12 +3,13 @@ import {nightAt, taskAt} from './address.js'
 import {nights, queue, running} from './data.js'
 import {TONE, count, date, el, head, icon, link, panel, several} from './dom.js'
 import {fields} from './form.js'
+import {word} from './onward.js'
 import {starting} from './task.js'
 import {typeMark} from './types.js'
 
-const KINDS = ['needs', 'running', 'paused', 'next', 'waiting', 'done']
+const KINDS = ['needs', 'running', 'paused', 'next', 'waiting', 'ready', 'done']  // those that are ready are merged, and their next step is offered
 export const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, ask: n.title === n.name ? '' : n.title})), running: running(q),
-  paused: q.paused, next: q.tonight, waiting: q.waiting, done: q.recent})
+  paused: q.paused, next: q.tonight, waiting: q.waiting, ready: q.onward || [], done: q.recent})
 
 export function find(id) {
   const groups = queue && rows(queue)
@@ -59,10 +60,10 @@ export const ranList = (night, at) => list(night.label, count(night.tasks.length
   el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, t.name), el('span', {className: 'mini', title: t.status}, segment(t), el('span', {className: 'sr'}, t.status)))))
 
 const mark = (kind, t) => kind !== 'running' && starting.has(t.id) ? ['Starting', 'soft'] : ({needs: [t.kind, TONE[t.kind]], running: ['Running', 'green'],
-  paused: ['Paused', 'soft'], next: [queue.tonight.indexOf(t) + 1, 'soft'], waiting: ['Waiting', 'soft']})[kind]
+  paused: ['Paused', 'soft'], next: [queue.tonight.indexOf(t) + 1, 'soft'], waiting: ['Waiting', 'soft'], ready: [word(t), 'soft']})[kind]
 export function taskLines() {
   const groups = rows(queue)
-  return KINDS.slice(0, 5).flatMap(kind => groups[kind].map(t => ({kind, t})))
+  return KINDS.slice(0, -1).flatMap(kind => groups[kind].map(t => ({kind, t})))
 }
 export function tasksList(id) {
   const all = taskLines(), at = all.findIndex(l => l.t.id === id), [from, to] = around(all, at, 12)

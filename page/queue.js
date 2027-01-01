@@ -4,6 +4,7 @@ import {taskAt} from './address.js'
 import {draw} from './deck.js'
 import {$, HOW_TO_ADD, ago, chip, clock, count, date, el, icon, label, link, panel, put, reading, several, since, title, upper, wrong} from './dom.js'
 import {grip} from './move.js'
+import {under, word} from './onward.js'
 import {quickPanel} from './quick.js'
 import {rows} from './side.js'
 import {roomPanel} from './room.js'
@@ -12,7 +13,7 @@ import {tag} from './types.js'
 import {row} from './unfold.js'
 
 let repo = ''  // what the list is filtered by, with what is in the search field
-export const LIMIT = {next: 10, waiting: 6}, all = {}
+export const LIMIT = {next: 10, waiting: 6, ready: 6}, all = {}
 const words = el('input', {type: 'search', id: 'words', placeholder: 'Find a task', ariaLabel: 'Find a task', autocomplete: 'off', oninput: () => draw()})
 const repos = el('div', {className: 'row', role: 'group', ariaLabel: 'Show one repo'}), top = el('div', {className: 'row find'}, title('Queue', 'grow'), words)
 const filtered = () => !!(repo || words.value)
@@ -70,6 +71,7 @@ const review = n => n.conflicts?.some(c => c.yours) ? 'A conflict to decide' : n
 const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), n.ask || SHORT[n.kind] || review(n), n.at ? ago(n.at) : ''],
   next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), t.note || t.group?.map(m => m.name).join(' \u00b7 '), turn(t)], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
+  ready: t => [el('span', {className: 'kind soft'}, word(t)), under(t), `merged, ${date(t.at)}`],
   done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
 
 function group(kind, name, list) {
@@ -102,6 +104,6 @@ export function queueScreen() {
     runningPanel(found.running),
     group('needs', 'Needs you', found.needs),
     group('next', 'Next', found.next) || (filtered() ? null : panel('', el('div', {className: 'head'}, el('h2', {id: 'group-next', tabIndex: -1}, 'Next')), el('p', {className: 'body'}, 'Nothing is ready to run.'))),
-    group('paused', 'Paused', found.paused), group('waiting', 'Waiting', found.waiting), group('done', 'Recently done', found.done),
+    group('paused', 'Paused', found.paused), group('waiting', 'Waiting', found.waiting), group('ready', 'Ready to spec or build', found.ready), group('done', 'Recently done', found.done),
     none ? panel('body stack', el('p', {}, 'No task matches.'), el('div', {}, el('button', {className: 'key', id: 'clear', onclick: () => { repo = words.value = ''; draw(); words.focus() }}, 'Clear the filter'))) : null])
 }

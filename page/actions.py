@@ -10,8 +10,10 @@ import always
 import asking
 import brake
 import decisions
+import github
 import look
 import merging
+import onward
 import say
 import history
 import store
@@ -72,7 +74,7 @@ def add_task(form):
     # Only a tab that was open during the update sends no type, and what was typed there must not get lost.
     return change(add, repo=repo, type=form.get("type") or "custom", task=form["task"].strip(), id=id,
                   sources=[s.strip() for s in form["sources"].splitlines() if s.strip()],
-                  after=[form["after"]] if form["after"] else [], stack=bool(form.get("stack")), model=form["model"], effort=form["effort"])
+                  after=form["after"].splitlines(), stack=bool(form.get("stack")), model=form["model"], effort=form["effort"])
 
 
 def edit_task(form):
@@ -175,12 +177,21 @@ def merge(sent):
     return None
 
 
+def go_on(sent):
+    """Queues what comes after research or a spec. Its answer is the first new task."""
+    def add():
+        sent["answer"] = onward.queue(store.load_config(), sent["task"], sent["session"], sent["asked"], sent["tasks"])
+    return change(add)
+
+
 def leave(task_id):
-    """Puts away a result that is only a report, once the owner has read it."""
-    result = history.last_results().get(task_id)
-    if not result or not result.get("only_report"):
-        return "There is no report of that task to put away."
-    if not any(e["session"] == result["session"] for e in store.events("leave")):
+    """Puts away a result that is only a report, once the owner has read it, or the next step of research or a spec."""
+    with github.reading(shown=True, part=True):
+        steps = onward.Steps(store.load_config())
+        result = steps.last.get(task_id)
+        if not result or not result.get("only_report") and not ("group" not in result and steps.documents(result) and (steps.step(result) or {}).get("state") == "offered"):
+            return "There is no report of that task to put away, and no next step."
+    if not any((e["task"], e["session"]) == (task_id, result["session"]) for e in store.events("leave")):
         store.append({"type": "leave", "task": task_id, "session": result["session"]})
     answers["/queue"].forget()
     return None
@@ -220,4 +231,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/leave": lambda sent: leave(sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

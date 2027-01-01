@@ -2,6 +2,7 @@
 import {progress} from './decisions.js'
 import {draw} from './deck.js'
 import {clock, count, date, el, head, icon, keep, outside, panel, link, say, several} from './dom.js'
+import {offered} from './onward.js'
 import {typeName} from './types.js'
 
 export const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
@@ -67,7 +68,7 @@ export const reported = t => [
   conflicts(t),
   part('left', 'Left for you', t.left.length, t.left.map(l => point('todo', 'soft', l))),
   tasks(t),
-  decisions(t),
+  !t.group && offered(t).length ? null : decisions(t),  // else the offer has them
   part('changes', 'What changed', t.changes.length, t.changes.map(c => point('dot', 'soft', c))),
   checks(t),
   part('noticed', 'Noticed', t.noticed.length, t.noticed.map(n => point('noticed', 'amber', n)))]

@@ -22,7 +22,8 @@ flowchart LR
 ## Features
 
 - **Queue anything**: a question to research, an idea to turn into a spec with mockups, an approved spec to build, a PR to
-  review and fix, or anything you describe. Say "queue it" in Claude Code, or add it on the page.
+  review and fix, or anything you describe. Say "queue it" in Claude Code, or add it on the page. Once you merged research or a
+  spec, one press queues what comes next.
 - **Stays out of your way**: tasks start when you are away and your Claude usage is low, and pause before it runs out.
   A paused task goes on later by itself. "Run now" starts one at once, also next to others.
 - **Stops runaway sessions**: one that uses far too much too fast is stopped, also your own if you want.
@@ -40,7 +41,7 @@ Each task is one file in `local/queue/`, such as `my-app-dark-mode.toml`. `/queu
 ```toml
 type = "build"                          # research, spec, build, review or custom
 repo = "my-app"
-task = "Build phase 1 only."
+task = "Build this spec."
 sources = ["docs/specs/2026-12-26-dark-mode-design.md"]   # paths or links, or none
 queued = 2026-12-27T18:30:00
 after = ["my-app-settings-page"]   # optional: must be done and merged first

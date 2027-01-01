@@ -3,7 +3,7 @@
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions: also what one does now, while you look at its task. It can add, edit, reorder, run, open, retry and
-remove a task, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, put away a report you read, pause one that runs,
+remove a task, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, queue what comes after research or a spec, put away a report you read or that next step, pause one that runs,
 switch the program that starts them, and change its settings, nothing else.
 
 data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py what a worker does now, and actions.py is what its buttons do. This file only serves them.
