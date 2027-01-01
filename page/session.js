@@ -8,7 +8,7 @@ import {ASK, SECRETS, lasted, words} from './live.js'
 import {copied} from './report.js'
 import {find, line, list, member} from './side.js'
 import {runs} from './task.js'
-/** @import {Agent, Break, Entry, Task} from './server.js' */
+/** @import {Agent, Break, Entry, StepHeld, Task, WholeSession} from './server.js' */
 
 const MOST = 200  // how many lines are drawn at first
 const KEEP = 8  // views that are kept, so that going back to one shows it as it was
@@ -20,7 +20,7 @@ const time = at => el('time', {className: 'mono soft'}, clock(at))
 
 // What is under a step once it is unfolded.
 const CUT = 'This is as much of it as the page shows.'
-/** @param {Entry} x */
+/** @param {Entry} x @param {StepHeld} said */
 function note(x, said) {
   if (said.not_run) return 'It never ran: the task paused before it began.'
   return {running: 'What came back shows when it ends.', held: 'It has no result yet: the task paused at it, and goes on with it.', cut: 'It has no result: it was stopped before it ended.'}[x.how] || ''
@@ -28,6 +28,9 @@ function note(x, said) {
 
 // A line that unfolds: a step, or what it was told.
 class Fold {
+  /** @type {StepHeld} */ said
+  /** @type {Entry} */ x
+
   constructor(view, x) {
     this.view = view
     this.parts = {}  // those that were asked for whole, by their place
@@ -56,6 +59,7 @@ class Fold {
   async read(part) {
     const x = this.x, rest = part !== undefined, asked = rest ? 0 : this.reads = (this.reads || 0) + 1
     if (!this.inside.children.length) put(this.inside, el('p', {className: 'small soft'}, 'Reading it\u2026'))
+    /** @type {StepHeld} */
     let said = null
     try {
       const r = await fetch(`/step?${this.view.asks}&n=${x.n}${part === undefined ? '' : '&all=1'}`)
@@ -187,6 +191,7 @@ class Whole {
     draw()
   }
 
+  /** @param {WholeSession} said */
   take(said) {
     const shown = this.at.isConnected, opens = this.state !== 'there' && said.state === 'there', follows = shown && this.atEnd(), bottom = this.at.getBoundingClientRect().bottom
     if (said.state !== 'there' && this.state === 'there' && said.state !== 'gone') return

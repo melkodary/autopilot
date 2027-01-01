@@ -10,11 +10,13 @@ import {find} from './side.js'
 import {act, button, refusal} from './task.js'
 import {tag} from './types.js'
 import {face} from './unfold.js'
-/** @import {Member, Task} from './server.js' */
+/** @import {Member, Task, WouldBe} from './server.js' */
 
 const AGAIN = 50000  // what a group would be is asked anew when the page draws itself a minute later
 let ticking = false, ticked = [], making = false, refused = ''
-let seen = {}, asking = ''  // what the server last said of a group of these, and the ones it is asked about
+/** @type {{key?: string, at?: number, said?: WouldBe}} */
+let seen = {}  // what the server last said of a group of these
+let asking = ''  // the ones it is asked about
 
 export const choosing = () => ticking
 const offered = () => [...queue.tonight, ...queue.waiting]
@@ -68,6 +70,7 @@ export function tickRow(t, {first, under, last}) {
 async function ask(ids, key) {
   if (asking === key) return
   asking = key
+  /** @type {WouldBe} */
   let said = {}
   try {
     const r = await fetch(`/would-be?${ids.map(id => `task=${encodeURIComponent(id)}`).join('&')}`)
@@ -114,7 +117,7 @@ export function groupBar() {
   const list = chosen(), groups = list.filter(t => t.group), ids = [...groups, ...list.filter(t => !t.group)].map(t => t.id), key = ids.join('\n')
   const n = list.reduce((sum, t) => sum + (t.group?.length || 1), 0), enough = list.length > 1
   if (enough && (seen.key !== key || Date.now() - seen.at > AGAIN)) ask(ids, key)
-  const said = enough && seen.key === key ? seen.said : {}, why = refused || said.refused, off = !enough || making || !!said.refused
+  const said = /** @type {WouldBe} */ (enough && seen.key === key ? seen.said : {}), why = refused || said.refused, off = !enough || making || !!said.refused
   const place = !list[0]?.group && list.every(t => queue.tonight.includes(t)) ? `, in the place of ${list[0]?.name}` : ''
   return el('section', {id: 'grouping', className: 'foot grouping', role: 'group', ariaLabel: 'The group you are making'},
     el('p', {className: 'grow', role: 'status'}, !list.length ? 'Tick the tasks that go together' : !enough ? 'Tick at least one more' : `${n} tasks in ${list[0].repo}`,

@@ -9,6 +9,7 @@ The answers are those on the made-up tasks of shots.py. So a field that none of 
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -50,6 +51,7 @@ def answers(demo):
 
 
 def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that it cleans up
     with ThreadPoolExecutor() as both:
         found = [a for of_one in both.map(answers, (Demo(), Merged())) for a in of_one]
     with tempfile.TemporaryDirectory() as folder:

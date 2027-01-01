@@ -2,6 +2,7 @@
 // what is selected stays. None of it is kept in the browser.
 import {sessionAt} from './address.js'
 import {chip, clock, count, el, head, icon, link, panel} from './dom.js'
+/** @import {Live, Now as Doing} from './server.js' */
 
 export const ASK = 5000
 
@@ -34,6 +35,8 @@ const QUIET = 'A long command or a long answer is quiet too, so this can be fine
 const UNREAD = 'What it does now can\u2019t be read. Claude Code may have changed how it keeps its sessions. The task goes on as usual.'
 
 class Now {
+  /** @type {Live} */ said
+
   constructor(session) {
     this.session = session
     this.parts = {quiet: el('span', {className: 'soft push'}), line: el('span', {className: 'big', dir: 'auto'}), long: el('span', {className: 'mono soft'}), code: el('pre', {className: 'code', tabIndex: 0}),
@@ -63,14 +66,14 @@ class Now {
   }
 
   draw() {
-    const {quiet, line, long, code, more, note, count: n, agents, steps} = this.parts, s = this.said, now = s?.state === 'now'
-    words(line, now ? s.line : s?.state === 'starting' ? 'It is starting' : s ? '' : 'Reading what it does\u2026')
+    const {quiet, line, long, code, more, note, count: n, agents, steps} = this.parts, s = /** @type {Doing} */ (this.said), state = this.said?.state, now = state === 'now'
+    words(line, now ? s.line : state === 'starting' ? 'It is starting' : s ? '' : 'Reading what it does\u2026')
     words(long, now ? sofar(s.from) : '')
     words(code, now ? s.code : '')
     words(more, now && s.more ? `${s.more} more after it` : '')
     const still = now ? Date.now() - s.newest : 0
     words(quiet, !now ? '' : still >= 60000 ? `Nothing new for ${Math.floor(still / 60000)} min` : s.ended ? `${s.by_agent ? 'A subagent\u2019s last step' : 'Last step'} ended ${lasted(Date.now() - s.ended)} ago` : `It ${s.again ? 'went on' : 'started'} a moment ago`)
-    words(note, s?.state === 'unread' ? UNREAD : still >= 300000 ? QUIET : s?.unsure ? 'It may also be thinking, which can\u2019t be seen.' : '')
+    words(note, state === 'unread' ? UNREAD : still >= 300000 ? QUIET : s?.unsure ? 'It may also be thinking, which can\u2019t be seen.' : '')
     const beside = now ? [...s.agents, ...s.commands.map(c => ({...c, role: 'A command', on: ''}))] : []
     this.busy.hidden = !beside.length
     words(this.busy.querySelector('h2'), s?.commands?.length ? 'At work in the background' : 'Subagents at work')
