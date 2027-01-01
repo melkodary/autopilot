@@ -76,7 +76,7 @@ def sections(result):
     """What the worker reported. In older reports the checks and what is left are one text each, and
     `split` is None: they were not asked for it."""
     report = {"built": "", "split": None, "changes": [], "checks": [], "decisions": [], "left": [], "noticed": [],
-              "question": {"ask": "", "why": "", "recommend": ""}} | (result.get("report") or {})
+              "question": {"ask": "", "why": "", "recommend": ""}, "file": "", "phases": []} | (result.get("report") or {})
     if isinstance(report["checks"], str):
         report["checks"] = [{"what": part, "result": "", "note": ""} for part in report["checks"].split("\n\n") if part.strip()]
     if isinstance(report["left"], str):
@@ -124,7 +124,7 @@ def nights():
             if grouped and part["cost"]:
                 part["cost"] += f" for {len(grouped)} tasks"
             tasks.append({
-                "task": c["task"], "name": follow_up_name(c["task"], c["repo"], follows) if follows else title(c), "repo": c["repo"], "from": ms(when(c)), "to": ms(to),
+                "task": c["task"], "name": follow_up_name(c["task"], c["repo"], follows) if follows else title(c), "repo": c["repo"], "type": c.get("task_type", ""), "from": ms(when(c)), "to": ms(to),
                 **({"tasks_of": grouped, "each": {m: say.label(each[m]) if m in each else "" for m in grouped},
                     "sections": group_sections(c, shown or r)} if grouped else {}),
                 "round": c.get("round"), "changed": told_of(follows, r) if follows else "",
@@ -227,16 +227,19 @@ def cards(config, queued):
     root, states, refs, needs, recent = Path(config["root"]), {t["id"]: t["state"] for t in queued}, {}, [], []
     became, sent, follow_ups = {}, {}, store.follow_ups()
     states_of = {t["id"]: t for t in queued}
-    stuck = {t["id"]: {"task": t["id"], "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
+    left = {e["session"] for e in store.events("leave")}  # the reports the owner has read and put away
+    stuck = {t["id"]: {"task": t["id"], "task_type": t.get("type", ""), "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
              | ({"group": {m["id"]: "" for m in t["members"]}} if "members" in t else {})
              for t in queued if t["state"].kind in look.STUCK}
     for r in (stuck | store.last_results()).values():
         report = sections(r)
-        told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch")}
+        told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch"), "type": r.get("task_type", ""),
+                "only_report": bool(r.get("only_report"))}
         if "group" in r:
             told |= {"group": True, "sections": group_sections(r, r), "changes": []}  # each task has its own
         called_it = title(r)
-        ended = r["status"] == "done" and outcome(root, refs, r)
+        only_report = r.get("only_report") and r["status"] == "done"  # nothing to merge, and no need to ask anyone
+        ended = r["status"] == "done" and ("merged" if only_report else outcome(root, refs, r))
         if ended and r.get("of"):  # it is in its group's row
             became[r["task"]] = ended
             continue
@@ -253,18 +256,23 @@ def cards(config, queued):
                 sent[r["task"]] = {"id": r["task"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "built": report["built"], **told,
                                    "hindered": hindered(t.get("hindered"), t["state"].text) if t.get("hindered") else None}
                 continue
-        if ended in ("merged", "closed"):
+        unread = only_report and r["session"] not in left
+        if ended in ("merged", "closed") and not unread:
             left_work = r.get("pr") or r.get("branch")
             recent.append({"id": r["task"], "built": report["built"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
-                           "how": "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
+                           "how": "done" if only_report else "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
         elif ended or r["task"] in stuck:
             card = {"task": r["task"], "repo": r["repo"], "name": called_it, "title": called_it, "pr": r.get("pr"), **told}
+            if unread:
+                needs.append(card | {"kind": "To read", "text": report["built"]})
+                continue
             needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
             if told.get("cards"):
                 needs[-1] |= can_go_on(root / r["repo"], r)
-    merged = {e["task"]: ms(when(e)) for e in store.events("merge")}  # on this page: it may have finished long before
-    recent = sorted(reversed(recent), key=lambda r: -max(r["at"], merged.get(r["id"], 0)))  # of two in the same second, the later one first
-    kinds = ("Too fast", "Question", "Review", "Partly done", "Failed")
+    # Merged or put away on this page: it may have finished long before.
+    later = {e["task"]: ms(when(e)) for e in store.events() if e["type"] in ("merge", "leave")}
+    recent = sorted(reversed(recent), key=lambda r: -max(r["at"], later.get(r["id"], 0)))  # of two in the same second, the later one first
+    kinds = ("Too fast", "Question", "Review", "To read", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     return needs, recent[:RECENT], became, sent
 
@@ -294,7 +302,7 @@ def can_go_on(repo, result):
 def need(kind, r, report, repo):
     """What the card of a finished or stuck task says."""
     if kind == look.Kind.DONE:
-        return {"kind": "Review", "text": report["built"], "hint": where(repo, r)}
+        return {"kind": "Review", "text": report["built"], "hint": where(repo, r), "misfit": r.get("misfit", "")}
     if kind == look.Kind.BLOCKED:
         q = report["question"]
         return {"kind": "Question", "text": q["why"], "recommend": q["recommend"], "pr": None, "stuck": True,
@@ -356,13 +364,13 @@ def read_queue():
         """What the page shows of a group's tasks, and what to know before it runs."""
         if "members" not in t:
             return {}
-        return {"group": [{"id": m["id"], "name": name(m["id"], t["repo"] or ""), **about(config, m)} for m in t["members"]],
+        return {"group": [{"id": m["id"], "name": name(m["id"], t["repo"] or ""), "type": m.get("type", ""), **about(config, m)} for m in t["members"]],
                 "warnings": [] if t["problem"] else groups.warnings(t, lambda id: called(config, id))}
 
     def item(t, note=""):
         follows = t.get("round")
         return {"id": t["id"], "repo": t["repo"], "name": follow_up_name(t["id"], t["repo"], follows) if follows else called_task(t), **of_group(t),
-                "changes": len(follows["changes"]) if follows else 0, "note": note, **about(config, t),
+                "changes": len(follows["changes"]) if follows else 0, "note": note, "type": t.get("type", ""), **about(config, t),
                 "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not now}
 
     def doing(claim):
@@ -370,7 +378,9 @@ def read_queue():
         asked = store.asked(claim["session"]).exists()
         follows = t and t.get("round")
         called_it = called_task(t) if t else title(claim)
-        return {"id": claim["task"], "repo": claim["repo"], **(about(config, t) if t else {}), **(of_group(t) if t else {}), "from": ms(when(claim)),
+        # The file's type, or the claim's if the file is gone.
+        return {"id": claim["task"], "repo": claim["repo"], "type": t.get("type", "") if t else claim.get("task_type", ""),
+                **(about(config, t) if t else {}), **(of_group(t) if t else {}), "from": ms(when(claim)),
                 "name": follow_up_name(claim["task"], claim["repo"], follows) if follows else called_it,
                 "of": called_it, "changes": len(follows["changes"]) if follows else 0,
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
@@ -408,7 +418,7 @@ def called(config, id):
 
 def about(config, t):
     """What the page shows of a task as it was written."""
-    return {"led": led(t), "task": t["instruction"], "sources": t["sources"],
+    return {"type": t["type"], "led": led(t), "task": t["instruction"], "sources": t["sources"],
             "after": [called(config, id) for id in t["after"]], "stack": t["stack"]} if not t["problem"] else {}
 
 
@@ -426,7 +436,7 @@ def form(config, queued, needs):
 def editable(config, queued):
     """{task: what the form shows of it}"""
     repos = {r["name"] for r in config["repos"]}
-    return {t["id"]: {"name": name(t["id"], t["repo"]), "task": t["instruction"], "sources": "\n".join(t["sources"]),
+    return {t["id"]: {"name": name(t["id"], t["repo"]), "type": t["type"], "task": t["instruction"], "sources": "\n".join(t["sources"]),
                       "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
                       "repo": t["repo"], "stack": t["stack"]}
             for t in queued if t["repo"] in repos}

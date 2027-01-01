@@ -20,7 +20,7 @@ def listing():
     config = store.load_config()
     now = store.running(config)
     return {"running": now and now["task"],
-            "tasks": [{k: t.get(k) for k in ("id", "repo", "instruction", "sources", "model", "effort")} | {"state": t["state"].text}
+            "tasks": [{k: t.get(k) for k in ("id", "type", "repo", "instruction", "sources", "model", "effort")} | {"state": t["state"].text}
                       | ({"tasks": [m["id"] for m in t["members"]]} if "members" in t else {})
                       for t in look.look(config)]}
 
@@ -54,9 +54,9 @@ def pick(run, skip=(), only=None):
     now = store.running(config)
 
     def chosen(task, held):
-        group = [{k: m[k] for k in ("id", "instruction", "sources", "model", "effort", "after")}
+        group = [{k: m[k] for k in ("id", "type", "instruction", "sources", "model", "effort", "after")}
                  | {"version": taskfile.version(m["text"], store.retries(m["id"]))} for m in task.get("members") or []]
-        return {"next": {k: task[k] for k in ("id", "repo", "instruction", "sources", "model", "effort", "version",
+        return {"next": {k: task[k] for k in ("id", "type", "repo", "instruction", "sources", "model", "effort", "version",
                                               "attempt", "earlier")}
                 | {k: task.get(k) for k in ("paused", "base", "round", "committed", "shared")} | {"group": group}
                 | {"own": {b: list(names) for b, names in (task.get("own") or {}).items() if b in task["earlier"]}}, "held": held}
@@ -141,7 +141,12 @@ def tidy(source):
     return source if taskfile.LINK.fullmatch(source) else os.path.normpath(source)
 
 
-def add(repo, id, task, sources=(), after=(), stack=None, model=None, effort=None):
+def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=None, effort=None):
+    if not type:
+        gives = "".join(f"\n  {name:9} {what}" for name, what in taskfile.TYPES.items())
+        raise store.Refused(f"say what type of task it is, with --type. What each gives:{gives}")
+    if problem := taskfile.unknown_type(type):
+        raise store.Refused(problem)
     config = store.load_config()
     about = next((r for r in config["repos"] if r["name"] == repo), None)
     if not about:
@@ -150,9 +155,11 @@ def add(repo, id, task, sources=(), after=(), stack=None, model=None, effort=Non
     if problem := taskfile.model_problem(about, model, effort):
         raise store.Refused(problem)
     check_after(config, after)
-    if not task.strip():
-        raise store.Refused("the task is empty: say what to do")
     sources = [tidy(s) for s in sources]
+    if problem := taskfile.type_problem(type, sources):
+        raise store.Refused(problem)
+    if not (task := task if task.strip() else taskfile.written_text(type, sources)):
+        raise store.Refused("the task is empty: say what to do")
     waits = check_sources(config, repo, sources)
     base = slug(id)
     if not base:
@@ -160,7 +167,7 @@ def add(repo, id, task, sources=(), after=(), stack=None, model=None, effort=Non
     known, name, n = known_tasks(), base, 2
     while name in known:
         name, n = f"{base}-{n}", n + 1
-    data = {"repo": repo, "task": task, "sources": sources, "queued": datetime.now().replace(microsecond=0)}
+    data = {"type": type, "repo": repo, "task": task, "sources": sources, "queued": datetime.now().replace(microsecond=0)}
     if after:
         data["after"] = after
         if stack is None:  # not said, so as the owner set it. Only a task in the same repo leaves a branch to start from
@@ -173,7 +180,7 @@ def add(repo, id, task, sources=(), after=(), stack=None, model=None, effort=Non
             "stack": data.get("stack", False), "waits_for_main": waits}
 
 
-def edit(name, task=None, sources=None, after=None, stack=None, model=None, effort=None):
+def edit(name, type=None, task=None, sources=None, after=None, stack=None, model=None, effort=None):
     """Changes what is given and leaves the rest. Its repo and name stay: its history hangs on them."""
     config = store.load_config()
     now = store.running(config)
@@ -190,20 +197,18 @@ def edit(name, task=None, sources=None, after=None, stack=None, model=None, effo
     if group := old.get("in_group"):
         if now and now["task"] == group or paused(queued, group):
             raise store.Refused(f"that task is in the group {group}, which is {'running' if now and now['task'] == group else 'paused'}")
-    if "group" in old and (sources is not None or after is not None or stack is not None):
+    if "group" in old and (type is not None or sources is not None or after is not None or stack is not None):
         raise store.Refused("those belong to the tasks of a group. It has only a text, a model and an effort")
     repo = next((r for r in config["repos"] if r["name"] == old["repo"]), None)
     if not repo:  # also when the file can't be read
         raise store.Refused(old["problem"])
     data = tomllib.loads(old["text"])
     before = json.dumps(data, default=str)
-    if task is not None and task.strip() != data.get("task", "").strip():
-        if task.strip():
-            data["task"] = task
-        elif "group" in data:
-            del data["task"]
-        else:
-            raise store.Refused("the task is empty: say what to do")
+    old_type, old_sources = data.get("type"), data.get("sources", [])
+    if type is not None:
+        if problem := taskfile.unknown_type(type):
+            raise store.Refused(problem)
+        data["type"] = type
     # Only what is new is checked: a source that changed meanwhile must not stop an answer.
     if sources is not None:
         had = data.get("sources", [])
@@ -211,6 +216,25 @@ def edit(name, task=None, sources=None, after=None, stack=None, model=None, effo
         check_sources(config, repo["name"], [s for s in sources if s not in had])
         if sources != had:
             data["sources"] = sources
+    kind, now_sources = data.get("type"), data.get("sources", [])
+    if problem := taskfile.type_problem(kind, now_sources):
+        raise store.Refused(problem)
+    written, had_written = taskfile.written_text(kind, now_sources), taskfile.written_text(old_type, old_sources)
+    if "group" in data:  # its text is only what holds for all of its tasks, so it can be empty
+        if task is not None and task.strip() != data.get("task", "").strip():
+            if task.strip():
+                data["task"] = task
+            else:
+                del data["task"]
+    elif task is not None and task.strip() != data["task"].strip():
+        if not (text := task if task.strip() else written):
+            raise store.Refused("the task is empty: say what to do")
+        data["task"] = text
+    elif had_written and data["task"].strip() == had_written:
+        if written:
+            data["task"] = written  # it was written for the old type
+        elif kind == "spec":
+            raise store.Refused("the task is empty: say what to do")  # it only pointed at the sources
     if after is not None:
         had, after = data.get("after", []), [a for a in after if a]
         check_after(config, set(after) - set(had))

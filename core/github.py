@@ -182,6 +182,8 @@ def ground(repo, base):
 
 def review_state(repo, ref, event):
     """merged | open | closed, for a result that left a PR or a branch."""
+    if event.get("only_report"):  # there is nothing to merge
+        return "merged"
     branch = event.get("branch")
     pr = event.get("pr") or (find_pr(repo, branch) if branch and ref == "origin/main" else None)
     if pr and event.get("base"):

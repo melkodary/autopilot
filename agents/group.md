@@ -8,6 +8,8 @@ hold for each of them.
   you say why in `split`.
 - **Give an agent that does a task that task's model and effort**, and tell it what the earlier tasks changed that
   it has to know, and everything under "For all of them". Wait for it, and never end your turn while it runs.
+- **Each task has its type**, and the rules of each type are in your brief. Where they say "the PR", "change nothing
+  else" or `file`, read that for a task as its own commits and its own section.
 - **Each task has at least one commit, and no commit holds work of two tasks.** A later fix is one more commit. The
   message of each ends with the line `Autopilot-Task: <the task's name>`, so that it can be found, also on `main`.
 - **Push after each task.** If the run is cut off, the next attempt finds the finished tasks on the branch.
@@ -20,6 +22,6 @@ hold for each of them.
 You open one PR for the whole branch. If every task is blocked, open none.
 
 In your report, `branch`, `pr`, `checks`, `split` and `noticed` are for the whole run. `tasks` has a section for each
-task, with its own `status`, `built`, `changes`, `commits`, `decisions`, `left` and `question`. A blocked task says in
+task, with its own `status`, `built`, `changes`, `commits`, `file`, `phases`, `decisions`, `left` and `question`. A blocked task says in
 `built` that nothing of it is there.
 

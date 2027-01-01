@@ -66,7 +66,8 @@ def add_task(form):
     repo, id = form["repo"], tasks.slug(form["name"])
     if id and not id.startswith(f"{tasks.slug(repo)}-"):
         id = f"{repo}-{id}"
-    return change(add, repo=repo, task=form["task"].strip(), id=id,
+    # Only a tab that was open during the update sends no type, and what was typed there must not get lost.
+    return change(add, repo=repo, type=form.get("type") or "custom", task=form["task"].strip(), id=id,
                   sources=[s.strip() for s in form["sources"].splitlines() if s.strip()],
                   after=[form["after"]] if form["after"] else [], stack=bool(form.get("stack")), model=form["model"], effort=form["effort"])
 
@@ -76,7 +77,7 @@ def edit_task(form):
     file = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
     if file and stamp(file.read_text()) != form["stamp"]:
         return "The task file has changed since this page read it. What you typed is still in the form."
-    problem = change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"],
+    problem = change(tasks.edit, name=form["id"], type=form.get("type") or None, task=form["task"].strip(), model=form["model"], effort=form["effort"],
                      sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
                      stack=bool(form.get("stack")))
     if not problem:
@@ -147,6 +148,17 @@ def merge(sent):
     return None
 
 
+def leave(task_id):
+    """Puts away a result that is only a report, once the owner has read it."""
+    result = store.last_results().get(task_id)
+    if not result or not result.get("only_report"):
+        return "There is no report of that task to put away."
+    if not any(e["session"] == result["session"] for e in store.events("leave")):
+        store.append({"type": "leave", "task": task_id, "session": result["session"]})
+    answers["/queue"].forget()
+    return None
+
+
 def press(button, *args):
     """One of the buttons that change what may run."""
     button(*args)
@@ -181,4 +193,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/decide": decide, "/send": send, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/decide": decide, "/send": send, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/leave": lambda sent: leave(sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

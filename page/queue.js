@@ -6,6 +6,7 @@ import {$, HOW_TO_ADD, chip, date, el, icon, label, link, panel, put, reading, s
 import {drag, moveByKey} from './move.js'
 import {nightsList, rows, tiles} from './side.js'
 import {pauseButton, refusal} from './task.js'
+import {tag} from './types.js'
 
 let repo = ''  // what the list is filtered by, with what is in the search field
 export const LIMIT = {next: 10, waiting: 6}, all = {}
@@ -29,11 +30,12 @@ export const blank = () => panel('wide', el('p', {className: 'soft body'}, 'Read
 
 export function runningPanel() {
   const t = queue.running
-  return t && panel('wide row running', chip(t.pausing ? 'Pausing' : 'Running', 'green'), link(`row-${t.id}`, taskAt(t.id), {className: 'big grow'}, t.name),
+  return t && panel('wide row running', chip(t.pausing ? 'Pausing' : 'Running', 'green'),
+    el('span', {className: 'named'}, link(`row-${t.id}`, taskAt(t.id), {className: 'big'}, t.name), tag(t.type)),
     el('span', {className: 'mono small soft'}, `${since(t.from)} \u00b7 ${t.repo}`), pauseButton(t), refusal(t.id))
 }
 
-const SHORT = {Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
+const SHORT = {'To read': 'Its answer', Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
 const review = n => n.left.length ? 'Left for you' : n.sent?.failed ? 'Changes not made' : n.came ? 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
 const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), n.ask, n.unread ? `Not checked${n.unread.since ? ` for ${since(n.unread.since)}` : ''}` : SHORT[n.kind] || review(n)],
@@ -48,13 +50,14 @@ function grip(t) {
 function group(kind, name, list, className = 'wide') {
   if (!list.length) return null
   const some = cut(kind, list) ? list.slice(0, LIMIT[kind]) : list, movable = kind === 'next' && queue.tonight.filter(t => !t.changes).length > 1
-  return panel(className, el('div', {className: 'head'}, el('h2', {id: `group-${kind}`, tabIndex: -1}, name),
+  return panel(`group ${className}`, el('div', {className: 'head'}, el('h2', {id: `group-${kind}`, tabIndex: -1}, name),
       movable ? el('span', {className: 'small soft'}, filtered() ? 'clear the filter to reorder' : 'drag to reorder') : null, el('span', {className: `count ${kind === 'needs' ? 'amber' : ''}`}, list.length)),
     el(kind === 'next' ? 'ol' : 'ul', {className: 'lines', id: kind === 'next' ? 'tonight' : null}, some.map(t => {
       const [first, under, last] = CELLS[kind](t), handle = movable && !filtered() && t.ready && !t.changes
       return el('li', {className: handle ? 'movable' : ''}, handle ? grip(t) : null, link(`row-${t.id}`, taskAt(t.id), {className: 'line', draggable: false},
-        first, el('span', {className: 'grow'}, el('b', {}, t.name), under ? el('span', {className: 'under small soft'}, under) : null),
-        el('span', {className: 'small soft repo'}, t.repo || 'Unknown repo'), last ? el('span', {className: 'small soft last'}, last) : null, icon('go')))
+        first, el('span', {className: 'grow'}, el('span', {className: 'name'}, el('b', {}, t.name), tag(t.type, 'after')), under ? el('span', {className: 'under small soft'}, under) : null),
+        // The column, and the last cell, stay when empty: so the tags stand in one line.
+        el('span', {className: 'column'}, tag(t.type)), el('span', {className: 'small soft repo'}, t.repo || 'Unknown repo'), el('span', {className: 'small soft last'}, last || ''), icon('go')))
     })),
     some.length < list.length ? el('p', {className: 'more'}, el('button', {className: 'link', id: `all-${kind}`, onclick: () => {
       all[kind] = true

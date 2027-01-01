@@ -3,6 +3,7 @@ import {nightAt, taskAt} from './address.js'
 import {nights, queue, usage} from './data.js'
 import {TONE, el, icon, link, panel, several, since} from './dom.js'
 import {fields} from './form.js'
+import {typeMark} from './types.js'
 
 const KINDS = ['needs', 'running', 'paused', 'next', 'waiting', 'done']
 export const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, ask: n.title === n.name ? '' : n.title})), running: q.running ? [q.running] : [],
@@ -77,17 +78,17 @@ export function tasksList(id) {
   const all = taskLines(), at = all.findIndex(l => l.t.id === id), [from, to] = around(all, at, 12)
   return !all.length ? null : list('The queue', all.slice(from, to).map(({kind, t}) => {
     const [word, tone] = mark(kind, t)
-    return line(`side-${t.id}`, taskAt(t.id), t.id === id, el('span', {className: `kind ${tone}`}, word), el('span', {className: 'grow'}, t.name))
+    return line(`side-${t.id}`, taskAt(t.id), t.id === id, el('span', {className: `kind ${tone}`}, word), el('span', {className: 'grow'}, t.name), typeMark(t.type))
   }), all.length > 12 ? el('li', {}, link('side-queue', '#queue', {className: 'line small soft'}, `All ${all.length} in the queue`, icon('go'))) : null)
 }
 
 // What is next, with the task being written in its place.
 export function nextList(editing) {
   if (!queue) return null
-  const all = queue.tonight, at = all.findIndex(t => t.id === editing), {name, after} = editing ? {} : fields()
+  const all = queue.tonight, at = all.findIndex(t => t.id === editing), {name, after, type} = editing ? {} : fields()
   const [from, to] = around(all, editing ? at : all.length, 7)
-  return list('Next', all.slice(from, to).map((t, i) => line(`side-${t.id}`, taskAt(t.id), t.id === editing, el('span', {className: 'n'}, from + i + 1), el('span', {className: 'grow'}, t.name))),
+  return list('Next', all.slice(from, to).map((t, i) => line(`side-${t.id}`, taskAt(t.id), t.id === editing, el('span', {className: 'n'}, from + i + 1), el('span', {className: 'grow'}, t.name), typeMark(t.type))),
     editing ? null : el('li', {}, el('span', {className: 'line amber', 'aria-current': 'true'}, el('span', {className: 'n amber'}, after ? '\u2013' : all.length + 1),
-      el('span', {className: 'grow'}, name || 'The new task'), el('span', {className: 'small'}, after ? 'waits' : 'new'))),
+      el('span', {className: 'grow'}, name || 'The new task'), el('span', {className: 'small'}, after ? 'waits' : 'new'), typeMark(type))),
     all.length > 7 ? el('li', {}, link('side-queue', '#queue', {className: 'line small soft', 'data-aim': 'next'}, `All ${all.length} that are next`, icon('go'))) : null)
 }

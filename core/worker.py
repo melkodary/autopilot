@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 import decisions
+import fits
 import follow_up
 import github
 import groups
@@ -63,6 +64,9 @@ REPORT = fields(
         done={"type": "boolean", "description": "whether you made the change"},
         now=text("how it is decided now, in one short sentence like the first one. Empty if you didn't make it"),
         why=text("why you didn't make the change, in one or two sentences. Else empty"))),
+    file=text("the path, from the repo's root, of the research or spec file that this task made. Else empty"),
+    phases=listed("for a spec that takes more than one PR, each phase in the order to build. Else none",
+                  text("one phase, as a short instruction such as: Phase 1 only: save a search and open it.")),
     split=text("how you split the work and why, in one to three sentences: what you did yourself, what agents did, "
                "and the reason for each. Say so if it changed on the way"),
     left=listed("what the owner has to do, and any part of the task you skipped, one step each", text("one step, in one sentence")),
@@ -77,7 +81,7 @@ def report_of(names):
     of = REPORT["properties"]
     section = fields(status=of["status"], built=of["built"], changes=of["changes"],
                      commits=listed("the commits of this task, each by its full hash", text("one hash")),
-                     decisions=of["decisions"], left=of["left"], question=of["question"],
+                     file=of["file"], phases=of["phases"], decisions=of["decisions"], left=of["left"], question=of["question"],
                      branch=text("only for work that was left out of the PR but kept: the branch it is on. Else empty"))
     return fields(branch=of["branch"], pr=of["pr"], checks=of["checks"], split=of["split"], noticed=of["noticed"],
                   tasks=fields(**dict.fromkeys(names, section)))
@@ -97,7 +101,7 @@ def tidy_up(config):
                 file.unlink(missing_ok=True)
             cwd = Path(config["root"]) / claim["repo"]
             branch = own_branch(cwd, claim["branch"], None)
-            store.append({"type": "result", **{k: claim[k] for k in ("task", "repo", "version", "session", "base", "round", "group") if k in claim},
+            store.append({"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group") if k in claim},
                     **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
                        else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
                     "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
@@ -169,15 +173,24 @@ def what_to_do(task):
     return lines
 
 
+def rules_of(types):
+    """What the brief says of these types, each one once. One without a type gets the rules of "custom", which are
+    those all tasks had."""
+    names = dict.fromkeys(t or "custom" for t in types)
+    return "\n\n".join((store.ROOT / "agents" / "types" / f"{name}.md").read_text().strip() for name in names)
+
+
 def brief(task):
     group = task.get("group")
-    lines = [(store.ROOT / "agents" / "worker.md").read_text()]
+    rules = rules_of(m.get("type") for m in group) if group else rules_of([task.get("type")])
+    lines = [(store.ROOT / "agents" / "worker.md").read_text().replace("{type}", rules)]
     if group:
         lines += [(store.ROOT / "agents" / "group.md").read_text(), "# This group", ""]
         if task["instruction"]:
             lines += ["For all of them:", "", task["instruction"]]
         for n, member in enumerate(group, 1):
-            lines += ["", f"## {n}. `{member['id']}` (model: {member['model']}, effort: {member['effort']})", "", *what_to_do(member)]
+            lines += ["", f"## {n}. `{member['id']}` (model: {member['model']}, effort: {member['effort']})", "",
+                      f"Its type: {member.get('type') or 'custom'}.", "", *what_to_do(member)]
     else:
         lines += ["# This task", "", *what_to_do(task)]
     if task["earlier"]:
@@ -391,6 +404,8 @@ def run_task(config, run, task):
         if pause.full:
             raise store.Refused(f"{task['id']} can't run now: it would pause at once, because {pause.full}")
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": session}
+    if task.get("type"):
+        same["task_type"] = task["type"]  # `type` says what kind of line this is
     if task["base"]:
         same["base"] = task["base"]
     if sent:
@@ -440,6 +455,8 @@ def run_task(config, run, task):
         result |= {"seconds": round(before + time.monotonic() - begun), "by_owner": by_owner, "cut": cut or kept}
         if by_owner:
             result["error"] = store.BY_OWNER
+    if status == "done" and not sent:  # a follow-up keeps what its first result said
+        result |= fits.look(cwd, task, result)
     store.append({"type": "result", **result})
     if grouped:
         finish_group(task, report)

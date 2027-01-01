@@ -263,3 +263,15 @@ class Groups(Base):
         self.assertEqual(self.states()[name], "ready")
         self.ran(name=name, a=section(), b=section())
         self.assertIn(f"`{left['branch']}` holds earlier work of `a`", (self.home / "brief").read_text())
+
+    def test_each_task_of_a_group_is_judged_by_its_own_type_and_commits(self):
+        self.add("d", type="research")
+        self.add("e", type="build")
+        name = self.group("d", "e")["grouped"]
+        result = self.ran(name=name, d=section(file="docs/research/x.md", files={"docs/research/x.md": "x", "code.py": "x"}), e=section())
+        brief = (self.home / "brief").read_text()
+        self.assertEqual(brief.count("## What the PR holds: research"), 1)
+        self.assertEqual(brief.count("## What the PR holds: a build"), 1)
+        self.assertIn("In d: ", result["misfit"])
+        self.assertIn("also changed code.py", result["misfit"])
+        self.assertNotIn("In e: ", result["misfit"])

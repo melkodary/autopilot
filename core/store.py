@@ -150,9 +150,10 @@ def whole(before, e, wanted):
         decided.append(d)
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
+    kept = {k: before[k] for k in ("misfit", "only_report") if k in before}  # said of the task, when it finished
     grouped = {"group": before["group"]} if "group" in before else {}
     sections = {"tasks": before["report"]["tasks"]} if "tasks" in (before.get("report") or {}) else {}
-    return e | grouped | {"status": before["status"], "report": e["report"] | sections | {"decisions": decided + new},
+    return e | kept | grouped | {"status": before["status"], "report": e["report"] | sections | {"decisions": decided + new},
                 "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)}}
 
 

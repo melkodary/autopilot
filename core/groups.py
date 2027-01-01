@@ -41,6 +41,23 @@ def marked(repo, ref, branch):
     return set() if code else set(TRAILER.findall(out))
 
 
+def changed(repo, ref, branch):
+    """{task: [(added, modified or removed, path)]} of what its own commits on the branch changed."""
+    code, out = shell.git(repo, "-c", "core.quotePath=false", "log", "--reverse", "--name-status", "--no-renames",
+                          "--format=%x01%B%x02", f"{ref}..{branch}")
+    if code:
+        raise RuntimeError("can't read its commits")
+    found, words = {}, {"A": "added", "D": "removed"}
+    for commit in out.split("\x01")[1:]:
+        message, _, files = commit.partition("\x02")
+        for name in TRAILER.findall(message):
+            paths = found.setdefault(name, {})
+            for how, path in (line.split("\t", 1) for line in files.splitlines() if "\t" in line):
+                if not (paths.get(path) == "added" and how == "M"):  # a later fix of a new file leaves it new
+                    paths[path] = words.get(how, "modified")
+    return {name: [(how, path) for path, how in paths.items()] for name, paths in found.items()}
+
+
 def check_commits(repo, ref, branch, report):
     """A task that is done has a commit of its own. If not, its section says so, and the status stays."""
     there = marked(repo, ref, branch)
@@ -58,6 +75,10 @@ def warnings(group, call):
     fable = [m for m in members if "fable" in m["model"]]
     if fable and len(fable) < len(members):
         found.append(f"\u201c{call(fable[0]['id'])}\u201d is set to Fable, so the whole group waits when the weekly Fable limit is over its mark.")
+    builds = [m for m in members if m.get("type") == "build"]
+    documents = [m for m in members if m.get("type") in ("spec", "research")]
+    if builds and documents:
+        found.append(f"\u201c{call(documents[0]['id'])}\u201d writes documents and \u201c{call(builds[0]['id'])}\u201d builds. Merging approves the one and ships the other.")
     if len(members) > MANY:
         found.append(f"{len(members)} tasks may take longer than the hours that one run gets.")
     return found

@@ -12,8 +12,8 @@ doing it all yourself: the owner only wants to see that you weighed it.
 how hard that piece is. Leaving them to the default wastes the owner's limited usage or gets weak
 work.
 
-The task is at the end, with its sources: files in the repo or links. The result is one PR that holds
-what the task asks for and nothing more. How you get there is up to you, within the repo's own guide
+The task is at the end, with its sources: files in the repo or links. The result is what your type of task
+says below: what the task asks for and nothing more. How you get there is up to you, within the repo's own guide
 and conventions. If earlier attempts are named, build on what is sound in them.
 
 ## Decide and keep going
@@ -22,18 +22,10 @@ When something is unclear, or the repo's guide says to ask, choose what fits bes
 continue. Report `blocked` only when a wrong guess would waste the task and nothing tells you which
 way is right.
 
-Log each decision where the repo keeps them, or else in the PR: what was unclear, what you chose and
-why, and what changes if the owner disagrees.
+Log each decision where the repo keeps them, or else in the PR, unless your type of task names another place:
+what was unclear, what you chose and why, and what changes if the owner disagrees.
 
-## What the PR holds
-
-- **A build**: the working change. Mark its spec or idea as done the way the repo does.
-- **Research or a spec**, also when an idea comes with no word on what to do with it: documents, no
-  product code. Find out what you need, inside the repo and outside, and answer every open question
-  yourself. A spec says at the top that it is a draft, then lists the answers you assumed, riskiest
-  first. Add mockups the owner can open in a browser if people will see it on a screen.
-- **Work on an existing PR**, such as a review: fixes pushed to that PR's own branch, not a new PR.
-  Report what was found, also what you didn't fix. If the task says only to review, change nothing.
+{type}
 
 ## Limits
 

@@ -14,6 +14,12 @@ import store
 MODELS = ("fable", "opus", "sonnet", "haiku")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 LINK = re.compile(r"https?://\S+")
+# What a task can be, and what each gives. Each has its brief in agents/types/.
+TYPES = {"research": "a file in docs/research/ with what was found, and where",
+         "spec": "a spec file, with mockups if it has a screen",
+         "build": "the working change, from a spec in its sources",
+         "review": "fixes pushed to the branch of an open PR in its sources",
+         "custom": "whatever the task says it should be"}
 
 
 def models(config):
@@ -46,10 +52,36 @@ def uses(task):
     return [task["model"], *(m["model"] for m in task.get("members") or [])]
 
 
+def unknown_type(type):
+    return None if type in TYPES else f"unknown type {type}: use one of {', '.join(TYPES)}"
+
+
+def type_problem(type, sources):
+    """Why a task of this type can't be done with these sources, or None. One without a type has no rules."""
+    if not type:
+        return None
+    if problem := unknown_type(type):
+        return problem
+    if type == "build" and not sources:
+        return "a build needs its spec in the sources. For a change without one, use custom"
+    if type == "review" and not any(github.PR_URL.match(s) for s in sources):
+        return "a review needs the link of a GitHub PR in its sources"
+    return None
+
+
+def written_text(type, sources):
+    """The text of a task whose owner left it empty, if its type says enough by itself. Else nothing."""
+    if type == "build":
+        return "Build this spec."
+    if type == "review":
+        return "Review this PR and fix the real problems."
+    return "Write a spec for the idea in the sources." if type == "spec" and sources else ""
+
+
 def field_problem(data):
     """What is wrong with a task file's fields, which the owner may have edited by hand."""
     grouped = "group" in data
-    fields = {"repo", "task", "queued", "orchestrator"} | ({"group"} if grouped else {"sources", "after", "stack"})
+    fields = {"repo", "task", "queued", "orchestrator"} | ({"group"} if grouped else {"type", "sources", "after", "stack"})
     if unknown := set(data) - fields:
         return f"unknown field: {', '.join(sorted(unknown))}"
     if grouped and not is_group(data):
@@ -57,6 +89,8 @@ def field_problem(data):
     for key in ("repo",) if grouped and "task" not in data else ("repo", "task"):
         if not isinstance(data.get(key), str) or not data[key].strip():
             return f"{key} must be text"
+    if not isinstance(data.get("type", ""), str):
+        return "type must be text"
     for key in ("sources", "after"):
         value = data.get(key, [])
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
@@ -106,7 +140,7 @@ def load_tasks(config):
                 task["problem"] = f"can't use the task file: {problem}"
                 continue
             chosen = config["orchestrator"] | data.get("orchestrator", {})
-            task |= {"repo": data["repo"], "instruction": data.get("task", ""), "sources": data.get("sources", []),
+            task |= {"type": data.get("type", ""), "repo": data["repo"], "instruction": data.get("task", ""), "sources": data.get("sources", []),
                      "queued": str(data.get("queued", "")), "after": data.get("after", []),
                      "stack": data.get("stack", False), "model": chosen["model"], "effort": chosen["effort"], "text": text,
                      "whole": text, "chosen": data.get("orchestrator", {})}
@@ -117,6 +151,8 @@ def load_tasks(config):
         repo = repos.get(task["repo"])
         task["problem"] = None if repo and "group" in task else \
             model_problem(repo, task["model"], task["effort"]) if repo else "repo not in config.json"
+        if not task["problem"] and (problem := type_problem(task["type"], task["sources"])):
+            task["problem"] = f"can't use the task file: {problem}"
     join_groups(repos, tasks)
     return sorted(tasks, key=lambda t: (t["queued"], t["id"]))
 
@@ -209,7 +245,7 @@ def write_task(name, data):
             return value.isoformat()
         return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
-    lines = [f"{key} = {toml(data[key])}" for key in ("repo", "group", "task", "sources", "queued", "after", "stack") if key in data]
+    lines = [f"{key} = {toml(data[key])}" for key in ("type", "repo", "group", "task", "sources", "queued", "after", "stack") if key in data]
     if data.get("orchestrator"):
         lines += ["", "[orchestrator]", *(f"{key} = {toml(value)}" for key, value in data["orchestrator"].items())]
     store.QUEUE.mkdir(exist_ok=True)

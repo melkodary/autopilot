@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The queue: one TOML file per task in local/queue/, one worker at a time, results in the ledger.
 
-  autopilot.py add --repo R --id NAME --task TEXT [--source PATH_OR_LINK ...]   queue a task
+  autopilot.py add --repo R --id NAME --type TYPE [--task TEXT] [--source PATH_OR_LINK ...]   queue a task
   autopilot.py retry NAME                                   give a stuck task a fresh start
-  autopilot.py edit NAME [--task TEXT] [--source X ...]     change a task, which gives it a fresh start
+  autopilot.py edit NAME [--type TYPE] [--task TEXT] [--source X ...]   change a task, which gives it a fresh start
   autopilot.py group NAME NAME [...] [--task TEXT]          make them one task, with one worker and one PR
   autopilot.py ungroup NAME                                 break a group up, or take a task out of one
   autopilot.py order NAME [NAME ...]                        run these first, in this order
@@ -92,7 +92,9 @@ def main():
     s = sub.add_parser("add")
     s.add_argument("--repo", required=True)
     s.add_argument("--id", required=True, help="a short name, such as my-app-dark-mode")
-    s.add_argument("--task", required=True, help="what to do, and what the PR should hold")
+    types = "research, spec, build, review or custom"
+    s.add_argument("--type", help=types)  # not `required`: the refusal says what each gives
+    s.add_argument("--task", default="", help="what to do. A build, a review and a spec with sources can do without")
     s.add_argument("--source", dest="sources", action="append", default=[], help="where the work is described: a path from the repo's root, or a link")
     s.add_argument("--after", action="append", default=[], help="a task that must be merged first")
     s.add_argument("--stack", action=argparse.BooleanOptionalAction, help="don't wait for the merge: start from that task's open PR. Left out, it is as set on the page")
@@ -100,6 +102,7 @@ def main():
         s.add_argument(f"--{name}")
     s = sub.add_parser("edit")
     s.add_argument("name")
+    s.add_argument("--type", help=types)
     s.add_argument("--task")
     s.add_argument("--source", dest="sources", action="append", help="replaces all its sources. Give \"\" for none")
     s.add_argument("--after", action="append", help="replaces all it waits for. Give \"\" for nothing")
