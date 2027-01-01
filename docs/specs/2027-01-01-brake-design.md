@@ -11,25 +11,20 @@ something. This gives an answer to each: how close every session is now, what ma
 
 **Nothing changes in when the brake stops a session, or how.**
 
-## Who should build it
+## The agents
 
-Two phases, each a task and a PR of its own. The second starts once the first is merged.
+Two phases, each a task and a PR of its own. The second needs the first one merged.
 
-| Phase | Led by | Why |
-|---|---|---|
-| [1: live](#phase-1-live) | **Opus, medium effort** | The behaviour is settled here, so it needs no high effort. But it touches `brake.py`, where a mistake stops the owner's own work or lets a runaway go on |
-| [2: history](#phase-2-the-last-30-days) | **Sonnet, medium effort** | It reuses the reading and the drawing of phase 1, and nothing in it can stop a session |
+| Phase | Work | Model | Effort | Why |
+|---|---|---|---|---|
+| [1: live](#phase-1-live) | Lead and build: what is kept and answered, in `core/` and `page/*.py`, with the tests | `opus` | `medium` | The behaviour is settled. But it touches `brake.py`, where a mistake stops the owner's own work or lets a runaway go on |
+| 1 | Build the page's part, in `page/*.js` and `page/page.css`: panel, bars, meter and graph | `sonnet` | `high` | About half of the work, and the mockup has the markup. Redrawing the graph without losing the focus has to be worked out |
+| 1 | Review: does the brake still stop what it stopped before, and nothing else? | `opus` | `medium` | The tests can't show all of it, and a miss is costly |
+| [2: history](#phase-2-the-last-30-days) | Lead and build | `sonnet` | `medium` | It only reads what phase 1 writes, and changes nothing in `brake.py` that stops a session |
+| 2 | Review: forks, follow-ups, and files that are gone | `sonnet` | `medium` | There a wrong dot looks like a right one |
 
-Who leads decides who does each piece. A suggestion:
-
-| Phase | Piece | Agent |
-|---|---|---|
-| 1 | What the server answers: `core/brake.py`, `/brake`, and their tests | The lead itself |
-| 1 | The side panel, the bars and the meter on a task | Sonnet, medium. The mockup has the markup, and the page's own pieces do the rest |
-| 1 | The graph, with pointing, keys and the table | Sonnet, high. Redrawing it without losing the focus is the hard part of the page |
-| 2 | Keeping each session's highest 10 minutes, and its tests | The lead itself |
-| 2 | The Statistics screen and its dots | The lead itself, from the graph of phase 1 |
-| Both | Review of the whole change | Opus, high, new to it. In phase 1 it is asked first of all whether the brake still stops what it stopped before |
+Who leads may change who builds something when the work turns out otherwise, and says why. Two things are fixed: an agent
+that built none of it reviews the whole change, and Fable 5.2 implements nothing, fixes after the review included.
 
 To queue them, once this is approved and on `main`. Each line is one task, for `python3 autopilot.py`:
 
@@ -44,8 +39,8 @@ Riskiest first. The last column says what changes if you disagree.
 
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
-| 1 | The page works both charts out from the files Claude Code keeps, instead of the brake writing down what it sees | Nothing new is written every 15 seconds, it works while autopilot is off, and the graph has its whole hour at once. It took 0.17 seconds ([tried](#what-was-tried)) | `watch` and each worker's script write a file at each look. The graph then begins empty after each start |
-| 2 | While autopilot is off, your own sessions aren't shown in the live part | Nothing would stop them, so a bar with a red mark would be untrue | They show without the mark |
+| 1 | The page works both charts out from the files Claude Code keeps, instead of the brake writing down what it sees | Nothing new is written every 15 seconds, it works while autopilot isn't running, and the graph has its whole hour at once. It took 0.17 seconds ([tried](#what-was-tried)) | `watch` and each worker's script write a file at each look. The graph then begins empty after each start |
+| 2 | While autopilot isn't running, your own sessions aren't shown in the live part | Nothing would stop them, so a bar with a red mark would be untrue | They show without the mark |
 | 3 | Amber begins at 60% of the limit, $12 of $20 | In the last 30 days 13 of 297 sessions got that far, about one every two days. Seldom enough to mean something | One number |
 | 4 | There is no guess of when it will stop, such as "in 3 minutes" | Use comes in bursts, so the guess would mostly be wrong | A line on the task's meter |
 | 5 | A session that answers a question about a decision isn't shown | It is short, and you didn't start it as a session | It shows under its task's name |
@@ -53,11 +48,15 @@ Riskiest first. The last column says what changes if you disagree.
 
 ## Words
 
-- **What a session uses**: its tokens in the 10 minutes before a moment, at API prices, with its subagents. It is what
-  `Meter.used` gives, and always the same number as the brake goes by.
-- **From when it counts** is the brake's rule too: for changes sent to a finished task, from when they began. For a session you let
-  go on, from then.
-- **Close**: at 60% of the limit or more. The limit is `brake.limit(config)`, so it follows the setting.
+- **What a session uses**: its tokens in the 10 minutes before a moment, at API prices, with its subagents. It is the brake's own
+  number, apart from up to 15 seconds between two looks.
+- **From when it counts** is the brake's rule too. A session can have several starts: when changes sent to it began, when it was stopped, when you
+  let it go on, and when its run ended. What it uses now counts from the latest. **A point in the graph, and a highest 10
+  minutes, count from the latest start before that moment.** Else a start would wipe out the climb before it.
+- **Close**: at 60% of the limit or more. The limit is `brake.limit(config)`, so it follows the setting. A task that already runs is still
+  stopped at the limit it started with, which its script read then.
+- **Autopilot isn't running** when `store.watching()` says so. That is not the switch at the top: with that off, no task starts, but
+  the brake still looks at your sessions.
 - **Dollars are rounded down.** $19.70 rounded up would say "$20 of $20" of a session that goes on.
 
 ## Phase 1: live
@@ -73,7 +72,10 @@ Riskiest first. The last column says what changes if you disagree.
 - The arrow and "See the last hour" open the [Brake screen](#the-brake-screen).
 - **It says when your own sessions aren't protected**, in every state:
   - hook off: "Your own sessions: you're only notified, because the hook is off."
-  - autopilot off: "Your own sessions aren't watched while autopilot is off."
+  - autopilot not running: "Your own sessions aren't watched, because autopilot isn't running."
+
+- **A stopped session of yours shows what it had used when it was stopped**, not what it uses now. It stays here and in "Room to run" until
+  you let it go on, also when it has used nothing for an hour.
 
 ### In "Room to run"
 
@@ -99,7 +101,7 @@ At `#brake`. In the menu it belongs to "Room to run", and has no place of its ow
 - **Above the graph**: its name, its dollars, and where they came from, as "Most of it came from its 9 subagents: $13
   of the $16". If the session itself used more than half: "Most of it came from the session itself".
 - **A session that was stopped** has a red cross where that was, and "when it was stopped at 05:14". If it goes on,
-  its line does too.
+  its line does too. The cross stays when you let it go on. It has a line only if the stop was in the last hour.
 - With the hook off, the limit says "you're notified" for your own session, and "it's stopped" for a task.
 - **Pointing at the graph** shows the time and each session's dollars then. With the keyboard, the graph takes the focus, left and right
   move by a minute, and Escape ends that first, before it goes up a level. Left and right do nothing else meanwhile.
@@ -115,10 +117,17 @@ At `#brake`. In the menu it belongs to "Room to run", and has no place of its ow
   which, its dollars, its subagents, what those used, and when it was stopped. The graph's points are only in
   the answer when the Brake screen asks for them.
 - **The page has a `Meter` of its own**, with 70 minutes instead of 10: the hour, and the 10 minutes before its
-  first point. So how far back it goes becomes a value of each `Meter`, and the brake's two stay at `WINDOW`. Several
-  requests can come at once, so a lock is around it.
-- **From when a session counts** comes from one function that the brake uses too. Today `Others.since()` says "never" for a
-  running worker, because its own script looks at it, and `kinds.py` has the real start. The page needs that one.
+  first point. So how far back it goes becomes a value of each `Meter`, and the brake's two stay at `WINDOW`. `used` adds up all that
+  is kept, so it also gets a beginning and an end, and the page always asks for 10 minutes. Several requests can
+  come at once, so a lock is around it.
+- **All starts of a session** come from one function, which the brake uses too. Today `Others.since()` says "never" for a
+  running worker, because its own script looks at it, and `kinds.py` has the real start. The page needs that one. An answer to a question is left out.
+- **Each stop is kept.** `watch` adds a line of type `brake` to the ledger when it stops a session of yours, as the
+  [bell](2027-01-01-bell-design.md) describes, with the dollars as a number. Whichever is built first adds it. Letting one go on
+  deletes the file in `local/stopped/`, so the graph couldn't show the cross without this. It adds a line too, which says
+  whether you did it or it was forgotten after 7 days. For a task, its result says `runaway` already.
+- **The stop and the notification come first.** A line that can't be written is only logged, and the other sessions are still looked at.
+- **The file in `local/stopped/`** also keeps the dollars, the subagents and what those used, as numbers. Today it has them only as text.
 - **`local/allowed/`** has to keep a file for 70 minutes instead of 10. Else the graph shows a session that you let go on
   above the limit afterwards. The brake only looks at the last 10 minutes, so nothing changes for it.
 - **Names**: a task has its own, a session of yours what `Others.title()` says. That one reads the whole file each time, so
@@ -132,12 +141,12 @@ At `#brake`. In the menu it belongs to "Room to run", and has no place of its ow
 
 At `#stats`, called "Statistics", in the menu between "Nights" and "Room to run". For now it only has this panel.
 
-- **At the top**: "2 of 297 sessions were stopped. Nine in ten never used more than $7 in any 10 minutes."
+- **At the top**: "3 of 214 sessions were stopped. Nine in ten never used more than $9 in any 10 minutes."
 - **A dot for each session**, at the day and the height of its highest 10 minutes, with the limit as a red line.
   A red cross is one that was stopped. Pointing at either shows its name, day and dollars.
-- **A dot above the line** is a session that went over and wasn't stopped: autopilot or its hook was off, the limit was
+- **A dot above the line** is a session that went over and wasn't stopped: autopilot wasn't running, its hook was off, the limit was
   another one, or it was before the brake. The mockup has none.
-- **Under it**, as a list: every one that was stopped, with what came of it ("Waits for you", "You let it go on", "Tried again"),
+- **Under it**, as a list: every one that was stopped, with what came of it ("Waits for you", "You let it go on", "Left as it was", "Tried again"),
   then the three that came closest. A task leads to its screen, if the queue still has it.
 - "See it live" opens the Brake screen, which gets a link back: "The last 30 days, in the statistics".
 - With fewer than 10 sessions, the sentence on nine in ten is left out.
@@ -147,12 +156,12 @@ At `#stats`, called "Statistics", in the menu between "Nights" and "Room to run"
 - **The highest 10 minutes of each session are kept** in `local/peaks.json`: when, how much, and how many subagents. Reading 30 days took
   15 seconds, which is too long for each visit. Claude Code also deletes a session after about 30 days.
 - **The page's server works them out** in a thread of its own once Statistics is opened, and then only for sessions
-  whose files changed. The first time it says "Reading the last 30 days. This takes a moment." Nothing else waits for it.
+  whose files changed. A request that a fork copied counts for the first session, so the files of that one are read with it. Alone, the fork would be
+  charged for all it copied. The first time it says "Reading the last 30 days. This takes a moment." Nothing else waits for it.
 - **So it isn't empty on the first day**: it has all that Claude Code still keeps.
 - **Entries older than 30 days go.** If the file is lost, it is made again.
-- **That one of yours was stopped** is nowhere once you let it go on. So `watch` adds a line to the ledger each time, of type `brake`. That is the line
-  the [bell](2027-01-01-bell-design.md) needs too: whichever is built first adds it, as it is described there. For a task, its
-  result says `runaway` already. Stops of your sessions from before this have no cross.
+- **What was stopped** comes from the lines that phase 1 adds, and from `runaway` results. Only a `brake` line for a stop counts, not
+  one for a session that goes on or uses a lot. Stops of your sessions from before phase 1 have no cross.
 - **The [Statistics spec](2027-01-01-statistics-design.md) changes in the same PR.** The screen is in the menu, not on a line at the side of the home
   screen. Your own sessions stay out of the worker figures, but not out of this panel. Its choices of time, repo and kind go under this panel, as they don't change it.
 
@@ -166,10 +175,13 @@ Phase 1:
 - [ ] Given $19.90, then it says $19. Given a limit of 30 in the settings, then $16 isn't close, and the bars end at $30.
 - [ ] Given $16 that was used 11 minutes ago, then the session is at $0 now, and the graph still shows the climb.
 - [ ] Given a session of yours that was stopped at $21, then it is first in the panel, in red, and its line ends in a cross. When you let it go on
-      and it uses $2, then it says $2, also 20 minutes later in the graph.
-- [ ] Given changes sent to a task whose session used $18 a minute before, then it starts at $0.
-- [ ] Given the hook off, then the panel says so, also while nothing is close. Given autopilot off and a task
-      that runs, then only the task is listed.
+      and it uses $2, then it says $2. 20 minutes later the graph still has the climb, the cross, and $2 after it.
+- [ ] Given that session, stopped and left for two hours, then the panel still says it was stopped at $21, and the graph has no line for it.
+- [ ] Given $9 used 50 minutes ago and $18 used 5 minutes ago, then it says $18.
+- [ ] Given a ledger that can't be written, when two sessions go over, then both are stopped and notified.
+- [ ] Given changes sent to a task whose session used $18 a minute before, then it starts at $0, and the graph keeps the $18 before that.
+- [ ] Given the hook off, then the panel says so, also while nothing is close. Given autopilot not running and a task
+      that runs, then only the task is listed. Given only the switch at the top off, then your sessions are listed as always.
 - [ ] Given a session and its subagents that used $3 and $13, then it says "$13 of the $16".
 - [ ] Given a request that is copied into a forked session, then it counts once.
 - [ ] Given `/brake` that fails, then the rest of the page works as before.
@@ -181,17 +193,21 @@ Phase 2:
 
 - [ ] Given sessions of 29 and 31 days ago, then only the first has a dot.
 - [ ] Given a session with $4, then a quiet hour, then $9, then its dot is at $9 on that day.
-- [ ] Given a kept session whose file grew, then only its files are read again. Given one whose file is gone, then its
+- [ ] Given a kept session whose file grew, then only its files are read again, and those of the session it was forked from. Given one whose file is gone, then its
       dot stays.
+- [ ] Given a fork with $2 of its own and $18 that it copied, when only the fork grew, then its dot is at $2.
+- [ ] Given $18 before changes were sent and $10 after, then the dot is at $18, not $28.
+- [ ] Given a session of yours that was stopped and left for 7 days, then the list says "Left as it was".
 - [ ] Given a session of yours that was stopped and let go on, then it has a cross, and the list says "You let it go on".
 - [ ] Given a session over the limit that was never stopped, then it has a dot above the line, and isn't counted as stopped.
 - [ ] Given the first visit, then the rest of the page answers while the 30 days are being read.
 
-Both: each state of the mockup at 375, 1000 and 1280 px, dark and light, by mouse and by keyboard only. Nothing scrolls
-sideways, and nothing is told by colour alone.
+Both: each state of the mockup at 375, 800 and 1280 px, dark and light, which `tests/shots.py` takes. Nothing scrolls sideways,
+and nothing is told by colour alone. By hand, with `--stay`: all of it by keyboard only.
 
 **Verify with:** `python3 tests/test_autopilot.py` with the names of the new tests and of `tests/test_brake.py`, then
-`python3 tests/shots.py '' '#room' '#brake'`, and in phase 2 `'#stats'`. Its made-up home needs sessions that used something. Then
+`python3 tests/shots.py '' '#room' '#brake'`, and in phase 2 `'#stats'`. Its made-up home needs sessions
+that used something, and a way to choose the state: quiet, close, stopped, hook off and not running. Then
 the full run in CI.
 
 ## Out of scope
@@ -205,7 +221,8 @@ the full run in CI.
 ## Decided already
 
 By the owner: a side panel, the bars in "Room to run", a live graph one click from the panel on a screen of its own, and
-the history in Statistics. And a suggested agent for each phase.
+the history in Statistics. An agent for each phase, the cheapest that suffices, and work split only where that saves. A separate
+reviewer for every implementation. Fable 5.2 never implements.
 
 ## Agent may decide
 

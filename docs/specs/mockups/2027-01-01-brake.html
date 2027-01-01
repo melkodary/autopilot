@@ -370,7 +370,7 @@ const STATES = {
     sessions: [{...mine('Checkout ideas', 21.3, 14), helpers: 19, stopped: true, path: [[0, 2], [14, 3.4], [30, 2.6], [38, 4], [42, 11], [46, 17], [48, 21.3]]}, task(3.1, 2)]},
   hook: {name: 'Hook off', about: 'Autopilot can only notify you about your own sessions, because its hook isn’t switched on. Tasks are still stopped.', hook: false,
     sessions: [{...mine('Checkout ideas', 17.2, 11), helpers: 14, path: [[0, 1], [20, 4], [34, 3], [44, 7], [52, 12], [60, 17.2]]}, task(3.1, 2)]},
-  off: {name: 'Autopilot off', about: 'Nobody looks at your own sessions now, so none are listed. A task you started with “Run now” still has its brake.', off: true,
+  off: {name: 'Not running', about: 'Autopilot isn’t running, so nobody looks at your own sessions and none are listed. With only the switch at the top off, they still are. A task you started with “Run now” still has its brake.', off: true,
     sessions: [{...task(14.2, 6), helpers: 9}]}}
 const at = {screen: 'overview', state: 'close', theme: 'dark', of: '0'}
 let later = 0, hover = null, playing = null  // minutes played, the minute that is pointed at, the timer
@@ -382,7 +382,7 @@ const dollars = s => `$${Math.round(s.used)}`
 const helped = s => s.agents ? `${s.agents} subagent${s.agents === 1 ? '' : 's'}` : ''
 const bar = (s, thick = '') => `<div class="meter brake ${thick} ${tone(s)}" aria-hidden="true"><i style="width:${Math.min(100, s.used / LIMIT * 100)}%"></i><b></b></div>`
 const row = s => `<div><p class="who"><span class="grow">${s.name}</span>${s.task ? '' : '<span class="small soft">yours</span>'}<span class="mono ${color(s)}">${s.stopped ? 'Stopped' : dollars(s)}</span></p>${bar(s)}</div>`
-const own = s => s.off ? 'Your own sessions aren’t watched while autopilot is off.' : s.hook === false ? 'Your own sessions: you’re only notified, because the hook is off.' : ''
+const own = s => s.off ? 'Your own sessions aren’t watched, because autopilot isn’t running.' : s.hook === false ? 'Your own sessions: you’re only notified, because the hook is off.' : ''
 
 // Beside the overview, the queue and the nights.
 function sidePanel(s) {
