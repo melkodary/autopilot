@@ -23,9 +23,9 @@ export function PauseButton({t}: {t: One & {asked: boolean, pausing: boolean}}) 
   return <TaskButton what="pause" t={t} aria-label={`${label}: ${t.name}`} onClick={() => act('/pause', t.id, !t.asked)}>{label}</TaskButton>
 }
 /** The switch of a task in the queue. */
-function MergeSwitch({t}: {t: Task}) {
+export function MergeSwitch({t}: {t: {id: string, name: string, auto_merge?: boolean}}) {
   const on = !!t.auto_merge
-  return <TaskButton what="merge" t={t} aria-pressed={on} aria-label={`Merge by itself: ${t.name}`}
+  return <TaskButton what="auto" t={t} aria-pressed={on} aria-label={`Merge by itself: ${t.name}`}
     title="Merged into main without your review, once no CI check fails or still runs." onClick={() => act('/merge-by-itself', t.id, !on)}>Merge by itself</TaskButton>
 }
 /** Turns off that it merges by itself, for a task that has begun. */

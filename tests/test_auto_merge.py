@@ -290,6 +290,14 @@ class Switch(AutoMerge):
         self.assertIsNone(self.press("one-new", False))
         self.assertFalse(self.on())
 
+    def test_a_task_that_is_stuck_has_the_button(self):
+        self.added()
+        self.work("blocked")
+        [need] = [n for n in self.ui("data.queue()['needs']") if n["task"] == "one-new"]
+        self.assertEqual((need["stuck"], need["can_merge"], need["auto_merge"]), (True, True, False))
+        self.assertIsNone(self.press("one-new"))
+        self.assertTrue(self.on())
+
     def test_a_change_on_the_page_keeps_it_on(self):
         self.added(auto_merge=True)
         old = self.ui("data.queue()['edit']['one-new']")

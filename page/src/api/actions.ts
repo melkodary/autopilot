@@ -30,6 +30,7 @@ export async function act(path: string, id: string, on?: boolean, said?: string)
   } else if (path !== '/open') {
     const q = queueNow(), next = alongside(id)
     say(said || (path === '/pause' ? on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'
+      : path === '/merge-by-itself' ? on ? 'It will merge by itself.' : 'It will wait for you to merge it.'
       : path === '/run' ? `It ${next ? 'runs' : 'is running'} now${next}.`
         : path === '/take-back' && (q?.sent[id] ?? q?.needs.find(n => n.task === id))?.sent?.conflict ? 'Taken back.' : DONE[path]))
     const gone = path === '/remove' || path === '/ungroup' && !said, read = changed(gone ? id : undefined)

@@ -101,12 +101,7 @@ def about(config, t, specs):
         return {}
     built = t["type"] == "build" and not t.get("in_group")
     return {"type": t["type"], "led": led(t), "task": t["instruction"], "sources": t["sources"],
-            "after": [called(config, id) for id in t["after"]], "stack": t["stack"], "auto_merge": t["auto_merge"], "can_merge": can_merge(t), "plan": phases(specs, t) if built else None}
-
-
-def can_merge(t):
-    """Whether the task has the switch to merge by itself. One that has begun only has the button that turns it off."""
-    return auto_merge.may(t) and not (t.get("in_group") or t.get("paused") or t.get("round"))
+            "after": [called(config, id) for id in t["after"]], "stack": t["stack"], "auto_merge": t["auto_merge"], "can_merge": auto_merge.can_switch(t), "plan": phases(specs, t) if built else None}
 
 
 def spec_reader(config):
