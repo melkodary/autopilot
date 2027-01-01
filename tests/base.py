@@ -196,7 +196,7 @@ elif sys.argv[2] == "view":
     print(prs[sys.argv[3]][1])
 else:
     branch = sys.argv[sys.argv.index("--head") + 1]
-    print(json.dumps([{"url": u, "isCrossRepository": u in more.get("forks", [])} for u, pr in prs.items() if pr[0] == branch]))
+    print(json.dumps([{"url": u, "isCrossRepository": u in more.get("forks", []), "headRepositoryOwner": {"login": "them"}} for u, pr in prs.items() if pr[0] == branch]))
 '''
 
 

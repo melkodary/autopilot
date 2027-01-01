@@ -106,10 +106,11 @@ def ask_main(repo):
 
 def find_pr(repo, branch):
     """The link of the branch's latest PR, or None. Anybody can give a branch of their fork the same name, so those don't count."""
-    code, out = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "30", "--json", "url,isCrossRepository")
+    code, out = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "30", "--json", "url,isCrossRepository,headRepositoryOwner")
+    own = re.search(r"github\.com[:/]([\w.-]+)/", shell.git(repo, "remote", "get-url", "origin")[1])  # the checkout may be a fork itself
     try:
-        return next((pr["url"] for pr in json.loads(out) if not pr["isCrossRepository"]), None) if code == 0 else None
-    except (ValueError, KeyError):
+        return next((pr["url"] for pr in json.loads(out) if not pr["isCrossRepository"] or own and own[1] == pr["headRepositoryOwner"]["login"]), None) if code == 0 else None
+    except (ValueError, KeyError, TypeError):
         return None
 
 

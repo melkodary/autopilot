@@ -17,6 +17,8 @@ import sys
 
 DEFAULT = ("main", "master")
 SHELLS = ("sh", "bash", "zsh", "dash", "ksh", "fish")
+STARTS = ("{", "!", "if", "then", "elif", "else", "while", "until", "do", "time")  # words that a command can follow
+BEFORE = (*STARTS, "env", "sudo", "command", "exec", "nohup", "timeout", "xargs")
 MERGES = "The owner merges. Push your own branch instead."
 DEPLOYS = "Skip that step and put it in your report."
 ON_MAIN = "no pushing to the default branch."
@@ -76,7 +78,7 @@ class Reader:
         def end_line():
             """What a shell gets as its input, it runs."""
             for words, given in waiting:
-                if any(os.path.basename(w) in SHELLS for w in words):
+                if gives_shell(words):
                     found.append(Inner(read(given)))
             waiting.clear()
 
@@ -85,6 +87,8 @@ class Reader:
             if char in " \t\r":
                 end_word()
                 self.at += 1
+            elif text.startswith("\\\n", self.at):  # the line goes on
+                self.at += 2
             elif char == "#" and word is None:
                 end = text.find("\n", self.at)
                 self.at = len(text) if end < 0 else end
@@ -114,6 +118,7 @@ class Reader:
                 if char == "|" and not text.startswith("|", self.at) and text[self.at - 2:self.at] != "||":
                     if line and os.path.basename(line[0]) in ("echo", "printf"):
                         waiting.append((line, " ".join(line[1:])))
+                    line.append("|")
                 else:
                     line = []
                 if char == "\n":
@@ -178,6 +183,16 @@ class Reader:
         return text[at]
 
 
+def gives_shell(words):
+    """Whether one of the commands of this pipeline is a shell, which then runs its input."""
+    first = True
+    for word in words:
+        if first and os.path.basename(word) in SHELLS:
+            return True
+        first = word == "|" or first and (word in BEFORE or "=" in word or word[:1] in "-0123456789")
+    return False
+
+
 def read(command):
     try:
         return Reader(command).read()
@@ -224,6 +239,10 @@ class Shell:
 
     def simple(self, words):
         words = [self.filled_in(w) for w in words]
+        while words and words[0] in STARTS:
+            words.pop(0)
+        if words[:1] == ["for"] and words[2:3] == ["in"]:
+            self.variables[words[1]] = next((w for w in words[3:] if w in DEFAULT), "$")
         for word in words:
             if found := SETS.fullmatch(word):
                 self.variables[found[1]] = found[2]
@@ -264,14 +283,17 @@ class Shell:
 
     def gh(self, args):
         what = self.positional(args, ("-R", "--repo"))
+        if {"--help", "-h"} & set(args):
+            return
         if what[:2] == ["pr", "merge"]:
             refuse("no merging.")
         if what[:2] == ["pr", "checkout"] or what[:1] == ["co"]:
-            repo = next((["-R", b] for a, b in zip(args, args[1:]) if a in ("-R", "--repo")), [])
+            repo = next((["-R", b] for a, b in zip(args, args[1:]) if a in ("-R", "--repo")), [a for a in args if a.startswith("--repo=")])
+            what = self.positional(args, ("-R", "--repo", "-b", "--branch"))
             self.check_out(self.cwd, what[2 if what[0] == "pr" else 1:][:1], *repo)
         if what[:2] == ["workflow", "run"]:
             refuse("no starting of workflows, which may deploy.", DEPLOYS)
-        if what[:1] == ["release"] and what[1:2] not in (["list"], ["view"], ["download"]):
+        if what[:1] == ["release"] and what[1:2] not in (["list"], ["ls"], ["view"], ["download"]):
             refuse("no releases.", DEPLOYS)
         if what[:1] == ["api"]:
             self.api(args)
@@ -296,7 +318,8 @@ class Shell:
             refuse("no merging.")
         if "createCommitOnBranch" in said and re.search(r"\b(main|master)\b", said):
             refuse(ON_MAIN)
-        where = next(iter(self.positional(args, API_VALUES)[1:]), "").partition("?")[0].strip("/")
+        where, _, asked = next(iter(self.positional(args, API_VALUES)[1:]), "").partition("?")
+        where = where.strip("/")
         given = {}  # {flag: its values}, however they are written: -X PUT, -XPUT, --method=PUT
         for i, a in enumerate(args):
             flag = next((f for f in API_VALUES if a == f or a.startswith(f"{f}=" if f[1] == "-" else f)), None)
@@ -308,13 +331,19 @@ class Shell:
         if re.search(r"/git/refs/heads/(main|master)$", where):
             refuse(ON_MAIN)
         if re.search(r"/contents(/|$)", where):  # which goes to the default branch if none is named
-            fields = [v for f in API_FIELDS[:-1] for v in given.get(f, [])]
+            fields = [*asked.split("&"), *(v for f in API_FIELDS[:-1] for v in given.get(f, []))]
+            for file in given.get("--input", []):
+                try:
+                    with open(os.path.join(self.cwd, file)) as body:
+                        fields.append(f"branch={json.load(body)['branch']}")
+                except (OSError, ValueError, KeyError, TypeError):  # such as "-", its own input
+                    pass
             branch = next((v.partition("=")[2] for v in fields if v.startswith("branch=")), DEFAULT[0])
             if branch.removeprefix("refs/heads/") in DEFAULT:
                 refuse("no writing to the default branch. Give another one with -f branch=.")
         if re.search(r"/dispatches$", where):
             refuse("no starting of workflows, which may deploy.", DEPLOYS)
-        if re.search(r"^repos/[^/]+/[^/]+/releases(/|$)", where):
+        if re.search(r"(^|/)repos/[^/]+/[^/]+/releases(/|$)", where):
             refuse("no releases.", DEPLOYS)
 
     def git(self, args):

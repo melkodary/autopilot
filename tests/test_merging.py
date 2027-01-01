@@ -65,6 +65,8 @@ class Forks(Merging):
         self.assertEqual(self.ui(find), PR)
         self.prs({fork: [self.branch, "OPEN"]})
         self.assertIsNone(self.ui(find))
+        self.git("one", "remote", "set-url", "origin", "git@github.com:them/one.git")  # unless the checkout is that fork
+        self.assertEqual(self.ui(find), fork)
 
 
 class Pulling(Merging):

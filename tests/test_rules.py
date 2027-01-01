@@ -52,18 +52,24 @@ class Guard(Base):
             "echo 'git push origin main' | sh", "dash -c 'git push origin main'", "echo \"$(cat <<'EOF'\nDon't\nEOF\n)\" && git push origin main",
             'git commit -m "x\n# y" && git push origin main', "echo \"<<EOF\"\ngit push origin main\nEOF",
             "B=main; git push origin $B", "B=main && git push origin HEAD:${B}", "export B=main\ngit push origin \"HEAD:$B\"",
+            "git \\\n  push origin main", "git -C . \\\n  push origin main", "gh pr \\\n  merge 5 --squash", "gh \\\n  pr merge 5",
+            f"cd . && \\\n  cd {self.main} && git push", "gh api \\\n  --method PUT \\\n  repos/o/r/contents/a.txt \\\n  -f message=x -f content=eA==",
+            f"{{ cd {self.main} && git push; }}", f"time cd {self.main} && git push", "for b in feat main; do git push origin $b; done",
+            "cat <<EOF | sudo -n bash\ngit push origin main\nEOF", "if true; then bash <<EOF\ngit push origin main\nEOF\nfi",
             "git --config-env a=B push origin main", "git send-pack origin HEAD:main", "git subtree push --prefix docs origin main",
             "git -c remote.origin.push=HEAD:refs/heads/main push", "git -c push.default=matching push",
             "git -c push.default=upstream -c branch.feat.remote=origin -c branch.feat.merge=refs/heads/main push"], self.tree)
-        self.check(2, ["git push origin `git branch --show-current`", "B=$(git branch --show-current); git push origin $B"], self.main)
+        self.check(2, ["git push origin `git branch --show-current`", "B=$(git branch --show-current); git push origin $B", "git push \\\n  origin"], self.main)
 
     def test_refused_on_github(self):
+        (self.tree / "main.json").write_text('{"branch": "main"}')
         self.check(2, [
             "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=a", "gh api --method=PATCH /repos/o/r/git/refs/heads/main -f sha=a",
             "gh api -XPUT repos/o/r/contents/a.txt -f message=x -f content=eA==", "gh api -X DELETE repos/o/r/contents/a.txt -fbranch=main",
             "gh api repos/o/r/merges -f base=main -f head=feat", "gh api graphql -f query='mutation { enqueuePullRequest(input: {}) { x } }'",
             "gh api graphql -f query='mutation { updateRef(input: {}) { x } }'", "gh api graphql -F b=main -f query='mutation { createCommitOnBranch(input: {}) { x } }'",
-            "gh workflow run deploy.yml", "gh -R o/r workflow run deploy.yml", "gh -R o/r release create v1", "gh api repos/o/r/releases -f tag_name=v1",
+            "gh workflow run deploy.yml", "gh -R o/r workflow run deploy.yml", "gh -R o/r release create v1", "gh api repos/o/r/releases -f tag_name=v1", "gh api https://api.github.com/repos/o/r/releases -f tag_name=v1",
+            "gh api -X PUT repos/o/r/contents/a.txt --input -", "gh api -X PUT repos/o/r/contents/a.txt --input main.json",
             "gh api repos/o/r/actions/workflows/1/dispatches -f ref=main", "gh api repos/o/r/dispatches -f event_type=x"], self.tree)
 
     def test_a_fork_is_not_checked_out(self):
@@ -71,7 +77,7 @@ class Guard(Base):
         elsewhere = "https://github.com/o/two/pull/1"
         self.prs({ours: ["a", "OPEN"], fork: ["b", "OPEN"], elsewhere: ["c", "OPEN"]})
         (self.home / "github.json").write_text(json.dumps({"forks": [fork], "name": "o/one"}))
-        self.check(0, [f"gh pr checkout {ours}", "gh pr checkout 1", "git fetch origin pull/1/head:x", "git fetch origin feat", f"gh pr diff {fork}", f"gh pr view {fork}"], self.tree)
+        self.check(0, [f"gh pr checkout {ours}", "gh pr checkout 1", "gh pr checkout -b x 1", "git fetch origin pull/1/head:x", "git fetch origin feat", f"gh pr diff {fork}", f"gh pr view {fork}"], self.tree)
         self.check(2, [f"gh pr checkout {fork}", f"gh co {fork}", f"gh -R o/one pr checkout {fork}", "gh pr checkout https://github.com/o/one/pull/3",
                        f"gh pr checkout {elsewhere}", "git fetch origin pull/2/head && git checkout FETCH_HEAD", "git fetch origin +refs/pull/2/head:refs/x"], self.tree)
 
@@ -92,6 +98,7 @@ class Guard(Base):
         self.check(2, ["git push"], self.tree)
 
     def test_allowed(self):
+        (self.tree / "feat.json").write_text('{"branch": "feat"}')
         self.check(0, [
             "git push", "git push -u origin HEAD", "git push origin feat 2>&1 | tail -5", "git push origin HEAD:feat",
             "git push --force-with-lease origin feat", 'git push origin "$(git branch --show-current)"',
@@ -104,6 +111,10 @@ class Guard(Base):
             "gh pr view 5 --json mergeable", "gh pr checks 5", "echo done # don't push",
             "gh pr create --body \"$(cat <<'EOF'\nIt's (not) `git push origin main`\n# gh pr merge 5\nEOF\n)\" && git push",
             "git commit -F - <<'EOF'\nRefuse `git push origin main` and $(gh pr merge 5)\nEOF", 'git commit -m "no \\`git push origin main\\`"',
+            "git push -u origin \\\n  feat", "git push origin feat \\\n  2>&1 | tail -3", "git push -u origin feat \\\n  && gh pr create --fill",
+            "git push -u origin HEAD \\\n  --force-with-lease", "echo 'never git push origin main' | grep -c bash",
+            "cat <<'EOF' > docs/bash\ngit push origin main\nEOF", "gh release ls", "gh release create --help", "for b in a feat; do git push origin $b; done",
+            "gh api -X PUT repos/o/r/contents/a.txt --input feat.json", "gh api -X DELETE 'repos/o/r/contents/a.txt?branch=feat&sha=a'",
             "echo $((1 << 2)) && git push", "B=feat; git push origin $B", 'git push origin "$(git branch --show-current)" 2>&1 | tail -3',
             "for f in *.md; do echo \"$f\"; done", "case x in x) echo main;; esac", "gh release list", "gh -R o/r release view v1",
             "gh api repos/o/r/contents/a.txt", "gh api 'repos/o/r/contents/a.txt?ref=main'", "gh api -X PUT repos/o/r/contents/a.txt -f branch=feat -f content=eA==",
