@@ -38,20 +38,20 @@ those three.
 
 ## Acceptance checks
 
-- [ ] Given tasks at 09:05 for 5 min, 12:12 for 46, 12:58 for 26 and 13:24 for 16, when the night opens at
+- [x] Given tasks at 09:05 for 5 min, 12:12 for 46, 12:58 for 26 and 13:24 for 16, when the night opens at
       1280 px, then the axis is labelled 09:00 to 13:00 by the hour, the gap says "Nothing ran · 3 h 2 min",
       and only bars that hold their whole name show it.
-- [ ] Given that night, when you point at the third bar, then its row is highlighted too, the summary line says
+- [x] Given that night, when you point at the third bar, then its row is highlighted too, the summary line says
       its name, "12:58", "26 min" and "Done", and nothing moves. Leaving brings the summary back.
-- [ ] Given that night, when you press Tab to a row, then its bar is highlighted, and Tab never stops on a bar.
-- [ ] Given that night, when you click a bar, then its task opens, and Escape goes back with the focus on its row.
-- [ ] Given a night with a question, a failed and a paused task, then their bars have the colours of
+- [x] Given that night, when you press Tab to a row, then its bar is highlighted, and Tab never stops on a bar.
+- [x] Given that night, when you click a bar, then its task opens, and Escape goes back with the focus on its row.
+- [x] Given a night with a question, a failed and a paused task, then their bars have the colours of
       their rows' statuses.
-- [ ] Given a night of 14 tasks, one of 1 minute, then every bar can be seen, and no text overlaps or is cut.
-- [ ] Given a night from 22:40 to 03:10, then the labels go on past midnight in the right order.
-- [ ] Given a running task, then its bar ends at the right end of what has run, and is longer after a minute.
-- [ ] Given a night with one task, or with none, then there is no strip.
-- [ ] Given a 375 px window, then nothing scrolls sideways, the labels don't overlap, and a tap on a
+- [x] Given a night of 14 tasks, one of 1 minute, then every bar can be seen, and no text overlaps or is cut.
+- [x] Given a night from 22:40 to 03:10, then the labels go on past midnight in the right order.
+- [x] Given a running task, then its bar ends at the right end of what has run, and is longer after a minute.
+- [x] Given a night with one task, or with none, then there is no strip.
+- [x] Given a 375 px window, then nothing scrolls sideways, the labels don't overlap, and a tap on a
       bar opens its task, in dark and in light.
 
 **Verify with:** `python3 tests/test_autopilot.py`, then the page on a throwaway `AUTOPILOT_HOME` with a
