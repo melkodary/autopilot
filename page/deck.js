@@ -1,17 +1,18 @@
-// Draws the page: the top, the main part with what is open, and the side with everything else.
+// Draws the page: the top, the menu, the main part with what is open, and the side with what belongs to it.
 import {aimed, here, taskAt, up, where} from './address.js'
 import {countdown, look, program, queue, running, trouble, updated, upNext, usage} from './data.js'
 import {cardScreen, changesScreen} from './decisions.js'
 import {$, el, icon, link, post, put, say, several, since, wrong} from './dom.js'
 import {formScreen} from './form.js'
 import {home} from './home.js'
+import {menu} from './menu.js'
 import {mockupScreen} from './mockups.js'
 import {dragging} from './move.js'
 import {nightScreen, ranScreen} from './nights.js'
 import {queueScreen} from './queue.js'
 import {roomScreen} from './room.js'
 import {settingsScreen} from './settings.js'
-import {nightsList, tiles} from './side.js'
+import {nightsList} from './side.js'
 import {taskScreen} from './task.js'
 
 export let trail = []  // where you are, below home: [name, address]
@@ -21,7 +22,7 @@ const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : qu
   room: () => roomScreen(), settings: () => settingsScreen(), add: at => formScreen(null, at.id), edit: at => formScreen(at.id),
   decisions: at => at.n ? cardScreen(at.id, at.n) : changesScreen(at.id),
   mockup: at => mockupScreen(at.id, at.n, at.of),
-  unknown: () => ({trail: [['Not found', here]], main: wrong('There is nothing at this address.'), side: [tiles('night'), nightsList()]})}
+  unknown: () => ({trail: [['Not found', here]], main: wrong('There is nothing at this address.'), side: [nightsList()]})}
 
 export function draw() {
   if (dragging) return  // the drop draws it
@@ -31,8 +32,9 @@ export function draw() {
   document.title = trail.length ? `${trail.at(-1)[0]} \u00b7 Autopilot` : 'Autopilot'
   document.body.className = screen.full ? 'full' : ''
   drawTop()
+  put($('menu'), menu())
   $('trail').hidden = !trail.length
-  put($('trail'), trail.length ? [link('trail-home', '#', {}, 'Deck'), trail.map(([name, href], i) => [icon('go'),
+  put($('trail'), trail.length ? [link('trail-home', '#', {}, 'Overview'), trail.map(([name, href], i) => [icon('go'),
     i < trail.length - 1 ? link(`trail-${i}`, href, {}, name) : el('span', {'aria-current': 'page'}, name)]),
   link('close', up(), {className: 'close'}, 'Close ', el('kbd', {}, 'Esc'))] : [])
   put($('notices'), notices())

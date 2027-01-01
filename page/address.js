@@ -59,7 +59,7 @@ function arrive() {
   wanted = null
   scrollTo(0, closing && !first ? scrolls[here] || 0 : 0);
   (first || row || $('title'))?.focus({preventScroll: true})
-  if (row) row.scrollIntoView({block: 'nearest'})
+  (first || row)?.scrollIntoView({block: 'nearest'})
 }
 
 // Goes to the group that was asked for, once it is there.

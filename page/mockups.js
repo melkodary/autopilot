@@ -3,7 +3,7 @@ import {came, here, mockupAt, nightAt, taskAt} from './address.js'
 import {nights, queue} from './data.js'
 import {draw} from './deck.js'
 import {el, icon, link, reading, title, wrong} from './dom.js'
-import {find, tiles} from './side.js'
+import {find, nightsList} from './side.js'
 
 const AGAIN = 50000  // the page draws itself every minute, and then reads them again
 const lists = {}, asking = new Set()  // {what names the PR: {list: its mockups, or null if they can't be read, at: when, stale: whether another screen was opened since}}
@@ -59,7 +59,7 @@ const file = path => path.replace(/^(.*\/)?mockups\//i, '').replace(/\.html$/i, 
 
 export function mockupScreen(id, pr, n) {
   const key = query(id, pr), kept = known(key), list = kept?.list, at = /^[1-9]\d*$/.test(n) ? n - 1 : -1, one = list?.[at], up = home(id, pr, key)
-  const other = main => ({trail: [...up, ['Mockup', here]], side: [tiles()], main})
+  const other = main => ({trail: [...up, ['Mockup', here]], side: [nightsList()], main})
   if (!one) {
     if (!kept || asking.has(key)) return other(reading('Looking for the mockup', 'Asking GitHub\u2026'))
     return other(wrong(list ? 'There is no such mockup in this task\u2019s PR.' : 'GitHub can\u2019t be read now, so the mockup can\u2019t be shown.', link('to-task', up.at(-1)[1], {className: 'key'}, 'Back to the task')))

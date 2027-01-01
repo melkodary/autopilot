@@ -1,8 +1,8 @@
 // The settings.
 import {came, go, here} from './address.js'
 import {load, settings, unread} from './data.js'
-import {el, panel, post, reading, say, several, title, upper, wrong} from './dom.js'
-import {tiles} from './side.js'
+import {el, head, panel, post, reading, say, several, title, upper, wrong} from './dom.js'
+import {marksPanel} from './room.js'
 
 // What each is called, its limits and its default come from settings.py.
 const shown = s => s.kind === 'tick' ? (s.default ? 'on' : 'off') : s.kind === 'choice' ? upper(s.default) : s.unit[0] === '$' ? `$${s.default}` : `${s.default}${s.unit === '%' ? '' : ' '}${s.unit}`
@@ -11,13 +11,13 @@ let sending = false
 
 export const changes = () => tunes.filter(s => s.read() !== s.value)
 
-const groups = el('div', {className: 'stack'}), problem = el('p', {className: 'notice bad', role: 'alert', hidden: true}), count = el('span', {className: 'grow amber', role: 'status'})
+const groups = el('div', {className: 'stack', style: 'gap:16px'}), problem = el('p', {className: 'notice bad', role: 'alert', hidden: true}), count = el('span', {className: 'grow amber', role: 'status'})
 const send = el('button', {className: 'act', id: 'save'}, 'Save settings')
-const foot = el('div', {className: 'foot', hidden: true}, count, send, el('button', {type: 'button', className: 'key', id: 'discard', onclick: () => {
+const foot = el('div', {className: 'foot', hidden: true}, count, el('button', {type: 'button', className: 'key', id: 'discard', onclick: () => {
   tunes.forEach(s => s.write(s.value))
   leave()
-}}, 'Discard'))
-const form = el('form', {className: 'wide stack', noValidate: true, onsubmit: save}, groups, problem, foot)
+}}, 'Discard'), send)
+const form = el('form', {className: 'stack', style: 'gap:16px', noValidate: true, onsubmit: save}, groups, problem, foot)
 
 function differs() {
   const n = changes().length
@@ -69,15 +69,15 @@ async function save(event) {
 }
 
 export function settingsScreen() {
-  const screen = main => ({trail: [['Settings', '#settings']], main, side: [tiles()]})
+  const screen = main => ({trail: [['Settings', '#settings']], main, side: [marksPanel()]})
   if (!changes().length) {
     if (!settings) return screen(unread ? wrong(`The settings can\u2019t be read. ${unread}`) : reading('Settings', 'Reading the settings\u2026'))
     if (given !== JSON.stringify(settings)) {
       given = JSON.stringify(settings)
       tunes = settings.map(s => ({...s}))
-      groups.replaceChildren(...[...new Set(tunes.map(s => s.group))].map(g => panel('', el('div', {className: 'head'}, el('h2', {}, g)), tunes.filter(s => s.group === g).map(drawSetting))))
+      groups.replaceChildren(...[...new Set(tunes.map(s => s.group))].map(g => panel('', head(g, el('span', {className: 'soft push'}, several(tunes.filter(s => s.group === g).length, 'setting'))), tunes.filter(s => s.group === g).map(drawSetting))))
       differs()
     }
   }
-  return screen([el('div', {className: 'wide stack'}, title('Settings'), el('p', {className: 'soft'}, 'A task that runs now keeps the settings it started with.')), form])
+  return screen([el('div', {className: 'stack'}, title('Settings'), el('p', {className: 'soft'}, 'A task that runs now keeps the settings it started with.')), form])
 }
