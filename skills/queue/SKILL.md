@@ -42,7 +42,8 @@ again.
 5. **Write the instruction**: only what the type doesn't say already, such as which part of the sources, any
    limit the user named, or their idea in their own words. A build, a review and a spec with sources can do
    without `--task`. A `custom` task says what the result should be.
-6. **Choose who leads.** The worker plans, decides and hands the work to agents it picks. Use
+6. **Choose who leads.** The worker plans, decides and hands the work to agents it picks. If the spec says who
+   should lead a phase, take that model and effort, unless the user says otherwise. Else use
    `--effort medium` for a detailed spec, and `--effort high` for an idea or a spec that leaves real
    design open. Leave out `--model` for the default, use `--model fable` when the design is hard or
    the work is large, and a smaller model when it is mechanical.

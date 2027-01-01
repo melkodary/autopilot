@@ -16,7 +16,7 @@ Each task has a type, which says what you get back. The page shows it as a tag.
 | `custom` | Anything else | What the task says |
 
 - `add --type` is required. The text can be left out for a build, a review and a spec with sources.
-- A spec can be in the repo's own format or from [spec-template.md](../skills/queue/spec-template.md). It is built only
+- A spec can be in the repo's own format or from [template.md](../skills/write-spec/template.md). It is built only
   when you queue that too. How ideas and specs look, and where they live, is up to each repo.
 - A task file from before there were types has none. It runs as a `custom` one, and nothing rewrites it.
 - When a worker says it is done, autopilot looks once at the files the PR changes. If they don't fit the type, such as a
@@ -218,7 +218,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - `local/` holds your config, queue and history. Git ignores it, so back it up yourself. Only your user can open it.
 - To add a repo, name it in `local/config.json`.
 - `~/.claude/skills` holds a link to each skill, so moving autopilot's folder means making those links again.
-- Besides `/queue`, three [skills](../skills) work in any repo: `orchestrator` for leading agents, `docs-guardrails` for turning written
+- Besides `/queue`, four [skills](../skills) work in any repo: `write-spec` for a spec that says who should build it, `orchestrator` for leading agents, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
 - The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.

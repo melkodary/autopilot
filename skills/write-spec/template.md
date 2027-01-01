@@ -9,6 +9,12 @@ one PR you can review.
 
 One or two lines.
 
+## Who should build it
+
+| Phase | Led by | Why |
+|---|---|---|
+| All of it | Model, effort | What about this work asks for that |
+
 ## Behaviour
 
 What someone using it sees, including the cases that are easy to get wrong.
