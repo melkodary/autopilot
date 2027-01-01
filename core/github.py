@@ -13,7 +13,8 @@ AT_ONCE = 8  # questions to GitHub at the same time
 # {the link of a merged PR: what GitHub said of it}. That stays as it is, so nobody has to ask again. It is kept on disk
 # because a PR that can't be read counts as open: after a restart, a bad connection would bring all of them back.
 MERGED = store.LOCAL / "merged.json"
-SEEN = store.LOCAL / "seen.json"  # {the link of another PR: what GitHub last said of it}. Only for the page to show
+SEEN = store.LOCAL / "seen.json"  # {the link of a PR: what GitHub last said of it}. Only for the page to show
+FOUND = store.LOCAL / "found.json"  # {repo: {branch: the link of its PR}}, where the result doesn't name it. Only for that too
 GIT = store.LOCAL / "git.json"  # what git answered when the page last worked out the queue, so that it can show that without git
 writing = threading.Lock()
 here = threading.local()  # the reading that this thread is in
@@ -103,10 +104,22 @@ def ask_main(repo):
 
 
 def find_pr(repo, branch):
-    if from_disk():
-        return None
     code, url = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "url", "-q", ".[0].url")
     return url if code == 0 and url else None
+
+
+def unnamed_pr(repo, branch):
+    """The link of the PR of a result that doesn't name one."""
+    found = store.read_json(FOUND) or {}
+    kept = found.get(repo.name, {}).get(branch)
+    if from_disk():
+        return kept
+    pr = find_pr(repo, branch)
+    if pr and pr != kept:
+        with writing:
+            found = store.read_json(FOUND) or {}
+            keep(FOUND, found | {repo.name: found.get(repo.name, {}) | {branch: pr}})
+    return pr
 
 
 def is_on(repo, ref, commit):
@@ -143,11 +156,10 @@ def seen():
 
 
 def remember(pr, view):
-    over = view["state"] == "merged" and view["commit"]
-    with writing:  # two programs at the same time may lose one, which is then asked about again
-        if over:
+    with writing:  # two programs at the same time may lose one, which is then as it was until it is asked about again
+        if view["state"] == "merged" and view["commit"]:
             keep(MERGED, known() | {pr: view})
-        keep(SEEN, {k: v for k, v in seen().items() if k != pr} | ({} if over else {pr: view}))
+        keep(SEEN, seen() | {pr: view})
 
 
 def ask_pr(repo, pr):
@@ -184,7 +196,7 @@ def review_state(repo, ref, event):
     if event.get("only_report"):  # there is nothing to merge
         return "merged"
     branch = event.get("branch")
-    pr = event.get("pr") or (find_pr(repo, branch) if branch and ref == "origin/main" else None)
+    pr = event.get("pr") or (unnamed_pr(repo, branch) if branch and ref == "origin/main" else None)
     if pr and event.get("base"):
         state = (ground(repo, event) or (None, {"state": "open"}))[1]["state"]
         if state != "stranded":

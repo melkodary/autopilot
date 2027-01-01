@@ -159,8 +159,9 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
 - The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", and each time you send changes or take them back.
-- PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again. It is safe to remove.
-- What GitHub last said of the other PRs is in `local/seen.json`, and what git last said in `local/git.json`. The page shows the queue from those. It asks GitHub about a task only when you open it, so a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start. That always asks GitHub.
+- PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
+- The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
+- Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
 - What you said of each decision is in `local/decisions/`, one file per session. Nothing removes them.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
 

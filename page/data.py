@@ -297,12 +297,15 @@ def check(id):
     read = True
     with github.reading():
         github.ask_ahead(mains, [(root / r["repo"], r) for r in found])
+        refs = {}
         for repo in mains:
             try:
-                github.main_ref(repo)
+                refs[repo] = github.main_ref(repo)
             except (RuntimeError, OSError):
                 read = False
         for r in found:
+            if r["status"] == "done" and not r.get("pr") and root / r["repo"] in refs:
+                github.review_state(root / r["repo"], refs[root / r["repo"]], r)  # finds its PR, if it has one after all
             below = r
             while below:
                 read = bool(not below.get("pr") or github.pr_view(root / r["repo"], below["pr"])) and read

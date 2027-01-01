@@ -26,9 +26,11 @@ drawTheme()
 $('gear').append(icon('settings'))
 draw()
 load()
+let last = ''
 function opened() {
-  const {screen, id} = where()
-  if (id && ['queue', 'decisions'].includes(screen)) check(id)
+  const {screen, id} = where(), task = id && ['queue', 'decisions'].includes(screen) ? id : ''
+  if (task && task !== last) check(task)  // going from one of its decisions to the next isn't opening it again
+  last = task
 }
 opened()
 addEventListener('hashchange', opened)

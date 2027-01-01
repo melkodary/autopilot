@@ -99,6 +99,14 @@ print(json.dumps([needs(), list(asked), opened("p"), opened("p"), opened("nope")
         self.assertEqual(self.states()["d"], "ready")
         self.assertEqual(self.ui("data.queue()['became']"), {"p": "merged"})  # the page knows it from that
 
+    def test_opening_a_task_finds_the_pr_that_its_result_does_not_name(self):
+        self.assertIsNone(self.work(BRANCH="feat/p")["pr"])
+        self.prs({self.URL: ["feat/p", "CLOSED"]})
+        self.assertEqual(self.ui("data.queue()['became']"), {"p": "open"})
+        self.assertEqual(self.ui("[data.check('p'), data.queue()['became'], data.saved_queue()['became']]"), [{"read": True}, {"p": "closed"}, {"p": "closed"}])
+        self.prs({})
+        self.assertEqual(self.ui("data.queue()['became']"), {"p": "closed"})
+
     def test_opening_a_waiting_task_looks_at_what_it_waits_for(self):
         self.prs({self.URL: ["feat/p", "OPEN"]})
         self.work(PR=self.URL)
