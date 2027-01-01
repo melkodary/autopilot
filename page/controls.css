@@ -1,0 +1,19 @@
+/* Buttons, links and keys, and what the page says for a moment. */
+.act,.key{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--raised);font-weight:500}
+.key:hover{border-color:var(--soft)}
+.act{border-color:var(--green);background:var(--green);color:var(--ground);font-weight:600}
+.act:hover{filter:brightness(1.08)}
+.key[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--ground)}
+.key.danger{color:var(--red)}
+.pill{min-height:36px;border-radius:999px}
+[aria-disabled=true]{opacity:.6;cursor:default}
+.act[aria-disabled=true]{opacity:1;border-color:var(--line);background:var(--line);color:var(--soft);filter:none}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{rotate:1turn}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.icon{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--soft)}
+.icon:hover{border-color:var(--line);color:var(--text)}
+.link{padding:0;border:0;background:none;color:var(--blue);text-align:left;text-decoration:underline;text-underline-offset:3px}
+kbd{font:11px var(--mono);padding:1px 6px;border:1px solid var(--line);border-radius:4px;color:var(--soft)}
+#said{position:fixed;z-index:3;left:50%;bottom:20px;translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow)}
+#said:empty{display:none}
