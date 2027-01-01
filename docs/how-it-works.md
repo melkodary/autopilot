@@ -21,6 +21,8 @@ Each task has a type, which says what you get back. The page shows it as a tag.
 - A task file from before there were types has none. It runs as a `custom` one, and nothing rewrites it.
 - When a worker says it is done, autopilot looks once at the files the PR changes. If they don't fit the type, such as a
   research task that also changed code, the task is still done, and the page says what is off beside "Merge".
+- The build that finishes a spec also deletes it and its mockups, in the same PR, and its report says so. Git history keeps them. A
+  spec with something left to build stays, and a repo with its own way to archive specs keeps that.
 - Merged research and specs offer [their next step](#from-research-to-a-spec-to-a-build).
 - A `custom` task that ends with no PR and no commits has only its report. It waits under "Needs you" as "To read" until
   you press "Got it". Tasks that run after it don't wait for that.

@@ -60,6 +60,8 @@ class Queue(Base):
         self.assertIn("to reach main", self.states()["n"])
         self.git("one", "merge", "-q", "feat")
         self.assertEqual(self.states()["n"], "ready")
+        self.write("one", {"docs/n.md": None})
+        self.assertIn("docs/n.md was deleted from main", self.states()["n"])
 
     def test_a_missing_config_says_what_to_do(self):
         (self.home / "config.json").unlink()
