@@ -367,7 +367,7 @@ class InARow(Alongside):
         self.assertIn("three tasks in a row hit a usage limit", self.log(*together, "d claim", "d limited", "e claim", "e limited"))
 
     def test_three_at_a_limit_together_while_it_runs(self):
-        for name, repo in (("t", "one"), ("u", "one"), ("v", "two")):
+        for name in "tuv":
             self.go(name, fake="held:error:You've hit your session limit")
         self.watch()
         (self.home / "finish").touch()
