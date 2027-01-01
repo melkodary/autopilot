@@ -80,8 +80,8 @@ function ask(f) {
 
 // The line of the folded section: what is chosen in it.
 function chosen(f) {
-  const text = k => f.field[k].selectedOptions[0]?.text || '', after = read(f, 'after')
-  f.said.textContent = `${after ? `After ${text('after').replace(/, in [^,]*$/, '')}${f.field.stack.disabled || !read(f, 'stack') ? '' : ', before it is merged'}` : 'When it\u2019s next'} \u00b7 ${text('model')}, ${text('effort').toLowerCase()}`
+  const text = k => f.field[k].selectedOptions[0]?.text || '', after = read(f, 'after'), count = after.split('\n').length
+  f.said.textContent = `${after ? `After ${count > 1 ? `${count} tasks` : text('after').replace(/, in [^,]*$/, '')}${f.field.stack.disabled || !read(f, 'stack') ? '' : ', before it is merged'}` : 'When it\u2019s next'} \u00b7 ${text('model')}, ${text('effort').toLowerCase()}`
 }
 
 function follow(f, name) {  // something was typed or chosen
