@@ -9,6 +9,7 @@ switch the program that starts them, and change its settings, nothing else.
 data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py and inside.py what a worker does and did, climbs.py how close each session is to the brake,
 peaks.py how close they came in the last 30 days, and actions.py is what its buttons do. This file only serves them.
 """
+import html
 import json
 import os
 import socket
@@ -17,10 +18,10 @@ import threading
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import auto_merge
+import building
 import climbs
 import mockups
 import peaks
@@ -32,12 +33,27 @@ from actions import ACTIONS
 from data import answers, check, marks
 from queued import would_be
 
-PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
+KINDS = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}  # of the files that the page is built into
+
+# While there is no page yet. It needs nothing else, and asks again by itself.
+NO_PAGE = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="2">
+<title>Building the page</title>
+<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:15vh auto;padding:0 1.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85em}</style>
+%s
+</html>
+"""
 
 
-def parts():
-    """{path: file} of what page.html loads. Nothing else in the folder is served."""
-    return {f"/{f.name}": f for f in Path(__file__).parent.iterdir() if f.suffix in PARTS_OF_PAGE}
+def no_page(failed):
+    if not failed:
+        return NO_PAGE % "<p>Building the page. This takes some seconds.</p>"
+    if failed == building.NEEDS:
+        return NO_PAGE % f"<p>{html.escape(failed)}</p>"
+    return NO_PAGE % f"<p>The page couldn\u2019t be built. It is tried again after a minute, and at once when its files change.</p>\n<pre>{html.escape(failed)}</pre>"
 
 
 def counted(text, otherwise=0):
@@ -67,7 +83,7 @@ class Page(BaseHTTPRequestHandler):
             return False
         # A link to the page is fine. Anything else that another site asks for would only make this Mac work for it, and
         # a mockup that sends its own frame to one of the page's addresses counts as another site.
-        if self.path != "/" and self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+        if self.path.startswith("/api/") and self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
             return False
         try:
             address, theirs = self.client_address
@@ -88,13 +104,14 @@ class Page(BaseHTTPRequestHandler):
 
     def do_GET(self):
         def make():
-            if self.path == "/":
-                self.reply(200, (Path(__file__).parent / "page.html").read_bytes(), "text/html")
-            elif file := parts().get(self.path):
-                self.reply(200, file.read_bytes(), PARTS_OF_PAGE[file.suffix])
-            elif self.path in answers:
-                self.reply(200, json.dumps(answers[self.path].get()))
-            elif (asked := urlsplit(self.path)).path == "/pr":
+            if not self.path.startswith("/api/"):
+                return self.page()
+            path = self.path.removeprefix("/api")
+            if path == "/program":
+                self.reply(200, json.dumps(answers[path].get() | {"page": {"building": self.server.builder.building, "failed": self.server.builder.failed}}))
+            elif path in answers:
+                self.reply(200, json.dumps(answers[path].get()))
+            elif (asked := urlsplit(path)).path == "/pr":
                 self.reply(200, json.dumps(auto_merge.about(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
             elif asked.path == "/decisions":  # of one session, while a question is open
                 self.reply(200, json.dumps(marks(parse_qs(asked.query).get("session", [""])[0])))
@@ -128,6 +145,17 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)
 
+    def page(self):
+        """The page itself, which finds out what its address asks for, and the files it loads."""
+        path = urlsplit(self.path).path
+        if path.startswith("/assets/") or path == "/icon.svg":
+            file = building.served("icon.svg") if path == "/icon.svg" else building.asset(path.removeprefix("/assets/"))
+            if file and file.suffix in KINDS:
+                return self.reply(200, file.read_bytes(), KINDS[file.suffix])
+            return self.reply(404, "Not found", "text/plain")
+        file = building.served("index.html")
+        self.reply(200, file.read_bytes() if file else no_page(self.server.builder.failed), "text/html")
+
     def of_session(self, find, none="Not found"):
         """What a worker does or did, for the page alone. An error says nothing more: it could hold a part of what was read."""
         if self.headers.get("Sec-Fetch-Site") != "same-origin":  # another program's page on localhost counts as another website
@@ -141,12 +169,13 @@ class Page(BaseHTTPRequestHandler):
 
     def do_POST(self):
         def make():
-            if self.path not in ACTIONS or self.headers.get("Content-Type") != "application/json":
+            path = self.path.removeprefix("/api")
+            if path == self.path or path not in ACTIONS or self.headers.get("Content-Type") != "application/json":
                 return self.reply(404, "Not found", "text/plain")
             sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
                 return self.reply(403, "Only the page can do this", "text/plain")
-            problem = ACTIONS[self.path](sent)
+            problem = ACTIONS[path](sent)
             self.reply(409 if problem else 200, problem or sent.get("answer", "Done"), "text/plain")
         self.answer(make)
 
@@ -162,7 +191,7 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 128  # the page asks for many things at once, and those that arrive while it starts again wait here
 
     def __init__(self, port):
-        self.changes, self.busy, self.idle = restart.Changes(), 0, threading.Condition()
+        self.changes, self.builder, self.busy, self.idle = restart.Changes(), building.Builder(), 0, threading.Condition()
         handed = os.environ.pop(PORT_OPEN, None)
         super().__init__(("127.0.0.1", port), Page, bind_and_activate=not handed)
         if handed:
@@ -199,12 +228,16 @@ class Server(ThreadingHTTPServer):
 def serve(port):
     server = Server(port)
     print(f"Autopilot is at http://localhost:{port}", flush=True)
-    while True:
-        threading.Thread(target=server.stop_on_change, daemon=True).start()
-        server.serve_forever()
-        server.finish()
-        if server.changes.ready():  # else they were changed again meanwhile, and may be half-finished
-            break
+    server.builder.start()
+    try:
+        while True:
+            threading.Thread(target=server.stop_on_change, daemon=True).start()
+            server.serve_forever()
+            server.finish()
+            if server.changes.ready():  # else they were changed again meanwhile, and may be half-finished
+                break
+    finally:
+        server.builder.stop()  # npm and vite would go on, and the program that starts next builds too
     print("The files changed, so the page is starting again.", flush=True)
     # In the same terminal, and with the port still open, so that nobody is turned away meanwhile.
     server.socket.set_inheritable(True)

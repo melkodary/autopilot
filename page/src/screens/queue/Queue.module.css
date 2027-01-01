@@ -1,0 +1,6 @@
+/* The queue: its search field, and ticking the tasks of a new group. */
+.find input{flex:0 1 240px;min-width:0}
+.ticked{background:color-mix(in srgb,var(--green) 9%,transparent);box-shadow:inset 2px 0 var(--green)}
+.barred label:global(.line){cursor:default}.barred b,.barred :global(.meta){color:var(--soft)}
+.grouping{border-color:var(--green);background:var(--panel)}
+.grouping :global(.mind),.grouping :global(.refusal){flex-basis:100%}

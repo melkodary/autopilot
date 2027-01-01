@@ -1,6 +1,8 @@
 """The other programs autopilot calls: git, gh and Claude Code."""
 import json
 import os
+import re
+import shutil
 import signal
 import subprocess
 import threading
@@ -51,3 +53,17 @@ def claude():
 def clean_env():
     """Without the settings of the Claude session this may be running in."""
     return {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+
+
+NODE = 22, 22  # the oldest that the page's packages work with
+
+
+def has_node():
+    """Whether the page can be built here."""
+    if not shutil.which("npm") or not shutil.which("node"):
+        return False
+    try:
+        found = re.match(r"v(\d+)\.(\d+)", run("node", "--version")[1])
+    except OSError:
+        return False
+    return bool(found) and tuple(map(int, found.groups())) >= NODE

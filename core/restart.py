@@ -6,21 +6,28 @@ import time
 import store
 
 
+BUILT = store.ROOT / "page" / "built" / "current"  # names the page that is served. page/building.py writes it
+
+
 def files():
-    """Every file that `watch` and the page are made of. A new one counts by itself."""
-    page = (f for f in (store.ROOT / "page").iterdir() if f.suffix in (".py", ".html", ".css", ".js", ".svg"))
-    return sorted(f for f in [store.ROOT / "autopilot.py", *(store.ROOT / "core").glob("*.py"), *page] if not f.name.startswith("."))  # an editor's own files
+    """Every Python file that `watch` and the page are made of. A new one counts by itself."""
+    return sorted(f for f in [store.ROOT / "autopilot.py", *(store.ROOT / "core").glob("*.py"), *(store.ROOT / "page").glob("*.py")] if not f.name.startswith("."))  # an editor's own files
 
 
-def stamp(*kinds):
-    """Changes whenever one of them does, or one of these kinds, such as ".py"."""
-    return "-".join(str(f.stat().st_mtime_ns) for f in files() if not kinds or f.suffix in kinds)
+def stamp():
+    """Changes whenever one of them does."""
+    return "-".join(str(f.stat().st_mtime_ns) for f in files())
+
+
+def shown():
+    """The same, and with the page that is served. That changes only once a new one is built."""
+    return f"{stamp()}-{BUILT.read_text().strip() if BUILT.exists() else ''}"
 
 
 def loads():
     """Whether they can all be imported. A half-finished edit must not take anything down."""
     # -P: else Python would also look for modules in the folder that the page was started from.
-    code = f"import sys; sys.path[:0] = {[str(store.ROOT / folder) for folder in ('', 'core', 'page')]}; import {', '.join(f.stem for f in files() if f.suffix == '.py')}"
+    code = f"import sys; sys.path[:0] = {[str(store.ROOT / folder) for folder in ('', 'core', 'page')]}; import {', '.join(f.stem for f in files())}"
     try:
         return subprocess.run([sys.executable, "-P", "-c", code], stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode == 0
@@ -32,17 +39,17 @@ AGAIN = 60  # seconds until files that could not be started are tried again: the
 
 
 class Changes:
-    """Only Python files count: the page reads the others from the disk each time."""
+    """Only Python files count: the page that is built is read from the disk each time."""
 
     def __init__(self):
-        self.started = self.before = stamp(".py")
-        self.shown = stamp()
+        self.started = self.before = stamp()
+        self.shown = shown()
         self.tried = None, False, 0  # the last ones tried, whether they can be started, and when
 
     def ready(self):
         """Whether they changed since this program started, have settled, and can be started."""
         try:
-            now = stamp(".py")
+            now = stamp()
             settled, self.before = now == self.before, now
             if not settled or now == self.started:
                 return False
@@ -57,8 +64,8 @@ class Changes:
         """What the page compares to notice an update. It stays the same until this program has started again with
         the new files: a browser that loads the page before that gets an answer from the old program."""
         try:
-            if stamp(".py") == self.started:
-                self.shown = stamp()
+            if stamp() == self.started:
+                self.shown = shown()
         except OSError:  # one was removed just now
             pass
         return self.shown

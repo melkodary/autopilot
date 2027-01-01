@@ -1,0 +1,13 @@
+/* How much of a limit is used, with the marks where tasks stop starting and pause. */
+.meter{position:relative;height:6px;border-radius:3px;background:var(--line)}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--blue)}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--amber)}.meter .pause{background:var(--red)}
+.meter.thick{height:10px;border-radius:5px}.meter.thick i{border-radius:5px}
+.pair{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
+.percent{font:500 30px/1 var(--mono)}
+.dot{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor}
+.mark-of{display:inline-block;width:2px;height:14px;margin-right:8px;vertical-align:-2px;background:var(--amber)}.mark-of.pause{background:var(--red)}
+
+.marks{gap:10px 24px;padding-top:12px;border-top:1px solid var(--line)}
+.mark-field{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:400}.mark-field .mark-of{margin:0}
+.mark-field input{width:60px;min-height:36px;padding:0 8px;font-size:13px;text-align:right}

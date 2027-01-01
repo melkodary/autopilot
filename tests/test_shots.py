@@ -14,7 +14,7 @@ PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run|Brake(|R
   'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run|Brake'], sessions: ['menu-sessions', 'Room to run'],
   'session/': ['menu-queue', 'Who worked in it|Open a copy in Claude Code|This task’s other sessions'],
   room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], stats: ['menu-stats', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
-const at = location.hash.slice(1)
+const at = location.pathname.slice(1)
 const need = (ok, what) => { if (!ok) throw new Error(`${at || 'the overview'}: ${what}`) }
 if (at.startsWith('mockup/')) {  // it gets all the room there is
   need(!$('menu').getClientRects().length && !$('side').getClientRects().length, 'the menu or the side takes room')
@@ -43,20 +43,28 @@ if (!document.querySelector('#main .running .facts')) throw new Error('the runni
 TOOLS = """const need = (ok, what) => { if (!ok) throw new Error(what) }
 const until = async (ok, what) => { for (let i = 0; !ok(); i++) { need(i < 200, `never: ${what}`); await new Promise(done => setTimeout(done, 100)) } }
 const text = at => document.querySelector(at)?.textContent || ''
-const fresh = async () => (await import('/data.js')).load()
-const kept = async key => (await (await fetch('/settings')).json()).find(s => s.key === key).value
-const go = async (address, there) => { location.hash = address; await until(there, `${address} is open`) }
+const soon = () => new Promise(done => setTimeout(done, 50))  // what a press changed is there
+const reads = {all: 0, open: 0}, plain = window.fetch
+window.fetch = async (...what) => { reads.all++; reads.open++; try { return await plain(...what) } finally { reads.open-- } }
+const fresh = async () => { const was = reads.all; document.dispatchEvent(new Event('visibilitychange', {bubbles: true})); await until(() => reads.all > was && !reads.open, 'it reads again'); await soon() }
+// React sees a value only if it is set as by the browser itself.
+const fill = (e, value) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, value); e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input', {bubbles: true})) }
+const visit = address => { history.pushState(null, '', address); dispatchEvent(new PopStateEvent('popstate')) }
+const kept = async key => (await (await fetch('/api/settings')).json()).find(s => s.key === key).value
+const go = async (address, there) => { visit(address); await until(there, `${address} is open`) }
 """
 
 # A row of the overview and of the queue unfolds in place, one at a time, and its buttons work there.
 UNFOLDS = TOOLS + """const open = () => [...document.querySelectorAll('[aria-expanded=true]')].map(b => b.id).join()
 $('row-one-export').click()
-need(location.hash === '', 'a press on a row goes somewhere')
+await soon()
+need(location.pathname === '/', 'a press on a row goes somewhere')
 need(text('#front-one-export').includes('May the export hold e-mail addresses?') && text('#front-one-export').includes('Leave them out.'), 'the question or what it recommends is not there')
 $('row-one-export').focus()
 await fresh()
 need(open() === 'row-one-export' && $('front-one-export') && document.activeElement.id === 'row-one-export', 'it did not stay, or lost the focus')
 $('row-one-dark').click()
+await soon()
 need(open() === 'row-one-dark' && !$('front-one-export'), `unfolded are ${open()}`)
 need(text('#front-one-dark').includes('Every screen has a dark mode'), 'it does not say what was built')
 await until(() => $('merge-one-dark'), 'the Merge button')
@@ -66,15 +74,18 @@ need($('merge-one-dark') || text('#main').includes('Checking'), 'the task has no
 history.back()
 await until(() => $('row-one-dark'), 'back on the overview')
 need(open() === 'row-one-dark', 'it folded on the way')
-await go('#queue/two-flaky', () => text('h1') === 'Flaky')
+await go('/queue/two-flaky', () => text('h1') === 'Flaky')
 document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
 await until(() => $('group-needs'), 'Escape goes to the queue')
 need(document.activeElement.id === 'row-two-flaky', `the focus went to ${document.activeElement.id}`)
 $('row-two-search').click()
+await soon()
 need(text('#front-two-search').includes('Search in the titles too.') && $('pause-two-search'), 'the running one does not unfold')
 $('row-two-search').click()
+await soon()
 need(!open(), 'it does not fold')
 $('row-one-keys').click()
+await soon()
 $('remove-one-keys').click()
 await until(() => !$('row-one-keys'), 'Remove works on the row')"""
 
@@ -87,16 +98,19 @@ async function dragFirstDown() {
   grip.setPointerCapture = () => {}  // there is no real pointer here
   const point = (type, clientY) => grip.dispatchEvent(new PointerEvent(type, {clientY, button: 0, pointerId: 1, bubbles: true}))
   point('pointerdown', middle(grip))
+  await soon()
   point('pointermove', last.getBoundingClientRect().bottom - 2)
   await frame()
   need(first().classList.contains('dragged') && last.classList.contains('drop-after'), 'it does not show where it lands')
   point('pointerup', 0)
+  await soon()
   need(order() === was.split(',').reverse().join(), `the order is ${order()}`)
   await fresh()
   need(order() === was.split(',').reverse().join(), 'the new order was not kept')
 }
 const unfold = () => first().querySelector('.line').click()
 unfold()
+await soon()
 need(first().querySelector('.front') && first().querySelector('.grip').getBoundingClientRect().left < first().querySelector('.line').getBoundingClientRect().left, 'the unfolded row has no handle at its left')
 await dragFirstDown()
 need(document.querySelector('#tonight > li:last-child .front'), 'it folded while it was dragged')
@@ -104,7 +118,57 @@ await dragFirstDown()  // now past the one that is unfolded
 const was = order(), grip = first().querySelector('.grip')
 grip.focus()
 grip.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))
+await soon()
 need(order() !== was && document.activeElement.id === grip.id, 'the arrow key does not move it')"""
+
+# What was asked for before a change never shows after it, and a change that is refused is taken back.
+SLOW = TOOLS + """const order = () => [...document.querySelectorAll('#tonight > li')].map(li => li.dataset.to).join()
+const down = () => { const grip = document.querySelector('#tonight > li .grip'); grip.focus(); grip.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true})) }
+const real = window.fetch, was = order(), moved = was.split(',').reverse().join(), seen = new Set()
+let held = 0, refuse = false
+window.fetch = async (path, ...more) => {
+  if (path === '/api/order' && refuse) return new Response('Not in this order.', {status: 409})
+  const got = await real(path, ...more)
+  if (path !== '/api/queue' || held > 1) return got
+  const text = await got.text()  // what the server has now, and it arrives 3 seconds later
+  held++
+  await new Promise(done => setTimeout(done, 3000))
+  return new Response(text, {headers: got.headers})
+}
+document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
+await until(() => held, 'the slow answer is on its way')
+down()
+await soon()
+need(order() === moved, 'it does not move at once')
+const watching = setInterval(() => seen.add(order()), 10)
+await new Promise(done => setTimeout(done, 4000))
+await fresh()
+clearInterval(watching)
+need([...seen].join(' ') === moved, `the old order showed again: ${[...seen]}`)
+refuse = true
+down()
+await until(() => text('#main [role=alert], #said').includes('Not in this order.') && order() === moved, 'the refusal takes it back')"""
+
+# The server is on this Mac, so it is reached without the internet too: a press is sent at once, and never twice.
+OFFLINE = TOOLS + """const real = window.fetch, sent = [], at = $('quick-features.wait_until_away')
+Object.defineProperty(navigator, 'onLine', {get: () => false})
+dispatchEvent(new Event('offline'))
+window.fetch = (path, how) => { if (how?.method === 'POST') sent.push(path); return real(path, how) }
+at.click()
+await until(() => text('#said') === 'Saved.', 'it is saved')
+need(sent.length === 1 && await kept('features.wait_until_away') === false, `it sent ${sent}`)
+await fresh()
+// A lost connection is tried again when reading, and a press isn't.
+let lost = 3, asked = 0
+window.fetch = (path, how) => how?.method === 'POST' ? (sent.push(path), Promise.reject(new TypeError('Failed to fetch')))
+  : path === '/api/usage' ? (asked++, lost-- > 0 ? Promise.reject(new TypeError('Failed to fetch')) : real(path, how)) : real(path, how)
+document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
+await until(() => asked === 4, 'it asks until it has an answer')
+need(!document.querySelector('.notice.bad'), 'it complained too early')
+at.click()
+await until(() => text('#said').startsWith('Not saved.') || text('#said').includes('not running') || text('#said').includes('answer'), 'the press that got lost')
+await new Promise(done => setTimeout(done, 1000))
+need(sent.length === 2 && at.checked === false, `it sent ${sent}`)"""
 
 # A quick control saves at once. One that is changed on the settings screen waits for that.
 QUICK = TOOLS + """const at = key => $(`quick-${key}`), away = 'features.wait_until_away', model = 'orchestrator.model'
@@ -113,30 +177,29 @@ at(away).focus()
 at(away).click()
 await until(() => text('#said') === 'Saved.', 'it says Saved')
 need(await kept(away) === false && !at(away).checked && document.activeElement.id === at(away).id, 'it was not saved')
-at(model).value = 'nothing'  // which the server refuses
-at(model).dispatchEvent(new Event('change'))
+fill(at(model), 'nothing')  // which the server refuses
 await until(() => text('#said').startsWith('Not saved.'), 'the refusal')
 need(at(model).value === await kept(model), 'it was not put back')
-await go('#queue', () => $('group-needs'))
+await go('/queue', () => $('group-needs'))
 at(away).focus()
 at(away).dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
-await until(() => location.hash === '', 'Escape on a switch closes the screen')
-await go('#settings', () => $(`t-${away}`))
+await until(() => location.pathname === '/', 'Escape on a switch closes the screen')
+await go('/settings', () => $(`t-${away}`))
 need(!$(`t-${away}`).checked, 'the settings screen shows it on')
 $('t-features.pause_when_back').click()
-await go('#', () => at(away))
+await go('/', () => at(away))
 const held = at('features.pause_when_back')
 need(held.disabled && !held.checked && held.closest('label').textContent.includes('Changed in the settings, not saved yet'), 'it does not say that it waits')
 at(away).click()
 await until(() => text('#said') === 'Saved.', 'it says Saved again')
 need(await kept(away) === true && await kept('features.pause_when_back') === true, 'more than the one was sent')
-await go('#settings', () => $(`t-${away}`))
+await go('/settings', () => $(`t-${away}`))
 need($(`t-${away}`).checked && !$('t-features.pause_when_back').checked && text('.foot').includes('1 change,'), 'the settings screen lost one of both')
 $('discard').click()"""
 
 # The marks of a limit are fields on its card.
 MARKS = TOOLS + """const key = 'limits.pause_at_5_hour_percent', field = (k = key) => $(`mark-${k}`)
-const type = (words, k) => { field(k).focus(); field(k).value = words; field(k).dispatchEvent(new Event('input')) }
+const type = (words, k) => { field(k).focus(); fill(field(k), words) }
 const enter = k => field(k).dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))
 need(field().value === '85', `it is at ${field().value}`)
 type('60')
@@ -159,12 +222,12 @@ need(text('#main [role=alert]').includes('pause at 60%'), 'the refusal went with
 type('55', 'limits.stop_at_5_hour_percent')
 enter('limits.stop_at_5_hour_percent')
 await until(() => !document.querySelector('#main [role=alert]'), 'a refusal goes when the other mark is saved')
-await go('#', () => $('quick-features.wait_until_away'))
-await go('#room', () => field())
+await go('/', () => $('quick-features.wait_until_away'))
+await go('/room', () => field())
 type('40')
-await go('#', () => $('quick-features.wait_until_away'))
+await go('/', () => $('quick-features.wait_until_away'))
 await until(() => text('#said').includes('pause at 40%'), 'a refusal is said after leaving the screen')
-await go('#room', () => field())
+await go('/room', () => field())
 type('90')
 enter()
 await until(() => text('#said') === 'Saved.', 'it says Saved')
@@ -184,12 +247,14 @@ need(text('#tab-checks .red') === '1 failed' && text('#tab-checks .amber') === '
 need(open() === 'Left for you1' && text('#tab-panel') === 'Look at it on your phone.', 'the first one is not open')
 $('tab-checks').focus()
 $('tab-checks').click()
+await soon()
 need(open().startsWith('Checks') && document.querySelector('#tab-panel li').textContent.includes('Contrast of the charts'), 'the failed check is not first')
 await fresh()
 need(open().startsWith('Checks') && document.activeElement.id === 'tab-checks', 'the chosen one did not stay')
 $('tab-clock').click()
+await soon()
 need(text('#tab-panel').includes('Branch') && text('#tab-panel').includes('Why this split'), 'the run details are not all there')
-await go('#queue/two-flaky', () => text('h1') === 'Flaky')
+await go('/queue/two-flaky', () => text('h1') === 'Flaky')
 need(tabs() === 'Run details', `a part with nothing in it has a tab: ${tabs()}`)"""
 
 # A running task is two tabs: what it does now, and everything about it, each thing said once.
@@ -202,6 +267,7 @@ need($('pause-two-search') && !$('pause-two-search').closest('.report') && $('no
 need(getComputedStyle(row()).display === 'flex', 'the report styles its steps')
 $('tab-details').focus()
 $('tab-details').click()
+await soon()
 need(!document.querySelector('.now-panel') && document.activeElement.id === 'tab-details', 'Details did not open')
 need(['Started', 'Repo', 'Led by', 'Branch', 'Sources'].every(n => names().includes(n)), `it says ${names()}`)
 need(new Set(names()).size === names().length && !names().includes('Ran') && !names().includes('State'), `something is said twice: ${names()}`)
@@ -210,7 +276,7 @@ need(text('[aria-selected=true]') === 'Details', 'the chosen tab did not stay')
 const branch = [...document.querySelectorAll('#tab-panel dd')].find(d => d.textContent.startsWith('worktree-')), real = Date.now, said = text('#tab-panel dd')
 getSelection().selectAllChildren(branch)
 Date.now = () => real() + 61000
-await import('/deck.js').then(d => d.draw())
+await fresh()
 Date.now = real
 need(text('#tab-panel dd') !== said && getSelection().toString() === branch.textContent, 'the time that goes by takes the selection')
 const asked = () => performance.getEntriesByType('resource').filter(r => r.name.includes('/live?')).length, before = asked()
@@ -224,12 +290,15 @@ GROUPS = TOOLS + """const names = () => [...document.querySelectorAll('#members 
 const key = (e, key) => e.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
 const box = id => $(`tick-${id}`), bar = () => text('#grouping')
 $('group-tasks').click()
+await soon()
 need(document.activeElement.id === 'tick-one-keys' && !document.querySelector('#main .grip') && bar().startsWith('Tick the tasks'), 'the boxes do not take the place of the handles')
 key(document.activeElement, 'Escape')
-need(!$('grouping') && location.hash === '#queue' && document.activeElement.id === 'group-tasks', 'Escape does not stop it')
+need(!$('grouping') && location.pathname === '/queue' && document.activeElement.id === 'group-tasks', 'Escape does not stop it')
 $('group-tasks').click()
+await soon()
 box('two-group-blog').focus()
 box('two-group-blog').click()
+await soon()
 need(box('one-keys').disabled && box('one-keys').closest('li').textContent.includes('this is in one'), 'one of another repo can be ticked, or does not say why')
 await fresh()
 need(box('two-group-blog').checked && document.activeElement === box('two-group-blog') && bar().includes('one more') && $('make-group').ariaDisabled === 'true', 'the tick did not stay')
@@ -251,25 +320,27 @@ grip.dispatchEvent(new PointerEvent('pointerup', {pointerId: 1, bubbles: true}))
 await until(() => text('h1') === 'Offline, and 2 more', 'dragging is kept')
 $('out-two-offline').click()
 await until(() => names() === 'Empty,Blog', 'Take out')
-await go('#edit/two-group-blog', () => $('f-send'))
-$('f-task').value = 'Look at them as one.'
-$('f-model').value = 'sonnet'
+await go('/edit/two-group-blog', () => $('f-send'))
+fill($('f-task'), 'Look at them as one.')
+fill($('f-model'), 'sonnet')
 $('f-send').click()
-await until(() => location.hash === '#queue/two-group-blog' && text('#side').includes('Sonnet, high effort'), 'its own model is saved')
+await until(() => location.pathname === '/queue/two-group-blog' && text('#side').includes('Sonnet, high effort'), 'its own model is saved')
 need(text('#main').includes('Look at them as one.'), 'its text is not saved')
-await go('#edit/two-group-blog', () => $('f-send'))
+await go('/edit/two-group-blog', () => $('f-send'))
 need($('f-model').value === 'sonnet', 'the form does not know its model')
-$('f-model').value = ''
+fill($('f-model'), '')
 $('f-send').click()
-await until(() => location.hash === '#queue/two-group-blog' && text('#side').includes('Opus, high effort'), 'the strongest leads again')
-await go('#queue/two-blog', () => $('its-group'))
+await until(() => location.pathname === '/queue/two-group-blog' && text('#side').includes('Opus, high effort'), 'the strongest leads again')
+await go('/queue/two-blog', () => $('its-group'))
 need(text('h1') === 'Blog' && $('edit-two-blog') && $('remove-two-blog') && !$('run-two-blog') && text('#main').includes('Number 2 of 2'), 'a task in a group has no screen of its own')
 $('out-two-blog').click()
 await until(() => $('run-two-blog'), 'it is on its own again')
-await go('#queue', () => $('row-two-empty') && $('row-two-blog'))
+await go('/queue', () => $('row-two-empty') && $('row-two-blog'))
 need(!$('row-two-group-blog'), 'one task is still a group')
 $('group-tasks').click()
+await soon()
 box('two-blog').click()
+await soon()
 box('two-empty').click()
 await until(() => bar().includes('the strongest of them'), 'who leads the new one')
 need($('make-group').textContent === 'Group 2 tasks' && bar().includes('in the place of '), `the bar says ${bar()}`)
@@ -284,21 +355,24 @@ SEVERAL = TOOLS + """let asked = ''
 window.confirm = q => { asked = q; return true }
 need(text('#main').includes('You can run this one next to it.'), 'it does not say that it can run next to another')
 $('run-one-keys').click()
+await soon()
 need(asked.includes('next to \u201cSearch\u201d') && asked.includes('2 tasks at once'), `it asked ${asked}`)
 need($('run-one-keys').textContent === 'Starting\u2026' && text('#side .line[aria-current] .kind') === 'Starting', 'it does not say that it starts')
 await until(() => $('pause-one-keys'), 'the second one runs')
 $('tab-details').click()
+await soon()
 need(text('#main').includes('Runs next to') && $('beside-two-search'), 'it does not say what it runs next to')
 need(/^Working on Search, for .*, and Keys, for/.test(text('#now')), `the top says ${text('#now')}`)
-location.hash = '#'
+visit('/')
 await until(() => $('group-running'), 'the panel for both')
 const pauses = () => [...document.querySelectorAll('#main .running [id^=pause-]')].map(b => b.ariaLabel).join()
 need(pauses() === 'Pause: Search,Pause: Keys', `the buttons are ${pauses()}`)
 need(document.querySelectorAll('#main .running .facts').length === 2, 'not each one has its facts')
 need(text('#menu-queue .green').startsWith('2'), 'the menu does not count them')
-location.hash = [...document.querySelectorAll('#main ol [data-to]')].at(-1).dataset.to
+visit([...document.querySelectorAll('#main ol [data-to]')].at(-1).dataset.to)
 await until(() => document.querySelector('#main .lead .act'), 'the third one is open')
 document.querySelector('#main .lead .act').click()
+await soon()
 need(asked.includes('next to 2 other tasks') && asked.includes('3 tasks at once'), `it asked ${asked}`)
 await until(() => $('now-tasks'), 'the third one runs')
 need(text('#now').startsWith('Working on 3 tasks'), `the top says ${text('#now')}`)
@@ -311,8 +385,8 @@ await until(() => $('pause-one-keys').textContent === 'Don\u2019t pause' || !$('
 need(document.activeElement.id === 'pause-one-keys', `the focus went to ${document.activeElement.id}`)"""
 
 # What the tests of the next step share.
-HELP = TOOLS + """const to = async (hash, id) => { if (location.hash !== hash) { location.hash = hash; await new Promise(done => addEventListener('hashchange', done, {once: true})) } await until(() => $(id), `${id} at ${hash}`) }
-const type = (id, words) => { $(id).value = words; $(id).dispatchEvent(new Event('input', {bubbles: true})) }
+HELP = TOOLS + """const to = async (address, id) => { if (location.pathname !== address) { visit(address); await soon() } await until(() => $(id), `${id} at ${address}`) }
+const type = (id, words) => fill($(id), words)
 let asked = ''
 window.confirm = q => { asked = q; return true }
 """
@@ -325,44 +399,45 @@ $('d-one-menu-1').click()
 await until(() => $('other'), 'the first card')
 $('other').click()
 await until(() => text('#other').includes('To change'), 'the mark')
-await to('#decisions/one-menu/2', 'keep')
+await to('/decisions/one-menu/2', 'keep')
 $('keep').click()
 await until(() => $('go-on'), 'the screen after the last card')
-need(text('#main').includes('which also puts them in the spec') && $('own-task').getAttribute('href') === '#add/one-menu', `it says ${text('#main')}`)
+need(text('#main').includes('which also puts them in the spec') && $('own-task').getAttribute('href') === '/add/one-menu', `it says ${text('#main')}`)
 $('go-on').click()
 await until(() => $('queue-next-one-menu'), 'the panel')
 need(document.activeElement.id === 'next-one-menu', `the focus is on ${document.activeElement.id}`)
 need(text('#queue-next-one-menu') === 'Build this with 1 change' && $('more-one-menu').value === 'Keep it on phones', 'the panel lost something')
 $('more-one-menu').focus()
-document.dispatchEvent(new Event('visibilitychange'))
+document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
 await new Promise(done => setTimeout(done, 1500))
 need(document.activeElement.id === 'more-one-menu' && $('more-one-menu').value === 'Keep it on phones', 'a refresh took the words or the focus')
 const words = 'Build this spec. I approved it by merging it.\\n\\nI want some of what it decided changed. My words win over the file. Where the file still says otherwise, change it too:\\n\\n'
   + '1. It says: At most 20 searches are saved.\\n   I want: Save as many as they like.\\n   I asked: Does it get slow?\\n   The session said: No, it loads them when it opens.\\n\\nAlso: Keep it on phones'
-await to('#add', 'f-task')
+await to('/add', 'f-task')
 type('f-task', 'Another one')
-await to('#next/one-menu', 'f-task')
+await to('/next/one-menu', 'f-task')
 need($('f-task').value === words && $('f-name').value === 'Menu build' && $('f-type-build').checked && $('f-sources').value === 'docs/specs/menu.md', `the form has ${$('f-task').value}`)
-await to('#add', 'f-task')
+await to('/add', 'f-task')
 need($('f-task').value === 'Another one', 'the other new task is lost')
-await to('#queue/one-menu', 'queue-next-one-menu')
+await to('/queue/one-menu', 'queue-next-one-menu')
 $('queue-next-one-menu').click()
+await soon()
 $('queue-next-one-menu').click()
-await until(() => location.hash === '#queue/one-menu-build' && $('remove-one-menu-build'), 'the new task')
+await until(() => location.pathname === '/queue/one-menu-build' && $('remove-one-menu-build'), 'the new task')
 need(text('#main .text') === words, `its text is ${text('#main .text')}`)
-await to('#decisions/one-menu/1', 'title')
-need(text('#main').includes('In a new task') && document.querySelector('#main a[href="#queue/one-menu-build"]'), 'the card does not link the new task')
-await to('#queue/one-menu', 'next-one-menu')
+await to('/decisions/one-menu/1', 'title')
+need(text('#main').includes('In a new task') && document.querySelector('#main a[href="/queue/one-menu-build"]'), 'the card does not link the new task')
+await to('/queue/one-menu', 'next-one-menu')
 need(text('#main').includes('Queued as Menu build, with 1 change.') && !$('queue-next-one-menu'), 'it is still offered')
-await to('#queue/one-menu-build', 'remove-one-menu-build')
+await to('/queue/one-menu-build', 'remove-one-menu-build')
 $('remove-one-menu-build').click()
-await until(() => location.hash === '#queue', 'the queue')
+await until(() => location.pathname === '/queue', 'the queue')
 await until(() => $('row-one-menu') && text('#row-one-menu').includes('1 kept, 1 to change'), `the offer is back in the queue: ${text('#row-one-menu')}`)
-await to('#queue/one-menu', 'leave-one-menu')
+await to('/queue/one-menu', 'leave-one-menu')
 await until(() => $('leave-one-menu').ariaDisabled !== 'true', 'the queue is read again')
 $('leave-one-menu').click()
 await until(() => $('queue-next-one-menu') && !$('leave-one-menu'), 'it was left and can still be queued')
-await to('#queue', 'group-done')
+await to('/queue', 'group-done')
 need(!text('#main').includes('Build itMenu'), 'it is still in the group')"""
 # The focus after each press on a key, as without a mouse.
 KEYS = HELP + """
@@ -373,26 +448,28 @@ need(first >= 0 && ['d-one-searches-spec-2', 'd-one-searches-spec-3', 'phase-one
 need([...document.querySelectorAll('#main [tabindex]')].every(e => e.tabIndex <= 0), 'something jumps the line')
 $('phase-one-searches-spec-2').focus()
 $('phase-one-searches-spec-2').click()
+await soon()
 need(document.activeElement.id === 'phase-one-searches-spec-2', 'a tick loses the focus')
 $('leave-one-searches-spec').focus()
 $('leave-one-searches-spec').click()
 await until(() => !$('leave-one-searches-spec'), 'it was left')
 need(document.activeElement !== document.body, 'the focus is lost')
-const ahead = location.hash
+const ahead = location.pathname
 document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
-await until(() => location.hash === '#queue', `Escape from ${ahead}`)"""
+await until(() => location.pathname === '/queue', `Escape from ${ahead}`)"""
 # What was refused, and what is typed while it is on its way. Then every phase has the change, and an open decision is in none.
 ON_ITS_WAY = HELP + """
 const real = window.fetch, sent = []
 let answer
-window.fetch = (at, what) => { if (at !== '/next') return real(at, what); sent.push(JSON.parse(what.body)); return new Promise(done => { answer = said => done(new Response(said, {status: 409})) }) }
-await to('#decisions/one-searches-spec', 'go-on')
+window.fetch = (at, what) => { if (at !== '/api/next') return real(at, what); sent.push(JSON.parse(what.body)); return new Promise(done => { answer = said => done(new Response(said, {status: 409})) }) }
+await to('/decisions/one-searches-spec', 'go-on')
 $('go-on').click()
-await to('#decisions/one-searches-spec/1', 'other')
+await to('/decisions/one-searches-spec/1', 'other')
 $('other').click()
 await until(() => text('#other').includes('To change'), 'the mark')
-await to('#queue/one-searches-spec', 'more-one-searches-spec')
+await to('/queue/one-searches-spec', 'more-one-searches-spec')
 $('phase-one-searches-spec-2').click()
+await soon()
 type('more-one-searches-spec', 'first')
 $('queue-next-one-searches-spec').click()
 await until(() => answer, 'the request')
@@ -401,19 +478,19 @@ answer('It is older here.')
 await until(() => text('.next [role=alert]') === 'It is older here.', 'the reason')
 need($('more-one-searches-spec').value === 'first and second' && !$('phase-one-searches-spec-2').checked, 'the refusal took the words or the ticks')
 need(sent[0].tasks.map(t => t.phase).join() === '1,3' && sent[0].tasks.every(t => t.text.includes('I want: Save as many as they like.') && !t.text.includes('its filters')), `it sent ${JSON.stringify(sent)}`)
-window.fetch = async (at, what) => { if (at === '/next') type('more-one-searches-spec', 'third'); return real(at, what) }
+window.fetch = async (at, what) => { if (at === '/api/next') type('more-one-searches-spec', 'third'); return real(at, what) }
 $('queue-next-one-searches-spec').click()
 await until(() => $('remove-one-searches-phase-1'), 'the new task')
 need(text('#main .text').includes('Also: first and second'), 'the words are not in it')
-await to('#queue/one-searches-phase-3', 'remove-one-searches-phase-3')
+await to('/queue/one-searches-phase-3', 'remove-one-searches-phase-3')
 $('remove-one-searches-phase-3').click()
-await until(() => location.hash === '#queue', 'the queue')
-await to('#queue/one-searches-phase-1', 'remove-one-searches-phase-1')
+await until(() => location.pathname === '/queue', 'the queue')
+await to('/queue/one-searches-phase-1', 'remove-one-searches-phase-1')
 $('remove-one-searches-phase-1').click()
-await until(() => location.hash === '#queue', 'the queue')
-await to('#queue/one-searches-spec', 'more-one-searches-spec')
+await until(() => location.pathname === '/queue', 'the queue')
+await to('/queue/one-searches-spec', 'more-one-searches-spec')
 need($('more-one-searches-spec').value === 'third', `the field has ${$('more-one-searches-spec').value}`)
-await to('#queue/one-group-tags', 'leave-one-tags')
+await to('/queue/one-group-tags', 'leave-one-tags')
 $('leave-one-tags').click()
 await until(() => document.body.textContent.includes('The rest of the group is still offered.'), 'the rest is offered')
 await until(() => $('leave-one-links').ariaDisabled !== 'true' && !$('leave-one-tags'), 'one was left')
@@ -425,76 +502,86 @@ const button = () => text('#queue-next-one-searches-spec')
 await until(() => button() === 'Build this, 3 tasks', 'the offer')
 need(!$('form-one-searches-spec'), 'several tasks can\\'t be in one form')
 for (const n of [1, 3]) $(`phase-one-searches-spec-${n}`).click()
+await soon()
 need(button() === 'Build this' && document.activeElement, `the button says ${button()}`)
 $('form-one-searches-spec').click()
 await until(() => $('f-task'), 'the form')
 need($('f-name').value === 'Searches phase 2' && $('f-task').value === 'Build this spec. Phase 2 only: rename and delete. I approved the spec by merging it.', `the form has ${$('f-name').value}: ${$('f-task').value}`)
-await to('#queue/one-searches-spec', 'phase-one-searches-spec-2')
+await to('/queue/one-searches-spec', 'phase-one-searches-spec-2')
 need([1, 2, 3].map(n => $(`phase-one-searches-spec-${n}`).checked).join() === 'false,true,false', 'the ticks are lost')
 $('phase-one-searches-spec-2').click()
+await soon()
 need(button() === 'Tick a phase first' && $('queue-next-one-searches-spec').ariaDisabled === 'true', `the button says ${button()}`)
 $('phase-one-searches-spec-1').click()
+await soon()
 $('phase-one-searches-spec-3').click()
+await soon()
 $('queue-next-one-searches-spec').click()
-await until(() => location.hash === '#queue/one-searches-phase-1' && $('remove-one-searches-phase-1'), 'the first of them')
-await to('#queue/one-searches-spec', 'next-one-searches-spec')
+await until(() => location.pathname === '/queue/one-searches-phase-1' && $('remove-one-searches-phase-1'), 'the first of them')
+await to('/queue/one-searches-spec', 'next-one-searches-spec')
 await until(() => text('#main').includes('Queued as Searches phase 1 and Searches phase 3.'), 'both are named')"""
 # A change to the spec in a group, and one to its build: each list takes only its own.
 GROUPED = HELP + """
 for (const n of [1, 2]) {
-  await to(`#decisions/one-group-tags/${n}`, 'other')
+  await to(`/decisions/one-group-tags/${n}`, 'other')
   $('other').click()
+await soon()
   await until(() => text('#other').includes('To change'), 'the mark')
 }
-await to('#decisions/one-group-tags', 'go-on')
+await to('/decisions/one-group-tags', 'go-on')
 need(text('#go-on') === 'Go on to what comes next' && $('change-1').closest('section') !== $('change-2').closest('section'), 'there are no two lists')
 $('queue-changes').click()
 await until(() => $('f-task'), 'the form of the rest')
 need($('f-task').value.includes('Save the order too.') && !$('f-task').value.includes('as many as'), `the rest has ${$('f-task').value}`)
-await to('#decisions/one-group-tags', 'own-task')
+await to('/decisions/one-group-tags', 'own-task')
 $('own-task').click()
 await until(() => $('f-task')?.value.includes('as many as'), 'the form of the first list')
 need(!$('f-task').value.includes('the order too'), 'it has the rest too')
 document.querySelector('.fields + .when + .row .act, #f-send').click()
-await until(() => location.hash.startsWith('#queue/one-'), 'the task of its own')
-await to('#queue/one-group-tags', 'queue-next-one-tags')
+await until(() => location.pathname.startsWith('/queue/one-'), 'the task of its own')
+await to('/queue/one-group-tags', 'queue-next-one-tags')
 await until(() => text('#main').includes('1 change is in'), 'it says what it waits for')
 need(text('#main').includes('The build waits until that is merged.') && text('#queue-next-one-tags') === 'Build this', 'the change goes into both')
 need($('queue-next-one-links') && $('tab-decisions'), 'the other panel or the decisions are gone')"""
 # The row of the queue, which has the same button, and the words and ticks of the screen.
 IN_A_ROW = HELP + """
-await to('#queue/one-searches-spec', 'more-one-searches-spec')
+await to('/queue/one-searches-spec', 'more-one-searches-spec')
 type('more-one-searches-spec', 'Keep it small')
-await to('#queue', 'row-one-searches-spec')
+await to('/queue', 'row-one-searches-spec')
 $('row-one-searches-spec').click()
 await until(() => $('front-one-searches-spec'), 'it unfolds')
 $('phase-one-searches-spec-2').click()
+await soon()
 need($('front-one-searches-spec').textContent.includes('Also: Keep it small') && text('#queue-next-one-searches-spec') === 'Build this, 2 tasks' && $('go-one-searches-spec'), 'the row does not say what it does')
-await to('#decisions/one-menu/1', 'other')
+await to('/decisions/one-menu/1', 'other')
 $('other').click()
 await until(() => text('#other').includes('To change'), 'the mark')
-await to('#queue', 'row-one-menu')
+await to('/queue', 'row-one-menu')
 $('row-one-menu').click()
+await soon()
 need(text('#changes-one-menu') === '1 change' && text('#queue-next-one-menu') === 'Build this with 1 change', 'the change is not in the row')
 $('leave-one-menu').click()
 await until(() => $('row-one-menu').closest('section').querySelector('#group-done'), 'it is under Recently done')
 $('row-one-group-tags').click()
+await soon()
 need($('queue-next-one-tags') && $('queue-next-one-links'), 'the group has not both')
 $('row-one-searches-spec').click()
+await soon()
 need(!$('phase-one-searches-spec-2').checked, 'the tick is lost')
 $('queue-next-one-searches-spec').click()
-await until(() => location.hash === '#queue/one-searches-phase-1', 'the new task')"""
+await until(() => location.pathname === '/queue/one-searches-phase-1', 'the new task')"""
 # Merging a spec with a change that isn't sent.
 MERGES = HELP + """
-await to('#decisions/one-maps-spec/1', 'other')
+await to('/decisions/one-maps-spec/1', 'other')
 $('other').click()
 await until(() => text('#other').includes('To change'), 'the mark')
-await to('#queue/one-maps-spec', 'merge-one-maps-spec')
+await to('/queue/one-maps-spec', 'merge-one-maps-spec')
 need(text('#main').includes('After that you can queue its build here.'), 'it does not say what comes after')
 $('merge-one-maps-spec').click()
+await soon()
 need(asked.startsWith('1 change isn\\u2019t sent. Merge without it? It can still go into its build.'), `it asked ${asked}`)
 await until(() => $('queue-next-one-maps-spec'), 'the offer')
-need(text('#queue-next-one-maps-spec') === 'Build this with 1 change' && location.hash === '#queue/one-maps-spec', 'the change is lost')"""
+need(text('#queue-next-one-maps-spec') === 'Build this with 1 change' && location.pathname === '/queue/one-maps-spec', 'the change is lost')"""
 
 # PRs that are built on each other: together in the queue, as long as no filter hides one.
 STACK = HELP + """
@@ -506,36 +593,38 @@ $('row-one-share').click()
 await until(() => $('merge-one-share-one-share'), 'the button in the row')
 need(text('#merge-one-share-one-share') === 'Merge these 2' && $('merge-one-remind-one-remind'), 'the row has another button')
 $('row-one-share').click()
+await soon()
 type('words', 'remind')
 need(!document.querySelector('.together') && !document.querySelector('[id^=merge-]') && $('row-one-remind'), 'there is a stack where one is hidden')
 type('words', '')
 await until(() => $('merge-one-remind-one-remind'), 'the button again')
-await go('#', () => document.querySelector('.together') && !$('words'))
+await go('/', () => document.querySelector('.together') && !$('words'))
 need(head() === '3 stacked PRsThey are merged in this order.' && !document.querySelector('.stack-head button'), `the overview has ${head()}`)
-await go('#queue/one-footer', () => $('merge-one-footer'))
+await go('/queue/one-footer', () => $('merge-one-footer'))
 need(!text('#main').includes('Stack '), 'one on its own has a stack')"""
 # Some of them merged from a task, and the last one after them.
 STACK_MERGED = HELP + """
 const states = () => [...document.querySelectorAll('.rail .how')].map(s => s.textContent).join()
-await to('#decisions/one-carts/1', 'other')
+await to('/decisions/one-carts/1', 'other')
 $('other').click()
 await until(() => text('#other').includes('To change'), 'the mark')
-await to('#queue/one-share', 'merge-one-share-one-share')
+await to('/queue/one-share', 'merge-one-share-one-share')
 need(text('#main').includes('Stack 2 of 3') && states() === 'Ready,Ready,Ready', `the stack has ${states()}`)
 need(text('#merge-one-share-one-remind') === 'Merge all 3', 'all of them')
 window.confirm = q => { asked = q; return false }
 $('merge-one-share-one-remind').click()
+await soon()
 need(asked.startsWith('Merge these 3 PRs into main, in this order?') && /1\\. Carts \\(#61\\).*\\n2\\. Share \\(#62\\).*\\n3\\. Remind \\(#63\\)/.test(asked) && asked.includes('Carts: 1 change isn\\u2019t sent') && asked.includes('its own commit on main'), `it asked ${asked}`)
 window.confirm = q => { asked = q; return true }
 const posts = [], real = window.fetch
-window.fetch = (at, how) => { if (String(at).startsWith('/merge')) posts.push(JSON.parse(how.body)); return real(at, how) }
+window.fetch = (at, how) => { if (String(at).startsWith('/api/merge')) posts.push(JSON.parse(how.body)); return real(at, how) }
 const second = $('merge-one-share-one-remind')
 $('merge-one-share-one-share').click()
 second.click()  // as if it was pressed right after
 await until(() => text('#main').includes('Both are merged') || text('#main').includes('2 are merged'), 'they are merged')
 need(posts.length === 1 && Object.keys(posts[0].heads).join() === 'one-carts,one-share', `it sent ${JSON.stringify(posts)}`)
 await until(() => states() === 'Merged,Merged,Ready' || states() === 'Merged,Merged,Goes elsewhere' || states() === 'Merged,Merged,Updating', `the stack after it, not ${states()}`)
-await go('#queue', () => $('row-one-remind'))
+await go('/queue', () => $('row-one-remind'))
 need(!document.querySelector('.together') && $('row-one-carts').closest('section').querySelector('#group-done'), 'where they are now')"""
 
 # The ideas: a row unfolds to its buttons, and one that is built, put off or left goes where it says.
@@ -545,16 +634,20 @@ await until(() => $(`row-${lists}`), 'the ideas')
 need(listed() === '5' && group(lists) === 'Ready to build' && group(tags) === 'To approve', `the menu counts ${listed()}`)
 need(document.querySelector(`[id="row-${lists}"] .amber`).textContent === '12 days' && !document.querySelector(`[id="row-${filters}"] .amber`), 'the ages')
 $('ideas-of-two').click()
+await soon()
 need(!$(`row-${lists}`) && group('two/docs/research/engines.md') === 'Ready to spec', 'the filter')
 $('ideas-of-').click()
+await soon()
 $(`row-${lists}`).click()
+await soon()
 need($(`read-${lists}`).href === 'https://github.com/o/one/blob/main/docs/specs/2026-12-01-lists-design.md', 'Read it')
 $(`build-${lists}`).click()
 await until(() => $(`way-${lists}`) && !$(`row-${lists}`), 'it is on its way')
 await until(() => /^Reading listIts build is queuedNext \\d$/.test($(`way-${lists}`).textContent), 'its place in the queue')
-need($(`way-${lists}`).getAttribute('href') === '#queue/one-lists-build', 'it does not open its task')
-need(location.hash === '#ideas' && listed() === '4', 'it went away, or is still counted')
+need($(`way-${lists}`).getAttribute('href') === '/queue/one-lists-build', 'it does not open its task')
+need(location.pathname === '/ideas' && listed() === '4', 'it went away, or is still counted')
 $(`row-${tags}`).click()
+await soon()
 $(`later-${tags}`).click()
 await until(() => $('part-clock-off'), 'Not now')
 need(!$(`row-${tags}`) && listed() === '3' && /back on \\d+ \\w+/.test(text('#part-clock-off')), text('#part-clock-off'))
@@ -566,28 +659,31 @@ $(`left-${tags}`).click()
 await until(() => text('#part-passed-over').endsWith('2'), 'it is left')
 need(!$(`row-${tags}`), 'it is still listed')
 $(`row-${filters}`).click()
-await (await fetch('/build-idea', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({repo: 'one', file: 'docs/specs/filters.md'})})).text()  // in another tab
+await (await fetch('/api/build-idea', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({repo: 'one', file: 'docs/specs/filters.md'})})).text()  // in another tab
 $(`build-${filters}`).click()
 await until(() => $(`way-${filters}`), 'what the other tab did')
-await go('#', () => $('late-ideas'))
+await go('/', () => $('late-ideas'))
 need(text('#late-ideas').startsWith('1 idea has waited more than a week'), text('#late-ideas'))
 $('late-ideas').click()
 await until(() => text('h1') === 'Ideas', 'the line goes to the ideas')"""
 # One that is the next step of a finished task has its phases and its changes, and is listed once.
-IDEA_OF_A_TASK = TOOLS + """const searches = 'one/docs/specs/searches.md', menu = 'one/docs/specs/menu.md', tasks = async () => (await (await fetch('/queue')).json()).edit
+IDEA_OF_A_TASK = TOOLS + """const searches = 'one/docs/specs/searches.md', menu = 'one/docs/specs/menu.md', tasks = async () => (await (await fetch('/api/queue')).json()).edit
 await until(() => $(`row-${searches}`) && $(`row-${menu}`), 'the ideas')
 $(`row-${searches}`).click()
 await until(() => $('queue-next-one-searches-spec'), 'the button of its task')
-need(text('#queue-next-one-searches-spec') === 'Build this, 3 tasks' && !$(`build-${searches}`) && $(`from-${searches}`).getAttribute('href') === '#queue/one-searches-spec', 'it has not what its task has')
+need(text('#queue-next-one-searches-spec') === 'Build this, 3 tasks' && !$(`build-${searches}`) && $(`from-${searches}`).getAttribute('href') === '/queue/one-searches-spec', 'it has not what its task has')
 $('phase-one-searches-spec-2').click()
+await soon()
 $('queue-next-one-searches-spec').click()
 await until(() => $(`way-${searches}`), 'it is on its way')
-need(text(`[id="way-${searches}"]`).includes('2 tasks') && location.hash === '#ideas', text(`[id="way-${searches}"]`))
+need(text(`[id="way-${searches}"]`).includes('2 tasks') && location.pathname === '/ideas', text(`[id="way-${searches}"]`))
 need((await tasks())['one-searches-phase-1'].task === 'Build this spec. Phase 1 only: save a search and open it. I approved the spec by merging it.', 'the text is not that of its screen')
 $(`row-${menu}`).click()
+await soon()
 $('leave-one-menu').click()
 await until(() => $('part-passed-over'), 'it is left')
 $('part-passed-over').click()
+await soon()
 $(`back-${menu}`).click()
 await until(() => $(`row-${menu}`) && $('queue-next-one-menu'), 'it is back')
 $('queue-next-one-menu').click()
@@ -596,30 +692,31 @@ need(/^Build this spec\\. I approved it by merging it\\.\\n\\nThe owner approved
 
 # The open sessions, and what it says when the list is old, can't be read or isn't there. What the server says is changed here.
 SESSIONS = TOOLS + """const rows = () => [...document.querySelectorAll('.open-session')].map(r => [...r.children].map(c => c.textContent).join('|')), places = text('#menu-sessions')
-const data = await import('/data.js'), real = window.fetch, said = await (await real('/sessions')).json(), at = new Date(2026, 0, 5, 14, 5).getTime()
-let now = {}
-window.fetch = async (path, ...rest) => path === '/sessions' ? new Response(JSON.stringify({...said, watching: true, ...now})) : real(path, ...rest)
-const says = async change => { now = change; await data.readSessions(); return text('#main .notice') }
+const real = window.fetch, said = await (await real('/api/sessions')).json(), at = new Date(2026, 0, 5, 14, 5).getTime()
+let now = {}, nights = null
+window.fetch = async (path, ...rest) => path === '/api/nights' && nights ? new Response(JSON.stringify(nights)) : path === '/api/sessions' ? new Response(JSON.stringify({...said, watching: true, ...now})) : real(path, ...rest)
+const says = async change => { now = change; await fresh(); return text('#main .notice') }
 await until(() => rows().length === 7 && $(`task-of-${said.sessions.find(s => s.task === 'one-dark').id}`), 'the rows')
 need(places.endsWith('7'), `the menu says ${places}`)
 need(rows().join('\\n') === ['Waits for you|Look at the dark mode <img src=x onerror=alert(1)>|oneopen 1 h|Yours', 'Waits for you|Fix the rounding of prices|oneopen 2 h|Yours', 'Working|Search|twoopen 25 min|Autopilot task',
   'Idle|Dark|oneopen 20 min|Autopilot task', 'Idle|Export the orders as CSV|oneopen 5 h|Yours', 'Open|blog-3f|twoopen 2 d|Yours', 'Idle|4c3a75c8-d9cd-43fe-a95a-57d2037a2510|twoopen 2 d|Yours'].join('\\n'), rows().join('\\n'))
 need(!document.querySelector('#main img') && text('.foot-note').startsWith('4 others are open outside your repos. Only open'), text('.foot-note'))
-need([...document.querySelectorAll('.open-session a')].map(a => a.getAttribute('href')).join() === '#queue/two-search,#queue/one-dark', 'the tasks are not linked')
+need([...document.querySelectorAll('.open-session a')].map(a => a.getAttribute('href')).join() === '/queue/two-search,/queue/one-dark', 'the tasks are not linked')
 // The focus and the place stay when it is read again.
 document.body.style.minHeight = '3000px'
 const link = document.querySelector('.open-session a'), id = link.id
 link.focus()
 scrollTo(0, 100)
 await says({others: 1, unread: 1, sessions: said.sessions.slice(1)})
-need(document.activeElement.id === id && document.activeElement !== link && scrollY === 100, 'the focus or the place is gone')
+need(document.activeElement.id === id && scrollY === 100, 'the focus or the place is gone')
 need(text('.foot-note').startsWith('1 other is open outside your repos. 1 session couldn\u2019t be read. Only') && text('#menu-sessions').endsWith('6'), text('.foot-note'))
 // One that is gone from the queue leads to its run in the nights, and without that it is no link.
 await says({sessions: [{...said.sessions[0], task: 'two-gone'}, {...said.sessions[1], task: 'two-past'}]})
-data.nights.push({id: '2026-01-05', label: 'x', headline: '', summary: '', tasks: [{task: 'two-past'}, {task: 'one-other'}, {task: 'two-past'}]})
-;(await import('/deck.js')).draw()
-need([...document.querySelectorAll('.whose')].map(w => w.firstChild.getAttribute('href')).join() === ',#nights/2026-01-05/3', 'the one in the nights')
-data.nights.pop()
+nights = [...await (await real('/api/nights')).json(), {id: '2026-01-05', label: 'x', headline: '', summary: '', tasks: [{task: 'two-past'}, {task: 'one-other'}, {task: 'two-past'}]}]
+await fresh()
+need([...document.querySelectorAll('.whose')].map(w => w.firstChild.getAttribute('href')).join() === ',/nights/2026-01-05/3', 'the one in the nights')
+nights = null
+await fresh()
 // A failure shows only once the list is old.
 need(await says({failed: 'error: unknown option'}) === '' && await says({watching: false}) === '', 'a notice while the list is new')
 const was = 'This is how it was on Mon 5 Jan at 14:05.', off = 'Autopilot isn\u2019t running, so this list isn\u2019t kept up to date.', broken = 'Claude Code\u2019s list of sessions can\u2019t be read now: \u201cerror: unknown option\u201d.', never = 'The sessions haven\u2019t been read yet.'
@@ -645,15 +742,15 @@ $('plot').focus()
 press('ArrowLeft'); press('ArrowLeft'); press('ArrowLeft')
 const was = time(), numbers = text('#brake-rows')
 need(was && document.querySelector('#plot .hair'), 'nothing is pointed at')
-await (await import('/data.js')).readBrake()
+await fresh()
 await new Promise(done => setTimeout(done, 300))
 need(numbers && time() === was && document.activeElement.id === 'plot' && document.querySelector('#main details').open, `it was at ${was} and is at ${time()}`)
 press('ArrowRight')
-need(time() !== was && location.hash === '#brake', 'the right arrow does not move it')
+need(time() !== was && location.pathname === '/brake', 'the right arrow does not move it')
 press('Escape')
-need(!time() && location.hash === '#brake', 'Escape does not end the pointing first')
+need(!time() && location.pathname === '/brake', 'Escape does not end the pointing first')
 press('Escape')
-await until(() => location.hash === '#room', 'the second Escape goes up')
+await until(() => location.pathname === '/room', 'the second Escape goes up')
 await until(() => $('brake-all'), 'the bars are there')
 need(text('#main .brakes li') === 'SearchTask \u00b7 9 subagents$16 of $20' && document.querySelectorAll('.brakes li').length === 6, text('#main .brakes'))
 need(!document.querySelector('#main img'), 'a name is read as HTML')"""
@@ -663,10 +760,10 @@ LET_GO = TOOLS + """await until(() => text('#side').includes('Stopped at $21'), 
 document.querySelector('[id^=let-go-]').click()
 await until(() => text('#side').includes('Nothing is close to $20 in 10 min'), 'the panel follows')
 const real = window.fetch
-window.fetch = (path, ...more) => String(path).startsWith('/brake') ? Promise.resolve(new Response('no', {status: 500})) : real(path, ...more)
-await (await import('/data.js')).readBrake()
+window.fetch = (path, ...more) => String(path).startsWith('/api/brake') ? Promise.resolve(new Response('no', {status: 500})) : real(path, ...more)
+await fresh()
 need(!$('brake-open') && $('room-open') && $('row-one-export'), 'the panel stays, or more than that is gone')
-location.hash = '#brake'
+visit('/brake')
 await until(() => text('#main').includes('This can\u2019t be read now. It is tried again by itself.'), 'the screen says so')"""
 
 
@@ -683,7 +780,7 @@ need(tip() && tip() !== first, 'it does not go on to the next')
 await fresh()
 need(document.activeElement === $('past') && tip(), 'the focus or what is pointed at is lost when the page reads again')
 press('Escape')
-need(!tip() && location.hash === '#stats', 'Escape does not end the pointing first')
+need(!tip() && location.pathname === '/stats', 'Escape does not end the pointing first')
 need(text('#main .lines').includes('You let it go on') && text('#main .lines').includes('Waits for you'), text('#main .lines'))
 $('stats-live').click()
 await until(() => $('stats-open'), 'the Brake screen, with the way back')"""
@@ -707,23 +804,23 @@ class Shots(unittest.TestCase):
         self.assertEqual((code, count), (0, len(SCREENS)), said)
 
     def test_the_graph_of_the_brake_keeps_what_is_pointed_at(self):
-        code, said, count = self.shoot("#brake", "--brake", "close", "--look", "dark", "--js", GRAPH)
+        code, said, count = self.shoot("/brake", "--brake", "close", "--look", "dark", "--js", GRAPH)
         self.assertEqual((code, count), (0, 1), said)
 
     def test_the_dots_of_the_statistics_are_reached_by_keyboard(self):
-        code, said, count = self.shoot("#stats", "--brake", "stopped", "--look", "dark", "--js", DOTS)
+        code, said, count = self.shoot("/stats", "--brake", "stopped", "--look", "dark", "--js", DOTS)
         self.assertEqual((code, count), (0, 1), said)
 
     def test_the_brake_follows_and_the_rest_works_without_it(self):
-        code, said, count = self.shoot("#", "--brake", "stopped", "--look", "dark", "--js", LET_GO)
+        code, said, count = self.shoot("/", "--brake", "stopped", "--look", "dark", "--js", LET_GO)
         self.assertEqual((code, count), (0, 1), said)
 
     def test_the_overview_fits_a_window(self):
-        code, said, count = self.shoot("#", "--look", "dark", "--js", FITS)
+        code, said, count = self.shoot("/", "--look", "dark", "--js", FITS)
         self.assertEqual((code, count), (0, 1), said)
 
     def test_several_tasks_run_next_to_each_other(self):
-        code, said, count = self.shoot("#queue/one-keys", "--look", "dark", "--js", SEVERAL)
+        code, said, count = self.shoot("/queue/one-keys", "--look", "dark", "--js", SEVERAL)
         self.assertEqual((code, count), (0, 1), said)
 
     def onward(self, screen, js):
@@ -731,32 +828,32 @@ class Shots(unittest.TestCase):
         self.assertEqual((code, count), (0, 1), said)
 
     def test_a_spec_goes_on_to_its_build_with_the_changes(self):
-        self.onward("#queue/one-menu", ONWARD)
+        self.onward("/queue/one-menu", ONWARD)
 
     def test_the_offer_works_without_a_mouse(self):
-        self.onward("#queue/one-searches-spec", KEYS)
+        self.onward("/queue/one-searches-spec", KEYS)
 
     def test_what_is_typed_while_it_is_sent_stays(self):
-        self.onward("#queue/one-searches-spec", ON_ITS_WAY)
+        self.onward("/queue/one-searches-spec", ON_ITS_WAY)
 
     def test_phases_are_ticked_and_queued(self):
-        self.onward("#queue/one-searches-spec", PHASES)
+        self.onward("/queue/one-searches-spec", PHASES)
 
     def test_a_group_has_a_list_for_what_comes_next_and_one_for_the_rest(self):
-        self.onward("#queue/one-group-tags", GROUPED)
+        self.onward("/queue/one-group-tags", GROUPED)
 
     def test_the_row_of_an_offer_has_its_buttons(self):
-        self.onward("#queue", IN_A_ROW)
+        self.onward("/queue", IN_A_ROW)
 
     def test_a_merge_says_where_changes_can_still_go(self):
-        self.onward("#queue/one-maps-spec", MERGES)
+        self.onward("/queue/one-maps-spec", MERGES)
 
     def test_stacked_prs_are_together(self):
-        code, said, count = self.shoot("--stacked", "#queue", "--look", "dark", "--js", STACK)
+        code, said, count = self.shoot("--stacked", "/queue", "--look", "dark", "--js", STACK)
         self.assertEqual((code, count), (0, 1), said)
 
     def test_stacked_prs_are_merged_together(self):
-        code, said, count = self.shoot("--stacked", "#queue/one-share", "--look", "dark", "--js", STACK_MERGED)
+        code, said, count = self.shoot("--stacked", "/queue/one-share", "--look", "dark", "--js", STACK_MERGED)
         self.assertEqual((code, count), (0, 1), said)
 
     def try_out(self, screen, js):
@@ -764,37 +861,43 @@ class Shots(unittest.TestCase):
         self.assertEqual((code, count), (0, 1), said)
 
     def test_a_row_unfolds_in_place(self):
-        self.try_out("#", UNFOLDS)
+        self.try_out("/", UNFOLDS)
 
     def test_rows_are_dragged_on_the_queue(self):
-        self.try_out("#queue", DRAGS)
+        self.try_out("/queue", DRAGS)
 
     def test_rows_are_dragged_on_the_overview(self):
-        self.try_out("#", DRAGS)
+        self.try_out("/", DRAGS)
+
+    def test_a_slow_answer_never_shows_the_old_order(self):
+        self.try_out("/queue", SLOW)
+
+    def test_a_press_is_sent_without_the_internet(self):
+        self.try_out("/queue", OFFLINE)
 
     def test_a_group_is_made_and_changed(self):
-        self.try_out("#queue", GROUPS)
+        self.try_out("/queue", GROUPS)
 
     def test_a_quick_control_saves_at_once(self):
-        self.try_out("#", QUICK)
+        self.try_out("/", QUICK)
 
     def test_a_mark_is_changed_on_its_card(self):
-        self.try_out("#room", MARKS)
+        self.try_out("/room", MARKS)
 
     def test_the_report_is_tabs(self):
-        self.try_out("#queue/one-dark", TABS)
+        self.try_out("/queue/one-dark", TABS)
 
     def test_a_running_task_is_two_tabs(self):
-        self.try_out("#queue/two-search", RUNNING)
+        self.try_out("/queue/two-search", RUNNING)
 
     def test_an_idea_is_built_put_off_and_left(self):
-        self.try_out("#ideas", IDEAS)
+        self.try_out("/ideas", IDEAS)
 
     def test_an_idea_that_a_task_wrote_has_its_phases(self):
-        self.onward("#ideas", IDEA_OF_A_TASK)
+        self.onward("/ideas", IDEA_OF_A_TASK)
 
     def test_the_open_sessions(self):
-        self.try_out("#sessions", SESSIONS)
+        self.try_out("/sessions", SESSIONS)
 
     def test_it_says_what_is_wrong(self):
         with tempfile.TemporaryDirectory() as folder:

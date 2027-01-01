@@ -2,3 +2,5 @@
 /.claude/worktrees/
 __pycache__/
 .DS_Store
+/page/node_modules/
+/page/built/
