@@ -327,5 +327,5 @@ Claude Code keeps only for how long.
 
 In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for how its cost is worded), `queued.py` (the queue and
-its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show) and `climbs.py` (how close each session is to the brake). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
+its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show) and `climbs.py` (how close each session is to the brake, which `brake.js` draws). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
 the browser.
