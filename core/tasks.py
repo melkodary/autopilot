@@ -275,13 +275,12 @@ def edit(name, type=None, task=None, sources=None, after=None, stack=None, model
         raise store.Refused(problem)
     if chosen:
         data["orchestrator"] = chosen
-    was_on = auto_merge.is_on(old)
-    if by_itself is not None:
-        auto_merge.turn(name, data, by_itself)
+    off = by_itself is None and auto_merge.is_on(old) and auto_merge.lines()[name]["of"] != auto_merge.of_file(data)
+    if by_itself is not None or off:  # also so that it stays off when the old text comes back
+        auto_merge.turn(name, data, bool(by_itself))
     if json.dumps(data, default=str) == before:
         return {"edited": None, "reason": "nothing changed"}
     taskfile.write_task(name, data)
-    off = by_itself is None and was_on and auto_merge.lines()[name]["of"] != auto_merge.of_file(data)
     return {"edited": name} | ({"auto_merge": "It doesn't merge by itself any more, as it says something else now. The page can switch that on again"} if off else {})
 
 

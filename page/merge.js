@@ -78,7 +78,7 @@ export const typeLines = t => t.kind !== 'Review' ? [] : [line('amber', t.misfit
 
 // What one that merges by itself waits for. Why it can't be merged now stands here, and not under the button too.
 /** @param {Pr} pr */
-const byItself = pr => pr.auto === 'failed' ? el('p', {}, el('b', {className: 'amber'}, 'Didn\u2019t merge by itself: '), pr.text)
+const byItself = pr => pr.why ? el('p', {}, el('b', {className: 'amber'}, 'Doesn\u2019t merge by itself, and waits for you: '), pr.why) : pr.auto === 'failed' ? el('p', {}, el('b', {className: 'amber'}, 'Didn\u2019t merge by itself: '), pr.text)
   : pr.auto === 'now' ? el('p', {}, el('b', {className: 'amber'}, 'Doesn\u2019t merge by itself now: '), pr.text || 'It goes into another PR.')
     : pr.auto ? el('p', {}, program?.auto ? 'Merges by itself once CI passes.' : 'It would merge by itself, but autopilot is switched off.') : null
 /** @param {Task} t @param {Pr} pr */
@@ -128,12 +128,12 @@ function solveParts(t, pr, links) {
 export function mergeParts(t, ...links) {
   const pr = prs[t.id], busy = merging.has(t.id)
   if (!busy && (!pr || Date.now() - pr.at > AGAIN)) read(t.id)
-  if (pr?.conflict && !busy) return [byItself(pr), ...solveParts(t, pr.auto ? {...pr, text: ''} : pr, [notByItself(t, pr), links]), refusal(t.id), ...typeLines(t)]
+  if (pr?.conflict && !busy) return [byItself(pr), ...solveParts(t, pr.auto && !pr.why ? {...pr, text: ''} : pr, [notByItself(t, pr), links]), refusal(t.id), ...typeLines(t)]
   return [pr && !busy ? byItself(pr) : null, el('div', {className: 'row'},
     busy || pr?.can ? el('button', {className: 'act', id: `merge-${t.id}`, ariaDisabled: busy ? 'true' : null, onclick: () => merge(t)}, busy ? 'Merging\u2026' : 'Merge')
       : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, busy ? null : notByItself(t, pr), links),
   line('red', refused[t.id], 'alert'), refusal(t.id),
-  busy ? line('soft', 'Merging it, then pulling main.') : pr ? [pr.auto === 'failed' || pr.auto === 'now' ? null : line(pr.tone, pr.text), pr.way ? line(pr.way.tone, pr.way.text) : null] : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
+  busy ? line('soft', 'Merging it, then pulling main.') : pr ? [pr.auto && pr.auto !== 'ci' && !pr.why ? null : line(pr.tone, pr.text), pr.way ? line(pr.way.tone, pr.way.text) : null] : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
 }
 // The ones merged from the overview whose main was not pulled: their rows are gone from there.
 export const notPulled = () => here === '#' ? Object.values(merged).filter(m => m[0] === 'amber').map(([, text, name]) => `${name}: ${text}`) : []

@@ -198,11 +198,65 @@ class MergesByItself(AutoMerge):
         self.ages(6)
         self.assertEqual(len(self.look()), 1)
 
-    def test_what_was_just_brought_into_a_stacked_one_gets_time_for_ci(self):
-        session = self.ledger()[0]["session"]
-        self.ui(f"store.append({ {'type': 'stack', 'task': 't', 'session': session, 'how': 'merged', 'onto': 'x'}!r})")
+    def held(self, why):
+        """It doesn't merge, and the page says why it waits for the owner."""
         self.waits()
-        self.assertEqual(self.state()[0], "ci")
+        said = self.ui("auto_merge.about(store.load_config(), 't')")
+        self.assertEqual(said["auto"], "now")
+        self.assertIn(why, said["why"])
+
+    def test_a_pr_of_another_branch_is_held(self):
+        other = "https://github.com/o/one/pull/2"
+        self.git("one", "push", "-q", "origin", f"{self.branch}:refs/heads/theirs")
+        self.prs({PR: [self.branch, "OPEN"], other: ["theirs", "OPEN"]})
+        self.rewrite(lambda e: e | {"pr": other} if e["type"] == "result" else e)
+        self.held("not the PR of this task")
+
+    def test_a_fork_with_the_same_branch_name_is_held(self):
+        fork = "https://github.com/o/one/pull/9"
+        self.prs({fork: [self.branch, "OPEN"]})
+        self.github(pr={"statusCheckRollup": [GREEN], "isCrossRepository": True}, forks=[fork])
+        self.rewrite(lambda e: e | {"pr": fork} if e["type"] == "result" else e)
+        self.held("own branch was found")
+
+    def test_a_push_after_it_ended_holds_it(self):
+        self.push("more.txt", "x\n")
+        self.held("not at the commit")
+        self.assertEqual(self.merge(), [None, ""])  # the owner still can
+
+    def test_a_result_without_a_commit_is_held(self):
+        self.rewrite(lambda e: e | {"head": None} if e["type"] == "result" else e)
+        self.held("not at the commit")
+
+    def test_a_push_just_before_the_merge_holds_it(self):
+        """Also if the merge was given the new commit: what the task ended on counts again inside the lock."""
+        old = self.head
+        self.push("more.txt", "x\n")
+        new, branch = self.head, f"{self.branch}:refs/heads/{self.branch}"
+        self.git("one", "push", "-qf", "origin", f"{old}:refs/heads/{self.branch}")
+        push = f"__import__('subprocess').check_call(['git', '-C', {str(self.root / 'one')!r}, 'push', '-q', 'origin', {branch!r}])"
+        between = f"(lambda real: setattr(merging, 'merge', lambda c, t, head, *a, **k: ({push}, real(c, t, {new!r}, *a, **k))[1]))(merging.merge)"
+        self.assertEqual(self.look(between), [])
+        self.assertEqual(self.ledger("merge"), [])
+
+    def test_another_base_than_main_holds_it(self):
+        self.prs({PR: [self.branch, "OPEN", "other"]})
+        self.waits()
+        how, text = self.state()
+        self.assertEqual((how, "into other, not into main" in text), ("now", True))
+
+    def test_once_something_was_sent_to_it_the_owner_merges_it(self):
+        ledger, result = (self.home / "ledger.jsonl").read_text(), self.ledger()[0]
+        for how, more in (("done", {}), ("failed", {}), ("done", {"conflict": True})):
+            with self.subTest(how, **more):
+                (self.home / "ledger.jsonl").write_text(ledger)
+                same = {"task": "t", "repo": "one", "session": result["session"], "round": 1, "version": "x"}
+                for e in ({"type": "changes", "changes": [], **more}, {"type": "claim", "branch": self.branch, "auto_merge": True},
+                          {"type": "result", "status": how, "error": None, "branch": self.branch, "pr": PR, "head": self.head, "auto_merge": True,
+                           "report": result["report"] if how == "done" else None}):
+                    self.ui(f"store.append({same | e!r})")
+                self.ages(6)
+                self.held("after it was done")
 
 
 class Switch(AutoMerge):
@@ -218,16 +272,64 @@ class Switch(AutoMerge):
         self.assertIn("has changed since", self.ui(f"actions.edit_task({sent | {'auto_merge': True}!r})"))  # from an older tab
         self.assertFalse(self.on())
 
-    def test_research_and_specs_have_none(self):
-        for kind in ("research", "spec"):
-            self.added(name=kind, type=kind, auto_merge=True)
+    def stray(self, task):
+        """A line in the ledger that fits this task, though the page would write none."""
+        code = f"[store.append({{'type': 'auto_merge', 'task': t['id'], 'on': True, 'of': auto_merge.of_file(t | {{'task': t['instruction']}})}}) for t in __import__('taskfile').load_tasks(store.load_config()) if t['id'] == {task!r}]"
+        self.assertEqual(len(self.ui(code)), 1)
+
+    def test_only_builds_and_custom_tasks_have_one(self):
+        pr = "https://github.com/o/one/pull/7"
+        for kind in ("research", "spec", "review"):
+            self.added(name=kind, type=kind, sources=pr if kind == "review" else "", auto_merge=True)
         self.assertEqual([e["task"] for e in self.ledger("auto_merge")], ["t"])
+        for kind in ("research", "spec", "review"):
+            self.stray(f"one-{kind}")
+            self.assertFalse(self.on(f"one-{kind}"), kind)
+        self.added(name="build", type="build", sources="docs/a.md", auto_merge=True)
+        self.assertTrue(self.on("one-build"))
+
+    def test_a_stacked_task_has_none(self):
+        self.limit(unreviewed_per_repo=9)
+        self.added(after="t", stack="on", auto_merge=True)
+        self.assertEqual([e["task"] for e in self.ledger("auto_merge")], ["t"])
+        self.stray("one-new")
+        self.assertFalse(self.on())
+        self.work()
+        ran = self.ledger()[-1]
+        self.assertEqual((ran["task"], ran["base"]["task"], ran.get("auto_merge")), ("one-new", "t", None))
+
+    def test_stacking_it_later_turns_it_off(self):
+        self.added(after="t", auto_merge=True)
+        self.assertTrue(self.on())
+        self.assertIn("auto_merge", self.call("edit", "one-new", "--stack", "yes"))
+        self.call("edit", "one-new", "--stack", "no")
+        self.assertFalse(self.on())
+
+    def test_its_branch_and_pr_are_not_the_ones_its_report_names(self):
+        """A real run, from the form to main. Its report names the PR and the branch of somebody else."""
+        other, mine = "https://github.com/o/one/pull/2", "https://github.com/o/one/pull/3"
+        self.git("one", "branch", "theirs", self.branch)
+        self.git("one", "push", "-q", "origin", "theirs")
+        self.limit(unreviewed_per_repo=9)
+        self.added(auto_merge=True)
+        (self.home / "branch").write_text("mine")
+        (self.home / "push").touch()
+        (self.home / "report.json").write_text(json.dumps({"branch": "theirs"}))
+        self.prs({PR: [self.branch, "CLOSED"], other: ["theirs", "OPEN"], mine: ["mine", "OPEN"]})
+        ran = self.work(PR=other)
+        self.assertEqual((ran["task"], ran["branch"], ran["pr"]), ("one-new", "mine", mine))
+        self.ages(6)
+        self.assertEqual([t for t, _ in self.look()], ["one-new was merged by itself"])
+        prs = json.loads((self.home / "prs.json").read_text())
+        self.assertEqual((prs[mine][1], prs[other][1]), ("MERGED", "OPEN"))
 
     def test_a_new_text_turns_it_off_and_a_new_model_does_not(self):
         self.added(auto_merge=True)
         self.assertNotIn("auto_merge", self.call("edit", "one-new", "--model", "sonnet"))
         self.assertTrue(self.on())
         self.assertIn("auto_merge", self.call("edit", "one-new", "--task", "Something else."))
+        self.assertFalse(self.on())
+        self.call("edit", "one-new", "--task", "Do it.")
         self.assertFalse(self.on())
 
     def test_a_group_has_none_and_its_tasks_keep_theirs(self):
@@ -294,7 +396,7 @@ class Switch(AutoMerge):
         self.assertEqual(ends, [("paused", True), ("done", True)])
         self.assertEqual([e.get("auto_merge") for e in self.ledger("claim") if e["task"] == "one-new"], [True, True])
 
-    def test_a_follow_up_keeps_it(self):
+    def test_a_follow_up_keeps_the_tag_and_waits_for_the_owner(self):
         self.rewrite(lambda e: e | {"report": e["report"] | {"decisions": [decision("A")]}} if e["type"] == "result" else e)
         session = self.ledger()[0]["session"]
         transcript = self.dir / "transcripts" / "p" / f"{session}.jsonl"
@@ -307,4 +409,6 @@ class Switch(AutoMerge):
         self.work(PR=PR)
         self.assertTrue(self.ledger()[-1].get("round"))
         self.assertEqual((self.ledger("claim")[-1]["auto_merge"], self.ledger()[-1]["auto_merge"]), (True, True))
-        self.assertTrue(self.ui("history.last_results()['t']['auto_merge']"))
+        self.assertTrue(self.ui("data.queue()['needs'][0]['auto_merge']"))
+        self.ages(6)
+        self.waits()

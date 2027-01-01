@@ -147,7 +147,7 @@ export interface StepHeld { parts: {name: string, text: string, lines: number, m
 export interface Pr {
   can: boolean, text: string, tone: string, again?: boolean, conflict?: boolean
   failed?: boolean, number?: number, head?: string, how?: 'squash' | 'merge' | 'rebase', repo?: string, way?: {text: string, tone: string}
-  checks?: 'passed' | 'running' | 'failed' | 'none', auto?: 'failed' | 'ci' | 'now'  // what one that merges by itself waits for
+  checks?: 'passed' | 'running' | 'failed' | 'none', auto?: 'failed' | 'ci' | 'now', why?: string  // what one that merges by itself waits for, and why if that is the owner
 }
 export interface WouldBe { led?: string, own_lead?: boolean, warnings?: string[], refused?: string }
 

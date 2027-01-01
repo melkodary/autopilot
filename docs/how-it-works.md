@@ -259,10 +259,13 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
 
 - **It waits** until the task is done, no check of CI fails or still runs, and "Merge" could merge it too. It also waits five
   minutes after the run, so that CI can begin. A repo without CI has no checks to wait for. What it waits for is on the task.
+- **Only the PR of the task's own branch merges**, into `main`, and only while it is at the commit the task ended on. GitHub says which PR
+  that is, and not the worker's report. After another push, and once you sent changes or conflicts to its session, it waits for you.
 - **What the worker reports doesn't hold it back**, such as a check it didn't run or something it left for you.
 - **Only while autopilot is switched on**, and not after it stopped itself.
-- **Only the page switches it on**, for one task at a time. A new text, type or source switches it off, and "Don't merge by itself" does
-  that for a task that runs, is paused or is done. Groups don't have it, nor do research and specs: merging one of those says that you approved it.
+- **Only the page switches it on**, for one task at a time. A new text, type, source or `stack` switches it off, and "Don't merge by itself" does
+  that for a task that runs, is paused or is done. Only a `build` or `custom` task has it, and not in a group or with `stack`:
+  a review works on somebody else's PR, and merging research or a spec says that you approved it.
 - You get a notification, and the task says "Merged by itself". Then `main` is pulled as after "Merge".
 
 ## The page

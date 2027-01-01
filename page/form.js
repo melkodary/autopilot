@@ -76,8 +76,8 @@ function ask(f) {
   f.field.task.required = !(type === 'build' || type === 'review' || type === 'spec' && read(f, 'sources').trim())
   f.field.sources.required = type === 'build' || type === 'review'
   f.unset.hidden = !old || !!type
-  // Merging research or a spec approves it, and a group has no such switch.
-  f.auto.hidden = f.field.auto_merge.disabled = type === 'research' || type === 'spec' || !!f.id && queue.edit[f.id]?.auto_merge === null
+  // Only what a task makes on a branch of its own, from main, merges by itself. A group has no such switch.
+  f.auto.hidden = f.field.auto_merge.disabled = !['build', 'custom'].includes(type) || !f.field.stack.disabled && read(f, 'stack') || !!f.id && queue.edit[f.id]?.auto_merge === null
 }
 
 // The line of the folded section: what is chosen in it.

@@ -193,7 +193,7 @@ const needed = (n, ...links) => [n.ask ? [el('p', {className: 'label amber'}, 'I
 /** @param {Task} t @param {boolean} [pausing] @param {any[]} links */
 const sentOn = (t, pausing, ...links) => {  // `pausing` is whether its Pause is beside it already
   const s = sentParts(t)
-  return [el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, pausing ? null : s.tools, prLink(t, 'key'), mockupButton(t), byHand(t), links), note(s.foot)]
+  return [el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, pausing ? null : s.tools, prLink(t, 'key'), mockupButton(t), links), note(s.foot)]
 }
 /** @param {Task} t */
 const gone = t => note(`It can\u2019t be changed while it is paused. ${t.group ? 'Breaking it up' : 'Removing it'} gives up the session, and leaves its branch.`)

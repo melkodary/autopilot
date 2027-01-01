@@ -400,9 +400,11 @@ def run_task(config, run, task, read, start, own):
         report = groups.settle(report, {m["id"]: m["after"] for m in task["group"]})
 
     status, error, cut = how_it_ended(report, error, broke, by_owner, kind.starts_over)
-    branch = github.own_branch(kind.repo, kind.left_on, report and report["branch"])
+    alone = bool(report and kind.auto_merge)  # it may merge without the owner, so the report doesn't say where its work is
+    branch = github.own_branch(kind.repo, kind.left_on, report["branch"] if report and not alone else None)
     link = github.PR_URL.search(report["pr"]) if report else None
-    pr = link[0] if link else None if status in ("stopped", "paused") else github.find_pr(kind.repo, branch)
+    found = github.find_pr(kind.repo, branch) if alone else None
+    pr = found or (link[0] if link else None if status in ("stopped", "paused") else github.find_pr(kind.repo, branch))
     branch, pr = kind.lands(branch, pr)
     if grouped:
         try:

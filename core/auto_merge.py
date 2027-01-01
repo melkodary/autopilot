@@ -1,33 +1,41 @@
 """A task that merges by itself: its switch, and the look that merges its PR once CI is through.
 
+What merges is the PR of the task's own branch, while that is still at the commit the task ended on. The worker's report has no
+say in it: worker.py takes the branch of such a task from its worktree, and its PR from GitHub.
+
 The switch is a line in the ledger, {"type": "auto_merge", "task", "on", "of"}, and not a field of the task file, which a worker could
-write. `of` says which text it was switched on for, so a changed task has it off. Only the page writes it. The claim of a run
+write. `of` says which text it was switched on for, so a changed task has it off. Only the page switches it on. The claim of a run
 that finds it on has `auto_merge`, and so has its result.
 """
 import hashlib
 import json
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import github
 import history
 import merging
-import stacking
 import store
 
-TYPES = ("build", "custom", "review", "")  # merging research or a spec says that the owner approved it
-SOON = timedelta(minutes=5)  # since autopilot last pushed to the PR, so that CI had time to begin
+TYPES = ("build", "custom")  # a review works on the PR of somebody else, and merging research or a spec approves it
+SOON = timedelta(minutes=5)  # since the run ended, so that CI had time to begin
 
 
 # The switch
 
-def sign(queued, kind, text, sources):
-    return hashlib.sha1(json.dumps([str(queued), kind, text, sources]).encode()).hexdigest()[:12]
+def sign(queued, kind, text, sources, stack):
+    return hashlib.sha1(json.dumps([str(queued), kind, text, sources, stack]).encode()).hexdigest()[:12]
 
 
 def of_file(data):
     """The `of` of what is in a task file."""
-    return sign(data.get("queued", ""), data.get("type", ""), data.get("task", ""), data.get("sources", []))
+    return sign(data.get("queued", ""), data.get("type", ""), data.get("task", ""), data.get("sources", []), data.get("stack", False))
+
+
+def may(task):
+    """Whether this task can have the switch, from its file or from load_tasks(). Not a group, or one that may start from an open PR."""
+    return "group" not in task and task.get("type") in TYPES and not task.get("stack")
 
 
 def lines():
@@ -38,8 +46,8 @@ def lines():
 def is_on(task, said=None):
     """Whether this task, as load_tasks() gives it, has the switch on. `said` is lines(), if that was read already."""
     line = (lines() if said is None else said).get(task["id"])
-    return bool(line and line["on"] and "instruction" in task and "group" not in task and task["type"] in TYPES
-                and line["of"] == sign(task["queued"], task["type"], task["instruction"], task["sources"]))
+    return bool(line and line["on"] and "instruction" in task and may(task)
+                and line["of"] == sign(task["queued"], task["type"], task["instruction"], task["sources"], task["stack"]))
 
 
 def mark(tasks):
@@ -60,7 +68,7 @@ def stays(event, said):
 def turn(name, data, on):
     """Switches it on or off for a task with this in its file. Call it before that is written: a run that starts in between
     then finds it off."""
-    on, line, now = on and "group" not in data and data.get("type", "") in TYPES, lines().get(name), of_file(data)
+    on, line, now = on and may(data), lines().get(name), of_file(data)
     if on and not (line and line["on"] and line["of"] == now) or not on and line and line["on"]:
         store.append({"type": "auto_merge", "task": name, "on": on, "of": now})
 
@@ -89,14 +97,30 @@ def has_it(result):
 
 
 def is_new(result):
-    """Whether its run ended just now, or what changed below a stacked one was just brought into it."""
-    pushed = max(result["at"], (stacking.latest(result) or result)["at"], key=datetime.fromisoformat)
-    return datetime.now(timezone.utc) - datetime.fromisoformat(pushed) < SOON
+    return datetime.now(timezone.utc) - datetime.fromisoformat(result["at"]) < SOON
 
 
-def holds(result, pr):
-    """What keeps it from being merged now: "failed" for a check, "ci" while that isn't through, "now" for what `pr`, from
-    merging.about(), says, or None."""
+def needs_you(config, result, pr):
+    """Why this waits for the owner, or None. `pr` is from merging.about(), which also says if it goes into another branch."""
+    if result["task"] in history.follow_ups():
+        return "You sent something to its session after it was done."
+    if not pr["can"]:
+        return None
+    found = github.find_pr(Path(config["root"]) / result["repo"], result["branch"])  # none from a fork
+    if not found:
+        return "No PR of this task\u2019s own branch was found on GitHub."
+    if found.lower() != result["pr"].lower():
+        return "This is not the PR of this task\u2019s own branch."
+    if not result.get("head") or pr["head"] != result["head"]:
+        return "The PR is not at the commit that the task ended on."
+    return None
+
+
+def holds(config, result, pr):
+    """What keeps it from being merged now: "failed" for a check, "ci" while that isn't through, "now" for needs_you() or what
+    `pr`, from merging.about(), says, or None."""
+    if needs_you(config, result, pr):
+        return "now"
     if pr.get("checks") == "failed":
         return "failed"
     if pr.get("checks") == "running":
@@ -111,9 +135,12 @@ def is_off():
 
 def about(config, task):
     """What the page shows of this task's PR: what merging.about() says, and in `auto` what one with the switch waits for. That is
-    "ci" too when the next look merges it."""
+    "ci" too when the next look merges it. `why` is there if it waits for the owner."""
     pr, result = merging.about(config, task), history.last_results().get(task)
-    return pr | {"auto": holds(result, pr) or "ci"} if has_it(result) else pr
+    if not has_it(result):
+        return pr
+    why = needs_you(config, result, pr)
+    return pr | ({"auto": "now", "why": why} if why else {"auto": holds(config, result, pr) or "ci"})
 
 
 # The look that merges
@@ -133,7 +160,7 @@ def one(config, task, result, tell):
     if not has_it(result) or is_new(result):
         return
     pr = merging.about(config, task)
-    if holds(result, pr):
+    if holds(config, result, pr):
         return
 
     def against(now):
@@ -143,6 +170,6 @@ def one(config, task, result, tell):
             return "Autopilot was switched off."
         if not has_it(latest):
             return "Its switch was turned off, or it ran again."
-        return "It has to wait again." if holds(latest, now) else None
+        return "It has to wait again." if holds(config, latest, now) else None
     left = merging.merge(config, task, pr["head"], False, against=against)
     tell(f"{task} was merged by itself", f"But main was not pulled: {left}" if left else (result.get("report") or {}).get("built") or "")
