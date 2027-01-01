@@ -5,7 +5,7 @@ from datetime import datetime
 import history
 import say
 
-PARTS = ("changes", "checks", "decisions", "left", "noticed")
+PARTS = ("conflicts", "changes", "checks", "decisions", "left", "noticed")
 
 
 def name(task, repo):
@@ -20,13 +20,14 @@ def title(event):
 def follow_up_name(task, repo, sent):
     n = len(sent["changes"])
     last = history.last_results().get(task, {})
-    return f"{title(last) if 'group' in last else name(task, repo)}: {n} change{'s' * (n != 1)}"
+    return f"{title(last) if 'group' in last else name(task, repo)}: {'conflicts' if sent.get('conflict') else f'{n} change' + 's' * (n != 1)}"
 
 
 def basics(task, repo, follows, title):
     """A task's repo, what it is called and how many changes it makes. `follows` is the follow-up that was sent, if it is
-    one. Else it is called `title`."""
-    return {"repo": repo, "name": follow_up_name(task, repo, follows) if follows else title, "changes": len(follows["changes"]) if follows else 0}
+    one. Else it is called `title`. Solving conflicts counts as one change, and says so in `conflict`."""
+    conflict = bool(follows and follows.get("conflict"))
+    return {"repo": repo, "name": follow_up_name(task, repo, follows) if follows else title, "changes": len(follows["changes"]) + conflict if follows else 0, "conflict": conflict}
 
 
 def called(config, id):
@@ -49,7 +50,7 @@ def ms(moment):
 def sections(result):
     """What the worker reported. In older reports the checks and what is left are one text each, and
     `split` is None: they were not asked for it."""
-    report = {"built": "", "split": None, "changes": [], "checks": [], "decisions": [], "left": [], "noticed": [],
+    report = {"built": "", "split": None, "conflicts": [], "changes": [], "checks": [], "decisions": [], "left": [], "noticed": [],
               "question": {"ask": "", "why": "", "recommend": ""}, "file": "", "phases": []} | (result.get("report") or {})
     if isinstance(report["checks"], str):
         report["checks"] = [{"what": part, "result": "", "note": ""} for part in report["checks"].split("\n\n") if part.strip()]

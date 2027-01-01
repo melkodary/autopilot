@@ -1,4 +1,4 @@
-"""Going on in the session of a finished task, to make the changes the owner wants: whether that is still possible, its
+"""Going on in the session of a finished task, to make the changes the owner wants or to solve its PR's conflicts: whether that is still possible, its
 worktree if that is gone, and what the session is told.
 """
 import fcntl
@@ -13,6 +13,8 @@ import store
 
 FORGOTTEN = "Claude Code deleted the session that made this"
 CUT_OFF = "You were cut off while you made these changes. Look at what is there, then finish them and report.\n\n"
+HALF_MERGED = ("You were cut off while you solved these conflicts. Look at what is there. A merge that isn't committed may miss what the "
+               "other side changed, so undo it with `git merge --abort` and begin it again.\n\n")
 
 
 def tree_name(task, session):
@@ -90,6 +92,23 @@ def message(sent, pr, cut):
             lines += ["Before that, the owner asked a copy of you about it:"]
         for t in c.get("talk") or []:
             lines += [f"- They asked: {t['q']}", f"  The copy said: {t['a']}", *([f"  It suggested: {t['change']}"] if t["change"] else [])]
+    return "\n".join(lines)
+
+
+def solve(sent, pr, sides, cut):
+    """What the session is told when its PR has conflicts. `sides` is what stacking.py says of them."""
+    other, first = f"origin/{sides.target}", ["git fetch origin", f"git merge origin/{sides.own}"]  # first what its own branch got meanwhile
+    lines = [HALF_MERGED * bool(cut) + (store.ROOT / "agents" / "conflicts.md").read_text().strip(), "", "# The merge", "",
+             f"{pr} has to take in `{sides.target}`. Merge that, also if GitHub names another branch, and leave it to autopilot where the PR goes."]
+    if sides.start:
+        lines += [f"Your PR was built on {sides.below}, whose changes are in `{other}` as other commits. A plain merge would show each of them as a "
+                  "conflict. So begin the merge as below. Its second part compares from the last commit that both sides share:",
+                  "", "```", *first, f"git merge --no-commit --no-ff -s ours {other} && git merge-recursive {sides.start} -- HEAD {other}", "```", "",
+                  f"Never commit after only the first part: that would drop all that is new in `{other}`. Then solve what is marked, `git add` it and `git commit`."]
+    else:
+        lines += ["", "```", *first, f"git merge {other}", "```"]
+    if words := sent["conflict"]["words"]:
+        lines += ["", "# What the owner says", "", "You left a conflict to them. They want it like this:", "", words]
     return "\n".join(lines)
 
 

@@ -33,7 +33,7 @@ export const runningPanels = list => list.map(t => panel('wide row running', chi
   el('span', {className: 'mono small soft'}, `${since(t.from)} \u00b7 ${t.repo}`), pauseButton(t), refusal(t.id)))
 
 const SHORT = {'To read': 'Its answer', Question: 'Needs your answer', 'Partly done': 'Some is left', Failed: 'No attempts left', 'Too fast': 'Used too much'}
-const review = n => n.left.length ? 'Left for you' : n.sent?.failed ? 'Changes not made' : n.came ? 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
+const review = n => n.conflicts?.some(c => c.yours) ? 'A conflict to decide' : n.left.length ? 'Left for you' : n.sent?.failed ? n.sent.conflict ? 'Conflicts not solved' : 'Changes not made' : n.came ? n.conflicts?.length ? 'Conflicts solved' : 'Changes made' : n.decisions.length ? 'Decisions to check' : 'Ready to review'
 const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), n.ask, SHORT[n.kind] || review(n)],
   next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(t) + 1), t.note || t.group?.map(m => m.name).join(' \u00b7 '), t.led], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],

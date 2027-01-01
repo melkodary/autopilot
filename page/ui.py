@@ -84,7 +84,7 @@ class Page(BaseHTTPRequestHandler):
             if self.path not in ACTIONS or self.headers.get("Content-Type") != "application/json":
                 return self.reply(404, "Not found", "text/plain")
             sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            if (self.path in ("/merge", "/decide", "/ask", "/stop-asking", "/saw", "/send", "/take-back", "/leave") or "changes" in sent) and not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
+            if (self.path in ("/merge", "/decide", "/ask", "/stop-asking", "/saw", "/send", "/solve", "/take-back", "/leave") or "changes" in sent) and not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
                 return self.reply(403, "Only the page can do this", "text/plain")
             problem = ACTIONS[self.path](sent)
             self.reply(409 if problem else 200, problem or sent.get("answer", "Done"), "text/plain")

@@ -13,7 +13,7 @@ import stacking
 import history
 import store
 
-SEEN = "number,url,state,isDraft,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup"
+SEEN = "number,url,state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup"
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 ORIGIN = "refs/remotes/origin/main"
 SAME = "Nothing in your checkout changed."
@@ -51,7 +51,8 @@ def checks(rollup):
 
 def about(config, task):
     """What the page shows of this task's PR: {can, text, tone}, and `again` if it may be different in a moment.
-    If it can be merged, also its number and head, how it is merged, and whether a check failed."""
+    If it can be merged, also its number and head, how it is merged, and whether a check failed. `conflict` is there if it
+    has conflicts that its session can be asked to solve."""
     def no(text, tone="amber", **more):
         return {"can": False, "text": text, "tone": tone, **more}
     result = history.last_results().get(task)
@@ -61,9 +62,11 @@ def about(config, task):
         if busy == task or result["pr"] in links:
             return no(f"The task {busy} is working on this PR now. Wait until it has ended.")
     last = history.last_results()
-    for other in history.sent():
+    for other, sent in history.sent().items():
         if (last.get(other, {}).get("pr") or "").lower() == result["pr"].lower():
-            return no(f"What you want changed was sent to the session of {other}, and goes into this PR. Wait until that is done, or take it back first.")
+            what = f"The session of {other} was asked to solve the conflicts of this PR" if sent.get("conflict") else \
+                f"What you want changed was sent to the session of {other}, and goes into this PR"
+            return no(f"{what}. Wait until that is done, or take it back first.")
     repo = Path(config["root"]) / result["repo"]
     home = ask(repo, "repo", "view", "--json", "nameWithOwner,viewerDefaultMergeMethod")
     for wait in (1, 1, 2, 0):
@@ -78,14 +81,22 @@ def about(config, task):
     if pr["state"] != "OPEN":
         github.pr_view(repo, result["pr"])  # for the queue, which shows it as it was last seen
         return no(f"It is {pr['state'].lower()} already.", "soft")
+    solvable = {} if pr.get("isCrossRepository") else {"conflict": True}  # nothing is pushed to a fork
+    conflicts = pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "DIRTY"
+    stacked = bool(result.get("base")) and result["base"]["pr"] != result["pr"]
     if pr["baseRefName"] != "main":  # of a stacked one, the page already says which to merge first
+        told = stacked and (stacking.latest(result) or {}).get("how") == "conflict"  # and whether it conflicts with that
+        if stacked and (conflicts or told) and clash(repo, result):
+            return no("" if told else "It conflicts with the PR it is built on.", **solvable)
         return no("" if result.get("base") else f"It goes into {pr['baseRefName']}, not into main.", "soft")
+    if conflicts:  # also of a draft
+        if stacked and clash(repo, result) is False:
+            return no("GitHub sees a conflict with main, but autopilot can merge this by itself. It does so within minutes, unless it is off.", again=True)
+        return no("It conflicts with main." + (" It comes from a fork, so solve that there." if not solvable else ""), **solvable)
     how, text = checks(pr["statusCheckRollup"])
     state = pr["mergeStateStatus"]
     if pr["isDraft"] or state == "DRAFT":
         return no("It is still a draft. Mark it as ready on GitHub first.")
-    if pr["mergeable"] == "CONFLICTING" or state == "DIRTY":
-        return no("It conflicts with main. Queue a task that links this PR to solve it.")
     if "UNKNOWN" in (pr["mergeable"], state):
         return no("GitHub is still working out whether it can be merged.", again=True)
     if state == "BEHIND":
@@ -98,6 +109,15 @@ def about(config, task):
         text += " Its tasks become one commit on main, so you can\u2019t take one of them back on its own after that."
     return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed",
             "number": pr["number"], "head": pr["headRefOid"], "how": home["viewerDefaultMergeMethod"].lower(), "repo": home["nameWithOwner"]}
+
+
+def clash(repo, result):
+    """Whether git finds a conflict in this stacked PR, or None if that can't be told. GitHub alone doesn't know: once the PR
+    below was squashed, it sees every change of that one twice."""
+    try:
+        return stacking.sides(repo, result).clash
+    except RuntimeError:
+        return None
 
 
 def merge(config, task, head, failed):

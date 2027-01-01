@@ -46,8 +46,8 @@ def stacked(repo, result):
     if pr["into"] != target and pr["into"] in stacking.chain(result["base"]):
         text = f"Don't merge it yet: it still goes into the branch of a PR that is merged already. Autopilot points it at {'main' if target == 'main' else title} within minutes, unless it is off."
     how = said and said["how"]
-    if how == "conflict":
-        text += " It conflicts with what changed there since. Queue a task that links this PR to solve it."
+    if how == "conflict":  # on a finished one, "Solve conflicts" is beside it
+        text += " It conflicts with what changed there since." + " Queue a task that links this PR to solve it." * (result["status"] != "done")
     elif how == "failed":
         text += f" Autopilot could not update it: {said['onto']}."
     elif how == "updated" and when(said) >= when(result):  # a follow-up reports on what it found
@@ -106,8 +106,8 @@ def cards(config, queued):
                 needs.append(card | {"kind": "To read", "text": report["built"]})
                 continue
             needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
-            if told.get("cards"):
-                needs[-1] |= can_go_on(root / r["repo"], r)
+            if ended and (told["cards"] or r.get("pr")):
+                needs[-1] |= {"session": r["session"], **can_go_on(root / r["repo"], r)}
     # Merged or put away on this page: it may have finished long before.
     later = {e["task"]: ms(when(e)) for e in store.events() if e["type"] in ("merge", "leave")}
     recent = sorted(reversed(recent), key=lambda r: -max(r["at"], later.get(r["id"], 0)))  # of two in the same second, the later one first
@@ -115,15 +115,15 @@ def cards(config, queued):
     needs.sort(key=lambda n: kinds.index(n["kind"]))
     recent = recent[:RECENT]
     for t in [*needs, *recent, *sent.values()]:
-        if t.get("cards"):  # whether its session can be asked, and what reading it again costs
-            t |= {"forgotten": not follow_up.remembered(t["cards"]), "reading": follow_up.reading(t["cards"])}
+        if session := t.get("cards") or t.get("session"):  # whether it can be asked, and what reading it again costs
+            t |= {"forgotten": not follow_up.remembered(session), "reading": follow_up.reading(session)}
     return needs, recent, became, sent
 
 
 def about_sent(follows):
     """What the page says of changes that were sent: what they are, and how the last run ended."""
     last = follows["last"] or {}
-    return {"n": len(follows["changes"]), "changes": {str(c["decision"]): c["want"] for c in follows["changes"]}, "failed": follows["over"] == "failed",
+    return {"n": len(follows["changes"]), "changes": {str(c["decision"]): c["want"] for c in follows["changes"]}, "conflict": bool(follows.get("conflict")), "failed": follows["over"] == "failed",
             "error": say.upper(last.get("error") or ""), "at": ms(when(last)) if last else None}
 
 
@@ -132,7 +132,7 @@ def hindered(kind, text):
 
 
 def can_go_on(repo, result):
-    """Whether the changes can go to the session of this open result: why not, or None."""
+    """Whether changes, or its conflicts, can go to the session of this open result: why not, or None."""
     try:
         why = follow_up.hindrance(repo, result)
     except OSError:  # its repo is gone

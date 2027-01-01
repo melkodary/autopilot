@@ -81,6 +81,16 @@ if "--resume" in a:
     if mode == "wait":
         open(home + "/working", "w").close()
         time.sleep(60)
+    if mode == "done" and os.path.exists(home + "/solve"):  # solves the conflicts as it was told to: {path: what both sides come to}
+        def git(*args):
+            return subprocess.run(["git", "-C", ".claude/worktrees/" + name, *args], check=True, capture_output=True, text=True).stdout
+        subprocess.run(said.split("```")[1], shell=True, cwd=".claude/worktrees/" + name, capture_output=True)
+        open(home + "/marked", "w").write(git("diff", "--name-only", "--diff-filter=U") + git("diff"))
+        for path, text in json.load(open(home + "/solve")).items():
+            open(f".claude/worktrees/{name}/{path}", "w").write(text)
+        git("add", ".")
+        git("commit", "-q", "--no-edit")
+        git("push", "-q", "origin", "HEAD:" + branch)
     if mode == "done":
         print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {
             "status": mode, "branch": branch, "pr": os.environ.get("PR", ""), "built": "x", "split": "Alone: small", "changes": [], "checks": [], "decisions": [], "noticed": [],

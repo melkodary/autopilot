@@ -57,7 +57,7 @@ const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switc
 function state() {
   const [r] = running(queue), {on, auto, kind, text = ''} = program || {}, next = upNext()
   const task = t => link(`now-${t.id}`, taskAt(t.id), {}, t.name)
-  if (r) return [r.pausing ? 'Pausing ' : r.changes ? `Making ${several(r.changes, 'change')} to ` : 'Working on ', r.changes && !r.pausing ? link(`now-${r.id}`, taskAt(r.id), {}, r.of) : task(r), r.pausing ? ' at its next step' : `, for ${since(r.from)}`, !on || auto ? '' : '. Nothing starts after it']
+  if (r) return [r.pausing ? 'Pausing ' : r.conflict ? 'Solving the conflicts of ' : r.changes ? `Making ${several(r.changes, 'change')} to ` : 'Working on ', r.changes && !r.pausing ? link(`now-${r.id}`, taskAt(r.id), {}, r.of) : task(r), r.pausing ? ' at its next step' : `, for ${since(r.from)}`, !on || auto ? '' : '. Nothing starts after it']
   if (!program) return ''
   if (kind === 'running') return !queue ? 'Working on a task' : 'Starting a task'
   if (!on) return 'Not set up to start tasks by itself. For that, run \u201cpython3 autopilot.py on\u201d'

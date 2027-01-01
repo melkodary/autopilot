@@ -10,6 +10,7 @@ import decisions
 import follow_up
 import history
 import shell
+import stacking
 import store
 
 CUT_OFF = "You were stopped in the middle of a step, and can go on now. Look at what is there, then finish your task and report."
@@ -78,6 +79,7 @@ class New:
     resumes = False  # whether Claude goes on in a session that is there
     starts_over = True  # whether the task begins again if its session is lost
     round = None  # which follow-up it is
+    conflict = False  # whether that is to solve the conflicts of its PR
     since = 0  # from when its brake counts what the session uses: 0 is all of it
 
     def __init__(self, repo, task):
@@ -129,14 +131,15 @@ class GoesOn(New):
 
 
 class FollowUp(New):
-    """The changes the owner sent to a finished task, in the session that did it. It may have been paused too."""
+    """The changes the owner sent to a finished task, or the conflicts of its PR, in the session that did it. It may have been
+    paused too."""
     resumes = True
     starts_over = False  # only its session can make the changes
 
     def __init__(self, repo, task):
         self.sent = task["round"]
         super().__init__(repo, task)
-        self.round = self.sent["round"]
+        self.round, self.conflict = self.sent["round"], bool(self.sent.get("conflict"))
         # Its brake must not count what the session used just before the follow-up.
         self.since = datetime.fromisoformat(self.sent["began"]).timestamp() if self.sent["began"] else time.time()
 
@@ -150,12 +153,24 @@ class FollowUp(New):
             super().begin(claim)
 
     def get_ready(self):
-        why = follow_up.bring_back(self.repo, self.task["id"], self.session, self.sent["branch"])
-        return Lost(why) if why else None
+        if why := follow_up.bring_back(self.repo, self.task["id"], self.session, self.sent["branch"]):
+            return Lost(why)
+        if self.conflict and not self.at_a_step():
+            try:  # only now: the other side may have changed since the owner pressed the button
+                self.sides = stacking.sides(self.repo, {"pr": self.sent["pr"], "base": self.task["base"]})
+            except RuntimeError as err:
+                return str(err)
+        return None
+
+    def at_a_step(self):
+        """Whether it goes on with the step it paused at, and needs no word."""
+        return bool(self.held) and not self.held.get("cut")
 
     def message(self):
-        if self.held and not self.held.get("cut"):
-            return ""  # it goes on with the step it paused at
+        if self.at_a_step():
+            return ""
+        if self.conflict:
+            return follow_up.solve(self.sent, self.sent["pr"], self.sides, self.sent["began"])
         return follow_up.message(self.sent, self.sent["pr"], self.sent["began"])
 
     def lands(self, branch, pr):

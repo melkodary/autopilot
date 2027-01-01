@@ -143,11 +143,24 @@ def about_question(command):
 
 
 def send(sent):
-    """Sends the changes to the task's session, and starts them if the owner wants them made `now`."""
+    """Sends the changes to the task's session."""
+    return follow_up(sent, decisions.send, asked=sent["asked"])
+
+
+def solve(sent):
+    """Asks the task's session to solve the conflicts of its PR, if it still has any."""
+    pr = merging.about(store.load_config(), sent["task"])
+    if not pr.get("conflict"):
+        return f"Nothing was sent. {pr['text'] or 'This PR has no conflict any more.'}"
+    return follow_up(sent, decisions.send_conflicts, words=sent.get("words", ""))
+
+
+def follow_up(sent, how, **what):
+    """Sends the task's session something to do, and starts that if the owner wants it done `now`."""
     task = sent["task"]
     if sent["now"] and (now := history.running(store.load_config())):
         return still_running(now[0])
-    if problem := change(decisions.send, task=task, session=sent["session"], asked=sent["asked"]):
+    if problem := change(how, task=task, session=sent["session"], **what):
         return problem
     asking.wait_until_over(sent["session"])  # sending stopped its questions
     if not sent["now"] or not (problem := run_now(task)):
@@ -214,4 +227,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/leave": lambda sent: leave(sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/leave": lambda sent: leave(sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

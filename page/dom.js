@@ -31,6 +31,7 @@ const ICONS = {
   changes: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9zM19 16.5v4M17 18.5h4"/>',
   checks: '<path d="M4 6.5l1.5 1.5L8.5 5M4 16.5L5.5 18l3-3M12.5 7H20M12.5 17H20"/>',
   decisions: '<path d="M12 21v-7M12 14L5.5 7.5M12 14l6.5-6.5M5 12V7h5M14 7h5v5"/>',
+  conflicts: '<path d="M6 3v4.5l12 9V21M18 3v4.5l-12 9V21"/>',
   left: '<circle cx="12" cy="7.5" r="4"/><path d="M4.5 21c0-4 3.3-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/>',
   noticed: '<path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.3v.01"/>',
   question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.9M12 16.7v.01"/>',
