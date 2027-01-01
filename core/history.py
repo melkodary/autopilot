@@ -95,6 +95,11 @@ def follow_ups():
     return found
 
 
+def over(result):
+    """Whether its task, or the follow-up it is of, is over with this result, which is in the ledger already."""
+    return bool(follow_ups()[result["task"]]["over"]) if result.get("round") else result["status"] == "done"
+
+
 def sent():
     """The follow-ups that wait, run or are paused."""
     return {task: f for task, f in follow_ups().items() if not f["over"]}

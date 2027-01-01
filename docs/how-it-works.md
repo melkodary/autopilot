@@ -174,7 +174,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next)
 - **PRs**: `stacking.py`, `merging.py`
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back), `follow_up.py` (going on in the same session)
-- **A run**: `worker.py`, `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
+- **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
 In `page/`, `ui.py` serves the page, `data.py` works out what it shows, `actions.py` is what its buttons do, and

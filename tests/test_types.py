@@ -12,7 +12,7 @@ TYPES = ("research", "spec", "build", "review", "custom")
 
 class Types(Base):
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, store, taskfile; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, history, store, taskfile; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def queue(self):
