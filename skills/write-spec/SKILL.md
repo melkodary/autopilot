@@ -60,7 +60,8 @@ this form:
 The form:
 
 - **The heading is `## The agents`**, with this one table under it and these five columns. Each agent has a row, and every cell is filled.
-- **Phase** is a number, a colon and a short name, or `All of it`: for the review, and for everything if there are no phases.
+- **Phase** is a number, a colon and a short name, the same in each row of that phase. Or it is `All of it`: for the review, for a
+  lead that only leads, and for everything if there are no phases.
 - **Work** begins with `Lead and build`, `Lead`, `Build` or `Review`. What it covers comes after a colon, such as its files.
 - **Model and Effort** hold one name each, as above, and only those that are on offer. The reasons go in Why.
 
