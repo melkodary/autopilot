@@ -18,8 +18,21 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # `test` is a required check, so a docs-only change skips the steps, not the job.
+      - id: changes
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          if files=$(git diff --name-only --no-renames "$BASE" HEAD) && ! grep -qvE '^(docs/|[^/]+\.md$|LICENSE$)' <<<"$files"; then
+            echo docs_only=true >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v7
+        if: steps.changes.outputs.docs_only != 'true'
         with:
           python-version: "3.14"
       - run: pipx run ruff==0.17.8 check --output-format=github
+        if: steps.changes.outputs.docs_only != 'true'
       - run: python3 tests/test_autopilot.py
+        if: steps.changes.outputs.docs_only != 'true'
