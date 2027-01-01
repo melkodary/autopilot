@@ -86,6 +86,10 @@ class Page(BaseHTTPRequestHandler):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # the page asks for many things at once, and with the usual 5 a busy Mac refuses some
+
+
 def restart_on_change(changes):
     """Starts this program again, in the same terminal, once its files have changed and settled."""
     while not changes.ready():
@@ -96,7 +100,7 @@ def restart_on_change(changes):
 
 def serve(port):
     changes = restart.Changes()
-    server = ThreadingHTTPServer(("127.0.0.1", port), Page)
+    server = Server(("127.0.0.1", port), Page)
     print(f"Autopilot is at http://localhost:{port}", flush=True)
     threading.Thread(target=restart_on_change, args=(changes,), daemon=True).start()
     server.serve_forever()

@@ -1,6 +1,6 @@
 // Draws the page: the top, the main part with what is open, and the side with everything else.
 import {aimed, here, taskAt, up, where} from './address.js'
-import {checking, countdown, look, old, program, queue, trouble, upNext, usage} from './data.js'
+import {checking, countdown, look, program, queue, trouble, upNext, usage} from './data.js'
 import {cardScreen, changesScreen} from './decisions.js'
 import {$, el, icon, link, post, put, say, several, since, wrong} from './dom.js'
 import {formScreen} from './form.js'
@@ -59,7 +59,7 @@ function state() {
   const task = t => link(`now-${t.id}`, taskAt(t.id), {}, t.name)
   if (r) return [r.pausing ? 'Pausing ' : r.changes ? `Making ${several(r.changes, 'change')} to ` : 'Working on ', r.changes && !r.pausing ? link(`now-${r.id}`, taskAt(r.id), {}, r.of) : task(r), r.pausing ? ' at its next step' : `, for ${since(r.from)}`, !on || auto ? '' : '. Nothing starts after it']
   if (!program) return ''
-  if (kind === 'running') return old || !queue ? 'Working on a task' : 'Starting a task'
+  if (kind === 'running') return !queue ? 'Working on a task' : 'Starting a task'
   if (!on) return 'Not set up to start tasks by itself. For that, run \u201cpython3 autopilot.py on\u201d'
   if (kind === 'stopped') return `${text.replace('Stopped itself:', 'It switched itself off, because')}. Nothing starts by itself`
   if (!auto) return 'Nothing starts by itself'
@@ -69,7 +69,8 @@ function state() {
 
 function drawTop() {
   put($('switch'), toggle())
-  put($('now'), el('span', {}, state()), checking() ? el('span', {className: 'checking'}, 'Checking GitHub\u2026') : null)
+  const unread = queue?.needs.filter(n => n.unread).length
+  put($('now'), el('span', {}, state()), !checking() && unread ? el('span', {className: 'checking amber'}, `GitHub can\u2019t be read for ${several(unread, 'task')}`) : checking() ? el('span', {className: 'checking'}, 'Checking GitHub\u2026') : null)
 }
 
 const letting = new Set()  // the sessions that are being let go on
