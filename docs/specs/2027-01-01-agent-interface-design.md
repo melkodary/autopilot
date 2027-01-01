@@ -103,6 +103,7 @@ Do it in this order, with a commit for each, so that the review can look at the 
 | `knows(model)`, `MODELS`, `EFFORTS`, `PROGRAM` | what can be chosen, and the command that has to be on the `PATH` | `taskfile.py`, `always.on` |
 
 - `of(name="claude")` gives the agent, and imports its module only then.
+- `core/costs.py` has a class `Agent` of its own, which is a subagent. Rename that one to `Subagent`.
 
 **`core/claude.py`** has `class Claude(Agent)`, which takes over the code named above, with its comments. `TRANSCRIPTS` moves from `owner.py` to
 `transcript.py`, which stays the one place that knows where the files are. `transcript.py` and `claude.py` import neither `brake`, `worker`, `usage`, `owner`
@@ -143,8 +144,8 @@ in `decisions.py`, `asking.py`, `page/cards.py` and `page/nights.py`. They go on
 - `tick(START, "follow_plan", True, …)` in `core/settings.py`. `usage.followed(config)` reads it, and is asked before each reading: in `always.Watch`
   (`decide`, `after_a_limit`), `pausing.Pause.check`, `asking.full`, `asking.in_words`, `worker.work` and `usage.usage`.
 - No reading because it is off isn't a failed one: nothing is logged, and `unread` stays 0.
-- `usage.usage()` gives `{"live": false, "limits": [], "saved": null, "plan": false}`, and `"plan": true` otherwise. `page/room.js` shows the sentence only if `plan` is `false`:
-  `page/data.js` makes up an answer without it when the request fails. What the screen says of the amber and red marks then goes, also in `may()`.
+- `usage.usage()` gives `{"live": false, "limits": [], "saved": null, "plan": false}`, and `"plan": true` otherwise. `page/src/screens/room/Room.tsx` shows the sentence only if `plan` is `false`:
+  `useUsage` in `page/src/api/queries.ts` makes up an answer without it when the request is refused. What the screen says of the amber and red marks then goes, also in `may()`.
 - `save_settings` in `page/actions.py` forgets the kept `/usage` also when this setting changes. Today it does so only for `limits.stop_at_…`.
 
 ### 3. The brake that can't see
@@ -235,5 +236,5 @@ The form of `job`, where the tests go, and how `claude.py` is ordered. Also name
 
 ## Needs
 
-Nothing new. [The brake on the page](https://github.com/melkodary/autopilot/blob/a02faa380ef4d6ecbfa1dc10fdf4dfa4f2c9c2e2/docs/specs/2027-01-01-brake-design.md), which is built, and the draft on [statistics](2027-01-01-statistics-design.md) read the same files and prices.
+Nothing new. [The brake on the page](https://github.com/melkodary/autopilot/blob/a02faa380ef4d6ecbfa1dc10fdf4dfa4f2c9c2e2/docs/specs/2027-01-01-brake-design.md), which is built, and the dropped spec for [statistics](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-statistics-design.md) read the same files and prices.
 None has to come first, but whichever is built later has to follow the other.
