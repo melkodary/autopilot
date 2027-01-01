@@ -1,6 +1,7 @@
 """What the page shows of finished and stuck tasks: what needs the owner, what was done lately, and the changes that were sent."""
 from pathlib import Path
 
+import abilities
 import auto_merge
 import decisions
 import follow_up
@@ -155,13 +156,8 @@ def hindered(kind, text):
 
 def can_go_on(repo, result):
     """Whether changes, or its conflicts, can go to the session of this open result: why not, or None."""
-    try:
-        why = follow_up.hindrance(repo, result)
-    except OSError:  # its repo is gone
-        why = None
-    if not why and not (store.FINISHED / f"{result['task']}.toml").exists():
-        why = "file", "its task file isn't with the finished ones any more"
-    return {"hindered": hindered(*why) if why else None}
+    can = abilities.going_on(repo, result)
+    return {"hindered": hindered(can.kind, can.why) if can.can == abilities.LOST else None}
 
 
 def need(kind, r, report, repo):

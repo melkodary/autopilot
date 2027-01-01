@@ -10,6 +10,7 @@
   python3 tests/shots.py --file docs/specs/mockups/x.html a file instead of the page, such as a mockup
   python3 tests/shots.py --merged /queue                  on other tasks: research and specs that were merged, and one to review
   python3 tests/shots.py --stacked /queue                 on three PRs that are built on each other, and one on its own
+  python3 tests/shots.py --adopted /sessions /queue       with sessions of the owner's that they adopted: two open, one closed and one over
   python3 tests/shots.py --brake stopped / /brake         with sessions that used something: none close to the brake (quiet), one close, one
                                                           stopped, one over it with the hook off, or while autopilot isn't running
   python3 tests/shots.py --stay                           no screenshots: only serve the page, to click around in it
@@ -159,7 +160,11 @@ class Demo(Base):
             session(5, two, 49, name="blog-3f", status="napping"), {"sessionId": claims["two-search"], "cwd": two, "startedAt": now - 15e5, "name": "autopilot: two-search", "status": "busy"},
             {"sessionId": claims["one-dark"], "cwd": one, "startedAt": now - 12e5, "name": "autopilot: one-dark", "state": "done"},
             *(session(n, str(self.dir), n, name=f"Elsewhere {n}", status="busy") for n in (6, 7, 8, 9))]))
-        code = f"import sys; sys.path[:0] = {PATHS}; import json, sessions, store; sessions.look(); store.write_whole(sessions.KEPT, json.dumps(sessions.kept() | {{'at': {time.time() + 3600}}}))"
+        self.list_sessions()
+
+    def list_sessions(self, **changed):
+        code = (f"import sys; sys.path[:0] = {PATHS}; import json, sessions, store; sessions.look(); "
+                f"store.write_whole(sessions.KEPT, json.dumps(sessions.kept() | {{'at': {time.time() + 3600}}} | {changed!r}))")
         subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
 
     def remember(self):
@@ -298,6 +303,52 @@ def develop(url):
 
 def decided(*all):
     return [{"what": what, "why": why, "other_way": other, "size": "small", "if_you_disagree": "The menu."} for what, why, other in all]
+
+
+class Adopted(Demo):
+    """With sessions of the owner's that they adopted: one with a PR, one with three, a closed one without any, and one that is over."""
+    EXPORT, ROUNDING, MAPS, PRINT = (f"{n}c3a75c8-d9cd-43fe-a95a-57d2037a2510" for n in "12ab")
+
+    def open_sessions(self):
+        super().open_sessions()
+        file, prs, now = self.home / "agents.json", json.loads((self.home / "prs.json").read_text()), time.time()
+        for number, branch, state in ((41, "orders-csv", "OPEN"), (36, "round-prices", "MERGED"), (37, "round-totals", "OPEN"), (38, "round-tax", "OPEN"), (29, "print-styles", "MERGED")):
+            self.git("one", "worktree", "add", "-q", "-b", branch, f".claude/worktrees/{branch}", "main")
+            (self.root / f"one/.claude/worktrees/{branch}/docs/{branch}.md").write_text("x\n")
+            self.git(f"one/.claude/worktrees/{branch}", "add", "docs")
+            self.git(f"one/.claude/worktrees/{branch}", "commit", "-qm", branch)
+            self.git("one", "push", "-q", "origin", branch)
+            prs[self.pr(number)] = [branch, state, "main"]
+        self.prs(prs)
+        for session, made, used in ((self.EXPORT, [41], [(9.2, ""), (3, "1"), (2, "2")]), (self.ROUNDING, [36, 37, 38], [(31.4, "")]), (self.MAPS, [], [(1.1, ""), (.4, "1")]), (self.PRINT, [29], [(6.3, "")])):
+            self.did(session, made, used)
+        trees, listed = self.root / "one/.claude/worktrees", json.loads(file.read_text())
+        listed[0]["cwd"], listed[1]["cwd"] = str(trees / "orders-csv"), str(trees / "round-tax")
+        listed += [{"sessionId": "cc3a75c8-d9cd-43fe-a95a-57d2037a2510", "cwd": str(next(trees.glob("autopilot-*"))), "startedAt": now * 1000 - 9e5, "name": "Try the dark mode", "status": "idle"}]
+        gone = [{"sessionId": s, "cwd": str(self.root / "one"), "startedAt": now * 1000 - 2e7, "name": name, "status": "idle"} for s, name in ((self.MAPS, "Try a map of the shops"), (self.PRINT, "Tidy the print styles"))]
+        file.write_text(json.dumps(listed + gone))
+        self.list_sessions()
+        self.inside(f"[adopted.adopt(s) for s in {[self.PRINT, self.MAPS, self.ROUNDING, self.EXPORT]}]")
+        file.write_text(json.dumps(listed))
+        self.list_sessions(missing={self.PRINT: now - 25 * 3600, self.MAPS: now - 3600})
+        self.inside("adopted.look(); [adopted.check(store.load_config(), t) for t in history.adopted()]")
+
+    def inside(self, code):
+        subprocess.run([sys.executable, "-c", f"import sys; sys.path[:0] = {PATHS}; import adopted, history, store; {code}"], env=self.env, check=True)
+
+    def pr(self, number):
+        return f"https://github.com/o/one/pull/{number}"
+
+    def did(self, session, made, used):
+        """What Claude Code keeps of it: what its requests and its subagents' cost, and the PRs it made. Fable 5.2 costs $40 per million tokens written."""
+        folder = self.dir / "transcripts/a-project"
+        for dollars, agent in used:
+            file = folder / (f"{session}/subagents/agent-{agent}.jsonl" if agent else f"{session}.jsonl")
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(json.dumps({"type": "assistant", "timestamp": "2026-01-01T00:00:00Z", "gitBranch": "main", "message": {
+                "id": os.urandom(4).hex(), "model": "claude-fable-5-2", "content": [], "usage": {"output_tokens": round(dollars * 25000)}}}) + "\n")
+        with (folder / f"{session}.jsonl").open("a") as f:
+            f.writelines(json.dumps({"type": "pr-link", "prNumber": n, "prUrl": self.pr(n), "sessionId": session}) + "\n" for n in made)
 
 
 class Merged(Demo):
@@ -504,6 +555,7 @@ def main():
     p.add_argument("--to", type=Path, help="the folder for the screenshots. Left out, a new temporary one")
     p.add_argument("--merged", action="store_true", help="on a queue with merged research and specs")
     p.add_argument("--stacked", action="store_true", help="on a queue with PRs that are built on each other")
+    p.add_argument("--adopted", action="store_true", help="with sessions of the owner's that they adopted")
     p.add_argument("--brake", choices=BRAKES, help="how close sessions are to the brake")
     p.add_argument("--stay", action="store_true", help="only serve the page, until this is stopped")
     p.add_argument("--dev", action="store_true", help="only serve the page with Vite's own server, until this is stopped")
@@ -512,7 +564,7 @@ def main():
     program = find_browser()
     if not program and not (a.stay or a.dev):
         sys.exit("No browser found. Set AUTOPILOT_BROWSER to the program of Chrome or one like it.")
-    demo, bad = (Merged if a.merged else Stacked if a.stacked else Demo)(), False
+    demo, bad = (Merged if a.merged else Stacked if a.stacked else Adopted if a.adopted else Demo)(), False
     demo.brake = a.brake
     try:
         if a.file:

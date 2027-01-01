@@ -3,6 +3,7 @@ import threading
 import time
 from pathlib import Path
 
+import adopted
 import always
 import asking
 import decisions
@@ -45,6 +46,10 @@ def check(id):
     """Asks GitHub about this task: its PR, those it builds on and those it waits for. What it says is kept, and the queue
     goes by that. Returns whether all of it could be read."""
     config, results = store.load_config(), history.last_results()
+    if id in history.adopted():
+        read = adopted.check(config, id)
+        answers["/queue"].forget()
+        return {"read": read}
     root, queued = Path(config["root"]), {t["id"]: t for t in taskfile.load_tasks(config) if not t["problem"]}
     # A task that is in a group, or was done in one, is opened on its group's screen.
     together.go_on(config, id)
@@ -94,15 +99,18 @@ def open_sessions():
     """What `watch` last kept of the open sessions, in the order they are shown. Which of them are autopilot's is worked out now, so that a
     task that just started isn't taken for the owner's."""
     kept, started, order = sessions.kept(), sessions.autopilots(), ("Waits for you", "Working")
+    own = {a["session"]: task for task, a in history.adopted().items()}
 
     def shown(s):
         its, called_it = started.get(s["id"]), s["name"]
         if its and (not called_it or called_it.startswith(sessions.OWN)):
             called_it = f"{'A question about ' if its.get('asked') else ''}{title(its)}"
-        return {k: s[k] for k in ("id", "state", "since", "repo")} | {"name": called_it, "folder": Path(s["cwd"]).name, "task": its and its["task"]}
+        return {k: s[k] for k in ("id", "state", "since", "repo")} | {"name": called_it, "folder": Path(s["cwd"]).name, "task": its and its["task"],
+                                                                  "adopted": own.get(s["id"]), "in_task": adopted.in_tasks_folder(s["cwd"])}
     found = sorted(kept.get("sessions", []), key=lambda s: (order.index(s["state"]) if s["state"] in order else len(order), -(s["since"] or 0)))
     return {"at": int(kept["at"] * 1000) if "at" in kept else None, "sessions": [shown(s) for s in found], "others": kept.get("others", 0),
-            "unread": kept.get("unread", 0), "failed": kept.get("failed"), "watching": store.watching()}
+            "unread": kept.get("unread", 0), "failed": kept.get("failed"), "watching": store.watching(), "adopts": bool(kept.get("adopts")),
+            "closed": [] if kept.get("unread") else [s for s in kept.get("missing") or {} if s in own]}
 
 
 class Cached:

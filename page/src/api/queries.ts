@@ -143,6 +143,12 @@ export const useSessions = () => { useClock(); return useQuery({queryKey: ['sess
 /** After 2 minutes nobody knows what the sessions do. One look that failed doesn't count yet. */
 export const sessionsOld = (sessions: Sessions | null) => !sessions?.at || Date.now() - sessions.at > 12e4
 
+/** What this adopted session does now, or that it is closed. Nothing if that isn't known. */
+export function useStateOf(session: string) {
+  const all = useSessions()
+  return !all || sessionsOld(all) ? '' : all.sessions.find(s => s.id === session)?.state ?? (all.closed?.includes(session) ? 'Closed' : '')
+}
+
 /** How close each session is to the brake, or nothing while that can't be read. `lines` asks for the points of the graph too. */
 export function useBrakeReading(lines = false) {
   const plain = useQuery({queryKey: ['brake', 'now'], queryFn: ({signal}) => read<Brake>('/brake', signal), refetchInterval: 15 * SECOND, staleTime: 15 * SECOND, retry: lostFor(5), enabled: !lines})
@@ -183,8 +189,8 @@ export function marked(session: string, now: Marks[string]) {
 export type Looked = Pr & {seen?: string, seenIn: Record<string, string>}
 const CANT: Pr = {can: false, again: true, tone: 'amber', text: 'The PR can’t be read now.'}
 
-async function readPr(id: string, before: Looked | undefined, signal: AbortSignal): Promise<Looked> {
-  const said = await read<Pr | null>(query('/pr', {task: id}), signal).catch(() => null)
+async function readPr(asked: Record<string, string>, before: Looked | undefined, signal: AbortSignal): Promise<Looked> {
+  const said = await read<Pr | null>(query('/pr', asked), signal).catch(() => null)
   signal.throwIfAborted()
   if (said?.stack?.finished) {  // a merge that went on without this page
     say(said.stack.finished)
@@ -198,11 +204,15 @@ async function readPr(id: string, before: Looked | undefined, signal: AbortSigna
   return {...pr, seen, seenIn}
 }
 const prKey = (id: string) => ['pr', id]
-/** Nothing while it is read for the first time. It is read for as long as it is on the screen, and not while `merging`. */
-export const usePr = (id: string, merging = false) => useQuery({
+const usePrOf = (id: string, asked: Record<string, string>, merging: boolean) => useQuery({
   queryKey: [...prKey(id), useLocation().pathname], enabled: !merging, retry: false, gcTime: 0,
-  queryFn: ({signal, queryKey}) => readPr(id, client.getQueryData<Looked>(queryKey), signal)
+  queryFn: ({signal, queryKey}) => readPr(asked, client.getQueryData<Looked>(queryKey), signal)
 }).data ?? null
+/** Nothing while it is read for the first time. It is read for as long as it is on the screen, and not while `merging`. */
+export const usePr = (id: string, merging = false) => usePrOf(id, {task: id}, merging)
+/** An adopted session can have several PRs, so what is known of each goes by this. */
+export const ownPrId = (task: string, number: number) => `${task}/${number}`
+export const useOwnPr = (task: string, number: number, merging: boolean) => usePrOf(ownPrId(task, number), {task, number: String(number)}, merging)
 export const prNow = (id: string) => client.getQueryData<Looked>([...prKey(id), location.pathname]) ?? null
 export const showPr = (id: string, change: (pr: Looked) => Looked) => client.setQueriesData<Looked>({queryKey: prKey(id)}, pr => pr && change(pr))
 /** It is looked at anew. */

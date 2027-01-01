@@ -390,7 +390,7 @@ def run_task(config, run, task, read, start, own):
     if kind.auto_merge:
         same["auto_merge"] = True
     broke, begun = None, time.monotonic()
-    kind.begin({"type": "claim", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
+    kind.begin({"type": "claim", "origin": "worker", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
     start.close()  # the next one can be chosen now
     keep_awake()
     try:

@@ -5,6 +5,8 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+import abilities
+import adopted
 import auto_merge
 import github
 import groups
@@ -92,7 +94,20 @@ def read_queue():
             "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
             "recent": recent, "onward": offered, "became": became, "sent": sent, "fable_next": any(groups.uses_fable(t) for t in tonight),
             "tonight": [item(t, "" if not t.get("round") else "You sent this. It goes before new tasks" if t["round"].get("conflict") else "You sent these. They go before new tasks") for t in tonight],
-            "waiting": [item(t, why(t)) for t in waiting]}
+            "waiting": [item(t, why(t)) for t in waiting], "adopted": own_sessions(config)}
+
+
+def own_sessions(config):
+    """The owner's own sessions that are a task, the one that was adopted last at the front. What each does now is in the answer on sessions."""
+    claims = list(history.adopted().values())
+    look = claims and adopted.Look(config)
+
+    def shown(claim):
+        told, (branch, _, prs) = look.told(claim), look.of(claim)
+        return {"id": claim["task"], "name": name(claim["task"], claim["repo"]), "repo": claim["repo"], "session": claim["session"], "branch": branch, "cost": told.cost, "agents": told.agents,
+                "prs": [{k: p[k] for k in ("pr", "number", "state", "branch")} for p in prs],
+                "can": [{"what": what, "name": abilities.NAMES[what], "can": a.can, "why": a.why} for what, a in abilities.of(config, claim, prs, branch).items()]}
+    return [shown(c) for c in reversed(claims)]
 
 
 def about(config, t, specs):

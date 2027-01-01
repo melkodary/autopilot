@@ -2,13 +2,14 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+import abilities
 import auto_merge
 import decisions
 import follow_up
 import history
 import say
 import store
-from common import PARTS, basics, group_sections, led, ms, sections, title, when
+from common import PARTS, basics, group_sections, led, ms, name, sections, title, when
 from spent import spent
 import session
 
@@ -36,9 +37,9 @@ def nights():
     config, latest = store.load_config(), history.last_results()
     claims, ends = store.events("claim"), {e["run"]: e for e in store.events("end")}  # the old nightly runs left a closing note
     runs, saved, now = history.runs(), store.spent(), {c["session"] for c in history.running(config)}
-    switched = auto_merge.lines()
+    switched, theirs = auto_merge.lines(), own_sessions(config)
     out = []
-    for day_id in sorted({day(c["run"]) for c in claims} | set(ends), reverse=True)[:14]:
+    for day_id in sorted({day(c["run"]) for c in claims} | set(ends) | set(theirs), reverse=True)[:14]:
         tasks, last = [], {}  # a task that was paused and went on has a row for each part, and counts once
         for run in (run for run in runs if day(run.claim["run"]) == day_id):
             c, r, follows = run.claim, run.result, run.changes
@@ -94,8 +95,27 @@ def nights():
         ran = f"{say.upper(' and '.join(kinds))} ran. " if tasks else ""
         closing = end["why"] if end else ""
         out.append({"id": day_id, "label": day_label(day_id), "headline": say.upper(said),
-                    "summary": ran + closing, "tasks": tasks})
+                    "summary": ran + closing, "tasks": tasks, "adopted": theirs.get(day_id, [])})
     return out
+
+
+ENDS = {"merged": "Merged", "closed": "Closed without a merge", "gone": "Gone", "put away": "Put away"}
+
+
+def own_sessions(config):
+    """{day: the owner's own sessions that they had adopted and that were over on it}. One that was put away without a PR leaves no trace, and of one
+    that was adopted again on the same day only the last end counts."""
+    found = {}
+    for e in store.events("result", adopted=True):
+        if e.get("origin") == "adopted":
+            found.setdefault(f"{when(e).astimezone():%Y-%m-%d}", {})[e["session"]] = e
+
+    def shown(e):
+        can = abilities.of(config, e)["history"]
+        return {"task": e["task"], "name": name(e["task"], e["repo"]), "repo": e["repo"], "how": ENDS[e["why"]], "at": ms(when(e)), "cost": e.get("cost"), "agents": e.get("agents"),
+                "prs": e.get("prs") or [], "lost": can.why if can.can == abilities.LOST else ""}
+    days = {day_id: [shown(e) for e in ended.values() if e["why"] != "put away" or e.get("prs")] for day_id, ended in found.items()}
+    return {day_id: ended for day_id, ended in days.items() if ended}
 
 
 def told_of(follows, r):

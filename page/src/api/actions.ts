@@ -1,17 +1,17 @@
 // What the buttons do: each sends one change, says what came of it and reads the queue again.
-import {forgetPr, changed, load, inTurn, prNow, programNow, queueNow, running, settingsNow, showPr, showQueue, usageNow} from './queries'
+import {forgetPr, changed, load, inTurn, ownPrId, prNow, programNow, queueNow, running, settingsNow, showPr, showQueue, usageNow} from './queries'
 import {post} from './client'
-import type {Done, Merged, Need, Queue, Sent, Stack, StackPr, Step, Task} from './server'
+import type {Adopted, Done, Merged, Need, OpenSession, OwnPr, Queue, Sent, Stack, StackPr, Step, Task} from './server'
 import {asText, mine, notMade} from '../parts/decisions'
 import {approves, picked} from '../parts/steps'
 import {$, ask, decisionsAt, go, here, taskAt} from '../lib/place'
 import {say} from '../lib/say'
 import {listed, several} from '../lib/text'
-import {doing, drafts} from '../state'
+import {doing, drafts, unfold} from '../state'
 import {find, sentFirst} from '../tasks'
 
 const DONE: Record<string, string> = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it’s next.',
-  '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under “Recently done” now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/dont-merge': 'It will wait for you to merge it.'}
+  '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under “Recently done” now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/dont-merge': 'It will wait for you to merge it.', '/put-away': 'Put away. The session and its PRs stay as they are.'}
 
 const unfoldedHere = (id: string) => !!$(`front-${id}`)
 /** Whether its button is on the screen: on the task itself, in its unfolded row, or in the head of the stack that ends with it. */
@@ -32,7 +32,7 @@ export async function act(path: string, id: string, on?: boolean, said?: string)
     say(said || (path === '/pause' ? on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'
       : path === '/run' ? `It ${next ? 'runs' : 'is running'} now${next}.`
         : path === '/take-back' && (q?.sent[id] ?? q?.needs.find(n => n.task === id))?.sent?.conflict ? 'Taken back.' : DONE[path]))
-    const gone = path === '/remove' || path === '/ungroup' && !said, read = changed(gone ? id : undefined)
+    const gone = path === '/remove' || path === '/put-away' || path === '/ungroup' && !said, read = changed(gone ? id : undefined)
     if (said || ['/run', '/take-back', '/leave'].includes(path)) {  // until then its button would look as if it can be pressed again
       if (said || path === '/take-back') doing.put('busy', id, true)
       await read
@@ -157,6 +157,46 @@ export async function merge(t: Need & {id: string}) {
   void changed()
   asMerged([t.id])
   doing.put('merging', t.id)
+}
+
+// The owner's own sessions
+
+/** Makes a task of this session, and unfolds its row. */
+export async function adopt(s: OpenSession) {
+  const id = s.id!
+  if (doing.get('busy')[id]) return
+  doing.put('busy', id, true)
+  doing.put('refused', id)
+  const {problem, said: task} = await post('/adopt', {session: id})
+  if (problem) {
+    doing.put('busy', id)
+    return doing.put('refused', id, problem)
+  }
+  say('Adopted. It is in the queue too, and the session goes on as it was.')
+  const focused = document.activeElement?.id === `adopt-${id}`
+  unfold(task)
+  await changed()
+  doing.put('busy', id)
+  requestAnimationFrame(() => { if (focused && [document.body, $('title')].includes(document.activeElement as HTMLElement)) $(`row-${task}`)?.focus() })  // its button is gone
+}
+
+/** Merges one PR of an adopted session. `working` is whether that is at work now. */
+export async function mergeOwn(t: Adopted, {number, pr: link}: OwnPr, working: boolean) {
+  const id = ownPrId(t.id, number), pr = prNow(id)
+  if (!pr?.can || doing.get('merging')[id]) return
+  if (!ask(`${working ? 'Its session is still working.\n\n' : ''}Merge PR ${number} of “${t.name}” into main?\n\n${pr.text}\n\n${HOW[pr.how!]} Then main is pulled in your ${t.repo} checkout.`)) return
+  doing.put('merging', id, true)
+  doing.put('notMerged', id)
+  const {problem, said: left} = await post('/merge', {task: t.id, number, head: pr.head, failed: pr.failed, how: pr.how}), open = here() === taskAt(t.id) || unfoldedHere(t.id)
+  const text = problem || (left ? `Merged, but main was not pulled: ${left}` : 'Merged, and main is up to date in your checkout.')
+  if (open && problem) doing.put('notMerged', id, problem)
+  else if (open) doing.put('merged', id, [left ? 'amber' : 'green', text, t.name])
+  say(open ? '' : `${t.name}: ${text}`)
+  if (problem) forgetPr(id)
+  void changed()
+  // Shown as merged at once: reading the queue again takes seconds.
+  if (!problem) showQueue(q => ({...q, adopted: q.adopted.map(a => a.id === t.id ? {...a, prs: a.prs.map(p => p.pr === link ? {...p, state: 'merged'} : p)} : a)}))
+  doing.put('merging', id)
 }
 
 /** The open ones of this stack up to this task, if they can be merged now. */

@@ -1,0 +1,17 @@
+/* The owner's own sessions that are a task: their row, each of their PRs and what they can do. */
+.open-session .kind{width:96px;justify-content:center}
+.open-session .meta .last{width:92px}
+.open-session .whose{flex:none;width:112px;display:flex;justify-content:flex-end}
+.facts-line{display:flex;flex-wrap:wrap;gap:0 14px;font:12px/1.45 var(--mono);color:var(--soft)}
+.prs{border:1px solid var(--line);border-radius:10px}
+.prs .line{flex-wrap:wrap}
+.prs .kind{width:72px;justify-content:center}
+.prs .grow{flex-basis:220px}
+.can li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:10px;padding:4px 0}
+.can svg{margin-top:2px}
+.can .no{color:var(--soft)}
+.own-night .kind{width:auto;min-width:96px;justify-content:center}
+@media(max-width:700px){
+  .open-session .whose,.open-session .meta .last{width:auto}
+  .prs .act,.prs .key{margin-bottom:6px}
+}

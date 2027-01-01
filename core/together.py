@@ -239,11 +239,11 @@ def pushing(patience):
             lock.close()
 
 
-def merge(config, task, head, failed, how=None, against=None):
-    """Merges the PR of a task that isn't in a stack here. `against` is given if it merges by itself, as for merging.check().
-    Returns what done() does."""
+def merge(config, task, head, failed, how=None, against=None, given=None):
+    """Merges the PR of a task that isn't in a stack here. `against` is given if it merges by itself, as for merging.check(),
+    and `given` if it is of an adopted session, as for merging.about(). Returns what done() does."""
     with merging.one_at_a_time():
-        return alone(config, task, head, failed, how, pushing(PATIENCE), against)
+        return alone(config, task, head, failed, how, pushing(PATIENCE), against, given)
 
 
 def merge_stack(config, task, heads, failed, how):
@@ -279,12 +279,12 @@ def merge_stack(config, task, heads, failed, how):
     return made
 
 
-def begun(config, prs, how, hub, **more):
+def begun(config, prs, how, hub, given=None, **more):
     """The entry of a merge of these PRs, which is written down too. prs are as about_stack() gives them."""
-    results = history.last_results()
+    results = {given["task"]: given} if given else history.last_results()
     entry = {"id": uuid.uuid4().hex[:12]}
     note(entry, hub=hub, how=how, repo=results[prs[0]["task"]]["repo"], **more,
-         prs=[{**{k: p[k] for k in ("task", "pr", "number", "head", "name")}, "session": results[p["task"]]["session"]} for p in prs])
+         prs=[{**{k: p[k] for k in ("task", "pr", "number", "head", "name")}, "session": results[p["task"]]["session"], **({"origin": given["origin"]} if given else {})} for p in prs])
     return entry
 
 
@@ -323,10 +323,10 @@ def in_owners_stack(repo, pr):
     return bool(found and not is_ours(found, pr["repo"]))
 
 
-def alone(config, task, head, failed, how, lock, against=None):
+def alone(config, task, head, failed, how, lock, against=None, given=None):
     """One PR. GitHub's usual way doesn't work for one that is in a stack there, and that takes `lock`, as pushing() gives it."""
-    pr = merging.check(config, task, head, failed, how, against)
-    result = history.last_results()[task]
+    pr = merging.check(config, task, head, failed, how, against, given)
+    result = given or history.last_results()[task]
     repo = Path(config["root"]) / result["repo"]
     shown = {"task": task, "pr": result["pr"], "number": pr["number"], "head": head, "name": name(result)}
     try:
@@ -336,7 +336,7 @@ def alone(config, task, head, failed, how, lock, against=None):
     if not theirs:
         if against:  # asking about stacks took a while, and the owner may have switched it off
             pr = merging.check(config, task, head, failed, how, against)
-        left = merging.land(config, task, pr, bool(against))
+        left = merging.land(config, task, pr, bool(against), given)
         return done({"merged": [task], "rest": [], "left": left, "text": ""})
     if against:
         raise store.Refused("Not merged: you made a stack with it on GitHub, so this is left to you.")
@@ -347,7 +347,7 @@ def alone(config, task, head, failed, how, lock, against=None):
     with lock as free:
         if not free:
             raise store.Refused("Not merged: autopilot is bringing a PR up to date now. Try it again in a moment.")
-        return go(config, repo, begun(config, [shown], pr["how"], pr["repo"], theirs=True, stack=theirs[0]["number"]))
+        return go(config, repo, begun(config, [shown], pr["how"], pr["repo"], given, theirs=True, stack=theirs[0]["number"]))
 
 
 def several(config, prs, how):
@@ -443,7 +443,7 @@ def closing(repo, entry, state, words=None):
     rest = [p for p in prs if p not in [m for m, _ in merged]]
     if rest and state == "unclear":
         raise stacks.Unclear
-    known = {(e["session"], e["pr"]) for e in store.events("merge")}
+    known = {(e["session"], e["pr"]) for e in store.events("merge", adopted=True)}
     for p, view in merged:
         if (p["session"], p["pr"]) in known:
             github.remember(p["pr"], view | {"into": "main"})

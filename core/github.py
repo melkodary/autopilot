@@ -125,13 +125,19 @@ def own_branch(cwd, branch, reported=None):
 
 
 def find_pr(repo, branch):
-    """The link of the branch's latest PR, or None. Anybody can give a branch of their fork the same name, so those don't count."""
+    """The link of the branch's latest PR, or None, also if GitHub didn't answer."""
+    return look_for_pr(repo, branch)[1]
+
+
+def look_for_pr(repo, branch):
+    """(whether GitHub answered, the link of the branch's latest PR or None). Anybody can give a branch of their fork the same name, so
+    those don't count."""
     code, out = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "30", "--json", "url,isCrossRepository,headRepositoryOwner")
     own = re.search(r"github\.com[:/]([\w.-]+)/", shell.git(repo, "remote", "get-url", "origin")[1])  # the checkout may be a fork itself
     try:
-        return next((pr["url"] for pr in json.loads(out) if not pr["isCrossRepository"] or own and own[1] == pr["headRepositoryOwner"]["login"]), None) if code == 0 else None
+        return (True, next((pr["url"] for pr in json.loads(out) if not pr["isCrossRepository"] or own and own[1] == pr["headRepositoryOwner"]["login"]), None)) if code == 0 else (False, None)
     except (ValueError, KeyError, TypeError):
-        return None
+        return False, None
 
 
 def is_ours(repo, pr):
@@ -146,16 +152,20 @@ def is_ours(repo, pr):
 
 def unnamed_pr(repo, branch):
     """The link of the PR of a result that doesn't name one."""
-    found = store.read_json(FOUND) or {}
-    kept = found.get(repo.name, {}).get(branch)
+    return pr_of_branch(repo, branch)[1]
+
+
+def pr_of_branch(repo, branch):
+    """What look_for_pr() says, which is kept for the page. While that is only shown, it is what was kept, and GitHub didn't answer."""
+    kept = (store.read_json(FOUND) or {}).get(repo.name, {}).get(branch)
     if from_disk():
-        return kept
-    pr = find_pr(repo, branch)
+        return False, kept
+    answered, pr = look_for_pr(repo, branch)
     if pr and pr != kept:
         with writing:
             found = store.read_json(FOUND) or {}
             keep(FOUND, found | {repo.name: found.get(repo.name, {}) | {branch: pr}})
-    return pr
+    return answered, pr
 
 
 def is_on(repo, ref, commit):

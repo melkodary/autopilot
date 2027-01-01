@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 import shell
+import adopted
 import auto_merge
 import costs
 import history
@@ -204,6 +205,7 @@ def watch():
     costs.save()  # those from before an update too, which starts this again
     threading.Thread(target=brake.keep_looking, args=(notify,), daemon=True).start()
     threading.Thread(target=sessions.keep_looking, daemon=True).start()
+    threading.Thread(target=adopted.keep_looking, daemon=True).start()
     while not changes.ready() or program.busy():
         program.step()
         time.sleep(TICK)
