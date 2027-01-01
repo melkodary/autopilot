@@ -29,7 +29,7 @@ export function quickPanel() {
     const s = settings.find(s => s.key === key), id = `quick-${key}`
     if (!s) return null
     const row = line(id, '#settings', false, el('span', {className: 'grow'}, name), el('span', {className: s.value === true ? 'green' : s.value === false ? 'soft' : ''}, s.kind === 'tick' ? (s.value ? 'On' : 'Off') : upper(s.value)), icon('go'))
-    row.firstChild.onclick = () => go('#settings', `t-${key}`)
+    row.firstChild.onclick = e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) go('#settings', `t-${key}`) }
     return row
   }))
 }

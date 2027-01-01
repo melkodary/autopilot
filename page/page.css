@@ -70,7 +70,7 @@ kbd{font:11px var(--mono);padding:1px 6px;border:1px solid var(--line);border-ra
 .place{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:8px;color:var(--soft);font-weight:500}
 .place:hover,.place[aria-current]{background:var(--raised)}
 .place[aria-current],.place.night{color:var(--text)}
-.place .amber{padding:0 6px;border-radius:999px;background:color-mix(in srgb,currentColor 16%,transparent)}
+.place .amber{padding:0 6px;border-radius:999px;background:color-mix(in srgb,currentColor 8%,var(--panel))}
 .recent{display:flex;flex-direction:column;gap:2px}
 .recent h2{margin:20px 10px 6px;font-size:12px;color:var(--soft)}
 .night{flex-wrap:wrap;gap:0 10px}.night .under{flex-basis:100%;font-size:12px;font-weight:400}
@@ -135,7 +135,8 @@ dt{color:var(--soft)}dd small,li small{display:block;font-size:12px;color:var(--
 .kind{width:92px}
 aside .kind{width:82px}
 .ran .kind{width:auto;min-width:92px;justify-content:center}
-.tag{color:var(--soft);background:color-mix(in srgb,currentColor 16%,transparent)}
+/* The tint is mixed with the panel, so that it is the same on a row that is hovered. */
+.tag{color:var(--soft);background:color-mix(in srgb,currentColor 8%,var(--panel))}
 .tag svg{width:13px;height:13px}
 .build{color:var(--build)}.spec{color:var(--spec)}.review{color:var(--review)}
 .type-mark{flex:none;display:inline-flex;color:var(--soft)}
@@ -177,7 +178,7 @@ div.fold{padding-left:44px}
 .strip a{flex:1;padding:19px 0;margin:-10px 0}
 .strip i{display:block;height:4px;border-radius:2px;background:var(--line)}
 .strip [aria-current] i{outline:2px solid var(--text);outline-offset:2px}
-.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .task,.strip .changed{background:var(--blue)}.strip .not{background:var(--red)}
+.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .task,.strip .changed{background:var(--blue)}.strip .changed{box-shadow:none}.strip .not{background:var(--red)}
 .card{padding:18px 20px 20px;gap:14px}
 .card h1{font-size:22px;max-width:34ch}
 .card .why{max-width:70ch}
@@ -242,14 +243,17 @@ details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
 .drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:var(--blue)}
 .drop-after::before{top:auto;bottom:-2px}
 
+/* Where the main part is narrow, the repo and the time go under the name. */
+@media(max-width:1100px){
+  main .line{flex-wrap:wrap;row-gap:0}
+  .meta{order:1;flex-basis:100%;flex-wrap:wrap;gap:0 12px;padding-bottom:4px}
+  .meta .last,.short .last{width:auto;text-align:left}
+}
 /* Under about 900 px the menu is a row under the top. Under about 700 px the side goes below the main part. */
 @media(max-width:900px){
   .shell{grid-template-columns:minmax(0,1fr) clamp(230px,32vw,300px);gap:16px}
   #menu{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:4px}
   .recent{display:none}
-  main .line{flex-wrap:wrap;row-gap:0}
-  .meta{order:1;flex-basis:100%;flex-wrap:wrap;gap:0 12px;padding-bottom:4px}
-  .meta .last,.short .last{width:auto;text-align:left}
 }
 @media(max-width:700px){
   .shell{grid-template-columns:minmax(0,1fr);padding:14px 14px 40px}

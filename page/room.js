@@ -23,21 +23,25 @@ export const roomPanel = () => limits('Room to run', link('room-open', '#room', 
 // Beside the settings: each limit with its marks, as they are saved.
 export const marksPanel = () => limits('Where the marks are now', null, marks)
 
-// Whether a task may start now, and if not, what holds it.
+// Whether a task may start now, and if not, what holds it. Green only while the next one counts down or a task runs.
 function may() {
-  if (!program) return null
-  const [runs] = running(queue), full = over(), next = upNext()
+  if (!program || !usage) return null
+  const [runs] = running(queue), full = over(), next = upNext(), why = program.text ? `${program.text}.` : ''
   if (runs) return ['green', 'A task runs now', `Only one task runs at a time. ${program.auto ? 'The next one starts after it, if every limit is still below its amber mark.' : 'Nothing starts after it.'}`]
   if (!program.on) return ['soft', 'Nothing starts by itself', 'Autopilot is not set up to start tasks. \u201cRun now\u201d on a task still starts it.']
-  if (!program.auto) return ['soft', 'Nothing starts by itself', 'Autopilot is switched off. \u201cRun now\u201d on a task still starts it.']
+  if (!program.auto) return ['soft', 'Nothing starts by itself', `${why || 'Autopilot is switched off.'} \u201cRun now\u201d on a task still starts it.`]
   if (full.length) return ['amber', 'No new task starts now', full.map(l => l.warning).join(' ')]
-  if (!usage?.limits.length) return ['soft', 'Usage unknown', program.text ? `${program.text}.` : '']
-  return ['green', 'A new task may start', `Every limit is below its amber mark. ${next ? `The next one, ${next.name}, ${countdown() ? `starts ${countdown()}` : 'is up'}. ` : 'Nothing is next. '}${!countdown() && program.text ? `${program.text}.` : ''}`]
+  if (program.kind !== 'waiting') return ['soft', 'Nothing starts now', why]
+  if (!next) return ['soft', 'Nothing is next', why]
+  if (countdown()) return ['green', 'A new task may start', `The next one, ${next.name}, starts ${countdown()}.`]
+  return ['soft', 'The next task waits', why]
 }
 
 function state(l) {
   const paused = pause(l) && l.used >= pause(l)
-  return paused ? ['red', 'A running task pauses'] : l.used >= l.stop ? ['amber', 'No new task starts'] : ['green', 'Room for new tasks']
+  if (paused) return ['red', 'A running task pauses']
+  if (l.used < l.stop) return ['green', 'Room for new tasks']
+  return l.key === 'fable' ? ['amber', 'No task that uses Fable starts'] : ['amber', 'No new task starts']
 }
 
 export function roomScreen() {

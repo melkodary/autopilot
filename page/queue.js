@@ -48,7 +48,7 @@ export function turn(t, short) {
   if (!program?.auto) return ''
   const line = [...running(queue), ...queue.paused.filter(p => !p.by_owner && !p.waits), ...queue.tonight], at = line.findIndex(x => x.id === t.id), before = line[at - 1]
   const place = before && queue.tonight.indexOf(before) + 1
-  return before ? `after ${short && place ? place : before.name}` : countdown() ? `${short ? '' : 'starts '}${countdown()}` : ''
+  return before ? short && !place ? 'up next' : `after ${short ? place : before.name}` : countdown() ? `${short ? '' : 'starts '}${countdown()}` : ''
 }
 // Beside a name: the repo, and how long ago it asked, how long it runs, or when it starts.
 export const meta = (t, last) => el('span', {className: 'meta'}, el('span', {className: 'mono repo'}, t.repo || 'Unknown repo'), el('span', {className: 'mono last'}, last || ''))
@@ -93,7 +93,7 @@ export function queueScreen() {
     r ? [r, el('span', {className: 'mono'}, inLine(groups).filter(t => t.repo === r).length)] : 'All repos')))
   const found = Object.fromEntries(Object.entries(groups).map(([kind, list]) => [kind, list.filter(match)]))
   const none = !Object.values(found).flat().length
-  return screen([top, repos, el('p', {className: 'soft'}, size ? `${several(size, 'task')} in line` : 'No task is in line', found.needs.length ? `, and ${found.needs.length} ${found.needs.length === 1 ? 'needs' : 'need'} you.` : '.'),
+  return screen([top, repos, el('p', {className: 'soft'}, size ? `${several(size, 'task')} in line` : 'No task is in line', groups.needs.length ? `, and ${groups.needs.length} ${groups.needs.length === 1 ? 'needs' : 'need'} you.` : '.'),
     runningPanels(found.running),
     group('needs', 'Needs you', found.needs),
     group('next', 'Next', found.next) || (filtered() ? null : panel('', el('div', {className: 'head'}, el('h2', {id: 'group-next', tabIndex: -1}, 'Next')), el('p', {className: 'body'}, 'Nothing is ready to run.'))),
