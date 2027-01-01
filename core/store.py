@@ -79,7 +79,9 @@ def change_settings(changes, options):
     return None
 
 
-def events(kind=None):
+def events(kind=None, adopted=False):
+    """What the ledger holds, or only the lines of one type. Those of the owner's own sessions that they adopted as a task are left out
+    unless they are asked for: whoever reads claims and results means those of workers."""
     if not LEDGER.exists():
         return []
     log = []
@@ -88,7 +90,7 @@ def events(kind=None):
             log.append(json.loads(line))
         except ValueError:  # empty, or cut short by a power cut
             pass
-    return [e for e in log if kind in (None, e["type"])]
+    return [e for e in log if kind in (None, e["type"]) and (adopted or e.get("origin") != "adopted")]
 
 
 def spent():

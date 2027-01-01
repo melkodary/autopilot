@@ -167,13 +167,16 @@ def fit(pr):
     return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed", "checks": ended}
 
 
-def about(config, task):
+def about(config, task, given=None):
     """What the page shows of this task's PR: {can, text, tone}, and `again` if it may be different in a moment.
     If it can be merged, also its number and head, how it is merged, and whether a check failed. Of a group, `way` says what
     that does to its commits. `conflict` is there if it
     has conflicts that its session can be asked to solve. `checks` is how those on GitHub ended, as checks() says, if it got that far.
-    together.py has the same for a stack."""
-    result = history.last_results().get(task)
+    together.py has the same for a stack.
+
+    `given` stands in for the task's result here and below, for a PR of a session that the owner adopted. adopted.as_result() makes it. Nobody
+    can be sent its conflicts, so `conflict` is never there."""
+    result = given or history.last_results().get(task)
     if not result or result["status"] != "done" or not github.PR_URL.fullmatch(result.get("pr") or ""):
         return no("This task has no finished PR to merge.")
     if why := worked_on(config, result):
@@ -188,7 +191,7 @@ def about(config, task):
     if pr["state"] != "OPEN":
         github.pr_view(repo, result["pr"])  # for the queue, which shows it as it was last seen
         return no(f"It is {pr['state'].lower()} already.", "soft")
-    solvable = {} if pr["isCrossRepository"] else {"conflict": True}  # nothing is pushed to a fork
+    solvable = {} if pr["isCrossRepository"] or given else {"conflict": True}  # nothing is pushed to a fork
     stacked = bool(stacking.built_on(result))
     if pr["baseRefName"] != "main":  # of a stacked one, the page already says which to merge first
         told = stacked and (stacking.latest(result) or {}).get("how") == "conflict"  # and whether it conflicts with that
@@ -201,7 +204,8 @@ def about(config, task):
     if conflicting(pr):  # also of a draft
         if stacked and clash(repo, result) is False:
             return no("GitHub sees a conflict with main, but autopilot can merge this by itself. It does so within minutes, unless it is off.", again=True)
-        return no("It conflicts with main." + (" It comes from a fork, so resolve that there." if not solvable else ""), **solvable)
+        how = " It comes from a fork, so resolve that there." if pr["isCrossRepository"] else " Ask its session to resolve it, or queue a PR review that links it." if given else ""
+        return no(f"It conflicts with main.{how}", **solvable)
     found = fit(pr)
     if not found["can"]:
         return found
@@ -223,11 +227,11 @@ def clash(repo, result):
         return None
 
 
-def check(config, task, head, failed, how=None, against=None):
+def check(config, task, head, failed, how=None, against=None, given=None):
     """What about() says, if it can be merged as the page showed it: this commit, `failed` whether it showed a failed check
     too, and `how` the way it named. `against` is given if it merges by itself: it gets what about() says now, and returns why
     not, or None. Else it raises Refused."""
-    pr = about(config, task)
+    pr = about(config, task, given)
     if not pr["can"]:
         raise store.Refused(f"Not merged. {pr['text'] or 'It goes into another PR, so merge that one first.'}")
     if pr["head"] != head:
@@ -243,9 +247,9 @@ def check(config, task, head, failed, how=None, against=None):
     return pr
 
 
-def land(config, task, pr, auto=False):
+def land(config, task, pr, auto=False, given=None):
     """Merges the PR that check() gave. `auto` is whether it merges by itself. Returns why main could not be pulled after it, or "". Raises Refused if it wasn't merged."""
-    result = history.last_results()[task]
+    result = given or history.last_results()[task]
     repo = Path(config["root"]) / result["repo"]
     _, out = shell.gh(repo, "api", "-X", "PUT", f"repos/{pr['repo']}/pulls/{pr['number']}/merge", "-f", f"merge_method={pr['how']}", "-f", f"sha={pr['head']}")
     try:
@@ -279,7 +283,7 @@ def land(config, task, pr, auto=False):
 
 def write_down(result, view, **more):
     """That this PR is merged into main, with what GitHub says of it."""
-    store.append({"type": "merge", **{k: result[k] for k in ("task", "repo", "session", "pr")}, **more})
+    store.append({"type": "merge", "origin": result.get("origin", "worker"), **{k: result[k] for k in ("task", "repo", "session", "pr")}, **more})
     github.remember(result["pr"], view | {"into": "main"})
 
 

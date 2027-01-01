@@ -5,6 +5,7 @@ import type {Night, Ran} from '../../api/server'
 import {nightAt} from '../../lib/place'
 import {HOW_TO_ADD, clock, length, several} from '../../lib/text'
 import {Count, Facts, Head, Panel, Reading, Title, To, Wrong} from '../../parts/Basics'
+import {OwnEnded} from '../../parts/Adopted'
 import {BrakePanel} from '../../parts/Brake'
 import {AutoTag, Chip, Label, TypeTag} from '../../parts/Chip'
 import {Icon} from '../../parts/Icon'
@@ -47,7 +48,7 @@ export function NightScreen() {
     <div className="stack"><p className="mono small soft">{night.label}{night.tasks.length ? ` · ${span(night)}` : ''}</p><Title>{night.headline}</Title>
       <Summary night={night} text={night.tasks.length ? `${night.summary} ${sums(night)}.` : night.summary} /></div>
     <Shape night={night} />
-    {night.tasks.length ? <WhatRan night={night} /> : null}</Screen>
+    {night.tasks.length ? <WhatRan night={night} /> : null}<OwnEnded list={night.adopted ?? []} /></Screen>
 }
 
 const question = ({question: q}: Ran): Part | null => q.ask ? {what: 'question', name: 'It needs your answer', count: '', inside: <ul><Point what="question" tone="amber" text={q.ask} more={q.why} />

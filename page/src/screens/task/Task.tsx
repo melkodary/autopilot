@@ -2,9 +2,10 @@
 import type {ReactNode} from 'react'
 import {useParams} from 'react-router'
 import {countdown, known, running, upNext, useChecking, useLive, useNights, useProgram, useQueue, useRunning, useTrouble} from '../../api/queries'
-import type {Item, Paused, Plan, Program, Queue, Ran, Run} from '../../api/server'
+import type {Adopted, Item, Paused, Plan, Program, Queue, Ran, Run} from '../../api/server'
 import {nightAt, taskAt, type Crumb} from '../../lib/place'
 import {clock, date, since, upper} from '../../lib/text'
+import {AdoptedState, OwnFacts, OwnParts} from '../../parts/Adopted'
 import {BrakeMeter} from '../../parts/Brake'
 import {Count, Facts, Head, Outside, Panel, Reading, Small, Title, To, Wrong} from '../../parts/Basics'
 import {Chip, KindTag} from '../../parts/Chip'
@@ -14,6 +15,7 @@ import {MergedNote, became} from '../../parts/Merge'
 import {NextPanels} from '../../parts/Next'
 import {Fold, MockupButton, PrLink, Report, RunPanels, SessionPanel, details, reported, runList, spent, type Part} from '../../parts/Report'
 import {turn} from '../../parts/Running'
+import {RoomPanel} from '../../parts/Room'
 import {Screen} from '../../parts/Screen'
 import {SentOn, useSent, type SentTask} from '../../parts/Sent'
 import {TasksList, taskLines} from '../../parts/Side'
@@ -144,10 +146,16 @@ function MemberScreen({of: {kind, t, m, n}}: {of: NonNullable<ReturnType<typeof 
       ['Runs after', m.after?.length ? m.after.join(', ') : null], ['Sources', m.sources?.length ? <Sources of={m.sources} /> : null]]} /></Panel></>
 }
 
+/** One of the owner's own sessions that they adopted. */
+const OwnScreen = ({t}: {t: Adopted}) => <><Panel className="lead stack"><div className="row"><AdoptedState session={t.session} /><span className="chip blue">Adopted</span><span className="mono soft">{t.repo}</span><Asked id={t.id} /></div>
+  <Title>{t.name}</Title><OwnFacts t={t} /></Panel><Panel className="body stack"><OwnParts t={t} /></Panel></>
+
 const QUEUE: Crumb = ['Queue', '/queue']
 export function Task() {
   const asked = useParams().id!, queue = useQueue(), nights = useNights(), checking = useChecking(), trouble = useTrouble(), part = find(queue, asked) ? null : member(queue, asked)
   if (part) return <Screen trail={[QUEUE, [part.t.name, taskAt(part.t.id)], [part.m.name, taskAt(asked)]]} side={<TasksList id={part.t.id} />}><MemberScreen of={part} /></Screen>
+  const own = queue?.adopted?.find(t => t.id === asked)
+  if (own) return <Screen trail={[QUEUE, [own.name, taskAt(asked)]]} side={<><TasksList id={asked} /><RoomPanel /></>}><OwnScreen t={own} /></Screen>
   // One that was done in a group is on its group's screen.
   const inside = queue?.inside[asked], id = !find(queue, asked) && inside && find(queue, inside) ? inside : asked
   const found = find(queue, id), ran = runsOf(nights, id), group = membersOf(found?.t) ? found!.t as Group : null

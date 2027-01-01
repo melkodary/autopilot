@@ -61,7 +61,7 @@ export interface Queue {
   form: {repos: string[], efforts: string[], chosen: Choice, models: string[], stack: boolean, earlier: (Named & {repo: string})[]}
   inside: {[task: string]: string}, edit: {[task: string]: EditTask | EditGroup}
   needs: Need[], runs: Run[], running: Run | null, paused: Paused[], tonight: Item[], waiting: Item[], recent: Done[], onward: Done[]
-  became: {[task: string]: string}, sent: {[task: string]: Sent}, fable_next: boolean
+  became: {[task: string]: string}, sent: {[task: string]: Sent}, fable_next: boolean, adopted: Adopted[]
 }
 
 export interface Ran extends Omit<Report, 'changes'>, Session {
@@ -69,7 +69,7 @@ export interface Ran extends Omit<Report, 'changes'>, Session {
   round: number | null, changed: string, status: string, built: string, split: string | null, resumed: boolean, pr: string | null, by_hand: boolean
   lead: string, models: string, question: {ask: string, why: string, recommend: string}, cost: string, agents: {role: string, on: string}[] | null
 }
-export interface Night { id: string, label: string, headline: string, summary: string, tasks: Ran[] }
+export interface Night { id: string, label: string, headline: string, summary: string, tasks: Ran[], adopted: Ended[] }
 
 export interface Program {
   on: boolean, kind: string, text: string, starts: number | null, running: string[] | null, auto: boolean
@@ -101,8 +101,17 @@ export interface Idea {
 }
 export interface Ideas { ideas: Idea[], reading: boolean, approved: string, repos: {name: string, folders: string[], at: number | null, url: string | null, failed: boolean}[] }
 
-export interface OpenSession { id: string, state: string, since: number | null, repo: string, name: string, folder: string, task: string | null }
-export interface Sessions { at: number | null, sessions: OpenSession[], others: number, unread: number, failed: string | null, watching: boolean }
+// `task` is of one that autopilot started, `adopted` the task that the owner made of their own, and `in_task` whether it is in the folder of a task.
+export interface OpenSession { id: string | null, state: string, since: number | null, repo: string, name: string, folder: string, task: string | null, adopted: string | null, in_task: boolean }
+export interface Sessions { at: number | null, sessions: OpenSession[], others: number, unread: number, failed: string | null, watching: boolean
+  adopts: boolean, closed: string[] }  // whether the running `watch` knows of adopted sessions, and which of those aren't open
+
+// One of the owner's own sessions that they adopted as a task. `state` is null for a PR that nobody has looked at yet.
+export interface OwnPr { pr: string, number: number, state: string | null, branch: string | null }
+export interface Ability { what: string, name: string, can: 'yes' | 'no' | 'lost', why: string }
+export interface Adopted extends Named { repo: string, session: string, branch: string | null, cost: number | null, agents: number | null, prs: OwnPr[], can: Ability[] }
+/** One that was over on a day. `lost` is why its cost and its PRs aren't known. */
+export interface Ended { task: string, name: string, repo: string, how: string, at: number, cost: number | null, agents: number | null, prs: string[], lost: string }
 
 // How close each session is to the brake, the stopped ones first and then those that used the most. Dollars aren't rounded: the page rounds them down.
 export interface Braking {

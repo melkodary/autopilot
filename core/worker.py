@@ -390,7 +390,7 @@ def run_task(config, run, task, read, start, own):
         same["types"] = {m["id"]: m.get("type") or "" for m in task["group"]}
     same |= kind.marks
     broke, begun = None, time.monotonic()
-    kind.begin(claim := {"type": "claim", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
+    kind.begin(claim := {"type": "claim", "origin": "worker", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
     start.close()  # the next one can be chosen now
     keep_awake()
     try:

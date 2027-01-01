@@ -36,6 +36,17 @@ def runs():
     return found
 
 
+def adopted():
+    """{task: its claim} for each of the owner's own sessions that is a task now: adopted, and neither over nor put away."""
+    found = {}
+    for e in store.events(adopted=True):
+        if e.get("origin") == "adopted" and e["type"] == "claim":
+            found[e["task"]] = e
+        elif e.get("origin") == "adopted" and e["type"] == "result":
+            found.pop(e["task"], None)
+    return found
+
+
 def last_results():
     """{task: its latest result}. A follow-up without a report says nothing about the task, so it is passed over. One with
     a report leaves the task as done as it was, and its decisions come after the earlier ones, which keep their numbers."""
