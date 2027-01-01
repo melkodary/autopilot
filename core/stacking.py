@@ -53,6 +53,16 @@ def same_pr(config, task):
                  for claim, prs in others if (both := mine & prs)), None)
 
 
+def in_merge(config, task):
+    """Why this task, as look() gives it, has to wait: GitHub may be merging a PR that it works on. Or None."""
+    merging = history.being_merged()
+    if not merging:
+        return None
+    branches = [b for b in [(task.get("paused") or {}).get("branch"), *task["earlier"]] if b]
+    mine = prs_of(Path(config["root"]) / task["repo"], [task["id"], *(m["id"] for m in task.get("members") or [])], task["sources"], branches)
+    return next((f"GitHub is still merging PR #{link.rsplit('/', 1)[1]}, which it works on" for link in sorted(mine & merging.keys())), None)
+
+
 def taken(result, others):
     """Whether a worker is at this PR, or will go on with it: a push would come between what it commits and pushes."""
     task = result.get("of") or result["task"]  # changes are sent to a group, not to the tasks it did

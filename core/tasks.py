@@ -71,6 +71,8 @@ def pick(run, skip=(), only=None):
             raise store.Refused(f"{only} can't run now: {task['state']}")
         if why := stacking.same_pr(config, task):
             raise store.Refused(why)
+        if why := stacking.in_merge(config, task):
+            raise store.Refused(f"{only} can't run now: {why}")
         return chosen(task, [])
     if now := [c["task"] for c in history.running(config)]:
         return {"next": None, "reason": f"{'workers are' if len(now) > 1 else 'a worker is'} still running: {say.listed(now)}"}
@@ -80,6 +82,8 @@ def pick(run, skip=(), only=None):
             held.append(f"{t['id']}: {t['state']}")
         elif over := next((model for model in taskfile.uses(t) for name in skip if name in model), None):
             held.append(f"{t['id']}: {over} is over its usage limit")
+        elif why := stacking.in_merge(config, t):
+            held.append(f"{t['id']}: {why}")
         else:
             ready.append(t)
     if not ready:

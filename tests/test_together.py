@@ -302,6 +302,61 @@ class StackHindered(Together):
         self.github(lost=True)
         self.assertEqual(self.merge("ab")[1]["merged"], ["a", "b"])
 
+    def test_a_refusal_after_a_lost_answer_ends_nothing(self):
+        for code in (403, 408, 429):
+            self.github(lost=True, slow=True, then=code)
+            (self.home / "asked-once").unlink(missing_ok=True)
+            if code == 403:
+                self.assertIn("It may be merged or not", self.merge("ab")[0])
+            self.assertEqual((self.calls("unstack"), self.merged(), self.about()["pending"]), ([], [], True))
+        self.assertEqual(self.ui("together.go_on(store.load_config())", "together.LOST = 0"), "")  # GitHub doesn't undo it, as it still merges
+        self.github()
+        self.ui("stacks.look('" + str(self.root / "one") + "', 'o/one', 2, 'u0')")  # it ends there
+        self.assertEqual(self.about()["finished"], "Both are merged, and main is up to date in your checkout.")
+        self.assertEqual(self.merged(), ["a", "b"])
+
+    def test_a_merge_that_is_not_found_yet_is_not_over(self):
+        self.github(slow=True, **{"not-found": True})
+        self.assertEqual(self.merge("ab")[1]["text"], "GitHub is still merging these.")
+        self.assertEqual((self.about()["pending"], self.calls("unstack")), (True, []))
+        self.github()
+        self.assertIn("Both are merged", self.about()["finished"])
+
+    def test_github_says_late_that_some_are_merged(self):
+        self.github(**{"stop-after": 2})
+        late = """real, asked = together.github.ask_pr, []
+def ask(repo, pr):
+    asked.append(pr)
+    return real(repo, pr) | ({"state": "open", "commit": None} if len(asked) < 4 else {})
+together.github.ask_pr = ask"""
+        self.assertEqual(self.merge("abc", late)[1]["merged"], ["a", "b"])
+        self.assertEqual(self.merged(), ["a", "b"])
+
+    def test_slow_answers_end_after_two_minutes(self):
+        self.github(slow=True)
+        said, looks = self.ui(f"(lambda sent: [actions.merge_stack(sent), json.loads(sent['answer'])['pending'], len(looks)][1:])({self.sent('ab')!r})", """now, looks, real = [0], [], stacks.look
+together.time.monotonic = lambda: now[0]
+def look(*a):
+    looks.append(1)
+    now[0] += 50
+    return real(*a)
+stacks.look = look""")
+        self.assertEqual((said, looks), (True, 3))
+
+    def test_no_task_starts_on_one_that_is_being_merged(self):
+        self.add("review", source=self.pr["a"])
+        self.github(slow=True)
+        self.merge("ab")
+        self.assertIn("GitHub is still merging PR #1", str(self.work()))
+        self.assertIn("GitHub is still merging PR #1", str(self.ui("actions.run_now('review')")))
+        self.assertFalse([c for c in self.ledger("claim") if c["task"] == "review"])
+
+    def test_one_that_a_task_just_started_on_is_not_merged(self):
+        at_work = "real = stacking.at_work\nworks = []\nstacks_make = stacks.make\nstacks.make = lambda *a: (works.append(1), stacks_make(*a))[1]\n" \
+                  f"stacking.at_work = lambda c: [({{'task': 'review'}}, {{{self.pr['a']!r}}})] if works else real(c)"
+        self.assertIn("the task review just started", self.merge("ab", at_work)[0])
+        self.assertEqual((self.there(), self.merged()), ({}, []))
+
     def test_nothing_can_be_read_after_it(self):
         self.github(lost="all")
         self.assertIn("It may be merged or not", self.merge("abc")[0])

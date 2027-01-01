@@ -308,7 +308,10 @@ if sys.argv[1:3] == ["api", "-i"]:  # GitHub's stacks, and merging one
             keep("ops.json", ops)
         return {"status": op["over"] or "pending", "details": {"message": more.get("says", "Base branch was modified."), **({"uuid": op["uuid"]} if op["over"] is None else {})}}
     number = int(rest[0])
+    if method == "PUT" and "then" in more and os.path.exists(home + "/asked-once"):  # what it says to the second try
+        says(more["then"], {"message": "You have exceeded a secondary rate limit.", "status": str(more["then"])})
     if method == "PUT":
+        open(home + "/asked-once", "w")
         given = dict(f.split("=", 1) for f in fields[1::2])
         assert given["merge_action"] == "direct_merge"
         all = next(all for all in there.values() if number in all)
@@ -322,13 +325,14 @@ if sys.argv[1:3] == ["api", "-i"]:  # GitHub's stacks, and merging one
         ops[op["uuid"]] = op
         keep("ops.json", ops)
         if "lost" in more:
-            state(op)
+            if "slow" not in more:
+                state(op)
             if more["lost"] == "all":  # and from now on nothing can be read
                 keep("github.json", more | {"no-prs": True})
             sys.exit("timeout")
         said = {"status": "pending", "details": {"message": "x", "uuid": op["uuid"]}}
         says(code, said)
-    op = ops.get(rest[2])
+    op = ops.get(rest[2]) if "not-found" not in more else None
     says(200, state(op)) if op else says(404, {"message": "Not Found", "status": "404"})
 if sys.argv[1] == "repo":
     print(json.dumps({"nameWithOwner": more.get("name", "o/" + os.path.basename(os.getcwd())), "viewerDefaultMergeMethod": more.get("method", "SQUASH")}

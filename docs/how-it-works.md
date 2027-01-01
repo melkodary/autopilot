@@ -271,7 +271,8 @@ the PR below holds back those above it too.
   tried that with a real stack yet.
 - **If it stops partway**, what was merged shows as merged, and the page says where it stopped. The rest is updated at once, so that you can
   try again, also while autopilot's switch is off.
-- **If GitHub needs over 2 minutes**, the page says so and has no button. Nothing is pushed to those PRs or sent to their sessions until it is over. Whoever
+- **If GitHub needs over 2 minutes**, the page says so and has no button. Until it is over, nothing is pushed to those PRs or
+  sent to their sessions, and no task starts on them. Whoever
   looks next goes on with it: the page, or autopilot itself.
 - **A stack you made on GitHub yourself is left alone.** Only its lowest open PR can be merged here.
 - **With [a group](#groups) in it**, a stack is merged one by one, as a group has its own way to merge.

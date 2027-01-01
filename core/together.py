@@ -7,7 +7,7 @@ isn't over, and a stack that was left behind. For one PR it is what merging.py d
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,10 +21,11 @@ import stacking
 import stacks
 import store
 
-LOOKS, BETWEEN = 60, 2  # how often to ask whether GitHub is done, and the seconds between: 2 minutes
+LOOKS, BETWEEN = 60, 2  # how often to ask whether GitHub is done, and the seconds between: 2 minutes, also if its answers are slow
 HOLDS = 3600  # seconds that a refusal counts, if nothing changes
 LOST = 300  # seconds until a merge that GitHub never confirmed can be taken as not begun
 FORGOTTEN = 86400  # seconds that GitHub knows a merge
+LATE = 5  # seconds until PRs that are still open are looked up again
 PATIENCE = 40  # seconds to wait for catch_up()
 LOCK = store.LOCAL / "stack.lock"  # has whoever pushes to stacked PRs, or merges them
 refusals = []  # [{prs: {link: commit}, main, text, at}]: the stacks that GitHub didn't take
@@ -241,7 +242,7 @@ def pushing(patience):
 def merge(config, task, head, failed, how=None):
     """Merges the PR of a task that isn't in a stack here. Returns what done() does."""
     with merging.one_at_a_time:
-        return alone(config, task, head, failed, how)
+        return alone(config, task, head, failed, how, pushing(PATIENCE))
 
 
 def merge_stack(config, task, heads, failed, how):
@@ -270,7 +271,7 @@ def merge_stack(config, task, heads, failed, how):
         if how != seen["how"]:
             raise store.Refused("Nothing was merged: GitHub would now merge in another way than this page said. Look at it again first.")
         if len(prs) == 1:
-            return alone(config, task, heads[task], failed.get(task), how)
+            return alone(config, task, heads[task], failed.get(task), how, nullcontext(True))
         made = several(config, prs, how)
     if made["rest"]:  # those go into a branch that is merged now. This points them at main, so that the rest can be tried at once
         stacking.catch_up(config)
@@ -312,8 +313,8 @@ def clear(repo, hub, prs):
     return theirs
 
 
-def alone(config, task, head, failed, how):
-    """One PR. GitHub's usual way doesn't work for one that is in a stack there."""
+def alone(config, task, head, failed, how, lock):
+    """One PR. GitHub's usual way doesn't work for one that is in a stack there, and that takes `lock`, as pushing() gives it."""
     pr = merging.check(config, task, head, failed, how)
     result = history.last_results()[task]
     repo = Path(config["root"]) / result["repo"]
@@ -329,7 +330,10 @@ def alone(config, task, head, failed, how):
     under = [p["number"] for p in line[:numbers.index(pr["number"])] if stacks.is_open(p)] if pr["number"] in numbers else ["?"]
     if under:  # GitHub would merge those too
         raise store.Refused(f"Not merged: on GitHub it is in a stack on top of {say.listed([f'#{n}' for n in under])}. Merge it there.")
-    return go(config, repo, begun(config, [shown], pr["how"], pr["repo"], theirs=True, stack=theirs[0]["number"]))
+    with lock as free:
+        if not free:
+            raise store.Refused("Not merged: autopilot is bringing a PR up to date now. Try it again in a moment.")
+        return go(config, repo, begun(config, [shown], pr["how"], pr["repo"], theirs=True, stack=theirs[0]["number"]))
 
 
 def several(config, prs, how):
@@ -367,18 +371,26 @@ def several(config, prs, how):
 def go(config, repo, entry):
     """Has GitHub merge this, and waits for the end."""
     top = entry["prs"][-1]
-    with decisions.locked():  # nothing is sent to their sessions from here on
-        sent = history.sent()
+    start = store.take_lock(PATIENCE, store.START)  # no task starts on them, and nothing is sent to their sessions, from here on
+    if not start:
+        raise store.Refused("Nothing was merged: a task is starting now. Try it again in a moment.")
+    with start, decisions.locked():
+        sent, links = history.sent(), {p["pr"].lower() for p in entry["prs"]}
         if any(p["task"] in sent for p in entry["prs"]):
             raise store.Refused("Nothing was merged: changes were sent to one of their sessions just now.")
+        if now := next((c["task"] for c, prs in stacking.at_work(config) if links & prs), None):
+            raise store.Refused(f"Nothing was merged: the task {now} just started to work on one of them.")
         note(entry, asked=True)
     state, what = stacks.begin(repo, entry["hub"], top["number"], top["head"], entry["how"])
     if state == "pending":
         note(entry, uuid=what)
+        end = time.monotonic() + LOOKS * BETWEEN
         for _ in range(LOOKS):
             state, what = stacks.look(repo, entry["hub"], top["number"], entry["uuid"])
-            if state not in ("pending", "unclear"):
+            if state in ("merged", "failed"):  # "forgotten" can't be so soon, so it isn't known yet
                 break
+            if time.monotonic() > end:
+                return done({"merged": [], "rest": [], "left": "", "text": STILL, "pending": True})
             time.sleep(BETWEEN)
         else:
             return done({"merged": [], "rest": [], "left": "", "text": STILL, "pending": True})
@@ -404,6 +416,11 @@ def closing(repo, entry, state, words=None):
             break
     else:
         raise stacks.Unclear
+    if state != "merged" and any(v["state"] != "merged" for v in views):  # GitHub may say a little late that one is
+        time.sleep(LATE)
+        views = [github.ask_pr(repo, p["pr"]) for p in prs]
+        if not all(v and (v["state"] != "merged" or v["commit"]) for v in views):
+            raise stacks.Unclear
     # One that somebody merged into the branch below isn't on main, and GitHub may name that branch also for one that is.
     strange = [v for v in views if v["state"] == "merged" and v["into"] != "main"]
     if strange and state != "merged" and not github.fetch(repo, f"+refs/heads/main:{ground}"):
@@ -464,7 +481,9 @@ def resume(config, entry):
     state, what = stacks.look(repo, entry["hub"], top["number"], entry["uuid"]) if entry.get("uuid") else ("unclear", None)
     if age > FORGOTTEN and state != "merged":
         state = "forgotten"
-    if state == "pending" or state == "unclear" and entry.get("uuid"):
+    elif state == "forgotten":  # too soon for that, so it is as if its answer was lost
+        state = "unclear"
+    elif state == "pending" or state == "unclear" and entry.get("uuid"):
         return ""
     try:
         try:

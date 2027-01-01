@@ -85,15 +85,18 @@ def state(code, said):
 
 
 def begin(repo, name, number, head, how):
-    """Has GitHub merge this PR, and with it every open one below it in its stack."""
+    """Has GitHub merge this PR, and with it every open one below it in its stack. Once an answer was lost, a refusal says nothing of
+    what that try began."""
+    lost = False
     for wait in (0, 2, 3):  # asked again, GitHub names the merge that runs, or says that it is done
         time.sleep(wait)
         code, said = call(repo, "PUT", f"repos/{name}/pulls/{number}/merge-async", "-f", f"sha={head}", "-f", f"merge_method={how}", "-f", "merge_action=direct_merge")
         found = state(code, said)
         if found[0] != "unclear":
             return found
-        if refused(code) and code != 409:  # 409: one is running
+        if refused(code) and code not in (408, 409) and not lost:  # 409: one is running
             return "failed", words(said)
+        lost = True
     return "unclear", None
 
 
