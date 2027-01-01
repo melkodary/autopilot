@@ -160,9 +160,10 @@ setInterval(async () => {
   draw()
   if (ticks++ % 2) return
   for (const session of open) {
-    const before = talks(session).filter(q => q.a !== undefined).length
+    const before = talks(session).filter(waits).map(q => q.place)
     await readMarks(session)
-    if (talks(session).filter(q => q.a !== undefined).length > before) say('The session answered.')
+    const there = talks(session).find(q => before.includes(q.place) && q.a !== undefined)
+    if (there && !cards[`${session}/${there.number}`]?.article.isConnected) say(`The session answered what you asked about decision ${there.number}.`)  // else it is on the screen
   }
 }, 1000)
 

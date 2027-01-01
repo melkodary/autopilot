@@ -108,8 +108,8 @@ def threads(session):
 def full(config):
     """Why nothing can be asked now: the usage is over a mark for pausing, or can't be read. Else None."""
     saved = usage.last_saved()
-    if saved and 0 <= time.time() - datetime.fromisoformat(saved["at"]).timestamp() < FRESH:
-        return pausing.over(config["limits"], saved["usage"])
+    if saved and 0 <= time.time() - datetime.fromisoformat(saved["at"]).timestamp() < FRESH and not pausing.over(config["limits"], saved["usage"]):
+        return None
     found = usage.live(datetime.now().astimezone())
     if not found:
         return "your usage can't be read"
@@ -165,7 +165,7 @@ def answer(session):
         while found := begin(session):
             place, q = found
             try:
-                said = answer_one(session, q, lambda: still(session, place, q))
+                said = answer_one(session, place, q)
             except Exception as err:  # a mistake here must not leave the question open
                 print(f"can't answer: {err!r}", file=sys.stderr)
                 said = {"failed": f"It could not be asked: {err}"}
@@ -194,7 +194,7 @@ def still(session, place, q):
     return now["at"] == q["at"] and decisions.is_open(now)
 
 
-def answer_one(session, q, wanted):
+def answer_one(session, place, q):
     """What to keep of it: the answer, or why there is none. None if the owner stopped it."""
     config = store.load_config()
     result = next((r for r in store.last_results().values() if decisions.cards_of(r) == session), None)
@@ -216,7 +216,8 @@ def answer_one(session, q, wanted):
             copy = {"id": str(uuid.uuid4()), "ready": False, "runs": runs}
             store.append({"type": "copy", "task": result["task"], "session": session, "copy": copy["id"]})
             keep_copy(session, copy)
-        said, error = run(config, result, session, copy["id"], new, message(result, session, q, new, there), tree if there else repo, wanted)
+        said, error = run(config, result, session, copy["id"], new, message(result, session, q, new, there), tree if there else repo,
+                          lambda: still(session, place, q))
         if new or not error or not GONE.search(error):
             break
         keep_copy(session, None)  # only the copy is gone
