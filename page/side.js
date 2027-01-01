@@ -6,6 +6,7 @@ import {fields} from './form.js'
 import {word} from './onward.js'
 import {starting} from './task.js'
 import {typeMark} from './types.js'
+/** @import {Item, Night, Task} from './server.js' */
 
 const KINDS = ['needs', 'running', 'paused', 'next', 'waiting', 'ready', 'done']  // those that are ready are merged, and their next step is offered
 export const rows = q => ({needs: q.needs.map(n => ({...n, id: n.task, ask: n.title === n.name ? '' : n.title})), running: running(q),
@@ -36,11 +37,13 @@ export function donePanel() {
 }
 
 const SAID = {Running: 'running', Question: 'question', Failed: 'failed', 'Too fast': 'too fast', 'Partly done': 'partly done', 'Hit a usage limit': 'over a limit', Stopped: 'stopped', Paused: 'paused', Done: 'done'}
+/** @param {Night} night */
 function counts(night, follow = false) {  // how each task ended. One that was paused and went on counts once
   const last = Object.values(Object.fromEntries(night.tasks.filter(t => !t.round === !follow).flatMap(t => Object.entries(t.each || {'': t.status}).map(([task, s]) => [`${t.repo} ${t.name} ${t.round} ${task}`, s]))))
   return Object.keys(SAID).map(s => [s, last.filter(x => x === s).length]).filter(c => c[1])
 }
 const said = ([status, n]) => status === 'Question' ? several(n, 'question') : `${n} ${SAID[status]}`
+/** @param {Night} night */
 function tally(night) {
   const all = counts(night)
   return [...[...all.filter(c => c[0] === 'Done'), ...all.filter(c => c[0] !== 'Done')].map(said), ...counts(night, true).map(([status, n]) => `${several(n, 'follow-up')} ${SAID[status]}`)].join(', ') || 'Nothing ran'
@@ -53,8 +56,10 @@ function around(list, at, most) {
   return [from, from + most]
 }
 
+/** @param {Task} t */
 export const segment = t => el('i', {style: `background:var(--${TONE[t.status]})`})
 // A night in one link: its label, a mark for each task, and how they ended.
+/** @param {Night} n */
 export const nightLine = (n, id, className, on) => link(id, nightAt(n), {className, 'aria-current': on ? 'true' : null}, el('span', {className: 'grow'}, n.label),
   el('span', {className: 'mini', ariaHidden: 'true'}, n.tasks.length ? n.tasks.map(segment) : el('i')), el('span', {className: 'under soft'}, tally(n)))
 export function nightsList(at = -1) {
@@ -62,11 +67,13 @@ export function nightsList(at = -1) {
   const [from, to] = around(nights, at, at < 0 ? 5 : 7)
   return list('Nights', null, nights.slice(from, to).map((n, i) => el('li', {}, nightLine(n, `side-night-${n.id}`, 'line night', from + i === at))))
 }
+/** @param {Night} night */
 export const ranList = (night, at) => list(night.label, count(night.tasks.length), night.tasks.map((t, i) => line(`side-ran-${i + 1}`, nightAt(night, i + 1), i === at,
   el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, t.name), el('span', {className: 'mini', title: t.status}, segment(t), el('span', {className: 'sr'}, t.status)))))
 
+/** @param {Task} t */
 export const mark = (kind, t) => kind !== 'running' && starting.has(t.id) ? ['Starting', 'soft'] : ({needs: [t.kind, TONE[t.kind]], running: ['Running', 'green'],
-  paused: ['Paused', 'soft'], next: [queue.tonight.indexOf(t) + 1, 'soft'], waiting: ['Waiting', 'soft'], ready: [word(t), 'soft']})[kind]
+  paused: ['Paused', 'soft'], next: [queue.tonight.indexOf(/** @type {Item} */ (t)) + 1, 'soft'], waiting: ['Waiting', 'soft'], ready: [word(t), 'soft']})[kind]
 export function taskLines() {
   const groups = rows(queue)
   return KINDS.slice(0, -1).flatMap(kind => groups[kind].map(t => ({kind, t})))

@@ -19,6 +19,7 @@ import {sessionsScreen} from './sessions.js'
 import {settingsScreen} from './settings.js'
 import {nightsList} from './side.js'
 import {taskScreen} from './task.js'
+/** @import {Task} from './server.js' */
 
 export let trail = []  // where you are, below home: [name, address]
 export let lines = {all: [], at: -1}  // the addresses in the side's list, and which one is open
@@ -36,7 +37,7 @@ const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : qu
 
 export function draw() {
   if (dragging) return  // the drop draws it
-  const was = document.activeElement, focused = was?.id, caret = [was?.selectionStart, was?.selectionEnd], screen = SCREENS[where().screen](where())
+  const was = /** @type {HTMLInputElement} */ (document.activeElement), focused = was?.id, caret = [was?.selectionStart, was?.selectionEnd], screen = SCREENS[where().screen](where())
   trail = screen.trail || []
   lines = screen.lines || {all: [], at: -1}
   document.title = trail.length ? `${trail.at(-1)[0]} \u00b7 Autopilot` : 'Autopilot'
@@ -53,7 +54,7 @@ export function draw() {
   // What had the focus was drawn again, or is gone.
   if (focused && document.activeElement?.id !== focused) {
     ($(focused) || $('title'))?.focus({preventScroll: true})
-    if (typeof caret[0] === 'number') $(focused)?.setSelectionRange?.(...caret)  // or typing would go on at another place
+    if (typeof caret[0] === 'number') /** @type {HTMLInputElement} */ ($(focused))?.setSelectionRange?.(caret[0], caret[1])  // or typing would go on at another place
   }
   aimed()
 }
@@ -71,6 +72,7 @@ const toggle = () => el('button', {className: 'switch', id: 'auto', role: 'switc
     setTimeout(look, 6000)  // by then it has looked again too
   }}, program?.auto ? 'On' : 'Off')
 
+/** @param {Task} t */
 const task = (t, name = t.name) => link(`now-${t.id}`, taskAt(t.id), {}, name)
 
 // What the running tasks do. Three or more are only counted, with the way to all of them.

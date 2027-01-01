@@ -8,6 +8,7 @@ import {leaveFields} from './quick.js'
 import {reveal} from './queue.js'
 import {checking} from './data.js'
 import {forgetMockups} from './mockups.js'
+/** @import {Night} from './server.js' */
 
 const now = () => location.hash || '#'
 export let here = now(), came = null  // the address shown, and the one before it
@@ -22,6 +23,7 @@ export const changesAt = (id, part) => `#add/${encodeURIComponent(id)}${part ? `
 export const nextAt = id => `#next/${encodeURIComponent(id)}`  // the form of the task that comes after this research or spec
 export const mockupAt = (id, pr, n = 1) => `#mockup/${encodeURIComponent(id)}/${pr}/${n}`  // the number of the PR, and which of its mockups
 export const sessionAt = (id, agent) => `#session/${encodeURIComponent(id)}${agent ? `/${encodeURIComponent(agent)}` : ''}`  // what a worker wrote and ran, or its subagent
+/** @param {Night} night @param {number} [n] */
 export const nightAt = (night, n) => `#nights/${encodeURIComponent(night.id)}${n ? `/${n}` : ''}`
 
 const LEVELS = {'': [1, 1], queue: [1, 2], ideas: [1, 1], nights: [1, 3], sessions: [1, 1], room: [1, 1], settings: [1, 1], add: [1, 3], next: [2, 2], edit: [2, 2], decisions: [2, 3], session: [2, 3], mockup: [4, 4]}
@@ -41,7 +43,8 @@ export function go(address, focus = null) {
 }
 export const up = () => trail.at(-2)?.[1] || '#'
 
-const rowOf = a => a?.dataset.to ? a.querySelector('[id^=row-]') : a
+/** @param {HTMLElement} a */
+const rowOf = a => a?.dataset.to ? /** @type {HTMLElement} */ (a.querySelector('[id^=row-]')) : a
 
 function arrive() {
   const from = here, again = !!history.state?.seen, closing = again || from !== '#' && ['#', ...trail.map(t => t[1])].includes(now())
@@ -60,7 +63,7 @@ function arrive() {
   const group = aim
   draw()  // goes to the group, if it is there
   if (group) return aim && $('title')?.focus()
-  const links = [...document.querySelectorAll('#main a, #main [data-to], #side a')], last = opened[here] && $(opened[here])
+  const links = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#main a, #main [data-to], #side a')]), last = opened[here] && $(opened[here])
   const first = wanted && $(wanted), row = !first && closing && (last?.getAttribute('href') === from ? last : rowOf(links.find(a => (a.dataset.to || a.getAttribute('href')) === from)) || last)
   wanted = null
   scrollTo(0, closing && !first ? scrolls[here] || 0 : 0)
@@ -91,7 +94,7 @@ history.scrollRestoration = 'manual'
 history.replaceState({seen: true}, '')
 addEventListener('hashchange', arrive)
 addEventListener('click', e => {
-  const a = e.target.closest?.('a[href^="#"]')
+  const a = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest?.('a[href^="#"]'))
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
   if (a.closest('#main, #side')) opened[here] = a.id
   scrolls[here] = scrollY
@@ -101,7 +104,7 @@ addEventListener('click', e => {
   draw()
 })
 addEventListener('keydown', e => {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dragging || asking || e.target.closest?.('input:not(.quick input), textarea, select')) return
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dragging || asking || /** @type {Element} */ (e.target).closest?.('input:not(.quick input), textarea, select')) return
   const to = e.key === 'Escape' ? here !== '#' && !e.repeat && up() : lines.at < 0 ? null : lines.all[lines.at + ({ArrowLeft: -1, ArrowRight: 1}[e.key] ?? NaN)]
   if (!to) return
   e.preventDefault()

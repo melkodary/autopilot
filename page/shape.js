@@ -2,6 +2,7 @@
 import {nightAt} from './address.js'
 import {draw} from './deck.js'
 import {$, TONE, clock, el, length} from './dom.js'
+/** @import {Night} from './server.js' */
 
 const MINUTE = 6e4, STEPS = [15, 30, 60, 120, 180, 360, 720].map(m => m * MINUTE)
 const narrow = matchMedia('(width < 700px)')
@@ -12,6 +13,7 @@ function lit() {
   const focused = document.activeElement?.closest('.ran:focus-visible')?.getAttribute('href')
   return keys ? focused ?? pointed : pointed ?? focused
 }
+/** @param {Night} night */
 export const isLit = (night, i) => nightAt(night, i + 1) === lit()
 
 // The line above the strip. What it says of a task lies over the summary, which keeps its room, so nothing moves.
@@ -20,6 +22,7 @@ function line() {
   return el('div', {id: 'about', className: `about soft${t ? ' on' : ''}`}, el('p', {}, shown.text),
     t ? el('p', {className: 'one'}, el('span', {className: 'one-line'}, t.name), el('span', {}, ` \u00b7 ${clock(t.from)} \u00b7 ${length(t.to - t.from)} \u00b7 ${t.status}`)) : null)
 }
+/** @param {Night} night */
 export function summary(night, text) {
   shown = night.tasks.length > 1 ? {...night, text} : null
   return shown ? line() : el('p', {className: 'soft'}, text)
@@ -29,7 +32,7 @@ function light() {
   if (!shown || !$('about')) return
   const now = line()
   if (!$('about').isEqualNode(now)) $('about').replaceWith(now)
-  for (const e of document.querySelectorAll('[data-ran]')) e.classList.toggle('on', e.dataset.ran === lit())
+  for (const e of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-ran]'))) e.classList.toggle('on', e.dataset.ran === lit())
 }
 
 // The steps that the time is divided in: from the last one before the first task to the first one after the last.
@@ -43,6 +46,7 @@ function axis(first, last) {
   return all.find(a => a.steps <= (narrow.matches ? 3 : 6)) || all.at(-1)
 }
 
+/** @param {Night} night */
 export function shape(night) {
   const {tasks} = night
   if (tasks.length < 2) return null
@@ -66,7 +70,7 @@ export function shape(night) {
 narrow.onchange = draw
 // Watched on the whole page: a refresh may draw a bar or a row again while the mouse is on it. A finger doesn't point, it opens.
 const point = at => { if (at !== pointed) { pointed = at; light() } }
-addEventListener('pointerover', e => point(e.pointerType === 'touch' ? null : e.target.closest?.('[data-ran]')?.dataset.ran ?? null))
+addEventListener('pointerover', e => point(e.pointerType === 'touch' ? null : /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest?.('[data-ran]'))?.dataset.ran ?? null))
 document.documentElement.addEventListener('pointerleave', () => point(null))
 // Only a real move takes over from the keyboard: a page that scrolls or is drawn again under a still mouse doesn't.
 addEventListener('pointermove', e => { if (keys && (e.movementX || e.movementY)) { keys = false; light() } })

@@ -10,10 +10,13 @@ import {find} from './side.js'
 import {act, button, refusal} from './task.js'
 import {tag} from './types.js'
 import {face} from './unfold.js'
+/** @import {Member, Task, WouldBe} from './server.js' */
 
 const AGAIN = 50000  // what a group would be is asked anew when the page draws itself a minute later
 let ticking = false, ticked = [], making = false, refused = ''
-let seen = {}, asking = ''  // what the server last said of a group of these, and the ones it is asked about
+/** @type {{key?: string, at?: number, said?: WouldBe}} */
+let seen = {}  // what the server last said of a group of these
+let asking = ''  // the ones it is asked about
 
 export const choosing = () => ticking
 const offered = () => [...queue.tonight, ...queue.waiting]
@@ -24,7 +27,9 @@ export function startTicking(ids = []) {
   if (ids.length) unfilter()  // or what is ticked may be out of sight
   if (here !== '#queue') return go('#queue', `tick-${ids[0]}`)
   draw()
-  document.querySelector('#main .box:enabled')?.focus()
+  /** @type {HTMLElement} */
+  const box = document.querySelector('#main .box:enabled')
+  box?.focus()
 }
 function stop() {
   [ticking, ticked, refused] = [false, [], '']
@@ -32,7 +37,7 @@ function stop() {
   $('group-tasks')?.focus()
 }
 addEventListener('keydown', e => {  // before the page goes a level up
-  if (e.key !== 'Escape' || !ticking || making || here !== '#queue' || e.target.closest?.('input[type=search], select')) return
+  if (e.key !== 'Escape' || !ticking || making || here !== '#queue' || /** @type {Element} */ (e.target).closest?.('input[type=search], select')) return
   e.preventDefault()
   stop()
 }, true)
@@ -43,11 +48,13 @@ export const groupButton = () => ticking ? cancel('stop-ticking') : offered().fi
   : el('button', {className: 'key', id: 'group-tasks', onclick: () => startTicking()}, icon('group'), 'Group tasks')
 
 // Why this one can't be ticked, or nothing.
+/** @param {Task} t */
 function bar(t) {
   const repo = chosen()[0]?.repo
   return t.unfit ? `It ${t.unfit}.` : repo && t.repo !== repo ? `One group works in one repo, and this is in ${t.repo}` : ''
 }
 // A row while tasks are ticked: all of it is the label of its box.
+/** @param {Task} t */
 export function tickRow(t, {first, under, last}) {
   const why = bar(t), on = !why && ticked.includes(t.id)
   // What it is at is in its attributes, so that one that was put back is drawn again.
@@ -63,6 +70,7 @@ export function tickRow(t, {first, under, last}) {
 async function ask(ids, key) {
   if (asking === key) return
   asking = key
+  /** @type {WouldBe} */
   let said = {}
   try {
     const r = await fetch(`/would-be?${ids.map(id => `task=${encodeURIComponent(id)}`).join('&')}`)
@@ -109,7 +117,7 @@ export function groupBar() {
   const list = chosen(), groups = list.filter(t => t.group), ids = [...groups, ...list.filter(t => !t.group)].map(t => t.id), key = ids.join('\n')
   const n = list.reduce((sum, t) => sum + (t.group?.length || 1), 0), enough = list.length > 1
   if (enough && (seen.key !== key || Date.now() - seen.at > AGAIN)) ask(ids, key)
-  const said = enough && seen.key === key ? seen.said : {}, why = refused || said.refused, off = !enough || making || !!said.refused
+  const said = /** @type {WouldBe} */ (enough && seen.key === key ? seen.said : {}), why = refused || said.refused, off = !enough || making || !!said.refused
   const place = !list[0]?.group && list.every(t => queue.tonight.includes(t)) ? `, in the place of ${list[0]?.name}` : ''
   return el('section', {id: 'grouping', className: 'foot grouping', role: 'group', ariaLabel: 'The group you are making'},
     el('p', {className: 'grow', role: 'status'}, !list.length ? 'Tick the tasks that go together' : !enough ? 'Tick at least one more' : `${n} tasks in ${list[0].repo}`,
@@ -124,6 +132,7 @@ export const aboutGroups = () => [panel('body stack', el('h2', {className: 'row'
 panel('', head('It warns, and still lets you'), el('p', {className: 'body small soft'}, 'When a task waits for something, when a spec or research is with a build, when there are more than four tasks, or when only some are led by Fable.'))]
 
 // Takes a task out. With one left there is no group any more.
+/** @param {Member} m @param {Task} group */
 export async function takeOut(m, group) {
   if (!await act('/ungroup', m.id, undefined, `${m.name} is out of the group.`) || find(group.id)) return
   say(`${m.name} is out. One task is left, so the group is gone.`)
@@ -132,6 +141,7 @@ export async function takeOut(m, group) {
 
 // A group's tasks in order, and what can be done with them. `fixed` is while it runs or is paused, `joins` whether
 // others can join it, and `stuck` whether it waits for the owner.
+/** @param {Task} t @param {boolean} [fixed] @param {boolean} [joins] @param {boolean} [stuck] */
 export const itsTasks = (t, fixed, joins, stuck) => panel('', head('Its tasks', count(t.group.length), el('span', {className: 'soft push'}, `Done in this order${fixed ? '' : ' \u00b7 drag to change it'}`)),
   el('ol', {className: 'lines', id: 'members'}, t.group.map((m, i) => el('li', {className: fixed ? '' : 'movable'}, el('div', {className: 'held'}, fixed ? null : gripIn(t.id, m),
     link(`member-${m.id}`, taskAt(m.id), {className: 'line grow'}, el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, el('b', {}, m.name), el('span', {className: 'one-line small soft', dir: 'auto'}, m.task)),
@@ -140,20 +150,24 @@ export const itsTasks = (t, fixed, joins, stuck) => panel('', head('Its tasks', 
   fixed ? null : el('div', {className: 'row ends-list'}, joins ? el('button', {className: 'key', id: 'join', onclick: () => startTicking([t.id])}, icon('add'), 'Add another task') : null,
     el('span', {className: 'small soft grow'}, `A task that is taken out goes back in line, right after the group.${stuck ? ' Any change here gives the group a fresh start, so it can run again.' : ''}`)))
 
+/** @param {Task} t */
 const all = t => t.group.length === 2 ? 'both' : `all ${t.group.length}`
+/** @param {Task} t */
 export const comesBack = t => panel('', head('What comes back'), el('ul', {className: 'lines'},
   [['Review', 'blue', `One PR for ${all(t)}, with a part for each task and its commits`], ['Question', 'amber', 'A task that stops with a question also gets a row of its own in Needs you']].map(([word, tone, text]) =>
     el('li', {className: 'line'}, el('span', {className: `kind ${tone}`}, word), el('span', {className: 'grow'}, text)))))
 
 // The side of a group's screen.
+/** @param {Task} t @param {boolean} [fixed] */
 export function thisGroup(t, fixed) {
   const at = new Date(t.queued || NaN)
   return panel('', head('This group'), el('div', {className: 'body stack'}, facts([
     ['Led by', t.led && [el('span', {className: 'mono'}, t.led), el('small', {}, fixed ? '' : t.own_lead ? 'As you set it. \u201cEdit\u201d changes it.' : 'The strongest of its tasks. \u201cEdit\u201d sets its own.')]],
-    ['Worker', `One, for ${all(t)}`], ['Result', 'One PR'], ['Queued', isNaN(at) ? '' : el('span', {className: 'mono'}, `${date(at)}, ${clock(at)}`)]]), fixed ? null : (t.warnings || []).map(mind)))
+    ['Worker', `One, for ${all(t)}`], ['Result', 'One PR'], ['Queued', isNaN(+at) ? '' : el('span', {className: 'mono'}, `${date(at)}, ${clock(at)}`)]]), fixed ? null : (t.warnings || []).map(mind)))
 }
 
 // The same in short, in an unfolded row.
+/** @param {Task} t */
 export const inShort = t => [el('ol', {className: 'lines boxed'}, el('li', {className: 'line small soft'}, 'One worker does them in this order, and opens one PR'),
   t.group.map((m, i) => el('li', {className: 'line'}, el('span', {className: 'n'}, i + 1), el('span', {className: 'grow one-line'}, m.name, m.task ? el('span', {className: 'soft'}, ` \u00b7 ${m.task}`) : null), tag(m.type)))),
 t.led ? el('p', {className: 'mono soft'}, `Led by ${t.led}${t.own_lead ? '' : ', the strongest of its tasks'}`) : null]

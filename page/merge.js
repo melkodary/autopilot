@@ -7,6 +7,7 @@ import {draw} from './deck.js'
 import {el, icon, post, say} from './dom.js'
 import {alongside, beside, question, starting} from './task.js'
 import {unfoldedHere} from './unfold.js'
+/** @import {Pr, Task} from './server.js' */
 
 const AGAIN = 50000  // the page draws itself every minute, and then reads the PR again
 const HOW = {squash: 'It is squashed into one commit on GitHub.', merge: 'It gets a merge commit on GitHub.', rebase: 'Its commits are put on top of main on GitHub.'}
@@ -32,6 +33,7 @@ async function read(id) {
   if (shown(id)) draw()
 }
 
+/** @param {Task} t */
 async function merge(t) {
   const pr = prs[t.id]
   if (!pr?.can || merging.has(t.id)) return
@@ -59,7 +61,7 @@ async function merge(t) {
   if (queue.needs.some(n => n.task === t.id)) {
     queue.needs = queue.needs.filter(n => n.task !== t.id)
     if (queue.became) queue.became[t.id] = 'merged'  // the server from before an update doesn't say it
-    queue.recent.unshift({...t, built: t.text, how: 'merged', at: Date.now()})
+    queue.recent.unshift(/** @type {any} */ ({...t, built: t.text, how: 'merged', at: Date.now()}))
   }
   changed()
   draw()
@@ -68,7 +70,9 @@ async function merge(t) {
 const line = (colour, text, role) => text ? el('p', {className: `small ${colour}`, role}, text) : null
 
 // What the result's type has to say before a merge. Only a merge approves research or a spec.
+/** @param {Task} t */
 const then = t => { const next = (t.next || []).filter(s => s.state === 'open'); return next.length ? ` After that you can queue ${itsNext(t, next)} here.` : '' }
+/** @param {Task} t */
 export const typeLines = t => t.kind !== 'Review' ? [] : [line('amber', t.misfit ? `${t.misfit} Look at that before you merge.` : ''),
   line('soft', [t, ...(t.sections || []).filter(s => s.word === 'Done' || s.word === 'Partly done')].some(x => x.type === 'research' || x.type === 'spec') ? `Merging it means that you approve it.${then(t)}` : '')]
 
@@ -76,6 +80,7 @@ const solving = new Set()  // the tasks whose conflicts are being sent to their 
 const words = {}  // {task: what the owner typed about a conflict that was left to them}
 export const typedAnswers = () => Object.values(words).some(w => w.trim())
 
+/** @param {Task} t */
 async function solve(t, now) {
   if (solving.has(t.id) || now && !ask(question(t, 'Resolve the conflicts of', 'It goes on in the session that made this PR, which uses your Claude usage.'))) return
   solving.add(t.id)
@@ -97,6 +102,7 @@ async function solve(t, now) {
 }
 
 // What can be done about the conflicts of a PR: its session solves them, or a new task if that can't go on.
+/** @param {Task} t @param {Pr} pr */
 function solveParts(t, pr, links) {
   const list = running(), busy = solving.has(t.id), why = t.hindered, off = busy || why
   if (why && why.kind !== 'switch') return [el('div', {className: 'row'}, links), line('red', refused[t.id], 'alert'), line('amber', `${pr.text} ${why.text}. Queue a task that links this PR to resolve it.`.trim())]
@@ -110,6 +116,7 @@ function solveParts(t, pr, links) {
 }
 
 // The buttons, and under them what GitHub says of the PR.
+/** @param {Task} t */
 export function mergeParts(t, ...links) {
   const pr = prs[t.id], busy = merging.has(t.id)
   if (!busy && (!pr || Date.now() - pr.at > AGAIN)) read(t.id)

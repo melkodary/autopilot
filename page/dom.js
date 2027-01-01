@@ -67,8 +67,10 @@ export function icon(what, className = '') {
 // The colour of each status.
 export const TONE = {Done: 'green', Running: 'green', Question: 'amber', Review: 'blue', 'To read': 'blue', Failed: 'red', 'Too fast': 'red', 'Hit a usage limit': 'red', Stopped: 'red', 'Partly done': 'soft', Paused: 'soft'}
 
+/** @param {number | Date} m */
 export const clock = m => new Date(m).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})
 
+/** @param {number | Date} m */
 export const date = m => new Date(m).toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'})
 
 export const length = ms => { const m = Math.round(ms / 6e4); return (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min' }
@@ -110,6 +112,7 @@ export async function read(path, patience = 15000) {
   }
 }
 
+/** @param {string} path @param {object} body @param {(said: string) => void} [done] */
 export async function post(path, body, done = () => {}) {  // why it was refused, or nothing
   try {
     const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}), said = await r.text()

@@ -4,6 +4,7 @@ import {nights, queue} from './data.js'
 import {draw} from './deck.js'
 import {el, icon, link, reading, title, wrong} from './dom.js'
 import {find, nightsList} from './side.js'
+/** @import {Task} from './server.js' */
 
 const AGAIN = 50000  // the page draws itself every minute, and then reads them again
 const lists = {}, asking = new Set()  // {what names the PR: {list: its mockups, or null if they can't be read, at: when, stale: whether another screen was opened since}}
@@ -11,6 +12,7 @@ const backs = {}  // {the same: the address of the screen it was opened from}
 
 export function forgetMockups() { for (const kept of Object.values(lists)) kept.stale = true }
 
+/** @param {Task} t */
 const number = t => t.pr?.split('/').pop()
 const query = (id, pr) => `task=${encodeURIComponent(id)}&pr=${encodeURIComponent(pr)}`
 
@@ -35,6 +37,7 @@ function known(key, follow) {
   return kept
 }
 
+/** @param {Task} t */
 export function mockupButton(t) {
   const id = t.id ?? t.task, n = t.pr ? known(query(id, number(t)), true)?.list?.length : 0
   return n ? link(`mockup-${id}`, mockupAt(id, number(t)), {className: 'key'}, icon('mockup'), n > 1 ? `View ${n} mockups` : 'View mockup') : null
