@@ -17,6 +17,7 @@ const ICONS = {
   top: '<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>',
   run: '<path d="M7 4.5v15l12-7.5z"/>',
   spin: '<path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5"/>',
+  mockup: '<path d="M3.5 5h17v14h-17zM3.5 9h17M6.5 7h.01M9 7h.01"/>',
   research: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   spec: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M9 12.5h6M9 16.5h6"/>',
   build: '<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5"/>',

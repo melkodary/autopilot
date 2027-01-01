@@ -5,6 +5,7 @@ import {draw} from './deck.js'
 import {chip, clock, count, date, el, head, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
 import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
+import {mockupButton} from './mockups.js'
 import {move, sentFirst} from './move.js'
 import {details, facts, prLink, report, reported, runPanels} from './report.js'
 import {find, taskLines, tasksList} from './side.js'
@@ -104,12 +105,12 @@ const SCREENS = {
   // Changes to it were sent: it is done, and its report is the one from before.
   sent: t => {
     const s = sentParts(t)
-    return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key')), note(s.foot)), report(reported(t), ran(t.id))]
+    return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key'), mockupButton(t)), note(s.foot)), report(reported(t), ran(t.id))]
   },
   needs: n => [lead(n, n.kind), panel('alert body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'mid'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
     n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, n.sent ? el('p', {className: 'small red'}, failed(n)) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
-    n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id)), n.group ? breakUp(n) : null] : null, refusal(n.id)),
+    n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key'), mockupButton(n)) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), mockupButton(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id)), n.group ? breakUp(n) : null] : null, refusal(n.id)),
     n.kind === 'Review' && n.pr ? null : typeLines(n), note(n.hint)), report(reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.')),
@@ -120,7 +121,7 @@ const SCREENS = {
     return [lead(t, `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(oneAtATime(t))), inside(t), about(t, `Number ${n} in line`), report(ran(t.id))]
   },
   waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t)), inside(t), about(t, t.note), report(ran(t.id))],
-  done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? 'soft' : 'green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t)) : null, mergedNote(t.id)),
+  done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? 'soft' : 'green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t), mockupButton(t)) : null, mergedNote(t.id)),
     panel('body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(reported(t), ran(t.id))]}
 
 export function taskScreen(id) {

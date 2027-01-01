@@ -5,7 +5,7 @@ import {el, icon, link} from './dom.js'
 import {nightLine, rows} from './side.js'
 
 const PLACES = [['home', '#', 'Overview', 'overview'], ['queue', '#queue', 'Queue', 'queue'], ['nights', '#nights', 'Nights', 'dark'], ['room', '#room', 'Room to run', 'room'], ['settings', '#settings', 'Settings', 'settings']]
-const UNDER = {add: 'queue', edit: 'queue', decisions: 'queue'}  // the screens that belong to another place
+const UNDER = {add: 'queue', edit: 'queue', decisions: 'queue', mockup: 'queue'}  // the screens that belong to another place
 
 // What the one-line tiles said: how many tasks need you, how many are in the queue, and the fullest limit.
 function told(place) {

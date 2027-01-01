@@ -69,12 +69,12 @@ export const typeLines = t => t.kind !== 'Review' ? [] : [line('amber', t.misfit
   line('soft', [t, ...(t.sections || []).filter(s => s.word === 'Done' || s.word === 'Partly done')].some(x => x.type === 'research' || x.type === 'spec') ? 'Merging it means that you approve it.' : '')]
 
 // The buttons, and under them what GitHub says of the PR.
-export function mergeParts(t, openPr) {
+export function mergeParts(t, ...links) {
   const pr = prs[t.id], busy = merging.has(t.id)
   if (!busy && (!pr || Date.now() - pr.at > AGAIN)) read(t.id)
   return [el('div', {className: 'row'},
     busy || pr?.can ? el('button', {className: 'act', id: `merge-${t.id}`, ariaDisabled: busy ? 'true' : null, onclick: () => merge(t)}, busy ? 'Merging\u2026' : 'Merge')
-      : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, openPr),
+      : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, links),
   line('red', refused[t.id], 'alert'),
   busy ? line('soft', 'Merging it, then pulling main.') : pr ? line(pr.tone, pr.text) : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
 }

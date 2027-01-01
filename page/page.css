@@ -212,6 +212,19 @@ div.fold{padding-left:44px}
 .send li .grow{flex-basis:260px}
 aside .mark{flex:none;width:16px}aside .mark svg{display:block}
 
+/* A mockup, which gets all the room there is. */
+.full{display:flex;flex-direction:column;height:100dvh}
+.full .shell{flex:1;display:flex;align-items:stretch;min-height:0;max-width:none;margin:0;padding:0}
+.full #menu,.full aside{display:none}
+.full .center{flex:1;gap:0}
+.full .trail,.full #notices{padding:4px 20px}
+.full main{flex:1;min-height:0;gap:0}
+/* Its frame takes the keys once it is clicked, so Escape does nothing then. */
+[data-keys=mockup] .full .trail kbd{display:none}
+.shown{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 20px}
+.shown .key{flex:none;margin-bottom:8px}.shown [aria-current]{border-color:var(--green);color:var(--green)}
+iframe{flex:1;display:block;width:100%;min-height:0;border:0;border-top:1px solid var(--line)}
+
 /* Fields, for a task and for the settings. */
 label,legend{font-weight:500}
 input,select,textarea{min-height:40px;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--ground)}
@@ -278,6 +291,7 @@ details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
   .top .act{margin-left:auto}
   .place{padding:0 8px;gap:6px}.place>svg{display:none}
   .brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .full .top{display:none}.full .trail,.shown{padding-left:14px;padding-right:14px}
   h1{font-size:22px}
   .lead,.running{padding:14px}
   .card{padding:14px 14px 16px}.card h1{font-size:20px}
