@@ -333,7 +333,7 @@ label.line{font-weight:400;cursor:pointer}label.line:hover{background:var(--rais
   .lead,.running{padding:14px}
   .running .held{flex-wrap:wrap;padding-right:0}.running button.line{flex-basis:100%}.running .held>.key{margin:0 16px 12px 44px}
   .card{padding:14px 14px 16px}.card h1{font-size:20px}
-  #members .held{flex-wrap:wrap}#members .line{flex-basis:calc(100% - 44px)}#members .key{margin:0 0 10px 68px}
+  #members .held{flex-wrap:wrap}#members .line{flex-basis:calc(100% - 44px)}#members .line>.grow{flex-basis:170px}#members .key{margin:0 0 10px 68px}
   .ran{flex-wrap:wrap}.ran .when{order:1;flex-basis:100%}
   .setting .value{min-width:0}
   .when .inside{padding-left:16px}
