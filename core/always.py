@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 import shell
+import costs
 import history
 import store
 import tasks
@@ -196,6 +197,7 @@ def watch():
     fcntl.flock(lock, fcntl.LOCK_EX)  # a second one waits here for the first to end
     program, changes = Watch(), restart.Changes()
     program.write(program.said)
+    costs.save()  # those from before an update too, which starts this again
     threading.Thread(target=brake.keep_looking, args=(notify,), daemon=True).start()
     threading.Thread(target=sessions.keep_looking, daemon=True).start()
     while not changes.ready() or program.busy():

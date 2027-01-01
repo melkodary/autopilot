@@ -9,6 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import costs
 import decisions
 import fits
 import github
@@ -128,6 +129,8 @@ def tidy(config):
         if history.over(result):  # a follow-up that was cut off twice, which waits for the owner
             decisions.put_away(claim["task"])
     store.sweep({c.get("lock") for c in history.left_behind()})
+    if gone:
+        costs.save()
     return gone
 
 
@@ -207,9 +210,10 @@ class Runaway(str):
 def launch(kind, hours, pause):
     """Run the worker to its end, or until it pauses. Returns (its report or None, the models used, what
     went wrong or None). What went wrong is a Paused, a Runaway or a Lost, if it was that."""
+    task = kind.task
+    task["session_cost"] = 0  # as long as Claude isn't started
     if why := kind.get_ready():
         return None, [], why
-    task = kind.task
     # Changes that were sent to a finished session are reported on the whole PR, whatever was in it.
     form = SOLVED if kind.conflict else report_of([m["id"] for m in task["group"]]) if task["group"] and not kind.round else REPORT
     cmd = [*shell.claude(), "--json-schema", json.dumps(form),
@@ -225,6 +229,7 @@ def launch(kind, hours, pause):
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as err:  # a failure, not a stop: trying again and again would not help
         return None, [], f"the worker can't start: {err}"
+    del task["session_cost"]
     said, end = kind.message(), time.monotonic() + hours * 3600 - kind.seconds
     try:
         while True:
@@ -249,7 +254,7 @@ def launch(kind, hours, pause):
         why = (err or out).strip()[-500:] or f"exit code {p.returncode}"
         return None, [], kinds.Lost(why) if kind.resumes else why
     models = sorted(data.get("modelUsage", {}))
-    task["cost"] = data.get("total_cost_usd")  # the session's total so far, so of its results only the last one counts
+    task["session_cost"] = data.get("total_cost_usd")  # the session's total so far. What this run cost is in its `spent` line
     if data.get("stop_reason") == "tool_deferred":
         return None, models, Paused(pause.why or "a hook asked for it")
     if data.get("stop_reason") == "tool_deferred_unavailable":
@@ -332,7 +337,10 @@ def work(run, skip=(), only=None):
             if not found["next"]:
                 return found
             with store.own_lock() as own:
-                result = run_task(config, run, found["next"], read, start, own)
+                try:
+                    result = run_task(config, run, found["next"], read, start, own)
+                finally:  # also when it was stopped from outside
+                    costs.save()
             return {**result, "attempt": found["next"]["attempt"], "held": found["held"]}
 
 
@@ -402,8 +410,8 @@ def run_task(config, run, task, read, start, own):
     result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,
               "head": shell.git(kind.repo, "rev-parse", "--verify", "--quiet", branch)[1] or None,
               "model": task["model"], "effort": task["effort"], "models": sorted({*models, *kind.models}), "report": report}
-    if task.get("cost") is not None:  # none from a run that was killed
-        result["cost"] = round(task["cost"], 4)
+    if task.get("session_cost") is not None:  # none from a run that was killed
+        result["session_cost"] = round(task["session_cost"], 4)
     # A usage limit says nothing about a session that went on, so it is kept. The step it paused at may be done
     # by now, so it needs a word to go on.
     kept = status == "limited" and bool(kind.held)

@@ -34,7 +34,7 @@ def day_label(day_id):
 def nights():
     config, latest = store.load_config(), history.last_results()
     claims, ends = store.events("claim"), {e["run"]: e for e in store.events("end")}  # the old nightly runs left a closing note
-    runs, now = history.runs(), {c["session"] for c in history.running(config)}
+    runs, saved, now = history.runs(), store.spent(), {c["session"] for c in history.running(config)}
     out = []
     for day_id in sorted({day(c["run"]) for c in claims} | set(ends), reverse=True)[:14]:
         tasks, last = [], {}  # a task that was paused and went on has a row for each part, and counts once
@@ -65,7 +65,7 @@ def nights():
             report = sections(shown or r)
             error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
             problem = say.upper(error) or ("Still working." if status == "running" else "It stopped without leaving a result.")
-            part = spent(c["session"], when(c), run.went_on and datetime.fromisoformat(run.went_on))
+            part = spent(saved.get((c["session"], c["at"])), c["session"], when(c), run.went_on and datetime.fromisoformat(run.went_on))
             if grouped and part["cost"]:
                 part["cost"] += f" for {len(grouped)} tasks"
             tasks.append({
