@@ -61,7 +61,12 @@ class Steps:
     def __init__(self, config):
         self.root, self.refs, self.found, self.files_on = Path(config["root"]), {}, {}, {}
         self.last, self.sent, self.files = history.last_results(), history.sent(), task_files()
-        self.left = {(e["task"], e["session"]) for e in store.events("leave")}
+        self.left = {}  # {a result, or a file of a repo: (when that was last left or brought back, whether it is left)}
+        for n, e in enumerate(store.events()):
+            if e["type"] == "leave":
+                self.left[e["task"], e["session"]] = n, "", True
+            elif e["type"] == "idea":  # said of the file, on the screen with the ideas
+                self.left[e["repo"], e["file"]] = n, e["at"], not e["until"]
 
     def documents(self, result):
         """The results of the research and specs in this one that name their file: of a group, of each task in it."""
@@ -86,7 +91,9 @@ class Steps:
         return os.path.normpath(named) if named else ""
 
     def is_left(self, result):
-        return (result["task"], result["session"]) in self.left
+        """What was said of its file before this result is not about it."""
+        of_file = self.left.get((result["repo"], self.file(result)), (-1, "", False))
+        return max(self.left.get((result["task"], result["session"]), (-1, "", False)), of_file if of_file[1] >= result["at"] else (-1, "", False))[2]
 
     def step(self, result):
         """What the page shows of the step after this research or spec, or None if there can't be one."""

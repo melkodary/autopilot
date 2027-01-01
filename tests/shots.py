@@ -33,7 +33,7 @@ from pathlib import Path
 
 from base import Base, PATHS
 
-SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
+SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#decisions/one-dark/1", "#ideas", "#nights", "#room", "#settings", "#add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 QUIET, PATIENCE = 0.4, 20  # seconds without a request until a screen counts as loaded, and until it is given up
 # Chrome gets its commands through 3 and sends its answers through 4.
@@ -63,6 +63,14 @@ class Demo(Base):
         at = f"resets {resets:%b} {resets.day} at {resets:%I%p} (UTC)".replace("AM", "am").replace("PM", "pm")
         (self.home / "usage").write_text(f"Current session: 24% used · {at}\nCurrent week (all models): 41% used · {at}\nCurrent week (Fable): 12% used · {at}\n")
         self.remote("one")
+        for days, (path, title, text) in {
+                12: ("specs/2026-12-01-lists-design.md", "Reading list", "**Status:** approved, not built. Save an article to a list from any page,\nand see the list on the profile."),
+                5: ("specs/filters.md", "Saved searches", "**Status:** Phase 1 was built. Phase 2 is not built: sharing a saved search with a link."),
+                1: ("specs/tags.md", "Tags", "**Status:** draft by a worker, with 2 answers it assumed for you to check. Not built."),
+                30: ("specs/links.md", "Share links", "**Status:** built on 1 December.")}.items():
+            self.write("one", {f"docs/{path}": f"# {title}\n\n{text}\n"}, days)
+        self.write("two", {"docs/specs/comments.md": "# Comments on posts\n\nStatus: draft, not approved and not built.\n"}, 9)
+        self.write("two", {"docs/research/engines.md": "# Which search engine for the blog\n\nIt compared three, and recommends the one that needs no server. More follows.\n"}, 3)
         (self.home / "files").write_text(json.dumps({f"docs/mockups/{name}.html": MOCKUP.replace("NAME", name) for name in ("dark-list", "dark-menu")}))
         self.add("one-dark", task="Add a dark mode that follows the system.", type="build")
         self.finish("one-dark", 1, built="Every screen has a dark mode, and a button to switch it.",
@@ -163,7 +171,7 @@ class Merged(Demo):
         limits = decided(("At most 20 searches are saved.", "The menu gets hard to scan past that.", "Save as many as they like."),
                          ("A search keeps its filters, not its order.", "Others do it that way.", "Save the order too."), ("Deleting can't be undone.", "Saving it again is quick.", "Show \u201cUndo\u201d."))
         self.land("one-searches-spec", "spec", "docs/specs/searches.md", decisions=limits, phases=["Phase 1 only: save a search and open it.", "Phase 2 only: rename and delete.", "Phase 3 only: the shortcut keys."])
-        menu = self.land("one-menu", "spec", "docs/specs/menu.md", decisions=limits[:2])
+        menu = self.land("one-menu", "spec", "docs/specs/menu.md", text="# A menu\n\n**Status:** draft, not built.\n", decisions=limits[:2])
         (self.home / "decisions").mkdir(exist_ok=True)
         (self.home / f"decisions/{menu['session']}.json").write_text(json.dumps({"asked": [{"number": n, "q": q, "at": 1, "began": 1, "a": a, "change": "", "answered": 2, "seen": True}
             for n, q, a in ((1, "Does it get slow?", "No, it loads them when it opens."), (2, "Who does it?", "Every mail app."))]}))
@@ -177,11 +185,11 @@ class Merged(Demo):
         self.land("one-maps-spec", "spec", "docs/specs/maps.md", merged=False, decisions=limits[:2])
         self.add("one-export", task="Export the list.")
 
-    def land(self, id, kind, file, merged=True, **said):
+    def land(self, id, kind, file, merged=True, text="x\n", **said):
         if kind:
             self.add(id, type=kind)
         self.pulls += 1
-        (self.home / "files").write_text(json.dumps({file or "x.txt": "x\n"}))
+        (self.home / "files").write_text(json.dumps({file or "x.txt": text}))
         self.report(**{"built": f"What {id} says.", "changes": ["One file was added."], "file": file} | said)
         url = f"https://github.com/o/one/pull/{self.pulls}"
         done = self.call("run", id, PR=url)

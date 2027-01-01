@@ -51,14 +51,15 @@ export function inForm(id) {
 }
 export const addedInForm = id => over({task: id})
 
-async function add(t, s) {
+// `idea` is there when it is queued from the ideas: what the task says `also`, and what else can be done with the file. Then that screen stays.
+async function add(t, s, idea) {
   if (busy.has(s.task)) return
   const at = here, typed = words[s.task], phases = s.phases.length ? picked(s) : [0]
   busy.add(s.task)
   delete refused[s.task]
   draw()
   let id
-  const problem = await post('/next', {task: s.task, session: s.session, asked: asked(t, s), tasks: phases.map(phase => ({phase, text: text(t, s, phase)}))}, said => { id = said })
+  const problem = await post('/next', {task: s.task, session: s.session, asked: asked(t, s), tasks: phases.map(phase => ({phase, text: [text(t, s, phase), idea?.also].filter(Boolean).join('\n\n')}))}, said => { id = said })
   if (problem) {
     busy.delete(s.task)
     if (here === at) refused[s.task] = problem
@@ -69,14 +70,14 @@ async function add(t, s) {
   over(s, typed)
   say(phases.length > 1 ? 'Added to the queue, one task for each phase.' : 'Added to the queue.')
   const read = changed()
-  if (here === at) go(taskAt(id))
+  if (here === at && !idea) go(taskAt(id))
   else draw()
   await read  // until then the button would look as if it can be pressed again
   busy.delete(s.task)
   draw()
 }
 
-async function leave(t, s) {
+async function leave(t, s, idea) {
   if (busy.has(s.task)) return
   const at = here, last = waiting(holder(s.task) || t).length < 2  // `t` may be from before the last one was left
   busy.add(s.task)
@@ -84,7 +85,7 @@ async function leave(t, s) {
   draw()
   const problem = await post('/leave', {task: s.task})
   if (problem && here === at) refused[s.task] = problem
-  else say(problem || (last ? 'It is under \u201cRecently done\u201d now.' : 'Left. The rest of the group is still offered.'))
+  else say(problem || (idea ? 'It is under \u201cBuilt or left\u201d now.' : last ? 'It is under \u201cRecently done\u201d now.' : 'Left. The rest of the group is still offered.'))
   await changed()
   busy.delete(s.task)
   draw()
@@ -115,17 +116,17 @@ function phases(s) {
 const changedLater = s => s.later ? el('p', {className: 'small amber'}, '\u201c', taskLink(s, s.later), '\u201d changed this PR later, so the file may say something else by now.') : null
 
 // The button with what belongs to it. Only the panel has a way to the form.
-function acting(t, s, form = true) {
+function acting(t, s, form = true, idea = null) {
   const n = mine(t, s, 'change').length, far = progress(t, s.numbers), chosen = queue.form.chosen, count = s.phases.length ? picked(s).length : 1, many = count > 1
   const blind = unread(s), stuck = busy.has(s.task), cant = !count || blind || stuck, held = s.waits.reduce((sum, w) => sum + w.n, 0)
   return [
     !blind ? null : !s.unread && checking() ? soft('Reading what you said of its decisions\u2026') : el('p', {className: 'small red', role: 'alert'}, 'What you said of its decisions can\u2019t be read now. The button is back once it can.'),
     refused[s.task] ? el('p', {className: 'small red', role: 'alert'}, refused[s.task]) : null,
     held ? el('p', {className: 'small amber'}, `${several(held, 'change')} ${held === 1 ? 'is' : 'are'} in `, and(s.waits.map(w => ['\u201c', taskLink(s, w), '\u201d'])), `. The ${s.type} waits until ${s.waits.length > 1 ? 'those are' : 'that is'} merged.`) : null,
-    el('div', {className: 'row'}, el('button', {className: 'act', id: `queue-next-${s.task}`, ariaDisabled: cant ? 'true' : null, onclick: () => cant ? null : add(t, s)},
+    el('div', {className: 'row'}, el('button', {className: 'act', id: `queue-next-${s.task}`, ariaDisabled: cant ? 'true' : null, onclick: () => cant ? null : add(t, s, idea)},
       stuck ? 'One moment\u2026' : !count ? 'Tick a phase first' : `${verb(s)}${many ? `, ${count} tasks` : ''}${n ? ` with ${several(n, 'change')}` : ''}`),
-    form && count === 1 && !blind ? link(`form-${s.task}`, nextAt(s.task), {className: 'key'}, 'Open it in the form') : null,
-    s.left ? null : el('button', {className: 'key', id: `leave-${s.task}`, ariaDisabled: stuck ? 'true' : null, onclick: () => leave(t, s)}, 'Leave it')),
+    form && count === 1 && !blind ? link(`form-${s.task}`, nextAt(s.task), {className: 'key'}, 'Open it in the form') : null, idea?.more,
+    s.left ? null : el('button', {className: 'key', id: `leave-${s.task}`, ariaDisabled: stuck ? 'true' : null, onclick: () => leave(t, s, idea)}, 'Leave it')),
     soft(`${many ? 'They run' : 'It runs'} with ${upper(chosen.model)}, ${chosen.effort} effort, when ${many ? 'they\u2019re' : 'it\u2019s'} next. ${n && far?.open ? 'What is still open stays as the file has it. ' : ''}You can remove ${many ? 'them' : 'it'} again.`)]
 }
 
@@ -143,12 +144,18 @@ function offer(t, s, heading) {
 }
 
 // What the unfolded row of the queue shows of each offer: the same in short. The decisions are on their cards, and the rest on the screen.
-export const nextFront = t => waiting(t).map(s => {
+const inBrief = (t, s, idea) => {
   const n = mine(t, s, 'change').length, more = (words[s.task] || '').trim()
   return el('div', {className: 'stack'}, t.group ? el('p', {className: 'label'}, s.name) : null, changedLater(s), s.phases.length ? phases(s) : null,
     n ? el('p', {className: 'small'}, link(`changes-${s.task}`, decisionsAt(t.id), {className: 'link'}, several(n, 'change')), ` ${n === 1 ? 'goes' : 'go'} into ${t.group ? 'it' : `its ${s.type}`}.`) : null,
-    more ? el('p', {className: 'small soft', dir: 'auto'}, `Also: ${more}`) : null, acting(t, s, false))
-})
+    more ? el('p', {className: 'small soft', dir: 'auto'}, `Also: ${more}`) : null, acting(t, s, false, idea))
+}
+export const nextFront = t => waiting(t).map(s => inBrief(t, s))
+// The same for a file among the ideas. Nothing until the queue has its task.
+export function forIdea(id, idea) {
+  const t = holder(id), s = t && offered(t).find(s => s.task === id)
+  return s ? {phases: s.phases.length, front: inBrief(t, s, idea)} : null
+}
 
 function one(t, s) {
   const heading = el('h2', {id: headId(s), tabIndex: -1}, `Next: ${s.type === 'build' ? 'build it' : 'a spec'}${t.group ? ` \u00b7 ${s.name}` : ''}`)

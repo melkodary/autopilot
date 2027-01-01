@@ -1,6 +1,7 @@
 // The overview: what runs, what needs you and what is next.
 import {queue, trouble} from './data.js'
-import {HOW_TO_ADD, ago, count, el, head, label, link, panel, title} from './dom.js'
+import {HOW_TO_ADD, ago, count, el, head, icon, label, link, panel, several, title} from './dom.js'
+import {lateOnes} from './ideas.js'
 import {grip} from './move.js'
 import {quickPanel} from './quick.js'
 import {blank, runningPanel, turn} from './queue.js'
@@ -12,9 +13,17 @@ export const MOST = 3
 const more = (kind, text) => link(`more-${kind}`, '#queue', {'data-aim': kind}, text)
 const all = (kind, n) => link(`open-${kind}`, '#queue', {'data-aim': kind}, n > MOST ? `All ${n}` : 'In the queue')
 
+// One line for the ideas that have waited long.
+function old() {
+  const n = lateOnes()
+  return n ? link('late-ideas', '#ideas', {className: 'line'}, el('span', {className: 'grow soft'}, `${several(n, 'idea')} ${n === 1 ? 'has' : 'have'} waited more than a week to be built`), 'See the ideas', icon('go')) : null
+}
+
 function needs(list) {
-  return list.length ? panel('alert', head('Needs you', count(list.length), el('span', {className: 'push'}, all('needs', list.length))),
-    el('ul', {className: 'lines short'}, list.slice(0, MOST).map(n => row('needs', n, {first: label(n.kind), last: n.at ? ago(n.at) : ''})))) : null
+  const ideas = old()
+  if (!list.length) return ideas && panel('', ideas)
+  return panel('alert', head('Needs you', count(list.length), el('span', {className: 'push'}, all('needs', list.length))),
+    el('ul', {className: 'lines short'}, list.slice(0, MOST).map(n => row('needs', n, {first: label(n.kind), last: n.at ? ago(n.at) : ''})), ideas ? el('li', {}, ideas) : null))
 }
 
 function next({next: list, paused, waiting, ready, ...rest}) {

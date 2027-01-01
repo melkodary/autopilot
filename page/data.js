@@ -6,6 +6,7 @@ import './unsent.js'
 
 export let program = null, queue = null, usage = null, nights = null, settings = null
 export let marks = null  // what the owner thinks of each decision: {session: {number: its mark}}
+export let ideas = null, noIdeas = ''  // the specs and research on main, or why they can't be read
 export let trouble = '', unread = ''  // why the queue, or the settings, can't be read
 export let updated = false  // the server is newer than the page that is open here
 let version = null, stale = true, loading = false, loads = 0, pressed = 0, latest = null
@@ -91,6 +92,21 @@ export function marked(session, now) {
   draw()
 }
 
+// The server answers with its last reading of the repos. While it makes a new one, it is asked again.
+let asksIdeas = 0
+export async function readIdeas() {
+  const mine = ++asksIdeas
+  try {
+    const r = await read('/ideas'), said = r.ok ? await r.json() : await r.text()
+    if (mine !== asksIdeas) return
+    if (r.ok) ideas = said
+    noIdeas = r.ok ? '' : said
+  } catch { noIdeas = STOPPED }
+  if (mine !== asksIdeas) return
+  draw()
+  if (ideas?.reading && !noIdeas) setTimeout(() => { if (mine === asksIdeas) readIdeas() }, 2000)
+}
+
 async function readNights() {
   const n = await read('/nights')
   compare(n)
@@ -125,7 +141,7 @@ async function readAll() {
     readMarks()
     look()
     if (stale) readSaved(wanted)
-    await Promise.all([readQueue(wanted), readNights()])
+    await Promise.all([readQueue(wanted), readNights(), readIdeas()])
     if (mine !== loads) return latest
     if (!wanted() || !trouble) return
     trouble = ''
