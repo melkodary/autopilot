@@ -171,7 +171,7 @@ Nothing solves one until you press it. The session that made the PR then goes on
   and the decisions can only be read. Changes you marked but didn't send stay as they are.
 - **It reads the whole session again first.** The page says about how much that costs at API prices. A new task may cost less, but doesn't
   know why the first one did what it did.
-- **If it fails**, the task stays done, and you can press it again.
+- **If it fails**, the task stays done, and you can press it again. What you answered is filled in, also after you took it back.
 - **If the session can't go on**, such as when Claude Code deleted it, queue a task that links the PR.
 
 Once a lower PR was squashed, GitHub may see a conflict where there is none. The page then says that autopilot merges it by itself.

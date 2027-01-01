@@ -30,7 +30,7 @@ made it already knows.
 | The PR | How it is known |
 |---|---|
 | Goes into `main` and conflicts with it, also as a draft | GitHub says so |
-| Is built on another PR, and conflicts with that one or with `main` after that was merged | `git merge-tree`, from the commit that both sides share. GitHub alone can be wrong here after a squash |
+| Is built on another PR, and conflicts with that one or with `main` after that was merged. Also on the screen of a task that only reviewed it | `git merge-tree`, from the commit that both sides share. GitHub alone can be wrong here after a squash |
 
 A PR from a fork has no button, because autopilot pushes nothing there.
 
@@ -51,7 +51,8 @@ out when the run starts, because the other side may have changed while it waited
 says "2 conflicts solved". A stacked PR, and those built on it, are brought up to date at once.
 
 **Where the two sides want opposite things**, the worker doesn't pick. It undoes the merge, pushes nothing and says what each
-side wants and what it recommends. The task says "1 conflict for you to decide", with a field for your answer.
+side wants and what it recommends. The task says "1 conflict for you to decide", with a field for your answer. Both stay when you send changes
+to decisions first, and your answer stays when the run fails or you take it back.
 
 **When the session can't go on**, the page says why, and to queue a task that links the PR. That is so when Claude Code deleted the
 session, its branch is gone, or its task file is. If its branch is open in your checkout, the button waits until you switch.
@@ -66,8 +67,8 @@ In a throwaway repo with git 2.54: a PR on top of another one, which was squashe
 | `git merge --no-commit --no-ff -s ours`, then `git merge-recursive <last shared commit> -- HEAD origin/main` | Only the real one. The commit has both parents, and everything new on `main` |
 | `git merge --abort` in the middle of that | Everything was as before |
 
-Committing after only the first of the two commands would drop what is new on `main`. So they are joined with `&&`, and a run that was
-cut off is told to undo a merge that isn't committed.
+Committing after only the first of the two commands would drop what is new on `main`. So they are joined, and do nothing once `main` is
+merged. If a run ended in the middle of a merge, the next one is told to undo that first, also when it only makes changes to decisions.
 
 ## Acceptance checks
 
@@ -80,6 +81,7 @@ With the tests' stand-ins for `claude` and `gh`, and real throwaway git repos:
 - [x] Given the lower PR was squashed, then the page offers nothing where git can merge by itself, and the worker sees only the real conflict.
 - [x] Given the report leaves a conflict to the owner, then the page says so, and the owner's answer reaches the session.
 - [x] Given no conflict, a fork, an older report, a deleted session or something sent already, then `/solve` refuses.
+- [x] Given a merge that an earlier run left half done, then the next run is told to undo it first.
 - [x] Given changes that were marked but not sent, then they are still there after it.
 - [x] Given a `/solve` without an `Origin` header, then it is refused.
 

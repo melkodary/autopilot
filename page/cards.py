@@ -89,7 +89,9 @@ def cards(config, queued):
             if follows and follows["over"] in (None, "failed"):
                 told["sent"] = about_sent(follows)
             if r.get("came"):
-                told["came"] = {"text": say.came(r["came"]), "at": ms(when(r))}
+                told["came"] = {"text": say.came(r["came"]), "at": ms(when(r)), "conflict": "conflicts" in r["came"]}
+            if follows and follows.get("conflict") and follows["over"] != "made":  # so that it isn't lost when nothing came of it
+                told["answer"] = follows["conflict"]["words"]
             if follows and not follows["over"]:
                 t = states_of.get(r["task"], {})
                 sent[r["task"]] = {"id": r["task"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "built": report["built"], **told,

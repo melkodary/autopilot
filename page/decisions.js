@@ -30,7 +30,7 @@ function finished(id) {
 // While changes are sent, their cards can only be read. After a run that failed they can be marked again.
 const held = t => !!t.sent && !t.sent.failed
 const undone = t => !!t.sent?.failed && !t.sent.conflict  // whether changes were sent and not made
-export const failed = t => undone(t) ? `Your ${several(t.sent.n, 'change')} ${t.sent.n === 1 ? 'was' : 'were'} not made. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}${t.pr ? ' The PR may have a part of them.' : ''}` : ''
+export const failed = t => t.sent?.failed && t.sent.conflict ? `The conflicts were not solved. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}` : undone(t) ? `Your ${several(t.sent.n, 'change')} ${t.sent.n === 1 ? 'was' : 'were'} not made. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}${t.pr ? ' The PR may have a part of them.' : ''}` : ''
 
 // How far the owner is with them, and where to go on.
 export function progress(t) {

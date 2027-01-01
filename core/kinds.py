@@ -186,8 +186,10 @@ class FollowUp(New):
         if self.at_a_step():
             return ""
         if self.conflict:
-            return follow_up.solve(self.sent, self.sent["pr"], self.sides, self.sent["began"])
-        return follow_up.message(self.sent, self.sent["pr"], self.sent["began"])
+            said = follow_up.solve(self.sent, self.sent["pr"], self.sides, self.sent["began"])
+        else:
+            said = follow_up.message(self.sent, self.sent["pr"], self.sent["began"])
+        return follow_up.half_merged(self.tree) + said
 
     def lands(self, branch, pr):
         return self.sent["branch"], self.sent["pr"] or pr  # it stays where the first run left it, whatever this one says

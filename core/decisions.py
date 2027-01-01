@@ -107,8 +107,7 @@ def decide(task, session, number, mark, want=""):
     if mark == "change" and not want.strip():
         raise store.Refused("say how you want it")
     with changing(session) as kept:
-        if task in history.sent():
-            raise store.Refused("the changes are sent, so nothing can be marked now. Take them back first, or wait until they are made")
+        refuse_sent(task, "marked")
         if new := kept.get(str(number), {}).get("task"):
             raise store.Refused(f"the task {new} makes this change already. Edit or remove that one")
         kept.pop(str(number), None)
@@ -123,6 +122,8 @@ def hand_over(task, session, asked, add):
     check(task, session)
     with changing(session) as kept:
         being_made(task)
+        if history.sent().get(task, {}).get("conflict"):
+            refuse_sent(task, "put in a new task")  # both would work on the same PR
         found, ended = [kept.get(n) or {} for n in asked], outcomes()
         if any(d.get("task") for d in found):
             raise store.Refused("one of these changes is in a new task already. Go back to the decisions")
@@ -145,6 +146,13 @@ def let_go(task):
                         del d["task"]
 
 
+def refuse_sent(task, what):
+    """Refuses to have something "marked" or "asked" while the session has something to do."""
+    if sent := history.sent().get(task):
+        raise store.Refused(f"its session was asked to solve the conflicts of its PR, so nothing can be {what} now. Take that back first, or wait until it is done"
+                            if sent.get("conflict") else f"the changes are sent, so nothing can be {what} now. Take them back first, or wait until they are made")
+
+
 def being_made(task):
     if history.running_task(store.load_config(), task):
         raise store.Refused("the changes are being made now. Pause that first")
@@ -156,8 +164,9 @@ def send(task, session, asked):
     check(task, session)
     with keeping(session) as all_kept:
         kept = all_kept["decisions"]
-        if task in history.sent():
+        if (out := history.sent().get(task)) and not out.get("conflict"):
             raise store.Refused("the changes are sent already")
+        refuse_sent(task, "sent")
         ended = outcomes()
         mine = {n: d for n, d in kept.items() if mark_of(session, n, kept, ended) == "change"}
         if not mine or {n: d["want"] for n, d in mine.items()} != asked:

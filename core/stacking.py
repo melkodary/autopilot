@@ -95,6 +95,13 @@ def one(repo, result):
         note(result, "solved", onto)
 
 
+def built_on(result):
+    """The PR that the one of this result is built on, or None. A task that only worked on it, such as a review, doesn't know
+    that, but the one that made it does."""
+    return next((r["base"] for r in (result, *history.last_results().values())
+                 if r.get("base") and r.get("pr") == result["pr"] and r["base"]["pr"] != result["pr"]), None)
+
+
 def check_ours(repo, result):
     """Its link is only the worker's word too, and a branch of another repo may have the name of one here."""
     if not github.is_ours(repo, result["pr"]):
@@ -165,8 +172,8 @@ def sides(repo, result):
     if pr["state"] != "open" or pr["fork"]:
         raise RuntimeError("its PR is from a fork" if pr["fork"] else f"its PR is {pr['state']}")
     check_ours(repo, result)
-    base = result.get("base")
-    found = under(repo, base) if base and base["pr"] != result["pr"] else None
+    base = built_on(result)
+    found = under(repo, base) if base else None
     if found and pr["into"] not in {found[3]} | chain(base):
         found = None  # the owner pointed it elsewhere
     target = found[3] if found else pr["into"]
@@ -178,7 +185,7 @@ def sides(repo, result):
         raise RuntimeError("git can't compare it with the branch it goes into")
     if start == shell.git(repo, "merge-base", onto, head)[1]:
         start = ""  # git takes that one anyway
-    return Sides(pr["branch"], target, start, found[0]["pr"] if found else "", code == 1)
+    return Sides(pr["branch"], target, start, base["pr"] if found else "", code == 1)
 
 
 def chain(base):

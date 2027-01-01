@@ -88,12 +88,14 @@ def whole(before, e, sent):
             else:
                 d["tried"] = {"want": wanted[n], "why": a.get("why") or "It didn\u2019t say what became of this.", "at": e["at"]}
         decided.append(d)
+    # What an earlier one left to the owner still waits for them, unless this one was sent to solve it.
+    left = {} if sent.get("conflict") else {"conflicts": [c for c in (before.get("report") or {}).get("conflicts") or [] if c["yours"]]}
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
     kept = {k: before[k] for k in ("misfit", "only_report") if k in before}  # said of the task, when it finished
     grouped = {k: before[k] for k in ("group", "types") if k in before}
     sections = {"tasks": before["report"]["tasks"]} if "tasks" in (before.get("report") or {}) else {}
-    return e | kept | grouped | {"status": before["status"], "report": e["report"] | sections | {"decisions": decided + new},
+    return e | kept | grouped | {"status": before["status"], "report": e["report"] | sections | left | {"decisions": decided + new},
                 "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)} | (
                     {"conflicts": conflicts(e["report"])} if sent.get("conflict") else {})}
 

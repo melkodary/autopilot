@@ -83,11 +83,14 @@ def about(config, task):
         return no(f"It is {pr['state'].lower()} already.", "soft")
     solvable = {} if pr["isCrossRepository"] else {"conflict": True}  # nothing is pushed to a fork
     conflicts = pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "DIRTY"
-    stacked = bool(result.get("base")) and result["base"]["pr"] != result["pr"]
+    stacked = bool(stacking.built_on(result))
     if pr["baseRefName"] != "main":  # of a stacked one, the page already says which to merge first
         told = stacked and (stacking.latest(result) or {}).get("how") == "conflict"  # and whether it conflicts with that
-        if stacked and (conflicts or told) and clash(repo, result):
+        found = stacked and (conflicts or told) and clash(repo, result)
+        if found:
             return no("" if told else "It conflicts with the PR it is built on.", **solvable)
+        if found is None:
+            return no("It can\u2019t be told now whether it conflicts with the PR it is built on.", again=True)
         return no("" if result.get("base") else f"It goes into {pr['baseRefName']}, not into main.", "soft")
     if conflicts:  # also of a draft
         if stacked and clash(repo, result) is False:

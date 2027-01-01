@@ -13,8 +13,9 @@ import store
 
 FORGOTTEN = "Claude Code deleted the session that made this"
 CUT_OFF = "You were cut off while you made these changes. Look at what is there, then finish them and report.\n\n"
-HALF_MERGED = ("You were cut off while you solved these conflicts. Look at what is there. A merge that isn't committed may miss what the "
-               "other side changed, so undo it with `git merge --abort` and begin it again.\n\n")
+CUT_OFF_SOLVING = "You were cut off while you solved these conflicts. Look at what is there, then finish them and report.\n\n"
+HALF_MERGED = ("Your worktree holds a merge that isn't committed, from a run that ended in the middle of it. It may miss what the other side "
+               "changed. So undo it with `git merge --abort` before anything else, and begin it again only if this asks for a merge.\n\n")
 
 
 def tree_name(task, session):
@@ -82,6 +83,11 @@ def make_tree(repo, tree, branch):
     return f"can't make its worktree again from {branch}" if shell.git(repo, "worktree", "add", "--quiet", *start)[0] else None
 
 
+def half_merged(tree):
+    """What the session has to know first if an earlier run left a merge that isn't committed. That may have been of another round."""
+    return HALF_MERGED if shell.git(tree, "rev-parse", "--verify", "--quiet", "MERGE_HEAD")[0] == 0 else ""
+
+
 def message(sent, pr, cut):
     """What the session is told. It is told again after it was cut off."""
     lines = [CUT_OFF * bool(cut) + (store.ROOT / "agents" / "changes.md").read_text().strip(), "", "# The changes", "",
@@ -98,13 +104,14 @@ def message(sent, pr, cut):
 def solve(sent, pr, sides, cut):
     """What the session is told when its PR has conflicts. `sides` is what stacking.py says of them."""
     other, first = f"origin/{sides.target}", ["git fetch origin", f"git merge origin/{sides.own}"]  # first what its own branch got meanwhile
-    lines = [HALF_MERGED * bool(cut) + (store.ROOT / "agents" / "conflicts.md").read_text().strip(), "", "# The merge", "",
+    lines = [CUT_OFF_SOLVING * bool(cut) + (store.ROOT / "agents" / "conflicts.md").read_text().strip(), "", "# The merge", "",
              f"{pr} has to take in `{sides.target}`. Merge that, also if GitHub names another branch, and leave it to autopilot where the PR goes."]
     if sides.start:
         lines += [f"Your PR was built on {sides.below}, whose changes are in `{other}` as other commits. A plain merge would show each of them as a "
-                  "conflict. So begin the merge as below. Its second part compares from the last commit that both sides share:",
-                  "", "```", *first, f"git merge --no-commit --no-ff -s ours {other} && git merge-recursive {sides.start} -- HEAD {other}", "```", "",
-                  f"Never commit after only the first part: that would drop all that is new in `{other}`. Then solve what is marked, `git add` it and `git commit`."]
+                  "conflict. So begin the merge as below. Its last part compares from the last commit that both sides share:",
+                  "", "```", *first, f"git merge-base --is-ancestor {other} HEAD || {{ git merge --no-commit --no-ff -s ours {other} && git merge-recursive {sides.start} -- HEAD {other}; }}", "```", "",
+                  f"If you have merged `{other}` already, this does nothing, and only testing and pushing is left. "
+                  f"Never commit after only the `-s ours` part: that would drop all that is new in `{other}`. Then solve what is marked, `git add` it and `git commit`."]
     else:
         lines += ["", "```", *first, f"git merge {other}", "```"]
     if words := sent["conflict"]["words"]:

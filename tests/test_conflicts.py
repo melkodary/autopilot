@@ -1,5 +1,6 @@
 """Asking the session of a finished task to solve the conflicts of its PR."""
 import json
+import subprocess
 
 from test_follow_up import PR, Following
 from test_stacking import Stacking
@@ -79,6 +80,43 @@ class Solving(Conflicting):
         self.follow()
         self.assertTrue(self.calls()[-1]["said"].endswith("They want it like this:\n\nA first"))
 
+    def test_what_is_left_to_the_owner_and_their_answer_are_kept(self):
+        self.report(conflicts=[SOLVED, YOURS])
+        self.solve()
+        self.follow()
+        self.want({1: "Mine"})
+        self.answers({1: "Now 1"}, left=())
+        self.send({"1": "Mine"})
+        self.follow()
+        self.assertEqual(self.need()["conflicts"], [YOURS])
+        self.solve(words="A first")
+        self.back()
+        self.assertEqual(self.need()["answer"], "A first")
+        self.solve(words="B first")
+        self.follow("error:boom")
+        self.assertEqual(self.need()["answer"], "B first")
+        self.report(conflicts=[])
+        self.solve(words="B first")
+        self.follow()
+        need = self.need()
+        self.assertEqual((need.get("answer"), need["conflicts"], need["came"]["text"], need["came"]["conflict"]), (None, [], "No conflict found", True))
+
+    def test_a_merge_that_an_earlier_round_left_is_told_to_the_next(self):
+        subprocess.run(["git", "merge", "origin/main"], cwd=self.tree, env=self.env, capture_output=True)
+        self.solve()
+        self.follow()
+        self.assertTrue(self.calls()[-1]["said"].startswith("Your worktree holds a merge that isn't committed"))
+        self.want({1: "Mine"})
+        self.send({"1": "Mine"})
+        self.follow()
+        self.assertTrue(self.calls()[-1]["said"].startswith("Your worktree holds a merge that isn't committed"))
+        self.git(self.tree, "merge", "--abort")
+        self.want({2: "Mine"})
+        self.want({1: ""}, "open")
+        self.send({"2": "Mine"})
+        self.follow()
+        self.assertNotIn("holds a merge", self.calls()[-1]["said"])
+
     def test_changes_can_be_sent_after_it(self):
         self.solve()
         self.follow()
@@ -99,6 +137,7 @@ class Unsolvable(Conflicting):
         self.assertIn("another report", self.ui(solve("t", "older")))
         self.assertIsNone(self.solve())
         self.assertIn("take it back first", self.solve())
+        self.assertIn("asked to solve the conflicts", self.send({"1": "Mine"}))
         self.assertIn("nothing can be marked", self.ui(f"actions.decide({ {'task': 't', 'session': self.session, 'number': 2, 'mark': 'kept'}!r})"))
         self.assertIsNone(self.back())
         self.assertTrue(self.finished())
@@ -180,6 +219,10 @@ class StackSolving(Stacking):
         self.assertNotIn("conflict", self.hint("b"))  # at once
         self.assertNotIn("conflict", self.says())
 
+    def test_a_conflict_that_cannot_be_looked_at_is_not_called_solved(self):
+        (self.dir / "one.git/refs/heads").joinpath(self.open["a"][0]).unlink()
+        self.assertIn("can\u2019t be told now", self.says(mergeable="CONFLICTING")["text"])
+
     def test_after_a_squash_below_it_sees_only_what_really_conflicts(self):
         self.commit_to(self.b["branch"], "shared.txt", "from b\n")  # a plain merge would call this a conflict
         self.commit_to(self.b["branch"], "same.txt", "b\n")
@@ -189,6 +232,9 @@ class StackSolving(Stacking):
         self.assertIn("can merge this by itself", found["text"])
         self.commit_to("main", "same.txt", "main\n")
         self.assertEqual(self.says(mergeable="CONFLICTING", baseRefName="main")["text"], "It conflicts with main.")
+        # A review of it doesn't know what it is built on, but the task that made it does.
+        sides = self.ui(f"__import__('stacking').sides(__import__('pathlib').Path({str(self.root / 'one')!r}), {{'pr': {self.pr['b']!r}}})")
+        self.assertEqual((sides[1], bool(sides[2]), sides[3]), ("main", True, self.pr["a"]))
         said, marked = self.solve({"same.txt": "main and b\n"})
         self.assertIn("git merge-recursive ", said)
         self.assertTrue(marked.startswith("same.txt\n"), marked)
@@ -196,3 +242,7 @@ class StackSolving(Stacking):
         for file, text in (("same.txt", "main and b"), ("shared.txt", "from b"), ("elsewhere.txt", "main went on before a")):
             self.assertEqual(self.remote_git("show", f"{self.b['branch']}:{file}"), text)
         self.assertEqual(self.remote_git("merge-base", "main", self.b["branch"]), self.remote_git("rev-parse", "main"))
+        # Told again after it was cut off between the merge and the push, it finds nothing to do.
+        tree = self.root / "one/.claude/worktrees" / self.b["branch"].removeprefix("worktree-")
+        subprocess.run(said.split("```")[1], shell=True, cwd=tree, env=self.env, capture_output=True)
+        self.assertEqual(self.git(tree, "status", "--porcelain"), "")

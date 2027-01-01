@@ -23,7 +23,7 @@ const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : qu
 
 export function draw() {
   if (dragging) return  // the drop draws it
-  const focused = document.activeElement?.id, screen = SCREENS[where().screen](where())
+  const was = document.activeElement, focused = was?.id, caret = [was?.selectionStart, was?.selectionEnd], screen = SCREENS[where().screen](where())
   trail = screen.trail || []
   lines = screen.lines || {all: [], at: -1}
   document.title = trail.length ? `${trail.at(-1)[0]} \u00b7 Autopilot` : 'Autopilot'
@@ -36,7 +36,10 @@ export function draw() {
   put($('main'), screen.main)
   put($('side'), screen.side)
   // What had the focus was drawn again, or is gone.
-  if (focused && document.activeElement?.id !== focused) ($(focused) || $('title'))?.focus({preventScroll: true})
+  if (focused && document.activeElement?.id !== focused) {
+    ($(focused) || $('title'))?.focus({preventScroll: true})
+    if (typeof caret[0] === 'number') $(focused)?.setSelectionRange?.(...caret)  // or typing would go on at another place
+  }
   aimed()
 }
 

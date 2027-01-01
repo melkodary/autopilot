@@ -32,7 +32,7 @@ async function act(path, id, on) {
     refused[id] = problem
     say(here === taskAt(id) ? '' : problem)  // else nothing here says it
   } else if (path !== '/open') {
-    say(path === '/pause' ? DONE[path](on) : path === '/take-back' && queue.sent[id]?.sent.conflict ? 'Taken back. The conflicts are still there.' : DONE[path])
+    say(path === '/pause' ? DONE[path](on) : path === '/take-back' && (queue.sent?.[id] || queue.needs.find(n => n.task === id))?.sent?.conflict ? 'Taken back.' : DONE[path])
     const gone = path === '/remove' || path === '/ungroup', read = changed(gone ? id : null)
     if (path === '/take-back') busy.add(id)
     if (['/run', '/take-back', '/leave'].includes(path)) await read  // until then its button would look as if it can be pressed again
@@ -106,7 +106,7 @@ const SCREENS = {
     return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `${t.sent.conflict ? 'Its session was asked to solve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key')), note(s.foot)), report(reported(t), ran(t.id))]
   },
   needs: n => [lead(n, n.kind), panel('alert wide body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'big'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
-    n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, failed(n) ? el('p', {className: 'small red'}, failed(n)) : null,
+    n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, failed(n) ? el('div', {className: 'row'}, el('p', {className: 'small red'}, failed(n)), n.sent.conflict ? sentButtons.back(n) : null) : null,
     n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
     n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key')) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id)), n.group ? breakUp(n) : null] : null, refusal(n.id)),
     n.kind === 'Review' && n.pr ? null : typeLines(n), note(n.hint)), report(reported(n), ran(n.id))],

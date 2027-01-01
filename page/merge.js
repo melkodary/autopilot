@@ -77,7 +77,7 @@ async function solve(t, now) {
   solving = t.id
   delete refused[t.id]
   draw()
-  const said = words[t.id] || '', problem = await post('/solve', {task: t.id, session: t.session, words: said, now})
+  const said = words[t.id] ?? t.answer ?? '', problem = await post('/solve', {task: t.id, session: t.session, words: said, now})
   delete prs[t.id]  // either way it is different by now
   delete seen[t.id]
   if (!problem) {
@@ -94,9 +94,8 @@ async function solve(t, now) {
 function solveParts(t, pr, openPr) {
   const [runs] = running(queue), busy = solving === t.id, why = t.hindered, off = runs || solving || why
   if (why && why.kind !== 'switch') return [el('div', {className: 'row'}, openPr), line('red', refused[t.id], 'alert'), line('amber', `${pr.text} ${why.text}. Queue a task that links this PR to solve it.`.trim())]
-  const field = t.conflicts?.some(c => c.yours) ? el('textarea', {id: 'answer', rows: 2, dir: 'auto', ariaLabel: 'Which way you want it', value: words[t.id] || '', oninput: e => { words[t.id] = e.currentTarget.value }}) : null
-  return [t.sent?.failed && t.sent.conflict ? line('red', `The conflicts were not solved. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}`) : null,
-    field ? el('div', {className: 'stack'}, el('span', {className: 'label amber'}, 'Which way do you want it?'), field) : null,
+  const field = t.conflicts?.some(c => c.yours) ? el('textarea', {id: 'answer', rows: 2, dir: 'auto', ariaLabel: 'Which way you want it', value: words[t.id] ?? t.answer ?? '', oninput: e => { words[t.id] = e.currentTarget.value }}) : null
+  return [field ? el('div', {className: 'stack'}, el('span', {className: 'label amber'}, 'Which way do you want it?'), field) : null,
     el('div', {className: 'row'}, el('button', {className: 'act', id: `solve-${t.id}`, ariaDisabled: off ? 'true' : null, onclick: () => off ? null : solve(t, true)}, icon(busy ? 'spin' : 'run', busy ? 'spin' : ''), busy ? 'Sending\u2026' : 'Solve conflicts'),
       el('button', {className: 'key', id: `queue-${t.id}`, ariaDisabled: solving ? 'true' : null, onclick: () => solve(t, false)}, 'Queue it'), openPr),
     line('red', refused[t.id], 'alert'), line('amber', pr.text), why ? line('amber', `${why.text}.`) : null,

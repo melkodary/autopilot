@@ -43,7 +43,7 @@ const CASES = [
     + conflicts('soft', '2 solved', [['', 'The order of the list', 'Main sorts it by date now. Your button to switch sits on top of that.'], ['', 'The colours of the header', 'Main renamed them. The dark ones have the new names too.']])],
   ['One is for you to decide', 'blue', 'Review', '<p class="small"><b class="blue">1 conflict for you to decide</b> <span class="soft">· 10 min ago</span></p><p class="label amber">Which way do you want it?</p><textarea aria-label="Which way you want it">By date, and keep my button.</textarea>' + solve + main + cost
     + conflicts('amber', '1 for you to decide', [['For you', 'The order of the list', 'This PR sorts it by name. Main now sorts it by date, for the new feed. I recommend by date, with the button to switch.'], ['', 'The colours of the header', 'Both can be kept.'], ['', 'Nothing was merged or pushed yet. That waits for what you decide.', '']])],
-  ['It failed', 'blue', 'Review', line('red', 'The conflicts were not solved. Stopped after 4 hours.') + solve + main + cost],
+  ['It failed', 'blue', 'Review', row(line('red', 'The conflicts were not solved. Stopped after 4 hours.'), key('Take it back')) + solve + main + cost],
   ['Its session can’t go on', 'blue', 'Review', row(open) + line('amber', 'It conflicts with main. Claude Code deleted the session that made this. Queue a task that links this PR to solve it.')],
   ['Its branch is open in your checkout', 'blue', 'Review', row('<button class="act off">Solve conflicts</button>', key('Queue it'), open) + main + line('amber', 'Switch your checkout to another branch first.') + cost]]
 document.getElementById('all').innerHTML = CASES.map(([name, tone, chip, inside]) => `<div class="case"><p class="soft small">${name}</p><div class="panel">
