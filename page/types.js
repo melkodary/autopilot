@@ -11,6 +11,6 @@ export const TYPES = {
 export const NO_TYPE = {ask: 'What to do', hint: '', sources: 'Sources', from: SOURCES}
 
 export const typeName = type => TYPES[type]?.name
-// A task without a type, or with one this page doesn't know, shows nothing.
-export const tag = (type, className = '') => TYPES[type] ? el('span', {className: `tag ${className}`}, icon(type), TYPES[type].name) : null
-export const typeMark = type => TYPES[type] ? el('span', {className: 'type-mark', title: TYPES[type].name}, icon(type), el('span', {className: 'sr'}, TYPES[type].name)) : null
+// Build, spec and review have a colour of their own in page.css. A task without a type, or with one this page doesn't know, shows nothing.
+export const tag = type => TYPES[type] ? el('span', {className: `tag ${type}`}, icon(type), TYPES[type].name) : null
+export const typeMark = type => TYPES[type] ? el('span', {className: `type-mark ${type}`, title: TYPES[type].name}, icon(type), el('span', {className: 'sr'}, TYPES[type].name)) : null

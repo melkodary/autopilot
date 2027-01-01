@@ -215,6 +215,32 @@ class Rules(unittest.TestCase):
             self.assertRegex(names, rf"(?m)^  {kind}: \{{name: '")
             self.assertRegex(icons, rf"(?m)^  {kind}: '<")
 
+    def test_every_colour_of_the_page_can_be_read(self):
+        """Each colour that text has, on each ground it can stand on, by night and by day: a contrast of 4.5 to 1."""
+        style = (ROOT / "page" / "page.css").read_text()
+        pairs = {name: both for name, *both in re.findall(r"--(\w+):light-dark\((#\w+),(#\w+)\)", style)}
+
+        def light(colour):
+            parts = [int(colour[i:i + 2] if len(colour) == 7 else colour[i // 2 + 1] * 2, 16) / 255 for i in (1, 3, 5)]
+            r, g, b = (p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts)
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        texts, grounds = ("text", "soft", "green", "amber", "blue", "red", "build", "spec", "review"), ("ground", "panel", "raised")
+        self.assertLessEqual({*texts, *grounds}, pairs.keys())
+        for look in (0, 1):
+            for text in texts:
+                for ground in grounds:
+                    a, b = sorted((light(pairs[text][look]), light(pairs[ground][look])), reverse=True)
+                    self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, f"{text} on {ground}, {('light', 'dark')[look]}")
+            # A type tag, and the menu's amber and green counts, stand on a tint: a little of their own colour on the panel.
+            self.assertIn("currentColor 8%,var(--panel)", style)
+            for text in ("soft", "amber", "green", "build", "spec", "review"):
+                tint = 0.08 * light(pairs[text][look]) + 0.92 * light(pairs["panel"][look])  # close enough to mixing the colours
+                a, b = sorted((light(pairs[text][look]), tint), reverse=True)
+                self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, f"{text} on its tint, {('light', 'dark')[look]}")
+            # The main button's words are in the ground's colour, on the accent.
+            a, b = sorted((light(pairs["ground"][look]), light(pairs["green"][look])), reverse=True)
+            self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, "the main button")
+
     def test_the_page_knows_every_status(self):
         sys.path[:0] = PATHS
         import say

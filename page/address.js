@@ -57,9 +57,10 @@ function arrive() {
   const links = [...document.querySelectorAll('#main a, #side a')], last = opened[here] && $(opened[here])
   const first = wanted && $(wanted), row = !first && closing && (last?.getAttribute('href') === from ? last : links.find(a => a.getAttribute('href') === from) || last)
   wanted = null
-  scrollTo(0, closing && !first ? scrolls[here] || 0 : 0);
-  (first || row || $('title'))?.focus({preventScroll: true})
-  if (row) row.scrollIntoView({block: 'nearest'})
+  scrollTo(0, closing && !first ? scrolls[here] || 0 : 0)
+  const to = first || row || null, focused = to || $('title')
+  focused?.focus({preventScroll: true})
+  to?.scrollIntoView({block: 'nearest'})
 }
 
 // Goes to the group that was asked for, once it is there.

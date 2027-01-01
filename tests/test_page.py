@@ -103,6 +103,8 @@ print(got, len(made), slow.get())"""
             f.write(json.dumps(result) + "\n")
         card, = self.ui("data.queue()['needs']")
         self.assertEqual((card["name"], card["title"]), ("T", "Which one?"))
+        # Since when it needs the owner: when it ended.
+        self.assertEqual(card["at"], int(datetime.fromisoformat(result["at"]).timestamp() * 1000))
 
     def test_a_task_shows_its_cost_and_its_subagents(self):
         """A worker that was paused: each part shows what was spent and started in it."""

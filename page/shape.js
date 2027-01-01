@@ -17,12 +17,12 @@ export const isLit = (night, i) => nightAt(night, i + 1) === lit()
 // The line above the strip. What it says of a task lies over the summary, which keeps its room, so nothing moves.
 function line() {
   const t = shown.tasks.find((_, i) => isLit(shown, i))
-  return el('div', {id: 'about', className: `about small soft${t ? ' on' : ''}`}, el('p', {}, shown.text),
+  return el('div', {id: 'about', className: `about soft${t ? ' on' : ''}`}, el('p', {}, shown.text),
     t ? el('p', {className: 'one'}, el('span', {className: 'one-line'}, t.name), el('span', {}, ` \u00b7 ${clock(t.from)} \u00b7 ${length(t.to - t.from)} \u00b7 ${t.status}`)) : null)
 }
 export function summary(night, text) {
   shown = night.tasks.length > 1 ? {...night, text} : null
-  return shown ? line() : el('p', {className: 'small soft'}, text)
+  return shown ? line() : el('p', {className: 'soft'}, text)
 }
 
 function light() {
@@ -54,7 +54,7 @@ export function shape(night) {
     if (t.from - end >= 30 * MINUTE) gaps.push(el('span', {className: 'gap', style: place(end, t.from)}, el('span', {}, `Nothing ran \u00b7 ${length(t.from - end)}`)))
     end = end === Infinity ? t.to : Math.max(end, t.to)
   }
-  return el('div', {className: 'wide shape', ariaHidden: 'true'}, el('div', {className: 'bars'}, gaps, tasks.map((t, i) => {
+  return el('div', {className: 'shape', ariaHidden: 'true'}, el('div', {className: 'bars'}, gaps, tasks.map((t, i) => {
     const above = tasks.filter(o => o.to - o.from > t.to - t.from).length + 1  // the shorter one is on top
     const covered = tasks.some((o, j) => o.from < t.to && o.to > t.from && (o.to - o.from < t.to - t.from || o.to - o.from === t.to - t.from && j > i))
     const at = place(t.from, t.to)

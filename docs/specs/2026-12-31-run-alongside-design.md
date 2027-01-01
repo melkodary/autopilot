@@ -91,16 +91,18 @@ that waits for another task or for a merge can't, also when that other task is r
 
 | Where | One runs | Two or more run |
 |---|---|---|
-| Home and Queue | Today's line | One panel "Running" with the number, and a row for each, the longest-running first: its state, name, time, repo and its own "Pause". Under it: "Nothing else starts by itself while any of them runs." Only with autopilot on |
+| Home and Queue | Today's line | One panel "Running" with the number, and a row for each, the longest-running first: its state, name, time, repo and its own "Pause". In its heading: "Nothing else starts by itself while any of them runs." Only with autopilot on |
 | The top | "Working on Offline mode, for 24 min" | Two: "Working on Offline mode, for 24 min, and Blog search, for 3 min". Three or more: "Working on 3 tasks", which links to the panel in the queue |
 | The top, with a pause | "Pausing Offline mode at its next step" | "Working on Offline mode, for 24 min. Pausing Blog search at its next step", "Working on 2 tasks, pausing 1", or "Pausing Offline mode and Blog search at their next step" |
 | The top, autopilot off | "Nothing starts after it" | "Nothing starts after them" |
-| The tile at the side | The time, and opens the task | "3 tasks", and opens the panel in the queue |
+| The menu, beside Queue | Counted with the rest of the queue | How many run, in green, before how many need you |
+| Room to run | "A task runs now" | "3 tasks run now". Both say that "Run now" starts another one next to them |
 | A running task's screen | As today | Also "Runs next to: Blog search", and "The other tasks go on" under the buttons |
 | A paused task | "Goes on: After the task that runs now" | "After the tasks that run now" |
 | Its day | One row "Running" | A row for each. The headline counts them, such as "one done, two running" |
 
-- The panel shows every running task, also on the home screen, so that each "Pause" is one press away.
+- The panel shows every running task, also on the overview, so that each "Pause" is one press away. There, each row also
+  has what is known of its run. The task's text is only there while it runs alone.
 - Filtering the queue by repo or name filters these rows too.
 - Pausing, editing, removing and merging go by the task: only the one that runs can't be edited or removed, and "Merge" is
   refused if any running task works on that PR.

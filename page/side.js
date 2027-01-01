@@ -1,7 +1,7 @@
-// The side: everything that is not open, in brief.
-import {nightAt, taskAt} from './address.js'
-import {nights, queue, running, usage} from './data.js'
-import {TONE, el, icon, link, panel, several, since} from './dom.js'
+// The side: what belongs to what is open.
+import {go, nightAt, taskAt} from './address.js'
+import {nights, queue, running, settings} from './data.js'
+import {TONE, count, date, el, head, icon, link, panel, several, upper} from './dom.js'
 import {fields} from './form.js'
 import {starting} from './task.js'
 import {typeMark} from './types.js'
@@ -18,22 +18,29 @@ export function find(id) {
   }
 }
 
-const tile = (what, href, name, text, tone = '', aim) => link(`tile-${what}`, href, {className: `tile ${tone === 'amber' ? 'alert' : ''}`, 'data-aim': aim},
-  el('span', {className: 'label'}, name), el('span', {className: `mono small ${tone}`}, text), icon('go'))
+const line = (id, href, on, ...kids) => el('li', {}, link(id, href, {className: 'line', 'aria-current': on ? 'true' : null}, ...kids))
+const list = (name, more, ...lines) => panel('', head(name, more), el('ul', {className: 'lines'}, lines))
 
-// One line for each panel of the home screen and for the latest run, without what the screen already shows.
-export function tiles(...without) {
-  const q = queue && rows(queue), night = nights?.[0], shown = what => !without.includes(what)
-  return [
-    shown('running') && running().length > 1 ? tile('running', '#queue', 'Running', several(running().length, 'task'), 'green', 'running')
-      : shown('running') && running().length ? tile('running', taskAt(running()[0].id), 'Running', since(running()[0].from), 'green') : null,
-    shown('needs') && q?.needs.length ? tile('needs', '#queue', 'Needs you', q.needs.length, 'amber', 'needs') : null,
-    shown('next') && q ? tile('next', '#queue', 'Next', q.next.length || 'Nothing ready', '', 'next') : null,
-    shown('night') && nights ? tile('night', night ? nightAt(night) : '#nights', 'Latest run', night ? tally(night) : 'No nights yet') : null,
-    shown('room') ? tile('room', '#room', 'Room', roomText()) : null]
+// The five settings that change most often, as they are now. A press goes to that setting.
+const QUICK = [['features.wait_until_away', 'Wait until I\u2019m away'], ['features.pause_when_back', 'Pause when I\u2019m back'], ['features.stack_by_default', 'Start before the merge'],
+  ['orchestrator.model', 'Model'], ['orchestrator.effort', 'Effort']]
+export function quickPanel() {
+  if (!settings) return null
+  return list('Quick controls', link('all-settings', '#settings', {className: 'push'}, 'All settings'), QUICK.map(([key, name]) => {
+    const s = settings.find(s => s.key === key), id = `quick-${key}`
+    if (!s) return null
+    const row = line(id, '#settings', false, el('span', {className: 'grow'}, name), el('span', {className: s.value === true ? 'green' : s.value === false ? 'soft' : ''}, s.kind === 'tick' ? (s.value ? 'On' : 'Off') : upper(s.value)), icon('go'))
+    row.firstChild.onclick = e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) go('#settings', `t-${key}`) }
+    return row
+  }))
 }
-export const doneTile = () => queue?.recent.length ? tile('done', '#queue', 'Recently done', queue.recent.length, '', 'done') : null
-export const roomText = () => !usage ? 'Reading usage\u2026' : usage.limits.length ? usage.limits.map(l => `${l.used}%`).join(' \u00b7 ') + (usage.live ? '' : ', last run') : 'Usage unknown'
+
+// What was merged, closed or put away lately.
+export function donePanel() {
+  const done = queue?.recent || []
+  return done.length ? list('Recently done', [count(done.length), link('open-done', '#queue', {className: 'push', 'data-aim': 'done'}, 'In the queue')],
+    done.slice(0, 3).map(t => line(`side-done-${t.id}`, taskAt(t.id), false, el('span', {className: 'grow'}, t.name), el('span', {className: 'mono soft'}, date(t.at).split(' ').slice(1).join(' '))))) : null
+}
 
 const SAID = {Running: 'running', Question: 'question', Failed: 'failed', 'Too fast': 'too fast', 'Partly done': 'partly done', 'Hit a usage limit': 'over a limit', Stopped: 'stopped', Paused: 'paused', Done: 'done'}
 function counts(night, follow = false) {  // how each task ended. One that was paused and went on counts once
@@ -53,22 +60,17 @@ function around(list, at, most) {
   return [from, from + most]
 }
 
-const list = (name, ...lines) => panel('', el('div', {className: 'head'}, el('h2', {}, name)), el('ul', {className: 'lines'}, lines))
-const line = (id, href, on, ...kids) => el('li', {}, link(id, href, {className: 'line', 'aria-current': on ? 'true' : null}, ...kids))
-
 export const segment = t => el('i', {style: `background:var(--${TONE[t.status]})`})
+// A night in one link: its label, a mark for each task, and how they ended.
+export const nightLine = (n, id, className, on) => link(id, nightAt(n), {className, 'aria-current': on ? 'true' : null}, el('span', {className: 'grow'}, n.label),
+  el('span', {className: 'mini', ariaHidden: 'true'}, n.tasks.length ? n.tasks.map(segment) : el('i')), el('span', {className: 'under soft'}, tally(n)))
 export function nightsList(at = -1) {
   if (!nights?.length) return null
   const [from, to] = around(nights, at, at < 0 ? 5 : 7)
-  return list('Nights', nights.slice(from, to).map((n, i) => {
-    const worst = counts(n)[0] || counts(n, true)[0]
-    return line(`side-night-${n.id}`, nightAt(n), from + i === at, el('span', {className: 'grow'}, n.label),
-      el('span', {className: 'mini', ariaHidden: 'true'}, n.tasks.length ? n.tasks.map(segment) : el('i')),
-      el('span', {className: `small last ${worst ? TONE[worst[0]] : 'soft'}`}, tally(n)))
-  }))
+  return list('Nights', null, nights.slice(from, to).map((n, i) => el('li', {}, nightLine(n, `side-night-${n.id}`, 'line night', from + i === at))))
 }
-export const ranList = (night, at) => list(night.label, night.tasks.map((t, i) => line(`side-ran-${i + 1}`, nightAt(night, i + 1), i === at,
-  el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, t.name), el('span', {className: 'mini one', title: t.status}, segment(t), el('span', {className: 'sr'}, t.status)))))
+export const ranList = (night, at) => list(night.label, count(night.tasks.length), night.tasks.map((t, i) => line(`side-ran-${i + 1}`, nightAt(night, i + 1), i === at,
+  el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, t.name), el('span', {className: 'mini', title: t.status}, segment(t), el('span', {className: 'sr'}, t.status)))))
 
 const mark = (kind, t) => kind !== 'running' && starting.has(t.id) ? ['Starting', 'soft'] : ({needs: [t.kind, TONE[t.kind]], running: ['Running', 'green'],
   paused: ['Paused', 'soft'], next: [queue.tonight.indexOf(t) + 1, 'soft'], waiting: ['Waiting', 'soft']})[kind]
@@ -78,10 +80,10 @@ export function taskLines() {
 }
 export function tasksList(id) {
   const all = taskLines(), at = all.findIndex(l => l.t.id === id), [from, to] = around(all, at, 12)
-  return !all.length ? null : list('The queue', all.slice(from, to).map(({kind, t}) => {
+  return !all.length ? null : list('Around it in the queue', link('side-queue', '#queue', {className: 'push'}, `All ${all.length}`), all.slice(from, to).map(({kind, t}) => {
     const [word, tone] = mark(kind, t)
     return line(`side-${t.id}`, taskAt(t.id), t.id === id, el('span', {className: `kind ${tone}`}, word), el('span', {className: 'grow'}, t.name), typeMark(t.type))
-  }), all.length > 12 ? el('li', {}, link('side-queue', '#queue', {className: 'line small soft'}, `All ${all.length} in the queue`, icon('go'))) : null)
+  }))
 }
 
 // What is next, with the task being written in its place.
@@ -89,8 +91,7 @@ export function nextList(editing) {
   if (!queue) return null
   const all = queue.tonight, at = all.findIndex(t => t.id === editing), {name, after, type} = editing ? {} : fields()
   const [from, to] = around(all, editing ? at : all.length, 7)
-  return list('Next', all.slice(from, to).map((t, i) => line(`side-${t.id}`, taskAt(t.id), t.id === editing, el('span', {className: 'n'}, from + i + 1), el('span', {className: 'grow'}, t.name), typeMark(t.type))),
-    editing ? null : el('li', {}, el('span', {className: 'line amber', 'aria-current': 'true'}, el('span', {className: 'n amber'}, after ? '\u2013' : all.length + 1),
-      el('span', {className: 'grow'}, name || 'The new task'), el('span', {className: 'small'}, after ? 'waits' : 'new'), typeMark(type))),
-    all.length > 7 ? el('li', {}, link('side-queue', '#queue', {className: 'line small soft', 'data-aim': 'next'}, `All ${all.length} that are next`, icon('go'))) : null)
+  return list(editing ? 'Next' : 'Where it lands in Next', [count(all.length + (editing || after ? 0 : 1)), all.length > 7 ? link('side-queue', '#queue', {className: 'push', 'data-aim': 'next'}, `All ${all.length}`) : null], all.slice(from, to).map((t, i) => line(`side-${t.id}`, taskAt(t.id), t.id === editing, el('span', {className: 'n'}, from + i + 1), el('span', {className: 'grow'}, t.name), typeMark(t.type))),
+    editing ? null : el('li', {}, el('span', {className: 'line', 'aria-current': 'true'}, el('span', {className: 'n'}, after ? '\u2013' : all.length + 1),
+      el('span', {className: 'grow'}, name || 'The new task'), typeMark(type), el('span', {className: 'chip green'}, after ? 'Waits' : 'New'))))
 }

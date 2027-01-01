@@ -1,9 +1,10 @@
 # The page as a console
 
-**Status:** the owner chose this look from three on 1 January 2027 and asked for it to be built. Not built
-yet. Open the [mockups](mockups/2027-01-01-console.html) in a browser: the yellow bar jumps between the
-seven screens and switches dark and light. The mockups are the reference for the look, and this spec for the
-behaviour. Where they differ, this spec is right, and each screen's yellow line says where that is.
+**Status:** the owner chose this look from three on 1 January 2027 and asked for it to be built. Phase 1, the look
+and the parts, was built the same day: see [Decided while building](#decided-while-building). Phase 2 is not built.
+Open the [mockups](mockups/2027-01-01-console.html) in a browser: the yellow bar jumps between the seven screens and
+switches dark and light. The mockups are the reference for the look, and this spec for the behaviour. Where they
+differ, this spec is right, and each screen's yellow line says where that is.
 
 It follows [the flight deck](2026-12-31-flight-deck-design.md). What that spec says still holds, except
 what is changed here.
@@ -167,3 +168,32 @@ couldn't.
 ## Needs
 
 Nothing.
+
+## Decided while building
+
+Phase 1. Riskiest first.
+
+1. **Quick controls show, and don't change yet.** The side of the overview and the queue has the panel the table
+   names, with the five settings as they are now. A press on one goes to that setting on the settings screen.
+   Changing them in place is phase 2. The other way is to leave the panel out until then.
+2. **The marks on a room card are text.** Fields there are phase 2. A link in the side goes to the settings.
+3. **A row of Next says when it starts, not who leads it.** That is "starts in 36 min" for the first one and "after"
+   the one before it for the rest, and nothing while autopilot is off. Who leads it is on the task's screen.
+4. **`/queue` says since when a task needs you**: `at` on each entry of `needs`, which is when its last run ended. The
+   server knew it, and the rows of Needs you show it as "2 h ago". A stuck task without a result has none.
+5. **The menu's count for Queue** is every task that isn't done: those that need you, and those in line. How many
+   need you stands before it in amber, and how many run in green if it is more than one. The room's count is the fullest limit. These replace the tiles.
+6. **`#add`, `#edit` and the decisions mark Queue** in the menu, as their tasks are in the queue. An address that
+   doesn't exist marks nothing.
+7. **The form's cards are the five types**, which today's form chooses between. The three starts of a text this spec
+   names were replaced by types before this was built.
+8. **The running task has no cost so far.** The server knows a run's cost only once it ended, so the panel leaves it
+   out, as a fact that isn't known. Subagents show once there is one.
+9. **Running keeps its own panel on the queue**, with its Pause button, and Paused and Waiting stay two groups, so
+   that the links of the overview still go to each.
+10. **The section "When and how it runs" is folded at first**, as its line says what is chosen.
+11. **Under 900 px the menu's row has no recent nights.** They are one press away, under Nights. Under 700 px the
+    top shows the icon without the name, so that the theme button stays beside "Add a task".
+12. **A notice has a coloured dot**, not a coloured edge, as no panel has one.
+13. **The screenshots got a fourth look**, `tablet`, 800 px wide, for the width where the menu is a row. The two
+    pictures in `docs/images/` are new, from `tests/shots.py`.

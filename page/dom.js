@@ -9,6 +9,10 @@ export function el(tag, props = {}, ...kids) {
 }
 
 const ICONS = {
+  add: '<path d="M12 5v14M5 12h14"/>',
+  overview: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  queue: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  room: '<path d="M12 21a9 9 0 1 1 9-9M12 12l4-3"/>',
   move: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
   top: '<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>',
   run: '<path d="M7 4.5v15l12-7.5z"/>',
@@ -64,6 +68,11 @@ export const date = m => new Date(m).toLocaleDateString('en-GB', {weekday: 'shor
 
 export const length = ms => { const m = Math.round(ms / 6e4); return (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min' }
 export const since = from => length(Math.max(0, Date.now() - from))
+// How long ago, in one number.
+export function ago(from) {
+  const m = Math.max(0, Math.round((Date.now() - from) / 6e4))
+  return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
+}
 
 let quiet
 
@@ -115,10 +124,11 @@ export const label = word => el('span', {className: `kind ${TONE[word]}`}, word)
 export const link = (id, href, props, ...kids) => el('a', {id, href, ...props}, ...kids)
 export const outside = (id, href, className, text) => link(id, href, {className, target: '_blank', rel: 'noreferrer'}, text)
 export const panel = (className, ...kids) => el('section', {className: `panel ${className}`}, ...kids)
-export const head = (id, href, name, props, ...kids) => link(id, href, {className: 'head', ...props}, el('h2', {}, name), ...kids, icon('go'))
+export const head = (name, ...kids) => el('div', {className: 'head'}, el('h2', {}, name), ...kids)
+export const count = n => el('span', {className: 'count'}, n)
 export const several = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 // The one kind of screen for what can't be shown: what is wrong, and a way home.
-export const wrong = (what, ...more) => [el('div', {className: 'wide stack'}, title('This can\u2019t be shown'), el('p', {}, what),
-  el('div', {className: 'row'}, ...more, link('home', '#', {className: 'key'}, 'Back to the deck')))]
-export const reading = (what, note) => [el('div', {className: 'wide stack'}, title(what), el('p', {className: 'soft'}, note))]
+export const wrong = (what, ...more) => [el('div', {className: 'stack'}, title('This can\u2019t be shown'), el('p', {}, what),
+  el('div', {className: 'row'}, ...more, link('home', '#', {className: 'key'}, 'Back to the overview')))]
+export const reading = (what, note) => [el('div', {className: 'stack'}, title(what), el('p', {className: 'soft'}, note))]
