@@ -1,6 +1,7 @@
 # Task types
 
-**Status:** draft, written by a worker on 31 December 2026. Not approved and not built. Open the
+**Status:** written by a worker on 31 December 2026. Phase 1 approved on 1 January 2027 and not built yet;
+phase 2 is still a draft. Open the
 [mockups](mockups/2026-12-31-task-types.html) in a browser: the yellow bar switches between the screens, their
 states, and dark and light. The mockups are the reference for the look, and this spec for the behaviour.
 
@@ -56,7 +57,7 @@ One new field, first in the file: `type = "spec"`. Everything else stays.
 - `edit` fills an empty text by the same rule. If the type changes and the text is still exactly the one that
   was written for the old type, it becomes the new type's.
 
-**The ledger** gets `type` in each claim and result, because the file can be edited or removed later. A result
+**The ledger** gets `task_type` in each claim and result (`type` there already says what kind of line it is), because the file can be edited or removed later. A result
 gets it from its own run, not from the file, also the one that `tidy_up` writes for a run that was cut off.
 
 ### Tasks without a type
@@ -232,7 +233,8 @@ unsent, as in the form. Pressing the button twice queues once.
 
 The type stands beside the repo and the model on a task's screen, and under the name in the queue. What
 already stands there, such as why a task waits, comes after it on the same line: "Build · Waits for Dark mode
-to be merged". A row without a type looks as it does today. The screens of a night show it beside the repo.
+to be merged". A row without a type looks as it does today. For the lists, [type tags](2027-01-01-type-tags-design.md)
+replaces this with a tag. The screens of a night show it beside the repo.
 
 A research or spec that waits for your review says under "Merge" what merging means: "Merging it means that
 you approve it. After that you can queue its spec here."
