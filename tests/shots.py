@@ -23,6 +23,7 @@ The page is built first, if its files have no build yet. Everything else is in a
 """
 import argparse
 import base64
+import contextlib
 import fcntl
 import json
 import os
@@ -288,7 +289,11 @@ def develop(url):
     """Vite's own server, which hands what it doesn't know on to this page. Returns its address and the process."""
     port = free_port()
     vite = subprocess.Popen([str(ROOT / "page/node_modules/.bin/vite"), "--host", "localhost", "--port", str(port)], cwd=ROOT / "page", env=os.environ | {"AUTOPILOT_PAGE": url.rstrip("/")})
-    return f"http://localhost:{port}/", vite
+    while vite.poll() is None:
+        with contextlib.suppress(OSError), socket.create_connection(("localhost", port)):
+            return f"http://localhost:{port}/", vite
+        time.sleep(0.1)
+    sys.exit("Vite\u2019s own server ended.")
 
 
 def decided(*all):
@@ -422,11 +427,11 @@ class Browser:
             self.events.append(said)
         raise RuntimeError(f"{method}: no answer")
 
-    def settle(self, loading):
-        """Waits until nothing is loading any more."""
+    def settle(self, loading, first=""):
+        """Waits until nothing is loading any more, and not before the `first` request, as the page's script may take a moment to start."""
         end, quiet = time.monotonic() + PATIENCE, time.monotonic()
         while time.monotonic() < end:
-            if not loading and time.monotonic() - quiet > QUIET:
+            if not first and not loading and time.monotonic() - quiet > QUIET:
                 return
             said = self.events.pop(0) if self.events else self.read(0.1)
             if not said:
@@ -434,6 +439,8 @@ class Browser:
             method, params = said.get("method", ""), said.get("params", {})
             if method == "Network.requestWillBeSent":
                 loading[params["requestId"]] = params.get("frameId")
+                if first and params["request"]["url"].endswith(first):
+                    first = ""
                 quiet = time.monotonic()
             elif method in ("Network.loadingFinished", "Network.loadingFailed"):
                 loading.pop(params["requestId"], None)
@@ -468,7 +475,7 @@ class Browser:
         self.ask("Emulation.setEmulatedMedia", tab, features=[{"name": "prefers-color-scheme", "value": scheme}])
         if problem := self.ask("Page.navigate", tab, url=url).get("errorText"):
             self.wrong.append(problem)
-        self.settle(loading)
+        self.settle(loading, "/api/queue" if url.startswith("http") else "")
         if js:
             run(f"const $ = id => document.getElementById(id); (async () => {{ {js}\n }})()")
             self.settle(loading)

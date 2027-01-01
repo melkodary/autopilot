@@ -112,7 +112,7 @@ class Building(Watching):
         self.comes(get, "three")
         self.mark("one")
         self.comes(get, "one")
-        self.assertEqual(len([d for d in (self.copied / "page/built").iterdir() if d.is_dir()]), 2)  # this one and the one before
+        self.until(lambda: len([d for d in (self.copied / "page/built").iterdir() if d.is_dir()]) == 2, "only this one and the one before are kept")
         p.terminate()
         self.assertNotIn("starting again", p.stdout.read())
 
@@ -175,7 +175,7 @@ class Building(Watching):
         p = self.page()[0]
         self.until(lambda: "vite begins" in self.steps(), "Vite is at work")
         p.send_signal(signal.SIGTERM)
-        p.wait(10)
+        p.wait(PATIENCE)
         left = subprocess.run(["ps", "-axww", "-o", "command="], capture_output=True, text=True).stdout
         self.assertNotIn(str(self.copied / "page/node_modules/.bin/vite"), left)
 
