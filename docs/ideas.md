@@ -60,3 +60,14 @@ to keep them small.
 - [ ] **List this file on the Ideas screen.** Each open entry here as a row under "Ready to spec", with
   "Spec this". The Ideas spec lists spec and research files only, so an idea that is only a line here
   stays invisible on the page.
+
+- [ ] **Write the page in TypeScript, and maybe React.** The page is about 3,600 lines of plain JS in 30
+  modules, loaded as they are. Nothing checks that it and the server agree on a task's fields, so a
+  renamed one shows as nothing. TypeScript would check that. React would take over what `el()`, `put()`
+  and `draw()` do by hand, and is worth it only if the page gets much more to click and drag.
+  *Already decided:* if it is built, it is built where it runs, at the start and after an update, and CI
+  builds it too. Nothing built is committed. A build that fails leaves the last good one in place.
+  *The doubt:* it brings a build step and packages from npm, and each package is something to keep
+  checked and up to date. Today the page has none, and "nothing to install" is a rule in `AGENTS.md`.
+  *A smaller step:* keep the `.js` files, write the fields down as JSDoc types, and let `tsc --checkJs`
+  read them in CI only, as `ruff` does. That is one tool in CI and nothing where autopilot runs.
