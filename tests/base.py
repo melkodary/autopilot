@@ -193,7 +193,8 @@ more = json.load(open(home + "/github.json")) if os.path.exists(home + "/github.
 def hub(*args, repo="one"):
     return subprocess.check_output(["git", "-C", home + "/../" + repo + ".git", *args], text=True).strip()
 if sys.argv[1] == "repo":
-    print(json.dumps({"nameWithOwner": more.get("name", "o/" + os.path.basename(os.getcwd())), "viewerDefaultMergeMethod": more.get("method", "SQUASH")}))
+    print(json.dumps({"nameWithOwner": more.get("name", "o/" + os.path.basename(os.getcwd())), "viewerDefaultMergeMethod": more.get("method", "SQUASH")}
+                     | {f"{w}Allowed": w in more.get("allowed", ["mergeCommit", "rebaseMerge", "squashMerge"]) for w in ("mergeCommit", "rebaseMerge", "squashMerge")}))
     sys.exit()
 if sys.argv[1] == "api" and sys.argv[2].endswith("/files"):
     _, _, name, _, number, _ = sys.argv[2].split("/")
@@ -207,7 +208,16 @@ if sys.argv[1] == "api" and sys.argv[2].endswith("/files"):
 if sys.argv[1] == "api" and "/git/blobs/" in sys.argv[2]:
     print(hub("cat-file", "blob", sys.argv[2].split("/")[-1], repo=sys.argv[2].split("/")[2]))
     sys.exit()
-if sys.argv[1] == "api":  # merges it, as one commit
+if sys.argv[1] == "api" and sys.argv[2].endswith("/rules/branches/main"):
+    print(json.dumps(more.get("rules", [])))
+    sys.exit()
+if sys.argv[1] == "api" and sys.argv[2].endswith("/protection"):
+    print(json.dumps(more.get("protection", {"message": "Branch not protected"})))
+    sys.exit("protection" not in more)
+if sys.argv[1] == "api" and sys.argv[2] != "-X":  # the PR itself
+    print(json.dumps({"rebaseable": more.get("rebaseable", True)}))
+    sys.exit()
+if sys.argv[1] == "api":  # merges it in the way that was asked for
     open(home + "/merges", "a").write(json.dumps(sys.argv) + "\n")
     _, _, name, _, number, _ = sys.argv[4].split("/")
     pr = prs[f"https://github.com/o/{name}/pull/{number}"]
@@ -216,6 +226,13 @@ if sys.argv[1] == "api":  # merges it, as one commit
         sys.exit(1)
     tree = hub("merge-tree", "--write-tree", "main", pr[0], repo=name)
     commit = hub("commit-tree", tree, "-p", "main", "-m", "squashed", repo=name)
+    if "merge_method=merge" in sys.argv:
+        commit = hub("commit-tree", tree, "-p", "main", "-p", pr[0], "-m", "merged", repo=name)
+    if "merge_method=rebase" in sys.argv:
+        commit = hub("rev-parse", "main", repo=name)
+        for one in hub("rev-list", "--reverse", f"main..{pr[0]}", repo=name).split():
+            tree = hub("merge-tree", "--write-tree", "--merge-base", one + "^", commit, one, repo=name)
+            commit = hub("commit-tree", tree, "-p", commit, "-m", hub("log", "-1", "--format=%B", one, repo=name), repo=name)
     hub("update-ref", "refs/heads/main", commit, repo=name)
     pr[1:] = ["MERGED", "main", commit, "2026-01-01T00:00:00Z"]
     json.dump(prs, open(file, "w"))

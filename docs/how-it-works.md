@@ -26,20 +26,22 @@ Each task has a type, which says what you get back. The page shows it as a tag.
 
 ## Groups
 
-Several queued tasks of one repo can be one group: **one worker, one PR**. Say "queue these as one PR", or run
+Several queued tasks of one repo can be one group: **one worker, one PR**. Say "queue these as one PR", press "Group tasks" on the queue and tick them, or run
 `python3 autopilot.py group NAME NAME`. It is for fewer PRs. It doesn't promise to use less of your plan.
 
 - The worker does them one after another, by default each with a fresh agent on the model you set for it. The one
   that leads gets the strongest model and the highest effort of them, unless you give the group its own with `--model`.
 - Each task has commits of its own, which end with `Autopilot-Task: <name>`. The tasks are merged together or not
-  at all. Where your repo's default is to squash, they become one commit on `main`.
+  at all. "Merge" on the page uses a merge commit or a rebase if GitHub allows one, also where your repo's default is to squash.
+  So each task's commits reach `main`. Where only a squash is possible, the page warns first.
 - A task that is blocked is left out, and asks its question alone. One that needed it goes back in line. The group
   ends with that first report.
 - A group is one place in line, and one result that waits for your review. The time a worker gets is for the whole
   group, as are its attempts.
 - A task that works on a PR that is there already, such as a review, can't be in a group.
 - The tasks can be of different types. Each is checked against its type by its own commits.
-- `ungroup NAME` breaks a group up, or takes one task out. The page can break it up.
+- `ungroup NAME` breaks a group up, or takes one task out. On the group's own screen you can
+  also drag its tasks into another order, add one, and change its text, model and effort.
 
 ## The workers
 
@@ -189,7 +191,7 @@ Once a lower PR was squashed, GitHub may see a conflict where there is none. The
 
 ## Merging from the page
 
-"Merge" uses the repo's default way to merge on GitHub, and only for the commit the page showed. Failed or
+"Merge" uses the repo's default way to merge on GitHub ([a group](#groups) has its own), and only for the commit the page showed. Failed or
 running checks are a warning, so set a rule on GitHub if they must block.
 
 Then `main` is pulled in your checkout. That only moves it forward: your own edits and the branch you are on stay. If it

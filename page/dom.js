@@ -41,6 +41,8 @@ const ICONS = {
   noticed: '<path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.3v.01"/>',
   question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.9M12 16.7v.01"/>',
   fold: '<path d="M5 9l7 7 7-7"/>',
+  group: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',
+  out: '<path d="M14 5H5v14h9M11 12h10M17 8l4 4-4 4"/>',
   apart: '<path d="M10 5H5v14h5M14 5h5v14h-5M12 9v6"/>',
   retry: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4v5.5h-5.5"/>',
   open: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5"/>',

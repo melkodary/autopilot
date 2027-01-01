@@ -35,12 +35,12 @@ async function merge(t) {
   const pr = prs[t.id]
   if (!pr?.can || merging.has(t.id)) return
   const first = notMade(t)
-  if (!ask(`${first && `${first}\n\n`}Merge \u201c${t.name}\u201d (#${pr.number}) into main?\n\n${pr.text}\n\n${HOW[pr.how]} Then main is pulled in your ${t.repo} checkout.`)) return
+  if (!ask(`${first && `${first}\n\n`}Merge \u201c${t.name}\u201d (#${pr.number}) into main?\n\n${pr.text}\n\n${pr.way ? `${pr.way.text}\n\n` : ''}${HOW[pr.how]} Then main is pulled in your ${t.repo} checkout.`)) return
   merging.add(t.id)
   delete refused[t.id]
   draw()
   let left = ''
-  const problem = await post('/merge', {task: t.id, head: pr.head, failed: pr.failed}, said => { left = said })
+  const problem = await post('/merge', {task: t.id, head: pr.head, failed: pr.failed, how: pr.how}, said => { left = said })
   merging.delete(t.id)
   const open = shown(t.id)
   if (problem) {
@@ -116,7 +116,7 @@ export function mergeParts(t, ...links) {
     busy || pr?.can ? el('button', {className: 'act', id: `merge-${t.id}`, ariaDisabled: busy ? 'true' : null, onclick: () => merge(t)}, busy ? 'Merging\u2026' : 'Merge')
       : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, links),
   line('red', refused[t.id], 'alert'),
-  busy ? line('soft', 'Merging it, then pulling main.') : pr ? line(pr.tone, pr.text) : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
+  busy ? line('soft', 'Merging it, then pulling main.') : pr ? [line(pr.tone, pr.text), pr.way ? line(pr.way.tone, pr.way.text) : null] : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
 }
 // The ones merged from the overview whose main was not pulled: their rows are gone from there.
 export const notPulled = () => here === '#' ? Object.values(merged).filter(m => m[0] === 'amber').map(([, text, name]) => `${name}: ${text}`) : []

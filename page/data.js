@@ -168,7 +168,7 @@ export function edited(id, said) {
   try { now = JSON.parse(said) } catch { return }  // the server from before an update says only that it is done
   if (!queue || !now.edit) return
   queue.edit[id] = now.edit
-  for (const t of [...queue.tonight, ...queue.waiting]) if (t.id === id) Object.assign(t, now.about)
+  for (const t of [...queue.tonight, ...queue.waiting].flatMap(t => [t, ...(t.group || [])])) if (t.id === id) Object.assign(t, now.about)
 }
 
 // Something was just changed, so what is shown is out of date until it is read again.

@@ -54,12 +54,12 @@ def read_queue():
         """What the page shows of a group's tasks, and what to know before it runs."""
         if "members" not in t:
             return {}
-        return {"group": [{"id": m["id"], "name": name(m["id"], t["repo"] or ""), "type": m.get("type", ""), **about(config, m)} for m in t["members"]],
+        return {"own_lead": bool(t.get("chosen")), "queued": t["queued"].replace(" ", "T"), "group": [{"id": m["id"], "name": name(m["id"], t["repo"] or ""), "type": m.get("type", ""), **about(config, m)} for m in t["members"]],
                 "warnings": [] if t["problem"] else groups.warnings(t, lambda id: called(config, id))}
 
     def item(t, note=""):
         return {"id": t["id"], **basics(t["id"], t["repo"], t.get("round"), called_task(t)), **of_group(t), "note": note, "type": t.get("type", ""), **about(config, t),
-                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able"))}
+                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")), "unfit": tasks.unfit(t)}
 
     def doing(claim):
         t = next((t for t in queued if t["id"] == claim["task"]), None)
@@ -71,11 +71,15 @@ def read_queue():
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
     runs = [doing(c) for c in claims]
+    stuck = {t["id"]: t for t in queued if "members" in t}
+    for n in needs:  # a group that is stuck shows its tasks too
+        if t := stuck.get(n["task"]):
+            n |= {"led": led(t), "task_text": t["instruction"], **of_group(t)} if not t["problem"] else {}
+    fixed = at_work | {t["id"] for t in queued if t.get("paused") or t.get("round")}  # what these have begun would be lost
     # Where a task that is done as part of a group is shown.
     inside = {task: r["of"] for task, r in last.items() if r.get("of") and r["status"] == "done"}
     return {"form": form(config, queued, needs), "inside": inside | {t["id"]: t["in_group"] for t in queued if t.get("in_group")},
-            "edit": editable(config, [t for t in queued if t not in paused and not t.get("round") and t["id"] not in at_work
-                                      and "group" not in t and not t.get("in_group")]),
+            "edit": editable(config, [t for t in queued if t["id"] not in fixed and t.get("in_group") not in fixed]),
             "needs": needs, "runs": runs, "running": runs[0] if runs else None,  # `running` is for tabs that were open before an update
             "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
             "recent": recent, "became": became, "sent": sent, "fable_next": any(groups.uses_fable(t) for t in tonight),
@@ -103,10 +107,27 @@ def form(config, queued, needs):
 def editable(config, queued):
     """{task: what the form shows of it}"""
     repos = {r["name"] for r in config["repos"]}
-    return {t["id"]: {"name": name(t["id"], t["repo"]), "type": t["type"], "task": t["instruction"], "sources": "\n".join(t["sources"]),
+
+    def of_group(t):
+        """A group has only these of its own. An empty model or effort is the strongest of its tasks, which is `best`."""
+        usable = [m for m in t["members"] if "model" in m]
+        return {"name": t["title"], "group": True, "task": t["instruction"], "model": t["chosen"].get("model", ""), "effort": t["chosen"].get("effort", ""),
+                "best": taskfile.strongest(usable) if usable else None, "stamp": stamp(t["text"]), "repo": t["repo"]}
+    return {t["id"]: of_group(t) if "members" in t else {"name": name(t["id"], t["repo"]), "type": t["type"], "task": t["instruction"], "sources": "\n".join(t["sources"]),
                       "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
                       "repo": t["repo"], "stack": t["stack"]}
             for t in queued if t["repo"] in repos}
+
+
+def would_be(names):
+    """What a group of these would be, or why it can't be one. Like the saved queue, so at once: making it looks again."""
+    config = store.load_config()
+    with github.reading(shown=True, saved=True):
+        try:
+            made = tasks.would_be(names)
+        except (store.Refused, RuntimeError) as err:
+            return {"refused": f"{say.upper(str(err))}."}
+    return {"led": led(made), "own_lead": bool(made["chosen"]), "warnings": groups.warnings(made, lambda id: called(config, id))}
 
 
 def stamp(text):

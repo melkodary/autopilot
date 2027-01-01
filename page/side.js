@@ -18,6 +18,12 @@ export function find(id) {
   }
 }
 
+// A task that is in a group now: {m: the task, n: its place in it, t: the group, kind: where that is}.
+export function member(id) {
+  const found = queue?.inside?.[id] && find(queue.inside[id]), all = Array.isArray(found?.t.group) ? found.t.group : [], n = all.findIndex(m => m.id === id)
+  return n < 0 ? null : {...found, m: {...all[n], repo: found.t.repo}, n}
+}
+
 const line = (id, href, on, ...kids) => el('li', {}, link(id, href, {className: 'line', 'aria-current': on ? 'true' : null}, ...kids))
 const list = (name, more, ...lines) => panel('', head(name, more), el('ul', {className: 'lines'}, lines))
 
@@ -75,6 +81,7 @@ export function tasksList(id) {
 // What is next, with the task being written in its place.
 export function nextList(editing) {
   if (!queue) return null
+  editing = member(editing)?.t.id || editing
   const all = queue.tonight, at = all.findIndex(t => t.id === editing), {name, after, type} = editing ? {} : fields()
   const [from, to] = around(all, editing ? at : all.length, 7)
   return list(editing ? 'Next' : 'Where it lands in Next', [count(all.length + (editing || after ? 0 : 1)), all.length > 7 ? link('side-queue', '#queue', {className: 'push', 'data-aim': 'next'}, `All ${all.length}`) : null], all.slice(from, to).map((t, i) => line(`side-${t.id}`, taskAt(t.id), t.id === editing, el('span', {className: 'n'}, from + i + 1), el('span', {className: 'grow'}, t.name), typeMark(t.type))),

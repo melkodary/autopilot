@@ -258,12 +258,18 @@ def edit(name, type=None, task=None, sources=None, after=None, stack=None, model
         data["stack"] = stack
     if not data.get("stack") or not data.get("after"):  # waiting is the default
         data.pop("stack", None)
-    model, effort = model or old["model"], effort or old["effort"]
-    if problem := taskfile.model_problem(repo, model, effort):
+    given = {k: v for k, v in (("model", model), ("effort", effort)) if v is not None}
+    if "group" in old:  # an empty one is worked out from its tasks again
+        chosen = {k: v for k, v in (data.pop("orchestrator", {}) | given).items() if v}
+        usable = [m for m in old["members"] if "model" in m]
+        leads = (taskfile.strongest(usable) if usable else config["orchestrator"]) | chosen
+    else:
+        leads = {k: given.get(k) or old[k] for k in ("model", "effort")}
+        chosen = data.get("orchestrator", {}) | {k: v for k, v in leads.items() if v != old[k]}
+    if problem := taskfile.model_problem(repo, leads["model"], leads["effort"]):
         raise store.Refused(problem)
-    changed = {k: v for k, v in (("model", model), ("effort", effort)) if v != old[k]}
-    if changed:
-        data["orchestrator"] = data.get("orchestrator", {}) | changed
+    if chosen:
+        data["orchestrator"] = chosen
     if json.dumps(data, default=str) == before:
         return {"edited": None, "reason": "nothing changed"}
     taskfile.write_task(name, data)
@@ -349,26 +355,25 @@ def respot(names, gone, instead):
 GROUP_STUCK = {look.Kind.RUNNING: "is running", look.Kind.PAUSED: "is paused", look.Kind.HELD: "is paused"}
 
 
-def check_joins(task):
-    """Refuses a task that can't be in a group now."""
-    name, state = task["id"], task["state"]
+def unfit(task):
+    """Why a task, or a group, can't go into a group now: what follows its name. Or None."""
+    state = task["state"]
     if state.kind == look.Kind.PROBLEM:
-        raise store.Refused(f"{name} can't be used: {state}")
+        return f"can't be used: {state}"
     if state.kind in GROUP_STUCK:
-        raise store.Refused(f"{name} {GROUP_STUCK[state.kind]}, and has a session of its own")
+        return f"{GROUP_STUCK[state.kind]}, and has a session of its own"
     if task.get("round") or task.get("paused"):
-        raise store.Refused(f"{name} has a session of its own")
+        return "has a session of its own"
     if state.kind in look.STUCK:
-        raise store.Refused(f"{name} waits for you: {state}. Try it again or edit it first")
-    if any(github.PR_URL.match(s) for s in task["sources"]):
-        raise store.Refused(f"{name} works on a PR that is there already, which a group can't hold yet")
+        return f"waits for you: {state}. Try it again or edit it first"
+    if "group" not in task and any(github.PR_URL.match(s) for s in task["sources"]):
+        return "works on a PR that is there already, which a group can't hold yet"
+    return None
 
 
-def group(names, task=None, model=None, effort=None):
-    """Makes one group of these tasks, in this order. Where one of the names is a group, the others join it."""
-    config = store.load_config()
-    seen = {t["id"]: t for t in look.look(config)}
-    members, into, joined = [], None, []
+def gather(config, seen, names):
+    """What a group of these would be made of: (the groups among them, all its tasks). Refuses what can't be one group."""
+    members, joined = [], []
     for name in dict.fromkeys(names):
         found = seen.get(name)
         if not found:
@@ -376,26 +381,51 @@ def group(names, task=None, model=None, effort=None):
         if history.is_busy(config, name):  # its script may be gone while its worker still is at it
             raise store.Refused(f"{name} is running, and has a session of its own")
         if "group" in found:
-            check_joins(found | {"sources": []})
-            into = into or found
             joined.append(found)
             members += [seen[m] for m in found["group"] if m in seen]
         else:
             refuse_grouped(found, "name")
             members.append(found)
     members = list({m["id"]: m for m in members}.values())
-    for m in members:
-        if not m.get("in_group"):
-            check_joins(m)
+    for t in [*joined, *(m for m in members if not m.get("in_group"))]:
+        if why := unfit(t):
+            raise store.Refused(f"{t['id']} {why}")
     if len(members) < 2:
         raise store.Refused("a group needs two tasks or more")
     if len(repos := {m["repo"] for m in members}) > 1:
         raise store.Refused(f"one group works in one repo, and these are of {' and '.join(sorted(repos))}")
-    repo, ids = repos.pop(), [m["id"] for m in members]
     after = {i: t.get("after", []) for i, t in seen.items() if "group" not in t}
     elsewhere = {m: t["id"] for t in seen.values() if "members" in t and t not in joined for m in t["group"]}
-    if outside := taskfile.between(after, ids, elsewhere):
+    if outside := taskfile.between(after, [m["id"] for m in members], elsewhere):
         raise store.Refused(f"they can't start as one group: one of them waits for {outside}, which waits for another. Add {outside} to it")
+    return joined, members
+
+
+def draft(config, members, chosen):
+    """The group that these tasks would be, as load_tasks() gives one. `chosen` is what is set for the group itself."""
+    repo = members[0]["repo"]
+    made = {"id": "", "repo": repo, "text": "", "chosen": chosen}
+    if problem := taskfile.lead(next(r for r in config["repos"] if r["name"] == repo), made, members):
+        raise store.Refused(problem)
+    return made
+
+
+def would_be(names):
+    """What group() would make of these, without making it. It refuses what group() refuses."""
+    config = store.load_config()
+    found = look.survey(config)
+    joined, members = gather(config, {t["id"]: t for t in found.tasks}, names)
+    made = draft(config, members, joined[0]["chosen"] if joined else {})
+    return made | {"held_by": found.held_by(made)}
+
+
+def group(names, task=None, model=None, effort=None):
+    """Makes one group of these tasks, in this order. Where one of the names is a group, the others join it."""
+    config = store.load_config()
+    seen = {t["id"]: t for t in look.look(config)}
+    joined, members = gather(config, seen, names)
+    into = joined[0] if joined else None
+    repo, ids = members[0]["repo"], [m["id"] for m in members]
     name = into["id"] if into else None
     if not name:
         base = slug(f"{repo}-group-{ids[0].removeprefix(f'{repo}-')}")
@@ -411,11 +441,7 @@ def group(names, task=None, model=None, effort=None):
     chosen = data.get("orchestrator", {}) | {k: v for k, v in (("model", model), ("effort", effort)) if v}
     if chosen:
         data["orchestrator"] = chosen
-    about = next(r for r in config["repos"] if r["name"] == repo)
-    lead = {"model": min((m["model"] for m in members), key=taskfile.rank),
-            "effort": max((m["effort"] for m in members), key=taskfile.EFFORTS.index)} | chosen
-    if problem := taskfile.model_problem(about, lead["model"], lead["effort"]):
-        raise store.Refused(problem)
+    draft(config, members, chosen)
     stands, gone = line(config), [*ids, *(g["id"] for g in joined)]
     ordered = store.load_order()
     taskfile.write_task(name, data)
@@ -427,6 +453,25 @@ def group(names, task=None, model=None, effort=None):
     made = next(t for t in look.look(config) if t["id"] == name)
     return {"grouped": name, "tasks": [m["id"] for m in made["members"]], "model": made["model"], "effort": made["effort"],
             "state": made["state"].text, "warnings": groups.warnings(made, str)}
+
+
+def arrange(name, names):
+    """Puts the tasks of a group in this order. What one of them needs still goes first, so the answer has the order it got."""
+    config = store.load_config()
+    queued = {t["id"]: t for t in taskfile.load_tasks(config)}
+    group = queued.get(name, {})
+    if "members" not in group:
+        raise store.Refused(f"no group called {name} is in the queue")
+    if group["problem"]:
+        raise store.Refused(f"{name} can't be used: {group['problem']}")
+    if (busy := history.is_busy(config, name)) or paused(queued, name):
+        raise store.Refused(f"that group is {'running' if busy else 'paused'}")
+    now = {m["id"]: m for m in group["members"]}
+    wanted = dict.fromkeys([*(n for n in names if n in now), *now])  # one may have joined since the page was read
+    ids = [m["id"] for m in taskfile.in_order([now[n] for n in wanted])]
+    if ids != list(now):  # a changed file is a fresh start
+        taskfile.write_task(name, tomllib.loads(group["text"]) | {"group": ids})
+    return {"order": ids}
 
 
 def ungroup(name):

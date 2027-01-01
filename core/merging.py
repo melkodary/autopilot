@@ -17,6 +17,7 @@ SEEN = "number,url,state,isDraft,baseRefName,headRefOid,mergeable,mergeStateStat
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 ORIGIN = "refs/remotes/origin/main"
 SAME = "Nothing in your checkout changed."
+WAYS = {"merge": "mergeCommitAllowed", "rebase": "rebaseMergeAllowed", "squash": "squashMergeAllowed"}  # the first two keep the commits
 one_at_a_time = threading.Lock()  # two in the same checkout would get in each other's way
 
 
@@ -49,9 +50,48 @@ def checks(rollup):
     return "passed", "Its one check passed." if len(all) == 1 else f"All {len(all)} checks passed."
 
 
+def allowed(repo, home):
+    """Which of WAYS GitHub lets into main: by the repo's settings, and by the rules for main as far as they can be read."""
+    name, ways = home["nameWithOwner"], {way for way, key in WAYS.items() if home.get(key)}
+    rules = ask(repo, "api", f"repos/{name}/rules/branches/main")
+    for rule in rules if isinstance(rules, list) else []:
+        if rule.get("type") == "required_linear_history":
+            ways.discard("merge")
+        elif rule.get("type") == "pull_request" and (only := (rule.get("parameters") or {}).get("allowed_merge_methods")):
+            ways &= set(only)
+    older = ask(repo, "api", f"repos/{name}/branches/main/protection") if "merge" in ways else None  # nothing, unless the owner may see it
+    if isinstance(older, dict) and (older.get("required_linear_history") or {}).get("enabled"):
+        ways.discard("merge")
+    return ways
+
+
+def way_of_group(repo, home, number):
+    """How a group's PR is merged, so that each task's commits reach main where GitHub allows that: (how, what to say of it,
+    its colour). How is None if it can't be merged now."""
+    ways, later = allowed(repo, home), "Taking one task back can still conflict with a later one."
+    if "merge" in ways:
+        return "merge", f"A merge commit keeps the commits of each task on main. {later}", "soft"
+    can = None
+    if "rebase" in ways:
+        for wait in (1, 2, 0):
+            can = (ask(repo, "api", f"repos/{home['nameWithOwner']}/pulls/{number}") or {}).get("rebaseable")
+            if can is not None:
+                break
+            time.sleep(wait)  # GitHub works this out only once somebody asks, too
+        if can:
+            return "rebase", f"Its commits go to main one by one. {later}", "soft"
+        if can is None:
+            return None, "GitHub is still working out whether its commits can go to main one by one.", "amber"
+    if "squash" in ways:
+        why = "GitHub can\u2019t rebase this PR" if "rebase" in ways else "This repo only allows squashing"
+        return "squash", f"{why}, so the tasks become one commit on main. You can\u2019t take one of them back on its own after that.", "amber"
+    return None, "GitHub can\u2019t rebase this PR, and the repo allows no other way to merge it." if "rebase" in ways else "The repo\u2019s rules on GitHub allow no way to merge it.", "amber"
+
+
 def about(config, task):
     """What the page shows of this task's PR: {can, text, tone}, and `again` if it may be different in a moment.
-    If it can be merged, also its number and head, how it is merged, and whether a check failed. `conflict` is there if it
+    If it can be merged, also its number and head, how it is merged, and whether a check failed. Of a group, `way` says what
+    that does to its commits. `conflict` is there if it
     has conflicts that its session can be asked to solve."""
     def no(text, tone="amber", **more):
         return {"can": False, "text": text, "tone": tone, **more}
@@ -67,7 +107,7 @@ def about(config, task):
                 f"What you want changed was sent to the session of {other}, and goes into this PR"
             return no(f"{what}. Wait until that is done, or take it back first.")
     repo = Path(config["root"]) / result["repo"]
-    home = ask(repo, "repo", "view", "--json", "nameWithOwner,viewerDefaultMergeMethod")
+    home = ask(repo, "repo", "view", "--json", ",".join(("nameWithOwner", "viewerDefaultMergeMethod", *WAYS.values())))
     for wait in (1, 1, 2, 0):
         pr = home and ask(repo, "pr", "view", result["pr"], "--json", SEEN)
         if not pr or pr["state"] != "OPEN" or "UNKNOWN" not in (pr["mergeable"], pr["mergeStateStatus"]):
@@ -110,10 +150,14 @@ def about(config, task):
     if pr["isCrossRepository"]:  # the worker only said that this is its PR
         text += " It comes from a fork, so somebody else wrote it. Read it before you merge."
         how = "running" if how in ("none", "passed") else how  # not in green
-    if "group" in result and home["viewerDefaultMergeMethod"] == "SQUASH":
-        text += " Its tasks become one commit on main, so you can\u2019t take one of them back on its own after that."
+    merged_by, way = home["viewerDefaultMergeMethod"].lower(), {}
+    if "group" in result:
+        merged_by, said, colour = way_of_group(repo, home, pr["number"])
+        if not merged_by:
+            return no(said, again=True)
+        way = {"way": {"text": said, "tone": colour}}
     return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed",
-            "number": pr["number"], "head": pr["headRefOid"], "how": home["viewerDefaultMergeMethod"].lower(), "repo": home["nameWithOwner"]}
+            "number": pr["number"], "head": pr["headRefOid"], "how": merged_by, "repo": home["nameWithOwner"], **way}
 
 
 def clash(repo, result):
@@ -125,8 +169,8 @@ def clash(repo, result):
         return None
 
 
-def merge(config, task, head, failed):
-    """Merges the commit that the page showed. `failed` is whether it showed a failed check too.
+def merge(config, task, head, failed, how=None):
+    """Merges the commit that the page showed. `failed` is whether it showed a failed check too, and `how` the way it named.
     Returns why main could not be pulled after it, or "". Raises Refused if it wasn't merged."""
     with one_at_a_time:
         pr = about(config, task)
@@ -136,6 +180,8 @@ def merge(config, task, head, failed):
             raise store.Refused("Not merged: something was pushed to it since this page read it. Look at it again first.")
         if pr["failed"] and not failed:
             raise store.Refused(f"Not merged, because of what changed since this page read it: {pr['text']}")
+        if how and pr["how"] != how:
+            raise store.Refused("Not merged: GitHub would now merge it in another way than this page said. Look at it again first.")
         result = history.last_results()[task]
         repo = Path(config["root"]) / result["repo"]
         _, out = shell.gh(repo, "api", "-X", "PUT", f"repos/{pr['repo']}/pulls/{pr['number']}/merge", "-f", f"merge_method={pr['how']}", "-f", f"sha={head}")
