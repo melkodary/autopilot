@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 import shell
+import auto_merge
 import costs
 import history
 import store
@@ -124,6 +125,7 @@ class Watch:
         busy = self.busy()
         if not controls["held"] and time.time() - self.caught_up > GITHUB:  # also while a task runs, which takes hours
             stacking.catch_up(config)
+            auto_merge.look(config, notify)
             self.caught_up = time.time()
         if busy:
             return "running", ""

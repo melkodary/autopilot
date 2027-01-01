@@ -22,7 +22,7 @@ function write(f, k, value) {
 // The fields that hold something typed or chosen here. A name counts once it isn't the suggested one.
 const touched = f => Object.keys(f?.base || {}).filter(k => k === 'name' ? f.named && read(f, k) !== f.base[k] : read(f, k) !== f.base[k])
 export const typed = () => [adding, editing, filling].some(f => touched(f).length)
-export const fields = () => shown && !shown.id ? {name: read(shown, 'name'), after: read(shown, 'after'), type: read(shown, 'type')} : {}
+export const fields = () => shown && !shown.id ? {name: read(shown, 'name'), after: read(shown, 'after'), type: read(shown, 'type'), auto_merge: !shown.field.auto_merge.disabled && read(shown, 'auto_merge')} : {}
 
 // Gives every field that wasn't touched here its value, and leaves the others.
 function fill(f, values) {
@@ -76,12 +76,14 @@ function ask(f) {
   f.field.task.required = !(type === 'build' || type === 'review' || type === 'spec' && read(f, 'sources').trim())
   f.field.sources.required = type === 'build' || type === 'review'
   f.unset.hidden = !old || !!type
+  // Only what a task makes on a branch of its own, from main, merges by itself. A group has no such switch.
+  f.auto.hidden = f.field.auto_merge.disabled = !['build', 'custom'].includes(type) || !f.field.stack.disabled && read(f, 'stack') || !!f.id && queue.edit[f.id]?.auto_merge === null
 }
 
 // The line of the folded section: what is chosen in it.
 function chosen(f) {
   const text = k => f.field[k].selectedOptions[0]?.text || '', after = read(f, 'after'), count = after.split('\n').length
-  f.said.textContent = `${after ? `After ${count > 1 ? `${count} tasks` : text('after').replace(/, in [^,]*$/, '')}${f.field.stack.disabled || !read(f, 'stack') ? '' : ', before it is merged'}` : 'When it\u2019s next'} \u00b7 ${text('model')}, ${text('effort').toLowerCase()}`
+  f.said.textContent = `${after ? `After ${count > 1 ? `${count} tasks` : text('after').replace(/, in [^,]*$/, '')}${f.field.stack.disabled || !read(f, 'stack') ? '' : ', before it is merged'}` : 'When it\u2019s next'} \u00b7 ${text('model')}, ${text('effort').toLowerCase()}${f.field.auto_merge.disabled || !read(f, 'auto_merge') ? '' : ' \u00b7 merges by itself'}`
 }
 
 function follow(f, name) {  // something was typed or chosen
@@ -104,6 +106,8 @@ function make(id, from) {
   f.waits = el('span', {className: 'small soft', id: 'h-after'})
   f.stack = el('label', {className: 'choice', hidden: true}, el('input', {type: 'checkbox', className: 'tick', name: 'stack', id: at('stack'), 'aria-describedby': 'h-stack'}), el('span', {}, 'Start before it is merged',
     el('span', {className: 'small soft', id: 'h-stack'}, 'It starts from that task\u2019s PR once it is done. If you then reject that PR, this work may be wasted.')))
+  f.auto = el('label', {className: 'choice'}, el('input', {type: 'checkbox', className: 'tick', name: 'auto_merge', id: at('auto'), role: 'switch', 'aria-describedby': 'h-auto'}), el('span', {}, 'Merge by itself',
+    el('span', {className: 'small soft', id: 'h-auto'}, 'Merged into main without your review, once no CI check fails or still runs. What the worker reports doesn\u2019t hold it back.')))
   f.place = el('span', {className: 'soft'})
   f.problem = el('p', {className: 'notice bad', role: 'alert', hidden: true})
   f.news = el('div', {className: 'notice', role: 'status', hidden: true})
@@ -124,7 +128,7 @@ function make(id, from) {
     el('details', {className: 'panel when'}, el('summary', {className: 'fold', id: 'f-when'}, icon('go', 'turn'), el('span', {className: 'grow'}, 'When and how it runs'), f.said),
       el('div', {className: 'inside'},
         el('div', {className: 'some'}, field('after', 'Run after', select('after', {'aria-describedby': 'h-after'}), f.waits), field('model', 'Model', select('model')), field('effort', 'Effort', select('effort'))),
-        f.stack))]
+        f.stack, f.auto))]
   f.form = el('form', {className: 'stack', style: 'gap:16px', onsubmit: e => { e.preventDefault(); submit(f) }, oninput: e => {
     const name = e.target.name === 'name'
     if (name) f.named = e.target.value !== ''
@@ -151,7 +155,7 @@ function renew(f) {
   const best = k => f.group ? [['', `The ${k === 'model' ? 'strongest' : 'highest'} of its tasks${task?.best ? `, now ${upper(task.best[k])}` : ''}`]] : []
   choices(f, 'model', [...best('model'), ...title(task?.model && !q.models.includes(task.model) ? [...q.models, task.model] : q.models)])
   choices(f, 'effort', [...best('effort'), ...title(q.efforts)])
-  const {name, repo, stamp, changes, group, best: _, ...values} = f.id ? task || {} : {stamp: JSON.stringify(f.from ? given : [q.repos[0], q.chosen, q.stack]), type: '', task: '', sources: '', after: '', stack: q.stack, model: q.chosen.model, effort: q.chosen.effort, ...given}
+  const {name, repo, stamp, changes, group, best: _, ...values} = f.id ? task || {} : {stamp: JSON.stringify(f.from ? given : [q.repos[0], q.chosen, q.stack]), type: '', task: '', sources: '', after: '', stack: q.stack, model: q.chosen.model, effort: q.chosen.effort, auto_merge: false, ...given}
   const anew = f.id || f.from ? (task || given) && (!f.base || !touched(f).length) : true
   if (anew && stamp !== f.stamp) {
     fill(f, f.id ? values : {repo: repo || q.repos[0], name: name || '', ...values})
@@ -195,7 +199,7 @@ async function submit(f) {
   let id = f.id
   f.problem.hidden = f.sending = true
   f.send.textContent = f.id ? 'Saving\u2026' : 'Adding\u2026'
-  const refused = await post(f.id ? '/edit' : '/add', {...Object.fromEntries(new FormData(f.form)), ...(f.id ? {id, stamp: f.stamp} : {}), ...(f.from ? {changes: f.changes} : {})}, said => { f.id ? edited(id, said) : id = said })
+  const refused = await post(f.id ? '/edit' : '/add', {...Object.fromEntries(new FormData(f.form)), ...(f.group || f.field.auto_merge.disabled ? {} : {auto_merge: read(f, 'auto_merge')}), ...(f.id ? {id, stamp: f.stamp} : {}), ...(f.from ? {changes: f.changes} : {})}, said => { f.id ? edited(id, said) : id = said })
   f.sending = false
   f.send.textContent = label
   if (refused) {

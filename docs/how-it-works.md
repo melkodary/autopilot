@@ -253,6 +253,22 @@ running checks are a warning, so set a rule on GitHub if they must block.
 Then `main` is pulled in your checkout. That only moves it forward: your own edits and the branch you are on stay. If it
 can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
+### Merging by itself
+
+A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every five minutes and merges its PR without your review.
+
+- **It waits** until the task is done, no check of CI fails or still runs, and "Merge" could merge it too. It also waits five
+  minutes after the run, so that CI can begin. A repo without CI has no checks to wait for. What it waits for is on the task.
+- **Only the PR of the task's own branch merges**, into `main`, and only while it is at the commit the task ended on. GitHub says which PR
+  that is, and not the worker's report. It waits for you if the worker ended on another branch than autopilot made for it, after another
+  push, and once you sent changes or conflicts to its session.
+- **What the worker reports doesn't hold it back**, such as a check it didn't run or something it left for you.
+- **Only while autopilot is switched on**, and not after it stopped itself.
+- **Only the page switches it on**, for one task at a time. A new text, type, source or `stack` switches it off, and "Don't merge by itself" does
+  that for a task that runs, is paused or is done. Only a `build` or `custom` task has it, and not in a group or with `stack`:
+  a review works on somebody else's PR, and merging research or a spec says that you approved it.
+- You get a notification, and the task says "Merged by itself". Then `main` is pulled as after "Merge".
+
 ## The page
 
 - It works on this Mac only, for your own user, and loads its two fonts from Google.
@@ -314,7 +330,7 @@ Claude Code keeps only for how long.
 - Besides `/queue`, three [skills](../skills) work in any repo: `write-spec` for a spec that says who should build and review it, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per run for what it cost, per merge on the page, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, each time you send changes or conflicts to a session, or take them back, and each time your own session was stopped or reported for using too much too fast, or let go on.
+- The history is `local/ledger.jsonl`: one line per start, per result, per run for what it cost, per merge on the page or by itself, each time "Merge by itself" is switched on or off, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, each time you send changes or conflicts to a session, or take them back, and each time your own session was stopped or reported for using too much too fast, or let go on.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
 - The most that each session used in any 10 minutes of the last 30 days is in `local/peaks.json`, with its name, for [Statistics](#stopping-what-uses-too-much-too-fast).
@@ -334,7 +350,7 @@ Claude Code keeps only for how long.
 - **What it reads**: `taskfile.py` (also the types and their rules), `plan.py` (the agents a spec names), `github.py`, `owner.py` (whether you are working), `transcript.py` (Claude Code's files of a session), `usage.py` (your plan), `sessions.py` (what is open now)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
-- **PRs**: `stacking.py`, `merging.py`
+- **PRs**: `stacking.py`, `merging.py`, `auto_merge.py` (merges the tasks that you don't want to review)
 - **What comes after merged research and specs**: `onward.py`, and `ideas.py` for all those on `main` that nobody built
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)

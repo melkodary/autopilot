@@ -8,6 +8,7 @@ from pathlib import Path
 
 import always
 import asking
+import auto_merge
 import brake
 import decisions
 import github
@@ -75,22 +76,22 @@ def add_task(form):
     # Only a tab that was open during the update sends no type, and what was typed there must not get lost.
     return change(add, repo=repo, type=form.get("type") or "custom", task=form["task"].strip(), id=id,
                   sources=[s.strip() for s in form["sources"].splitlines() if s.strip()],
-                  after=form["after"].splitlines(), stack=bool(form.get("stack")), model=form["model"], effort=form["effort"])
+                  after=form["after"].splitlines(), stack=bool(form.get("stack")), model=form["model"], effort=form["effort"], by_itself=bool(form.get("auto_merge")))
 
 
 def edit_task(form):
     """Puts the task as it is now into the form as its `answer`: working out the whole queue again takes seconds."""
-    file = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
-    if file and stamp(file.read_text()) != form["stamp"]:
+    file, config = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None), store.load_config()
+    task = next((t for t in auto_merge.mark(taskfile.load_tasks(config)) if t["id"] == form["id"]), {})
+    if file and stamp(file.read_text(), bool(task.get("auto_merge"))) != form["stamp"]:
         return "The task file has changed since this page read it. What you typed is still in the form."
-    grouped = file and "group" in next((t for t in taskfile.load_tasks(store.load_config()) if t["id"] == form["id"]), {}) or "sources" not in form  # a group's form has none
+    grouped = file and "group" in task or "sources" not in form  # a group's form has none
     problem = change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"]) if grouped else \
         change(tasks.edit, name=form["id"], type=form.get("type") or None, task=form["task"].strip(), model=form["model"], effort=form["effort"],
                      sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),
-                     stack=bool(form.get("stack")))
+                     stack=bool(form.get("stack")), by_itself=form.get("auto_merge"))  # none from the form of a task in a group
     if not problem:
-        config = store.load_config()
-        now = [t for t in taskfile.load_tasks(config) if t["id"] == form["id"] and "text" in t]
+        now = [t for t in auto_merge.mark(taskfile.load_tasks(config)) if t["id"] == form["id"] and "text" in t]
         with github.reading(shown=True, saved=True):  # without git's fetch, and keeping what is kept of the other tasks
             said = about(config, now[0], spec_reader(config)) if now else {}
         form["answer"] = json.dumps({"edit": editable(config, now).get(form["id"]), "about": said})
@@ -258,4 +259,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

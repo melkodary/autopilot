@@ -230,7 +230,7 @@ class Rules(unittest.TestCase):
             parts = [int(colour[i:i + 2] if len(colour) == 7 else colour[i // 2 + 1] * 2, 16) / 255 for i in (1, 3, 5)]
             r, g, b = (p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts)
             return 0.2126 * r + 0.7152 * g + 0.0722 * b
-        texts, grounds = ("text", "soft", "green", "amber", "blue", "red", "build", "spec", "review"), ("ground", "panel", "raised")
+        texts, grounds = ("text", "soft", "green", "amber", "blue", "red", "purple", "build", "spec", "review"), ("ground", "panel", "raised")
         self.assertLessEqual({*texts, *grounds}, pairs.keys())
         for look in (0, 1):
             for text in texts:
@@ -239,7 +239,7 @@ class Rules(unittest.TestCase):
                     self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, f"{text} on {ground}, {('light', 'dark')[look]}")
             # A type tag, and the menu's amber and green counts, stand on a tint: a little of their own colour on the panel.
             self.assertIn("currentColor 8%,var(--panel)", style)
-            for text in ("soft", "amber", "green", "build", "spec", "review"):
+            for text in ("soft", "amber", "green", "purple", "build", "spec", "review"):
                 tint = 0.08 * light(pairs[text][look]) + 0.92 * light(pairs["panel"][look])  # close enough to mixing the colours
                 a, b = sorted((light(pairs[text][look]), tint), reverse=True)
                 self.assertGreaterEqual((a + 0.05) / (b + 0.05), 4.5, f"{text} on its tint, {('light', 'dark')[look]}")

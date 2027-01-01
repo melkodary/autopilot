@@ -103,6 +103,11 @@ class New:
     def its_session(self):
         return str(uuid.uuid4())
 
+    @property
+    def auto_merge(self):
+        """Whether its PR merges by itself."""
+        return self.task["auto_merge"]
+
     def begin(self, claim):
         """Writes down that it runs."""
         store.append(claim)
@@ -137,6 +142,10 @@ class GoesOn(New):
     def its_session(self):
         return self.held["session"]
 
+    @property
+    def auto_merge(self):
+        return bool(self.held.get("auto_merge"))  # as it began
+
     def get_ready(self):
         # Without its worktree, Claude would work in the owner's checkout.
         return None if self.tree.is_dir() else Lost("its worktree is gone")
@@ -161,6 +170,10 @@ class FollowUp(New):
 
     def its_session(self):
         return self.sent["session"]
+
+    @property
+    def auto_merge(self):
+        return bool(history.last_results()[self.task["id"]].get("auto_merge"))
 
     def begin(self, claim):
         with decisions.locked():

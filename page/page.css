@@ -2,7 +2,7 @@
 :root{color-scheme:light dark;--ground:light-dark(#f1f3f6,#0b0d10);--panel:light-dark(#fff,#12151a);--raised:light-dark(#eef0f4,#1a1f27);
   --line:light-dark(#d5dae2,#272e39);--edge:light-dark(#8791a0,#4d5866);--text:light-dark(#14181f,#e8eaed);--soft:light-dark(#525d6b,#9ba4b1);
   --green:light-dark(#0a7350,#4fd1a1);--amber:light-dark(#855600,#f0b44c);--blue:light-dark(#1d5fbf,#7ab8ff);--red:light-dark(#b3341f,#ff8d7a);
-  --purple:light-dark(#7a3fd6,#ab7df8);
+  --purple:light-dark(#7a3fd6,#b38af9);
   --build:light-dark(#5b3fc4,#b79cff);--spec:light-dark(#0b6f87,#5cc8e0);--review:light-dark(#a8326d,#f29ac2);
   --shadow:light-dark(rgb(20 24 31 / .18),rgb(0 0 0 / .55));--mono:'JetBrains Mono',ui-monospace,monospace}
 :root[data-theme=light]{color-scheme:light}
