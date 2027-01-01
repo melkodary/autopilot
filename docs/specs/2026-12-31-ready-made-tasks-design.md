@@ -186,7 +186,7 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`:
       moves neither the focus nor the repo.
 
 **Verify with:** `python3 tests/test_autopilot.py ReadyMade Queue Groups Rules`, where `ReadyMade` is a new group, and the changed tests in `Page` by name. Then
-`python3 tests/shots.py '' '#queue'`, and the full run in CI. `tests/shots.py` needs a ready-made task that ran and one that waits.
+`python3 tests/shots.py / /queue`, and the full run in CI. `tests/shots.py` needs a ready-made task that ran and one that waits.
 Check the presses, the focus and the keyboard with its `--js`. It has two repos, so none is chosen at first.
 
 **Left to the owner:** each example once with the real Claude, after the merge. A worker can't do that, so the PR says it wasn't done.

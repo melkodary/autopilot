@@ -334,7 +334,7 @@ It changes nothing in the session, nor in when a task starts or what the brake s
 
 - **It is under "Adopted" in the queue** until it is over, open or closed. It is never in line, no task can run after it, and its PRs don't count towards those that wait for your review.
 - **Its PRs** are those that Claude Code noted as made by the session, and the one of the branch it is on, unless that is a task's or `main`.
-- **Its cost** is counted from its requests at API prices, from before you adopted it too. Statistics don't count it.
+- **Its cost** is counted from its requests at API prices, from before you adopted it too.
 - **It has no report, decisions or follow-up**, because autopilot didn't start it. If a PR has conflicts, ask the session itself, or queue a review of the PR.
 - **A session in the folder of an autopilot task** can't be adopted: its branch and PR are that task's.
 - **It is over** once the session has been closed for a day and the PRs it made are merged or closed, when Claude Code deleted the session, or when you press "Put away". It is then in the

@@ -20,7 +20,7 @@ Riskiest first. The last column says what changes if you disagree.
 | 5 | What was seen is kept in `local/`, not in the browser | It then holds in every tab and browser on this Mac | `localStorage`, and a second browser counts everything again |
 | 6 | The first time, everything from before counts as seen | Otherwise the bell starts with your whole history | The last night is new |
 | 7 | While the list is open, it doesn't change. What ends meanwhile adds to the count | Rows that move under the pointer open the wrong task | New rows appear at the top at once |
-| 8 | It works in today's look, and doesn't wait for [the console](2027-01-01-console-design.md) | Only the top of the page is touched | It is built after the console's phase 1 |
+| 8 | It works in today's look, and doesn't wait for [the console](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-console-design.md) | Only the top of the page is touched | It is built after the console's phase 1 |
 
 ## What the ledger already tells
 
@@ -90,8 +90,8 @@ the same one.
   stopped itself.
 - **A row says what happened, not how it is now.** A question that you answered still says Question. Its
   task's screen says how it is now.
-- **Where the row of a task, a group or changes goes:** to `#queue/<task>` if the page still has the task there, which is where you
-  can answer, review and merge. Else to that run on its night, `#nights/<night>/<n>`. That is needed: the
+- **Where the row of a task, a group or changes goes:** to `/queue/<task>` if the page still has the task there, which is where you
+  can answer, review and merge. Else to that run on its night, `/nights/<night>/<n>`. That is needed: the
   queue shows only the last five merged or closed tasks, and the address of an older one says "That task
   isn't in the queue any more".
 - Pressing the row of a stopped session closes the list and puts the focus on its notice.
@@ -146,7 +146,7 @@ the same one.
       it is under "New".
 
 **Verify with:** `python3 tests/test_autopilot.py` with the names of the new tests, then
-`python3 tests/shots.py '' '#queue' --js '$("bell").click()'`, if `bell` is the button's id. The made-up home
+`python3 tests/shots.py / /queue --js '$("bell").click()'`, if `bell` is the button's id. The made-up home
 of that script needs a `bell.json` with a low number, or nothing in it is new. Then the full run in CI.
 
 ## Out of scope
@@ -156,12 +156,12 @@ of that script needs a `bell.json` with a low number, or nothing in it is new. T
 - A screen with everything that ever happened. The nights are that.
 - Choosing what gets a row, and removing one.
 - A PR that autopilot could not update for you, and an idea that waits. Both are states that the page already
-  shows or [has a spec for](2027-01-01-ideas-design.md).
+  shows or [has a spec for](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-ideas-design.md).
 
 ## Decided already
 
 - A bell at the top with a count, which drops down a list. A row opens its task.
-- Only the standard library, and no framework on the page.
+- Only the standard library, and no new package.
 
 ## Agent may decide
 
@@ -192,4 +192,4 @@ Read on 1 January 2027, except for the files of this repo.
   ([web.dev](https://web.dev/blog/popover-baseline)). The page's own Escape must still be held back.
 - **In this repo:** `core/always.py` (the notifications, and when `watch` looks again), `core/history.py` (when
   autopilot stopped itself), `core/brake.py` (stopped sessions), `page/cards.py` (the last five) and
-  `page/address.js` (the page's keys).
+  `page/src/parts/Screen.tsx` (the page's keys).

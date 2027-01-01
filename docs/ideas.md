@@ -9,10 +9,10 @@ later: what it is, what is already known, and what it would be built on.
 
 ## Working with a running task
 
-Today you can pause a running task, and nothing else. [The session view](specs/2026-12-31-session-view-design.md)
-would let you watch it, and [decision cards](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-decision-cards-design.md) let you ask a
-session questions once it is done. The owner wants the session view first. These three go further, from
-the cheapest to the riskiest, and all of them sit on top of it.
+Today you can pause a running task, and watch it in [the session view](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2026-12-31-session-view-design.md).
+[Decision cards](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-decision-cards-design.md) let you ask a
+session questions once it is done. These three go further, from the cheapest to the riskiest, and all of them
+sit on top of the session view.
 
 - [ ] **Tell a running task something.** A field on the running task's screen. The worker reads the note
   at its next step and goes on, without stopping. The note shows in the session view with when it was
@@ -32,7 +32,7 @@ the cheapest to the riskiest, and all of them sit on top of it.
 
 ## The page
 
-Left out of [the console](specs/2027-01-01-console-design.md) and [Ideas](specs/2027-01-01-ideas-design.md),
+Left out of [the console](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-console-design.md) and [Ideas](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-ideas-design.md),
 to keep them small.
 
 - [ ] **Find anything from the top.** One field, opened with a key, that finds a task, a night, a setting
@@ -52,8 +52,8 @@ to keep them small.
   would rather review it in parts. One spec is one task today, and its lead divides it.
 
 - [ ] **Say which tasks will be costly.** A "Costly" label on a task before it runs, from what similar tasks
-  really cost, not from a guess by whoever wrote the spec. It needs phase 1 of
-  [the Statistics spec](specs/2027-01-01-statistics-design.md), which saves what each run cost, and then
+  really cost, not from a guess by whoever wrote the spec. It builds on phase 1 of
+  [the Statistics spec](https://github.com/melkodary/autopilot/blob/6d4e66de28f20aef219bdc0a254b5beb7d4c8107/docs/specs/2027-01-01-statistics-design.md), which saves what each run cost, and needs
   enough runs to compare with.
   *Not known yet:* what makes two tasks similar. The type, the repo and who leads are known before a run.
 
