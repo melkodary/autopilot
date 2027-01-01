@@ -119,7 +119,7 @@ export async function submit(slot: Slot, q: Queue, from?: From) {
   say(f.id ? 'Saved.' : 'Added to the queue.')
   void changed()
   if (here() === at) go(taskAt(f.id ?? said))
-  if (!mine) return
+  if (!mine) return from?.added?.()  // it was discarded meanwhile, and is in the queue all the same
   if (JSON.stringify(now.values) !== sent) return change(slot, {sending: false})  // more was typed since, which isn't sent
   forms.set({[slot]: null})
   from?.added?.()

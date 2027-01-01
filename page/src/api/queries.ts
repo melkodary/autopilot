@@ -210,7 +210,7 @@ export const forgetPr = (id: string) => { void client.resetQueries({queryKey: pr
 
 /** The mockups in this PR, or nothing while nobody knows. Once there, they are read again only with `follow`: one that is looked at must not change under the owner's eyes. */
 export function useMockups(task: string, pr: string | undefined, follow: boolean) {
-  const {data, isFetched, isFetching} = useQuery({queryKey: ['mockups', task, pr], enabled: !!pr, retry: false, refetchOnMount: 'always', refetchOnWindowFocus: false,
+  const {data, isFetched, isFetching} = useQuery<{path: string, blob: string}[] | null>({queryKey: ['mockups', task, pr], enabled: !!pr, retry: false, refetchOnMount: 'always', staleTime: 50 * SECOND, refetchOnWindowFocus: ({state}) => follow || !state.data,
     queryFn: ({signal, queryKey}) => read<{path: string, blob: string}[]>(query('/mockups', {task, pr: pr!}), signal).catch(() => client.getQueryData<{path: string, blob: string}[] | null>(queryKey) ?? null),
     refetchInterval: ({state}) => follow || !state.data ? MINUTE : false})
   return {list: data ?? null, asked: isFetched && !isFetching}

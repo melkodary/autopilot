@@ -1,5 +1,5 @@
 // What each session used in the 10 minutes before each moment of the last hour, as a line for each.
-import {useState, type PointerEvent} from 'react'
+import type {Dispatch, PointerEvent, SetStateAction} from 'react'
 import {graphKey, lines, step, useGraph} from '../../hooks/useGraph'
 import type {Brake, Braking} from '../../api/server'
 import {clock} from '../../lib/text'
@@ -34,9 +34,11 @@ function Run({s, on, scale: {from, to, x, y}}: {s: Lined, on: boolean, scale: Sc
     {s.stops.filter(([ms]) => ms >= from).map(([ms, v]) => <path key={ms} className="cut" d={`M${x(ms) - 5} ${y(v) - 5}l10 10M${x(ms) + 5} ${y(v) - 5}l-10 10`} />)}</>
 }
 
-/** `on` is the one in colour. What is pointed at holds until the screen is left. */
-export function Graph({brake, all, on}: {brake: Brake, all: Lined[], on: Lined}) {
-  const {box, wide} = useGraph(), [pointed, setPointed] = useState<number | null>(null)
+/** A time that is pointed at, or null. */
+export type Pointing = [number | null, Dispatch<SetStateAction<number | null>>]
+/** `on` is the one in colour. */
+export function Graph({brake, all, on, pointing: [pointed, setPointed]}: {brake: Brake, all: Lined[], on: Lined, pointing: Pointing}) {
+  const {box, wide} = useGraph()
   const to = brake.at, from = to - HOUR, high = wide < 500 ? 240 : 300, top = 22, low = high - 26, right = 10
   const values = all.flatMap(s => [...s.points.map(p => p[1] || 0), ...s.stops.map(p => p[1])]), most = Math.max(brake.limit * 1.2, ...values.map(v => v * 1.08)), left = 16 + 7.3 * `$${Math.floor(most)}`.length
   const x = (ms: number) => +(left + (ms - from) / HOUR * (wide - left - right)).toFixed(1), y = (v: number) => +(low - v / most * (low - top)).toFixed(1), across = (v: number) => `M${left} ${y(v)}H${wide - right}`

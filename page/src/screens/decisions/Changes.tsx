@@ -1,7 +1,6 @@
 // What you see after the last card: what you want changed, and where that goes.
 import type {ReactNode} from 'react'
 import {running, useMarks, useQueue} from '../../api/queries'
-import {beside} from '../../api/actions'
 import type {Named, Step} from '../../api/server'
 import {changesAt, decisionsAt, go, taskAt} from '../../lib/place'
 import {several} from '../../lib/text'
@@ -11,7 +10,7 @@ import {MergeParts, MergedNote} from '../../parts/Merge'
 import {PrLink} from '../../parts/Report'
 import {Screen} from '../../parts/Screen'
 import {isAnew, placeOf, useSent, type SentTask} from '../../parts/Sent'
-import {TakeBack, TaskRefusal} from '../../parts/TaskButtons'
+import {TakeBack, TaskRefusal, useBeside} from '../../parts/TaskButtons'
 import {OPEN, answers, failedText, goesOn, isHeld, isUndone, those, type Card} from '../../parts/decisions'
 import {headId, itsNext, offered} from '../../parts/steps'
 import {doing} from '../../state'
@@ -37,13 +36,13 @@ const AsTask = ({to}: {to: string}) => <><div className="row"><To id="queue-chan
 /** What the owner can do with changes that aren't sent. */
 function Send({t}: {t: SentTask}) {
   useMarks()
-  const busy = !!doing.use('sending')[t.id], refused = doing.use('notSent')[t.id], list = running(useQueue()), away = 'once autopilot may start a task', reading = 'reading' in t ? t.reading : null, cost = reading ? ` It reads the session again, about $${reading.toFixed(2)} at API prices, and then does the work.` : ' It reads the session again, and then does the work.'
+  const busy = !!doing.use('sending')[t.id], refused = doing.use('notSent')[t.id], list = running(useQueue()), can = useBeside(t), away = 'once autopilot may start a task', reading = 'reading' in t ? t.reading : null, cost = reading ? ` It reads the session again, about $${reading.toFixed(2)} at API prices, and then does the work.` : ' It reads the session again, and then does the work.'
   return <><Refusal text={refused} /><div className="row">
     <Button className="act" id="send-now" off={busy || !!t.hindered} onClick={() => send(t, true)}><Busy busy={busy} what="run" />{busy ? 'Sending…' : isUndone(t) ? 'Try again' : 'Make them now'}</Button>
     <Button className="key" id="send-queue" off={busy} onClick={() => send(t, false)}>Queue them</Button>{isUndone(t) ? <TakeBack t={t} /> : null}<TaskRefusal id={t.id} /></div>
     {t.hindered ? <Small tone="amber">{`${t.hindered.text}.`}</Small> : null}
     {isWaiting(t.cards!) ? <Small>This stops a question that isn’t answered yet.</Small> : null}
-    <Small>{(list.length ? `${beside(t, list, 'You can make these changes')} Queued, they go after ${list.length > 1 ? 'the running tasks' : `“${list[0].name}”`}, ${away}.` : `Queued, they go before new tasks, ${away}.`) + cost}</Small></>
+    <Small>{(list.length ? `${can('You can make these changes')} Queued, they go after ${list.length > 1 ? 'the running tasks' : `“${list[0].name}”`}, ${away}.` : `Queued, they go before new tasks, ${away}.`) + cost}</Small></>
 }
 
 /** While the changes, or the conflicts of the PR, are with its session. */

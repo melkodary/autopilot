@@ -1,13 +1,13 @@
 // What a worker reported, the same for a night and for the queue: a tab for each part, and the panels beside it.
 import type {ReactNode} from 'react'
 import type {Ran, Run, Section} from '../api/server'
-import {useMarks, useMockups} from '../api/queries'
+import {useMockups} from '../api/queries'
 import {mockupAt, sessionAt} from '../lib/place'
 import {say} from '../lib/say'
 import {clock, date, several} from '../lib/text'
 import {chooseTab, view} from '../state'
 import {Count, Facts, Head, Outside, Panel, Small, To} from './Basics'
-import {progress, type Decided} from './decisions'
+import {useProgress, type Decided} from './decisions'
 import {Icon, type IconName} from './Icon'
 import {offered} from './steps'
 import {typeName} from './types'
@@ -36,11 +36,15 @@ function checks({checks: list}: Decided) {
       <Point key={i} what={c.result || 'dot'} tone={RESULTS[c.result][0]} text={c.what} more={c.note} word={RESULTS[c.result][1]} after={c.result === 'passed' ? <span className="sr"> (passed)</span> : null} />))
 }
 
+/** How far the owner is with the decisions, and the way to them. */
+function HowFar({t}: {t: Decided}) {
+  const far = useProgress(t)
+  return far && <div className="row"><span className="grow small soft">{far.text}</span><To id="decide" to={far.to} className="key">{far.label}<Icon what="go" /></To></div>
+}
 /** A finished task has a card for each decision, and the way to them is above the list. */
 function decisions(t: Decided): Part | null {
-  const far = t.cards && progress(t)
   return !t.decisions.length ? null : {what: 'decisions', name: 'Decisions', count: t.decisions.length, inside: <><p className="soft">What it decided without you.</p>
-    {far ? <div className="row"><span className="grow small soft">{far.text}</span><To id="decide" to={far.to} className="key">{far.label}<Icon what="go" /></To></div> : null}
+    {t.cards ? <HowFar t={t} /> : null}
     <ul>{t.decisions.map((d, i) => <Point key={i} what="dot" tone="soft" text={d.what} more={<>{d.why}<span style={{display: 'block'}}>If you disagree{d.size ? `, a ${d.size} change` : ''}: {d.if_you_disagree}</span></>} />)}</ul></>}
 }
 
@@ -79,7 +83,6 @@ export const PrLink = ({t, className = 'act'}: {t: {id?: string, pr: string | nu
 /** The report. The first tab is open until another one is chosen, which stays so. `of` names whose it is. */
 export function Report({of, parts}: {of: string | number, parts: (Part | null | false | undefined)[]}) {
   const all = parts.filter(p => !!p), chosen = view.use('tabs')[of], open = all.find(p => p.what === chosen) ?? all[0]
-  useMarks()
   if (!open) return null
   return <Panel className="report"><div className="tabs" role="tablist" aria-label="Parts of the report" data-of={of}>{all.map(p => <button key={p.what} role="tab" id={`tab-${p.what}`} aria-selected={p === open} aria-controls={p === open ? 'tab-panel' : undefined}
     onClick={() => chooseTab(String(of), p.what)}>{p.name}{p.count ? <span className="count">{p.count}</span> : null}</button>)}</div>

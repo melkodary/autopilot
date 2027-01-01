@@ -834,6 +834,36 @@ visit('/brake')
 await until(() => text('#main').includes('This can\u2019t be read now. It is tried again by itself.'), 'the screen says so')"""
 
 
+# One failed reading of the brake changes nothing that was chosen.
+CHOSEN = TOOLS + """await until(() => $('quieter'), 'the names')
+const real = window.fetch, second = () => document.querySelectorAll('[id^=of-]')[1], chosen = () => [second()?.ariaPressed, document.querySelector('#main details')?.open, text('#quieter')].join()
+second().click()
+$('quieter').click()
+$('brake-table').click()
+await until(() => chosen() === 'true,true,Show fewer', 'all three are chosen')
+window.fetch = (path, ...more) => String(path).startsWith('/api/brake') ? Promise.resolve(new Response('no', {status: 500})) : real(path, ...more)
+await fresh()
+await until(() => text('#main').includes('It is tried again by itself.'), 'it can not be read')
+window.fetch = real
+await fresh()
+await until(second, 'it is read again')
+need(chosen() === 'true,true,Show fewer', `it has ${chosen()}`)"""
+
+# What the owner said of the decisions may be read after all the rest, or change by itself.
+MARKED = TOOLS + """const real = window.fetch, said = () => text('#tab-panel .row'), session = (await (await real('/api/queue')).json()).needs.find(n => n.task === 'one-dark').cards
+$('tab-decisions').click()
+await until(() => said().startsWith('2 open'), 'how far it is')
+window.fetch = async (path, ...more) => {
+  const got = await real(path, ...more)
+  if (path !== '/api/decisions') return got
+  await got.text()  // else it counts as still loading
+  await new Promise(done => setTimeout(done, 1500))  // after all the others
+  return new Response(JSON.stringify({[session]: {1: {mark: 'kept'}}}), {headers: got.headers})
+}
+await fresh()
+await new Promise(done => setTimeout(done, 2000))
+need(said().startsWith('1 kept, 1 open'), `it still says ${said()}`)"""
+
 # The dots of Statistics, by keyboard alone, and the way there and back from the Brake screen.
 DOTS = TOOLS + """await until(() => document.querySelector('#past circle'), 'the dots are there')
 const plot = $('past'), tip = () => document.querySelector('.graph .tip:not([hidden])')?.textContent || ''
@@ -875,6 +905,10 @@ class Shots(unittest.TestCase):
 
     def test_the_graph_of_the_brake_keeps_what_is_pointed_at(self):
         code, said, count = self.shoot("/brake", "--brake", "close", "--look", "dark", "--js", GRAPH)
+        self.assertEqual((code, count), (0, 1), said)
+
+    def test_a_failed_reading_of_the_brake_keeps_what_was_chosen(self):
+        code, said, count = self.shoot("/brake", "--brake", "close", "--look", "dark", "--js", CHOSEN)
         self.assertEqual((code, count), (0, 1), said)
 
     def test_the_dots_of_the_statistics_are_reached_by_keyboard(self):
@@ -970,6 +1004,9 @@ class Shots(unittest.TestCase):
 
     def test_the_report_is_tabs(self):
         self.try_out("/queue/one-dark", TABS)
+
+    def test_the_way_to_the_decisions_follows_them(self):
+        self.try_out("/queue/one-dark", MARKED)
 
     def test_a_running_task_is_two_tabs(self):
         self.try_out("/queue/two-search", RUNNING)
