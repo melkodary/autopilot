@@ -182,6 +182,10 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - It works on this Mac only, for your own user, and loads its font from Google.
 - Every screen has its own address. Escape goes one level up, and left and right go to the one before and after
   it in the list at the side.
+- "View mockup" on a task opens the `.html` files that its PR adds or changes under a `mockups/` folder, also after the merge.
+  They come from git or GitHub, and nothing is checked out. A mockup runs in a sandbox: it can't use the page's buttons
+  or read its data. It also can't store anything, ask with the browser's own dialogs, or load files that lie beside it.
+  Once you click in it, it gets the keys, so Escape no longer closes it. "Close" does.
 - What you type or change stays until you send or discard it, but not when the tab is closed or reloaded.
 - It reads your usage from `claude /usage`, and shows what the last run saved when it can't.
 - It starts again by itself when its Python files change, once the requests it is answering are done, or after a minute.
@@ -223,5 +227,5 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for what it cost), `queued.py` (the queue and
-its form) and `cards.py` (what needs you, and what was done). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
+its form), `cards.py` (what needs you, and what was done) and `mockups.py` (the mockups in a PR). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
 the browser.

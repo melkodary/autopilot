@@ -191,7 +191,11 @@ if sys.argv[1] == "api" and sys.argv[2].endswith("/files"):
     words = {"A": "added", "D": "removed"}
     for line in hub("diff", "--name-status", "--no-renames", f"{into}...{branch}", repo=name).splitlines():
         how, path = line.split("\t")
-        print(words.get(how, "modified") + "\t" + path)
+        blob = [] if ".sha" not in sys.argv[-1] else ["" if how == "D" else hub("rev-parse", f"{branch}:{path}", repo=name)]
+        print("\t".join([words.get(how, "modified"), *blob, path]))
+    sys.exit()
+if sys.argv[1] == "api" and "/git/blobs/" in sys.argv[2]:
+    print(hub("cat-file", "blob", sys.argv[2].split("/")[-1], repo=sys.argv[2].split("/")[2]))
     sys.exit()
 if sys.argv[1] == "api":  # merges it, as one commit
     open(home + "/merges", "a").write(json.dumps(sys.argv) + "\n")

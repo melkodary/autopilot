@@ -10,7 +10,7 @@ PATIENCE = 120  # seconds a command such as `git fetch` gets
 
 def run(*cmd, cwd=None):
     """(its exit code, what it printed). One that hangs, as after a sleep, is ended with what it started."""
-    p = subprocess.Popen(cmd, cwd=cwd, text=True, start_new_session=True,
+    p = subprocess.Popen(cmd, cwd=cwd, text=True, errors="replace", start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         out = p.communicate(timeout=PATIENCE)[0].strip()
