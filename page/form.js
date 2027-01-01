@@ -5,11 +5,7 @@ import {filled} from './decisions.js'
 import {draw} from './deck.js'
 import {$, el, link, post, reading, say, title, upper, wrong} from './dom.js'
 import {find, nextList, tiles} from './side.js'
-
-const STARTS = {
-  'Build a spec': 'Build this spec.',
-  'Turn an idea into a spec': 'Research this idea and write a spec, with mockups if it has a screen. Don\u2019t build it.\n\nThe idea: ',
-  'Review a PR': 'Review this PR and fix the real problems.'}
+import {NO_TYPE, TYPES} from './types.js'
 
 let adding = null, editing = null, filling = null  // the new task being written, the one edit, and the new task filled in with changes to a finished one
 let shown = null  // the one on the screen
@@ -17,7 +13,8 @@ let shown = null  // the one on the screen
 const read = (f, k) => f.field[k].type === 'checkbox' ? f.field[k].checked : f.field[k].value
 function write(f, k, value) {
   const input = f.field[k]
-  if (input.type === 'checkbox') input.checked = !!value
+  if (input instanceof RadioNodeList) for (const one of input) one.checked = one.value === value
+  else if (input.type === 'checkbox') input.checked = !!value
   else {
     if (input.options && ![...input.options].some(o => o.value === value)) input.append(new Option(value.split('\n').join(' and '), value))
     input.value = value
@@ -26,7 +23,7 @@ function write(f, k, value) {
 // The fields that hold something typed or chosen here. A name counts once it isn't the suggested one.
 const touched = f => Object.keys(f?.base || {}).filter(k => k === 'name' ? f.named && read(f, k) !== f.base[k] : read(f, k) !== f.base[k])
 export const typed = () => [adding, editing, filling].some(f => touched(f).length)
-export const fields = () => shown && !shown.id ? {name: read(shown, 'name'), after: read(shown, 'after')} : {}
+export const fields = () => shown && !shown.id ? {name: read(shown, 'name'), after: read(shown, 'after'), type: read(shown, 'type')} : {}
 
 // Gives every field that wasn't touched here its value, and leaves the others.
 function fill(f, values) {
@@ -60,7 +57,7 @@ function offerStack(f) {
 function suggestName(f) {
   if (f.id || f.named) return
   if (f.from) return write(f, 'name', f.base.name)
-  const said = Object.values(STARTS).reduce((text, start) => text.replace(start.trim(), ''), read(f, 'task')).trim()
+  const said = read(f, 'task').trim()
   const source = read(f, 'sources').trim().split('\n')[0], pr = source.match(/\/pull\/(\d+)/)
   const from = pr ? `review pr ${pr[1]}` : source.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()
     .replace(/\.\w+$/, '').replace(/^\d{4}-\d\d-\d\d-|-design$/g, '')
@@ -68,11 +65,18 @@ function suggestName(f) {
   write(f, 'name', words.slice(0, 5).join(' ').slice(0, 50))
 }
 
-function start(f, text) {
-  const now = read(f, 'task').trim(), own = Object.values(STARTS).reduce((now, s) => now.startsWith(s.trim()) ? now.slice(s.trim().length) : now, now).trim()
-  write(f, 'task', own ? text + (text.endsWith(' ') ? '' : '\n') + own : text)
-  follow(f);
-  (text.endsWith(' ') ? f.field.task : f.field.sources).focus()
+// The words around the text and the sources fit the chosen type, and so does what has to be filled in. What is typed stays.
+function ask(f) {
+  const type = read(f, 'type'), words = TYPES[type] || NO_TYPE, old = f.id && !queue.edit[f.id]?.type
+  for (const [key, text] of Object.entries({taskLabel: words.ask, taskHint: words.hint, sourcesLabel: words.sources, sourcesHint: words.from})) {
+    if (f[key].textContent !== text) f[key].textContent = text
+  }
+  f.taskHint.hidden = !words.hint
+  for (const one of f.field.type) one.required = !old
+  // The server writes the text of some types, so only the others have to have one.
+  f.field.task.required = !(type === 'build' || type === 'review' || type === 'spec' && read(f, 'sources').trim())
+  f.field.sources.required = type === 'build' || type === 'review'
+  f.unset.hidden = !old || !!type
 }
 
 function follow(f, name) {  // something was typed or chosen
@@ -83,8 +87,13 @@ function follow(f, name) {  // something was typed or chosen
 
 function make(id, from) {
   const f = {id, from, base: null, named: false, sending: false}, at = k => `f-${k}`
-  const field = (k, label, input, ...more) => el('div', {className: 'field'}, el('label', {htmlFor: at(k)}, label), more.length && k === 'task' ? more : null, input, k === 'task' ? null : more)
+  const field = (k, label, input, ...more) => el('div', {className: 'field'}, el('label', {htmlFor: at(k)}, label), input, more)
   const select = (k, props) => el('select', {id: at(k), name: k, ...props})
+  f.taskLabel = el('label', {htmlFor: at('task')})
+  f.taskHint = el('span', {className: 'small soft', id: 'h-task'})
+  f.sourcesLabel = el('label', {htmlFor: at('sources')})
+  f.sourcesHint = el('span', {className: 'small soft', id: 'h-sources'})
+  f.unset = el('p', {className: 'small soft', hidden: true}, 'Not set: this task is from before there were types. It runs as it always did, so you don\u2019t have to choose.')
   f.waits = el('span', {className: 'small soft', id: 'h-after'})
   f.stack = el('label', {className: 'choice', hidden: true}, el('input', {type: 'checkbox', className: 'tick', name: 'stack', id: at('stack'), 'aria-describedby': 'h-stack'}), el('span', {}, 'Start before it is merged',
     el('span', {className: 'small soft', id: 'h-stack'}, 'It starts from that task\u2019s PR once it is done. If you then reject that PR, this work may be wasted.')))
@@ -98,11 +107,11 @@ function make(id, from) {
     follow(f, name)
   }},
     f.news,
+    el('fieldset', {}, el('legend', {}, 'What kind of task'), el('div', {className: 'types'}, Object.entries(TYPES).map(([key, type]) => el('label', {className: 'type'},
+      el('input', {type: 'radio', name: 'type', value: key, id: at(`type-${key}`)}), el('span', {}, el('b', {}, type.name), el('span', {className: 'small soft'}, type.gives))))), f.unset),
     id ? null : field('repo', 'Repo', select('repo', {required: true})),
-    field('task', 'What to do', el('textarea', {id: at('task'), name: 'task', rows: from ? 15 : 5, required: true, dir: 'auto'}),
-      ...(id || from ? [] : [el('div', {className: 'row', role: 'group', ariaLabel: 'Start from'}, Object.entries(STARTS).map(([label, text], i) => el('button', {type: 'button', className: 'key', id: `start-${i}`, onclick: () => start(f, text)}, label)))])),
-    field('sources', 'Sources', el('textarea', {id: at('sources'), name: 'sources', className: 'mono', rows: 2, 'aria-describedby': 'h-sources', spellcheck: false, dir: 'auto'}),
-      el('span', {className: 'small soft', id: 'h-sources'}, 'Optional, one per line: a path from the repo\u2019s root, or a link.')),
+    el('div', {className: 'field'}, f.taskLabel, el('textarea', {id: at('task'), name: 'task', rows: from ? 15 : 5, 'aria-describedby': 'h-task', dir: 'auto'}), f.taskHint),
+    el('div', {className: 'field'}, f.sourcesLabel, el('textarea', {id: at('sources'), name: 'sources', className: 'mono', rows: 2, 'aria-describedby': 'h-sources', spellcheck: false, dir: 'auto'}), f.sourcesHint),
     id ? null : field('name', 'Name', el('input', {id: at('name'), name: 'name', maxLength: 50, required: true, autocomplete: 'off'})),
     field('after', 'Run after', select('after', {'aria-describedby': 'h-after'}), f.waits, f.stack),
     el('div', {className: 'row'}, field('model', 'Model', select('model')), field('effort', 'Effort', select('effort'))),
@@ -125,7 +134,7 @@ function renew(f) {
   choices(f, 'after', [['', 'Nothing, run it when it\u2019s next'], ...q.earlier.filter(t => t.id !== f.id).map(t => [t.id, t.name])])
   choices(f, 'model', title(task && !q.models.includes(task.model) ? [...q.models, task.model] : q.models))
   choices(f, 'effort', title(q.efforts))
-  const {name, repo, stamp, changes, ...values} = f.id ? task || {} : {stamp: JSON.stringify(f.from ? given : [q.repos[0], q.chosen, q.stack]), task: '', sources: '', after: '', stack: q.stack, model: q.chosen.model, effort: q.chosen.effort, ...given}
+  const {name, repo, stamp, changes, ...values} = f.id ? task || {} : {stamp: JSON.stringify(f.from ? given : [q.repos[0], q.chosen, q.stack]), type: '', task: '', sources: '', after: '', stack: q.stack, model: q.chosen.model, effort: q.chosen.effort, ...given}
   const anew = f.id || f.from ? (task || given) && (!f.base || !touched(f).length) : true
   if (anew && stamp !== f.stamp) {
     fill(f, f.id ? values : {repo: repo || q.repos[0], name: name || '', ...values})
@@ -158,6 +167,7 @@ function renew(f) {
     f.place.textContent = read(f, 'after') ? 'It waits for that task before it gets a place in line.' : `It would be about number ${queue.tonight.length + 1} in line.`
   }
   offerStack(f)
+  ask(f)
 }
 
 async function submit(f) {
@@ -192,13 +202,13 @@ export function formScreen(id, from) {
   const task = id && find(id)?.t, name = task?.name || queue?.edit[id]?.name || 'A task'
   const trail = id ? [['Queue', '#queue'], [name, taskAt(id)], ['Edit', here]] : [['Add a task', from ? here : '#add']]
   const screen = main => ({trail, main, side: [nextList(id), tiles()]})
-  if (!queue) return screen(trouble ? wrong('The queue can\u2019t be read now, and a task can\u2019t be written without it.') : reading(id ? 'Edit a task' : 'Add a task', 'Checking GitHub\u2026'))
+  if (!queue) return screen(trouble ? wrong('The queue can\u2019t be read now, and a task can\u2019t be written without it.') : reading(id ? 'Edit a task' : 'Add a task', 'Reading the queue\u2026'))
   if (id && editing && editing.id !== id && touched(editing).length) {
     return screen(wrong('You have an edit of another task that isn\u2019t saved. The page keeps one edit at a time.', link('other', editAt(editing.id), {className: 'act'}, 'Go to that edit'),
       el('button', {className: 'key danger', id: 'drop-other', onclick: () => { editing = null; draw(); $('title')?.focus() }}, 'Discard it and edit this one')))
   }
   if (id && !queue.edit[id] && !(editing?.id === id && touched(editing).length)) {
-    return screen(checking() ? reading('Edit a task', 'Checking GitHub\u2026') : wrong(trouble && !task ? 'The queue can\u2019t be read now, so this task can\u2019t be found.' : task ? 'This task can\u2019t be edited: it runs, is paused, or is done.' : 'That task isn\u2019t in the queue any more, so it can\u2019t be edited.', task ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
+    return screen(checking() ? reading('Edit a task', 'Reading the queue\u2026') : wrong(trouble && !task ? 'The queue can\u2019t be read now, so this task can\u2019t be found.' : task ? 'This task can\u2019t be edited: it runs, is paused, or is done.' : 'That task isn\u2019t in the queue any more, so it can\u2019t be edited.', task ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
   }
   if (from && filling && filling.from !== from && touched(filling).length) {
     return screen(wrong('You are writing another task with changes, which isn\u2019t added yet. The page keeps one at a time.', link('other', changesAt(filling.from), {className: 'act'}, 'Go to that task'),

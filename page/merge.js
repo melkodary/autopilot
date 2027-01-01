@@ -64,6 +64,10 @@ async function merge(t) {
 
 const line = (colour, text, role) => text ? el('p', {className: `small ${colour}`, role}, text) : null
 
+// What the result's type has to say before a merge. Only a merge approves research or a spec.
+export const typeLines = t => t.kind !== 'Review' ? [] : [line('amber', t.misfit ? `${t.misfit} Look at that before you merge.` : ''),
+  line('soft', [t, ...t.sections || []].some(x => x.type === 'research' || x.type === 'spec') ? 'Merging it means that you approve it.' : '')]
+
 // The buttons, and under them what GitHub says of the PR.
 export function mergeParts(t, openPr) {
   const pr = prs[t.id], busy = merging.has(t.id)
@@ -72,6 +76,6 @@ export function mergeParts(t, openPr) {
     busy || pr?.can ? el('button', {className: 'act', id: `merge-${t.id}`, ariaDisabled: busy ? 'true' : null, onclick: () => merge(t)}, busy ? 'Merging\u2026' : 'Merge')
       : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, openPr),
   line('red', refused[t.id], 'alert'),
-  busy ? line('soft', 'Merging it, then pulling main.') : pr ? line(pr.tone, pr.text) : line('soft', 'Checking the PR\u2026')]
+  busy ? line('soft', 'Merging it, then pulling main.') : pr ? line(pr.tone, pr.text) : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
 }
 export const mergedNote = id => merged[id] ? line(merged[id][0], merged[id][1], 'status') : null

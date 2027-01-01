@@ -3,7 +3,6 @@ import json
 import os
 import re
 import subprocess
-import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -16,8 +15,6 @@ LIMITS = (("five_hour", "5-hour limit", "stop_at_5_hour_percent", "Current sessi
           ("weekly", "Weekly limit", "stop_at_weekly_percent", "Current week (all models)", "Nothing starts"),
           ("fable", "Weekly Fable limit", "stop_at_fable_weekly_percent", "Current week (Fable)", "Fable tasks don't start"))
 RESETS = re.compile(r"resets (?:(\w{3} \d+) at )?(\d+)(?::(\d\d))?(am|pm) \(([\w/+-]+)\)")
-TRIES = 3
-RETRY = float(os.environ.get("AUTOPILOT_RETRY", 10))  # seconds between tries
 LOG_SIZE = 200_000  # bytes, then the log starts over and the one before is kept
 
 
@@ -55,11 +52,11 @@ def parse(text, now):
 
 
 def read(now):
-    """One try: (what `parse` found, None), or (None, why not)."""
+    """(what `parse` found, None), or (None, why not)."""
     try:
         p = subprocess.run([*shell.claude(), "/usage", "--strict-mcp-config", "--no-session-persistence"], env=shell.clean_env(),
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
-    except (OSError, subprocess.TimeoutExpired) as err:
+    except (OSError, ValueError, subprocess.TimeoutExpired) as err:  # ValueError: output that isn't text
         return None, repr(err)
     try:
         said = json.loads(p.stdout)["result"]
@@ -82,17 +79,12 @@ def note(line):
         pass
 
 
-def live(now, tries=TRIES):
-    for n in range(1, tries + 1):
-        found, why = read(now)
-        if found:
-            if n > 1:
-                note(f"read on try {n} of {tries}")
-            return found
-        note(f"try {n} of {tries} failed: {why}")
-        if n < tries:
-            time.sleep(RETRY)
-    return None
+def live(now):
+    """What `parse` found, or None. One try: whoever needs it tries again later, so nothing is held up."""
+    found, why = read(now)
+    if not found:
+        note(f"reading failed: {why}")
+    return found
 
 
 def reading():
@@ -133,7 +125,7 @@ def last_saved():
 
 def usage():
     config, now = store.load_config(), datetime.now().astimezone()
-    found, saved = live(now, tries=1), None  # the page doesn't wait: it has the saved one
+    found, saved = live(now), None
     if not found:
         saved = last_saved()
         found = {k: (v, None) for k, v in saved["usage"].items()} if saved else {}

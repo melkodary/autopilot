@@ -25,14 +25,9 @@ def told(status):
     return STATUSES[status][2]
 
 
-def name(task, repo):
-    """What a task is called on the page: my-app-dark-mode is "Dark mode"."""
-    return upper(task.removeprefix(f"{repo}-").replace("-", " "))
-
-
 def quoted(claims):
-    """The names of these tasks: “A”, “B” and “C”."""
-    return listed([f"\u201c{name(c['task'], c['repo'])}\u201d" for c in claims])
+    """The names of these tasks: “A”, “B” and “C”. A group is named after the tasks in it."""
+    return listed([f"\u201c{group_title(c.get('group') or [c['task']], c['repo'])}\u201d" for c in claims])
 
 
 def listed(words):
@@ -46,6 +41,17 @@ def upper(text):
 
 def lower(text):
     return text[:1].lower() + text[1:]
+
+
+def title(task, repo):
+    """What the owner reads for a task's name: "my-app-dark-mode" in my-app is "Dark mode"."""
+    return upper(task.removeprefix(f"{repo}-").replace("-", " "))
+
+
+def group_title(tasks, repo):
+    """"Dark mode, and 2 more", from the tasks that are in the group."""
+    tasks = list(tasks)
+    return title(tasks[0], repo) + (f", and {len(tasks) - 1} more" if len(tasks) > 1 else "")
 
 
 def came(counts):

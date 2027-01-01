@@ -17,7 +17,8 @@ FOLDER = store.LOCAL / "decisions"
 
 def cards_of(result):
     """The session whose decisions the owner can go through, or None. Only a finished task has them."""
-    return result["session"] if result["status"] == "done" and decided(result) else None
+    # A task of a group has none of its own: they are numbered through on the group, which has the session.
+    return result["session"] if result["status"] == "done" and decided(result) and not result.get("of") else None
 
 
 def decided(result):

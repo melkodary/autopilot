@@ -13,6 +13,11 @@ const ICONS = {
   top: '<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>',
   run: '<path d="M7 4.5v15l12-7.5z"/>',
   spin: '<path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5"/>',
+  research: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+  spec: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M9 12.5h6M9 16.5h6"/>',
+  build: '<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5"/>',
+  review: '<circle cx="7" cy="5.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="8" r="2.5"/><path d="M7 8v8M17 10.5c0 3.5-5 3-9.5 5.8"/>',
+  custom: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/>',
   edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9zM14.5 6l3.5 3.5"/>',
   remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>',
@@ -30,6 +35,7 @@ const ICONS = {
   noticed: '<path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.3v.01"/>',
   question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.9M12 16.7v.01"/>',
   fold: '<path d="M5 9l7 7 7-7"/>',
+  apart: '<path d="M10 5H5v14h5M14 5h5v14h-5M12 9v6"/>',
   retry: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4v5.5h-5.5"/>',
   open: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5"/>',
   go: '<path d="M9 5l7 7-7 7"/>',
@@ -49,7 +55,7 @@ export function icon(what, className = '') {
 }
 
 // The colour of each status.
-export const TONE = {Done: 'green', Running: 'green', Question: 'amber', Review: 'blue', Failed: 'red', 'Too fast': 'red', 'Hit a usage limit': 'red', Stopped: 'red', 'Partly done': 'soft', Paused: 'soft'}
+export const TONE = {Done: 'green', Running: 'green', Question: 'amber', Review: 'blue', 'To read': 'blue', Failed: 'red', 'Too fast': 'red', 'Hit a usage limit': 'red', Stopped: 'red', 'Partly done': 'soft', Paused: 'soft'}
 
 export const clock = m => new Date(m).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})
 
@@ -71,6 +77,15 @@ export const HOW_TO_ADD = 'Add a task, or say \u201cqueue it\u201d about an idea
 export const upper = text => text && text[0].toUpperCase() + text.slice(1)
 
 export const STOPPED = 'The page isn\u2019t running any more. Start it again, then try once more.'
+
+// Reads from the server. A lost connection is tried again for some seconds: the page may just be starting again after an update.
+export async function read(path, patience = 15000) {
+  const end = Date.now() + patience
+  for (;;) {
+    try { return await fetch(path) } catch (err) { if (Date.now() >= end) throw err }
+    await new Promise(done => setTimeout(done, 1000))
+  }
+}
 
 export async function post(path, body, done = () => {}) {  // why it was refused, or nothing
   try {

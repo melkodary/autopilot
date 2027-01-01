@@ -30,7 +30,18 @@
 
 ## Verify
 
-Run `python3 tests/test_autopilot.py`. After changing `agents/guard.py` or
+**Leave the full test run to CI.** Without arguments, `python3 tests/test_autopilot.py` starts every group at once, which
+loads the owner's Mac. This holds too where a spec says to verify with that command.
+
+- While you work, run only the tests for what you changed, such as
+  `python3 tests/test_autopilot.py Queue Page.test_reset_times_are_read`.
+- Before every push, run `python3 tests/test_autopilot.py Rules`, which takes seconds. Only on the owner's Mac does it
+  know the private repo names, so CI can't catch them, and after a push they are public.
+- Then push and open a PR, as CI runs on PRs and not on other branches. `gh pr checks --watch` waits for the
+  result. The work is verified only once CI passes on the last commit.
+- CI runs on Linux. If a change depends on macOS, run the tests for that part here.
+
+After changing `agents/guard.py` or
 `agents/worker-settings.json`, also try the hook live: in a throwaway repo, run
 `claude -p --permission-mode auto` with `--settings` set to what
 `PYTHONPATH=core python3 -c "import worker; print(worker.worker_settings())"` prints, and ask for `git push --dry-run origin HEAD:main`. The refusal must contain

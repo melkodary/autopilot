@@ -190,7 +190,7 @@ now" can meet an old `watch` or an old run.
   push an update to the PR the other works on. A new `watch` writes a mark in `watch.json` as soon as it has its lock, so a
   missing one tells, if `watch` runs at all.
 - **A claim without `lock`** is from before, and is judged as today.
-- **An open tab from before the update** reloads by itself, unless something typed isn't sent. So the list gets a new name
+- **An open tab from before the update** goes on with its old scripts until you refresh it. So the list gets a new name
   in `/queue`, and `running` stays beside it with the first task. A new tab that still gets an old answer makes a list
   of that one.
 - No file moves, so an old program can still check that the new files load.

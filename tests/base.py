@@ -94,10 +94,29 @@ if os.path.isdir(tree):  # Claude goes on in one that is there
     branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=tree, text=True).strip()
 else:
     subprocess.run(["git", "worktree", "add", "-q", "-b", branch, tree], check=True)
+def git(*args):
+    subprocess.run(["git", *args], cwd=tree, check=True)
+
+if os.path.exists(home + "/merge-main"):  # takes in what main got meanwhile
+    git("fetch", "-q", "origin")
+    git("merge", "-q", "--no-edit", "origin/main")
 if mode not in ("blocked", "empty"):
-    for n in "12":
-        open(f"{tree}/{name}-{n}.txt", "w").write("x\n")
-        subprocess.run("git add . && git commit -qm w", shell=True, cwd=tree, check=True)
+    # Two files of its own, or the ones a test wants changed: {path: text}.
+    files = json.load(open(home + "/files")) if os.path.exists(home + "/files") else {f"{name}-{n}.txt": "x\n" for n in "12"}
+    for path, text in files.items():
+        os.makedirs(os.path.dirname(f"{tree}/{path}"), exist_ok=True)
+        open(f"{tree}/{path}", "w").write(text)
+        git("add", ".")
+        git("commit", "-qm", "w")
+    for task, said_of in more.get("tasks", {}).items():  # of a group: a commit for each task it could do
+        if said_of["status"] != "blocked" and not said_of.get("no_commit"):
+            for path, text in (said_of.get("files") or {f"{name}-{task}.txt": "x\n"}).items():
+                os.makedirs(os.path.dirname(f"{tree}/{path}"), exist_ok=True)
+                open(f"{tree}/{path}", "w").write(text)
+            git("add", ".")
+            git("commit", "-qm", f"w\n\nAutopilot-Task: {task}")
+if os.path.exists(home + "/push"):
+    git("push", "-q", "origin", branch)
 if mode == "done":  # it can be resumed later
     open(home + "/session-" + a[a.index("--session-id") + 1], "w").write(name + " " + branch)
 if mode in ("steps", "report"):
@@ -146,6 +165,14 @@ def hub(*args, repo="one"):
     return subprocess.check_output(["git", "-C", home + "/../" + repo + ".git", *args], text=True).strip()
 if sys.argv[1] == "repo":
     print(json.dumps({"nameWithOwner": more.get("name", "o/" + os.path.basename(os.getcwd())), "viewerDefaultMergeMethod": more.get("method", "SQUASH")}))
+    sys.exit()
+if sys.argv[1] == "api" and sys.argv[2].endswith("/files"):
+    _, _, name, _, number, _ = sys.argv[2].split("/")
+    branch, _, into = (prs[f"https://github.com/o/{name}/pull/{number}"] + ["main"])[:3]
+    words = {"A": "added", "D": "removed"}
+    for line in hub("diff", "--name-status", "--no-renames", f"{into}...{branch}", repo=name).splitlines():
+        how, path = line.split("\t")
+        print(words.get(how, "modified") + "\t" + path)
     sys.exit()
 if sys.argv[1] == "api":  # merges it, as one commit
     open(home + "/merges", "a").write(json.dumps(sys.argv) + "\n")
@@ -213,7 +240,7 @@ class Base(unittest.TestCase):
             "root": str(self.root), "repos": [{"name": "one"}, {"name": "two", "not_as_orchestrator": ["fable"]}]}
         self.save_config()
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE"))} | {
-            "AUTOPILOT_HOME": str(self.home), "AUTOPILOT_RETRY": "0.01", "AUTOPILOT_AGENTS": str(self.dir / "agents"),
+            "AUTOPILOT_HOME": str(self.home), "AUTOPILOT_AGENTS": str(self.dir / "agents"),
             "AUTOPILOT_SETTINGS": str(self.dir / "settings.json"), "AUTOPILOT_BRAKE": "0.2",
             "AUTOPILOT_TRANSCRIPTS": str(self.dir / "transcripts"), "PATH": f"{bin}:{os.environ['PATH']}", "PYTHONDONTWRITEBYTECODE": "1",
             "GIT_CONFIG_GLOBAL": "/dev/null", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}}
@@ -283,8 +310,8 @@ class Base(unittest.TestCase):
         out, err = p.communicate(timeout=50)
         return json.loads(out) if p.returncode == 0 else err.strip()
 
-    def add(self, id, *args, repo="one", source="docs/a.md", task="Build it."):
-        return self.call("add", "--repo", repo, "--id", id, "--task", task, *(["--source", source] if source else []), *args)
+    def add(self, id, *args, repo="one", source="docs/a.md", task="Build it.", type="custom"):
+        return self.call("add", "--repo", repo, "--id", id, "--type", type, "--task", task, *(["--source", source] if source else []), *args)
 
     def work(self, fake="done", run="n", skip=(), **options):
         return self.call("work", "--run", run, *skip, FAKE=fake, **options)

@@ -68,7 +68,7 @@ class Pause:
         self.wait = CHECK if found else SOON
         self.unread = 0 if found else self.unread + 1
         if not found:
-            if self.unread > 1 and self.blind():  # not at the first, which may be the one at the start
+            if self.unread > 2 and self.blind():  # one or two that fail may be chance
                 self.full = "your usage can't be read"
             return
         # Never under the mark for starting, or it would start and pause in turns.

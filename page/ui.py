@@ -3,15 +3,18 @@
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
-remove a task, merge its PR, keep what you think of its decisions, send the changes to its session, pause one that runs, switch the program that starts them, and change its settings, nothing else.
+remove a task, merge its PR, keep what you think of its decisions, send the changes to its session, put away a report you read, pause one that runs,
+switch the program that starts them, and change its settings, nothing else.
 
 data.py works out what it shows, and actions.py is what its buttons do. This file only serves them.
 """
 import json
 import os
+import socket
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -20,7 +23,7 @@ import merging
 import restart
 import store
 from actions import ACTIONS
-from data import answers
+from data import answers, check
 
 PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
 
@@ -37,7 +40,7 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Version", restart.stamp())
+        self.send_header("X-Version", self.server.changes.version())
         self.end_headers()
         self.wfile.write(data)
 
@@ -51,11 +54,12 @@ class Page(BaseHTTPRequestHandler):
     def answer(self, make):
         if not self.local():
             return self.reply(403, "Not allowed", "text/plain")
-        try:
-            make()
-        except Exception as err:
-            self.log_error("%r", err)
-            self.reply(500, f"{type(err).__name__}: {err}", "text/plain")
+        with self.server.answering():
+            try:
+                make()
+            except Exception as err:
+                self.log_error("%r", err)
+                self.reply(500, f"{type(err).__name__}: {err}", "text/plain")
 
     def do_GET(self):
         def make():
@@ -67,6 +71,8 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(answers[self.path].get()))
             elif (asked := urlsplit(self.path)).path == "/pr":
                 self.reply(200, json.dumps(merging.about(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
+            elif asked.path == "/check":
+                self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
             else:
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)
@@ -76,7 +82,7 @@ class Page(BaseHTTPRequestHandler):
             if self.path not in ACTIONS or self.headers.get("Content-Type") != "application/json":
                 return self.reply(404, "Not found", "text/plain")
             sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            if (self.path in ("/merge", "/decide", "/send", "/take-back") or "changes" in sent) and not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
+            if (self.path in ("/merge", "/decide", "/send", "/take-back", "/leave") or "changes" in sent) and not self.headers.get("Origin"):  # a browser always sends it, a worker's `curl` doesn't
                 return self.reply(403, "Only the page can do this", "text/plain")
             problem = ACTIONS[self.path](sent)
             self.reply(409 if problem else 200, problem or sent.get("answer", "Done"), "text/plain")
@@ -86,17 +92,59 @@ class Page(BaseHTTPRequestHandler):
         pass
 
 
-def restart_on_change(changes):
-    """Starts this program again, in the same terminal, once its files have changed and settled."""
-    while not changes.ready():
-        time.sleep(1)
-    print("The files changed, so the page is starting again.", flush=True)
-    os.execv(sys.executable, [sys.executable, str(store.ROOT / "autopilot.py"), *sys.argv[1:]])
+PORT_OPEN = "AUTOPILOT_PAGE_SOCKET"  # the open port, for the program that takes over from this one
+PATIENCE = 60  # seconds that requests get to finish before the page starts again
+
+
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # the page asks for many things at once, and those that arrive while it starts again wait here
+
+    def __init__(self, port):
+        self.changes, self.busy, self.idle = restart.Changes(), 0, threading.Condition()
+        handed = os.environ.pop(PORT_OPEN, None)
+        super().__init__(("127.0.0.1", port), Page, bind_and_activate=not handed)
+        if handed:
+            self.socket.close()
+            self.socket = socket.socket(fileno=int(handed))
+            self.socket.set_inheritable(False)
+            self.server_port = port
+
+    @contextmanager
+    def answering(self):
+        with self.idle:
+            self.busy += 1
+        try:
+            yield
+        finally:
+            with self.idle:
+                self.busy -= 1
+                self.idle.notify_all()
+
+    def finish(self):
+        """Waits for the requests that are being answered, such as a merge. One that hangs is given up."""
+        time.sleep(0.2)  # one that was accepted just now may not have begun
+        with self.idle:
+            if not self.idle.wait_for(lambda: not self.busy, PATIENCE):
+                print(f"Gave up on {self.busy} unfinished after {PATIENCE} seconds.", flush=True)
+
+    def stop_on_change(self):
+        """Stops taking requests once the program's files have changed and settled."""
+        while not self.changes.ready():
+            time.sleep(1)
+        self.shutdown()
 
 
 def serve(port):
-    changes = restart.Changes()
-    server = ThreadingHTTPServer(("127.0.0.1", port), Page)
+    server = Server(port)
     print(f"Autopilot is at http://localhost:{port}", flush=True)
-    threading.Thread(target=restart_on_change, args=(changes,), daemon=True).start()
-    server.serve_forever()
+    while True:
+        threading.Thread(target=server.stop_on_change, daemon=True).start()
+        server.serve_forever()
+        server.finish()
+        if server.changes.ready():  # else they were changed again meanwhile, and may be half-finished
+            break
+    print("The files changed, so the page is starting again.", flush=True)
+    # In the same terminal, and with the port still open, so that nobody is turned away meanwhile.
+    server.socket.set_inheritable(True)
+    os.environ[PORT_OPEN] = str(server.fileno())
+    os.execv(sys.executable, [sys.executable, str(store.ROOT / "autopilot.py"), *sys.argv[1:]])

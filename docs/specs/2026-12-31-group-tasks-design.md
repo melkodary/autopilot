@@ -1,6 +1,6 @@
 # Groups: several tasks, one worker, one PR
 
-**Status:** draft, written by a worker on 31 December 2026. Not approved and not built. Open the
+**Status:** phase 1 built on 1 January 2027, with the nine assumptions as written. Phases 2 and 3 are not built. Open the
 [mockups](mockups/2026-12-31-group-tasks.html) in a browser. The yellow bar switches between the screens, their states,
 and dark and light. On the "Queue" screen you can really tick tasks and group them. The mockups are the reference for
 the look, and this spec for the behaviour.
@@ -180,6 +180,9 @@ The group's own status is worked out by autopilot, not said by the worker:
 | `done` | At least one task is done or partly done, so there is something to merge |
 | `blocked` | All are blocked |
 | `failed`, `limited`, `stopped`, `paused`, `runaway` | As today: there is no report |
+
+**The [statistics](2027-01-01-statistics-design.md) save the cost in a line of its own (`spent`). If that is built first, use it instead of what
+follows.** After a pause, Claude Code gives the total so far.
 
 From phase 1 on, results also keep `cost`, for any task. Claude Code gives it at the end of a run. Today it is only in the
 transcript, which is deleted after 30 days, so nobody could tell later whether groups save anything. A run that is

@@ -17,21 +17,26 @@ PATIENCE = 30  # seconds to wait for a task that is being started
 over = set()  # sessions whose PR is merged, so nobody has to ask GitHub again
 
 
-def prs_of(repo, task, sources, branches):
+def prs_of(repo, names, sources, branches):
     """The PRs a task works on, as links in small letters: those its sources link, its own from an earlier run, and what
-    GitHub has for its branches. One that it opened in this run, or before it was paused, isn't in the ledger."""
+    GitHub has for its branches. One that it opened in this run, or before it was paused, isn't in the ledger. `names` is
+    the task, and for a group also those in it: it goes on with what each of them left."""
     links = [m[0] for s in sources if (m := github.PR_URL.match(s))]
-    links += [store.last_results().get(task, {}).get("pr"), *(github.find_pr(repo, b) for b in dict.fromkeys(branches))]
+    last = store.last_results()
+    links += [*(last.get(name, {}).get("pr") for name in names), *(github.find_pr(repo, b) for b in dict.fromkeys(branches))]
     return {link.lower() for link in links if link}
 
 
 def at_work(config):
     """[(claim, the PRs it works on)] for every task a worker is at. One that began again also works on what an earlier try left."""
+    def names(claim):
+        return [claim["task"], *claim.get("group", {})]
+
     def branches(repo, claim):
-        return [github.own_branch(repo, claim["branch"]), *(b for b in store.branches(claim["task"]) if b != claim["branch"])]
+        return [github.own_branch(repo, claim["branch"]), *(b for name in names(claim) for b in store.branches(name) if b != claim["branch"])]
     now = store.unfinished(config)
     sources = {t["id"]: t.get("sources", []) for t in taskfile.load_tasks(config)} if now else {}
-    return [(c, prs_of(repo, c["task"], sources.get(c["task"], []), branches(repo, c)))
+    return [(c, prs_of(repo, names(c), sources.get(c["task"], []), branches(repo, c)))
             for c in now for repo in [Path(config["root"]) / c["repo"]]]
 
 
@@ -40,21 +45,28 @@ def same_pr(config, task):
     if not (others := at_work(config)):
         return None
     branches = [b for b in [(task.get("paused") or {}).get("branch"), *task["earlier"]] if b]
-    mine = prs_of(Path(config["root"]) / task["repo"], task["id"], task["sources"], branches)
+    names = [task["id"], *(m["id"] for m in task.get("members") or [])]
+    mine = prs_of(Path(config["root"]) / task["repo"], names, task["sources"], branches)
     return next((f"{say.quoted([claim])} is working on the same PR, #{min(both).rsplit('/', 1)[1]}. Run this one when that no longer runs"
                  for claim, prs in others if (both := mine & prs)), None)
 
 
 def taken(result, others):
     """Whether a worker is at this PR, or will go on with it: a push would come between what it commits and pushes."""
-    sent = store.sent().get(result["task"])  # paused or cut off, with work that isn't pushed yet
-    return bool(sent and sent["began"]) or any(c["task"] == result["task"] or result["pr"].lower() in prs for c, prs in others)
+    task = result.get("of") or result["task"]  # changes are sent to a group, not to the tasks it did
+    sent = store.sent().get(task)  # paused or cut off, with work that isn't pushed yet
+    return bool(sent and sent["began"]) or any(c["task"] == task or result["pr"].lower() in prs for c, prs in others)
 
 
 def catch_up(config):
     """Brings what changed below into each open PR that is stacked. Lowest first, so it goes all the way up."""
     root = Path(config["root"])
-    todo = [r for r in store.last_results().values() if r.get("base") and r.get("pr") and r["status"] in ("done", "partial") and r["session"] not in over]
+    todo, seen = [], set()
+    for r in store.last_results().values():  # the tasks of a group share a PR, which is updated once
+        if r.get("base") and r.get("pr") and r["status"] in ("done", "partial") and r["session"] not in over and r["pr"] not in seen \
+                and r["pr"] != r["base"]["pr"]:  # else it worked on the PR below itself
+            todo.append(r)
+            seen.add(r["pr"])
     if not todo:
         return
     others = at_work(config)
@@ -66,8 +78,6 @@ def catch_up(config):
         for r in todo:
             if taken(r, others):
                 continue
-            if r["pr"] == r["base"]["pr"]:
-                continue  # it worked on the PR below itself
             try:
                 one(config, root / r["repo"], r)
             except Exception as err:  # it is tried again later, and must not keep tasks from starting

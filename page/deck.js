@@ -1,6 +1,6 @@
 // Draws the page: the top, the main part with what is open, and the side with everything else.
 import {aimed, here, taskAt, up, where} from './address.js'
-import {checking, countdown, look, old, program, queue, running, trouble, upNext, usage} from './data.js'
+import {countdown, look, program, queue, running, trouble, updated, upNext, usage} from './data.js'
 import {cardScreen, changesScreen} from './decisions.js'
 import {$, el, icon, link, post, put, say, several, since, upper, wrong} from './dom.js'
 import {formScreen} from './form.js'
@@ -70,7 +70,7 @@ function state() {
   const {on, auto, kind, text = ''} = program || {}, next = upNext()
   if (running().length) return [works(), !on || auto ? '' : `. Nothing starts after ${running().length > 1 ? 'them' : 'it'}`]
   if (!program) return ''
-  if (kind === 'running') return old || !queue ? 'Working on a task' : 'Starting a task'
+  if (kind === 'running') return !queue ? 'Working on a task' : 'Starting a task'
   if (!on) return 'Not set up to start tasks by itself. For that, run \u201cpython3 autopilot.py on\u201d'
   if (kind === 'stopped') return `${text.replace('Stopped itself:', 'It switched itself off, because')}. Nothing starts by itself`
   if (!auto) return 'Nothing starts by itself'
@@ -80,13 +80,15 @@ function state() {
 
 function drawTop() {
   put($('switch'), toggle())
-  put($('now'), el('span', {}, state()), checking() ? el('span', {className: 'checking'}, 'Checking GitHub\u2026') : null)
+  put($('now'), el('span', {}, state()))
 }
 
 const letting = new Set()  // the sessions that are being let go on
 function notices() {
   const over = usage?.limits.find(l => l.warning && (l.key !== 'fable' || queue?.fable_next))?.warning
-  return [trouble ? el('p', {className: 'notice bad', role: 'alert'}, trouble) : null,
+  return [updated ? el('div', {className: 'notice', role: 'status'}, el('span', {className: 'grow'}, 'Autopilot was updated. Refresh to see the new version.'),
+    el('button', {className: 'key', id: 'refresh', onclick: () => location.reload()}, 'Refresh')) : null,
+    trouble ? el('p', {className: 'notice bad', role: 'alert'}, trouble) : null,
     over && queue?.tonight.length ? el('p', {className: 'notice'}, over) : null,
     (program?.stopped_sessions || []).map(s => el('div', {className: 'notice bad', role: 'status'},
       el('span', {className: 'grow'}, el('b', {}, s.title), ` was stopped: ${s.used}.`),

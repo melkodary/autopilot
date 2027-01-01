@@ -1,5 +1,6 @@
 // Where the page starts.
-import {load, look, refresh} from './data.js'
+import {where} from './address.js'
+import {check, load, look, refresh} from './data.js'
 import {draw} from './deck.js'
 import {$, icon} from './dom.js'
 
@@ -25,6 +26,14 @@ drawTheme()
 $('gear').append(icon('settings'))
 draw()
 load()
+let last = ''
+function opened() {
+  const {screen, id} = where(), task = id && ['queue', 'decisions'].includes(screen) ? id : ''
+  if (task && task !== last) check(task)  // going from one of its decisions to the next isn't opening it again
+  last = task
+}
+opened()
+addEventListener('hashchange', opened)
 // So that what starts and ends shows by itself.
 setInterval(() => { if (!document.hidden) look() }, 10000)
 setInterval(() => { if (!document.hidden) refresh() }, 60000)

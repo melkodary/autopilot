@@ -71,7 +71,7 @@ aside{display:flex;flex-direction:column;gap:10px;min-width:0}
 .wide{grid-column:1/-1}
 .panel{min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .panel.alert{border-color:var(--amber)}
-.running{padding:14px 16px}.running .big{flex-basis:260px}
+.running{padding:14px 16px}.running .named{flex:1 1 260px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0}
 .head{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px;border-bottom:1px solid var(--line)}
 .head:last-child{border-bottom:0}
 .head h2,.label{flex:1;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
@@ -93,7 +93,20 @@ aside .line{min-height:44px;font-size:14px}
 .kind{flex:none;width:88px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;overflow-wrap:normal}
 aside .kind{width:76px;font-size:11px}
 .n{flex:none;min-width:22px;font:14px var(--mono);color:var(--soft)}
-main .last{width:160px;text-align:right}
+main .last{flex:none;width:160px;text-align:right}
+main .repo{flex:none;width:96px}
+
+/* What type a task is. Neutral, because colour on this page says how a task is. */
+.tag{flex:none;display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--soft);font-size:12px;font-weight:400;line-height:18px;white-space:nowrap}
+.tag svg,.line .tag svg{width:13px;height:13px;color:inherit}
+.name{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.column{flex:none;width:108px}
+.tag.after{display:none}
+.type-mark{flex:none;display:inline-flex;color:var(--soft)}
+.line .type-mark svg{width:15px;height:15px;color:inherit}
+/* Where the column would leave a name under 160 px, as in a half-width group, the tag goes after the name. */
+.panel.group{container-type:inline-size}
+@container (max-width:699px){.line .column,.line .last:empty{display:none}.line .tag.after{display:inline-flex}}
 .ran .kind{width:106px;text-align:right}
 .movable{display:flex;align-items:center;background:var(--panel)}
 .movable .line{flex:1;min-width:0;padding-left:0}
@@ -124,6 +137,7 @@ summary::-webkit-details-marker{display:none}
 div.fold{padding-left:44px}
 [open]>.fold .turn{rotate:90deg}
 .part ul,.part dl{max-width:82ch;padding:0 16px 16px 44px}
+.part>p{max-width:82ch;margin:0;padding:0 16px 12px 44px}
 .report li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:4px 0}
 .report li>svg{margin-top:2px}
 .report li small{display:block;font-size:13px;color:var(--soft)}
@@ -164,6 +178,12 @@ textarea{width:100%;resize:vertical}
 .fields{gap:18px}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}.field input,.field select{width:100%}
 .row>.field{flex:0 1 200px}
+fieldset{min-width:0;margin:0;padding:0;border:0}legend{padding:0;margin-bottom:6px;font-weight:700}
+fieldset p{margin-top:6px}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}
+.type{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--edge);border-radius:4px;background:var(--raised);font-weight:400;cursor:pointer}
+.type:hover{border-color:var(--amber)}.type:has(:checked){border-color:var(--amber);box-shadow:inset 3px 0 var(--amber)}
+.type input{flex:none;width:20px;height:20px;min-height:0;margin:2px 0 0;accent-color:#ffb627}.type b,.type span span{display:block}
 .tick,.field .tick{flex:none;width:22px;height:22px;min-height:0;margin:0;accent-color:#ffb627}
 .choice{display:flex;gap:10px;padding:8px 0;font-weight:400;cursor:pointer}.choice .small{display:block}
 .setting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
@@ -185,7 +205,7 @@ textarea{width:100%;resize:vertical}
 .drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:var(--blue)}
 .drop-after::before{top:auto;bottom:-2px}
 
-@media(max-width:900px){main .last{display:none}}
+@media(max-width:900px){main .last,.column{display:none}.tag.after{display:inline-flex}}
 @media(min-width:701px) and (max-width:1060px){aside .mini:not(.one){display:none}}
 @media(max-width:700px){
   .wrap{padding-left:14px;padding-right:14px}

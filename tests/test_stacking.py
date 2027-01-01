@@ -1,6 +1,7 @@
 """PRs: which count, and tasks that start from the PR of another one."""
 import json
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -15,6 +16,10 @@ class PullRequests(Base):
         self.remote("one")
         self.add("p")
         self.add("d", "--after", "p", source="docs/b.md")
+
+    def ui(self, code):
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
+        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def test_the_link_is_found_in_any_wrapping(self):
         for n, text in enumerate((f"<{self.URL}>", f"{self.URL}.", f"[#7]({self.URL})", self.URL + "/files")):
@@ -52,13 +57,109 @@ class PullRequests(Base):
         self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
         self.assertEqual((needs[0]["text"], needs[0]["left"]), ("x", ["two findings"]))
 
+    def test_the_list_never_asks_github_and_opening_a_task_does(self):
+        other = self.URL.replace("7", "8")
+        self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/d", "OPEN"]})
+        self.work(PR=self.URL)
+        (self.home / "queue/d.toml").unlink()
+        self.add("o")
+        self.work(PR=other)
+        code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
+asked, real = [], shell.run
+def run(*cmd, cwd=None):
+    if cmd[0] == "gh" or "fetch" in cmd:
+        asked.append(cmd[3] if cmd[0] == "gh" else "fetch")
+    return real(*cmd, cwd=cwd)
+shell.run = run
+def needs():
+    return [n["task"] for n in data.queue()["needs"]]
+def opened(id):
+    asked.clear()
+    return data.check(id)["read"], list(asked), needs()
+print(json.dumps([needs(), list(asked), opened("p"), opened("p"), opened("nope"), data.queue()["became"]]))"""
+
+        def page():
+            return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        both = ["p", "o"]
+        self.assertEqual(page(), [both, [], [True, [self.URL], both], [True, [self.URL], both], [True, [], both], {"p": "open", "o": "open"}])
+        # Both are merged on GitHub: the list finds out about the one that is opened, and never asks about that again.
+        merged = ["MERGED", "main", "c1", "2026-01-01T00:00:00Z"]
+        self.prs({self.URL: ["feat/p", *merged], other: ["feat/d", *merged]})
+        self.assertEqual(page(), [both, [], [True, [self.URL], ["o"]], [True, [], ["o"]], [True, [], ["o"]], {"p": "merged", "o": "open"}])
+        # GitHub can't be read: everything stays as it was.
+        self.prs({})
+        self.assertEqual(self.ui("[data.check('o'), [n['task'] for n in data.queue()['needs']]]"), [{"read": False}, ["o"]])
+
+    def test_a_closed_pr_is_looked_at_again_by_what_starts_a_task(self):
+        self.prs({self.URL: ["feat/p", "CLOSED"]})
+        self.work(PR=self.URL)
+        self.assertEqual(self.ui("[data.check('p'), data.queue()['became']]"), [{"read": True}, {"p": "closed"}])
+        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"]})
+        self.assertEqual(self.ui("data.queue()['became']"), {"p": "closed"})
+        self.assertEqual(self.states()["d"], "ready")
+        self.assertEqual(self.ui("data.queue()['became']"), {"p": "merged"})  # the page knows it from that
+
+    def test_opening_a_task_finds_the_pr_that_its_result_does_not_name(self):
+        self.assertIsNone(self.work(BRANCH="feat/p")["pr"])
+        self.prs({self.URL: ["feat/p", "CLOSED"]})
+        self.assertEqual(self.ui("data.queue()['became']"), {"p": "open"})
+        self.assertEqual(self.ui("[data.check('p'), data.queue()['became'], data.saved_queue()['became']]"), [{"read": True}, {"p": "closed"}, {"p": "closed"}])
+        self.prs({})
+        self.assertEqual(self.ui("data.queue()['became']"), {"p": "closed"})
+
+    def test_opening_a_waiting_task_looks_at_what_it_waits_for(self):
+        self.prs({self.URL: ["feat/p", "OPEN"]})
+        self.work(PR=self.URL)
+        self.assertEqual([t["id"] for t in self.ui("data.queue()['waiting']")], ["d"])
+        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"]})
+        self.assertEqual([t["id"] for t in self.ui("[data.check('d'), data.queue()['tonight']][1]")], ["d"])
+
+    def test_the_page_shows_the_queue_without_starting_any_program(self):
+        other = self.URL.replace("7", "8")
+        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"], other: ["feat/d", "CLOSED"]})
+        self.work(PR=self.URL)
+        self.work(PR=other)
+        self.add("new")
+        code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
+for id in "pd":
+    data.check(id)
+before, started, real = data.queue(), [], shell.run
+shell.run = lambda *cmd, cwd=None: started.append(cmd) or real(*cmd, cwd=cwd)
+saved = data.saved_queue()
+print(json.dumps([len(started), saved == before, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
+        said = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        self.assertEqual(said, [0, True, {"p": "merged", "d": "closed"}, ["new"]])
+
+    def test_prs_are_asked_about_at_the_same_time(self):
+        code = f"""import sys, threading; sys.path[:0] = {PATHS}; import github, shell
+all_here = threading.Barrier(3, timeout=10)  # breaks if they come one after the other
+shell.gh = lambda *args: (all_here.wait(), (1, ""))[1]
+with github.reading():
+    github.ask_ahead([], [("r", {{"pr": str(n)}}) for n in range(3)])
+    print([github.pr_view("r", str(n)) for n in range(3)])"""
+        said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+        self.assertEqual(said.strip(), "[None, None, None]")
+
+    def test_a_call_that_hangs_does_not_keep_it_from_stopping(self):
+        code = f"""import signal, sys, time; sys.path[:0] = {PATHS}; import github, shell
+signal.signal(signal.SIGINT, signal.default_int_handler)  # a shell has what it runs in the background ignore it
+shell.gh = lambda *args: print("asked", flush=True) or time.sleep(60)
+with github.reading():
+    github.pr_view("r", "1")"""
+        p = subprocess.Popen([sys.executable, "-c", code], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.kill)
+        self.assertEqual(p.stdout.readline(), "asked\n")
+        p.send_signal(signal.SIGINT)
+        p.wait(timeout=20)
+
     def test_the_page_lists_what_was_merged_or_closed_lately(self):
         other = self.URL.replace("7", "8")
         self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/o", "OPEN"]})
         self.work(PR=self.URL)
         self.add("o")
         self.work(PR=other)
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; q = data.queue(); print(json.dumps([q['recent'], q['needs']]))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; data.check('p'); data.check('o'); q = data.queue(); print(json.dumps([q['recent'], q['needs']]))"
 
         def page():
             recent, needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
@@ -109,7 +210,8 @@ class Stacking(Base):
         return json.loads((self.home / "prs.json").read_text())[self.pr[id]][2]
 
     def hint(self, id):
-        return next(n["hint"] for n in self.ui("data.queue()['needs']") if n["task"] == id)
+        """What the page says once this task was opened."""
+        return next(n["hint"] for n in self.ui(f"[data.check({id!r}), data.queue()['needs']][1]") if n["task"] == id)
 
     def on_main(self, id):
         return f"-{id}-" in self.remote_git("ls-tree", "--name-only", "main")
@@ -181,7 +283,7 @@ class StackStarting(Stacking):
         self.assertIn(self.pr["a"], said)
         self.build("c")
         self.assertEqual(self.states()["d"], "waits for a to be merged, because 3 PRs are stacked on each other")
-        needs = {n["task"]: n["hint"] for n in self.ui("data.queue()['needs']")}
+        needs = {n["task"]: n["hint"] for n in self.ui("[[data.check(id) for id in 'abc'], data.queue()['needs']][1]")}
         self.assertEqual((needs["a"], needs["b"]), ("", "Built on A, so merge that one first."))
 
     def test_only_an_open_pr_in_the_same_repo_can_be_built_on(self):
@@ -264,7 +366,7 @@ class StackKeptUp(Stacking):
         self.catch_up()
         self.assertEqual(self.remote_git("rev-parse", b["branch"]), after)  # once is enough
         self.assertEqual([e["how"] for e in self.ledger("stack")], ["updated"])
-        self.assertIn("before that", next(n["hint"] for n in self.ui("data.queue()['needs']") if n["task"] == "b"))
+        self.assertIn("before that", self.hint("b"))
 
     def test_a_change_below_goes_all_the_way_up(self):
         for id in "abc":
@@ -284,7 +386,7 @@ class StackKeptUp(Stacking):
         self.catch_up()
         self.assertEqual(self.remote_git("rev-parse", b["branch"]), before)
         self.assertEqual([e["how"] for e in self.ledger("stack")], ["conflict"])
-        self.assertIn("conflicts", next(n["hint"] for n in self.ui("data.queue()['needs']") if n["task"] == "b"))
+        self.assertIn("conflicts", self.hint("b"))
 
     def test_merged_into_the_pr_below_is_not_on_main_yet(self):
         self.build("a")

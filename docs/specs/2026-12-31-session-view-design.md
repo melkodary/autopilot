@@ -1,9 +1,14 @@
 # The session view, and a live check
 
-**Status:** draft, written by a worker on 31 December 2026. Not approved and not built. Open the
+**Status:** approved by the owner on 1 January 2027, with the assumed answers as written. Written by a worker
+on 31 December 2026. Not built yet. Open the
 [mockups](mockups/2026-12-31-session-view.html) in a browser: the yellow bar switches between the screens, their
 states, and dark and light. The mockups are the reference for the look, and this spec for the behaviour. They show
 fewer steps than a real session has.
+
+On 1 January 2027 the owner chose [the console](2027-01-01-console-design.md) as the page's look. The same two
+screens in that look are in [a second mockup](mockups/2027-01-01-session-view-console.html): the live check and the
+full view. Where the two mockups differ in look, the second one is right. The behaviour is still this spec's.
 
 ## Assumed, for you to check
 

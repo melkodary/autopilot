@@ -445,8 +445,11 @@ class InARow(Alongside):
 class OnOnePr(Several, Stacking):
     """Tasks a to d, each on the PR of the one before, and others that link one of those."""
 
+    use = Watching.use
+
     def setUp(self):
         super().setUp()
+        self.use(5)  # without a reading, a run pauses after a while: then nobody is at its PR, and it is pushed to
         self.limit(unreviewed_per_repo=9)
         self.built = {id: self.build(id) for id in "abc"}
 
@@ -497,6 +500,29 @@ class OnOnePr(Several, Stacking):
         self.until_all(lambda: ("new", "stopped") in self.results() and self.runs() == ["new"])
         self.assertIn("\u201cNew\u201d is working on the same PR, #9", self.call("run", "review"))
         self.assertEqual(self.ui("[sorted(prs) for _, prs in stacking.at_work(store.load_config())]"), [[url]])  # for "Merge" and catch_up
+
+    def test_a_group_works_on_what_its_tasks_left(self):
+        url = "https://github.com/o/r/pull/9"
+        for name, source in (("new", "docs/a.md"), ("other", "docs/a.md"), ("x", "docs/a.md"), ("review", url)):
+            self.add(name, source=source)
+        self.go("new", BRANCH="feat/new")
+        self.open["new"], self.pr["new"] = ["feat/new", "OPEN"], url
+        self.sync()
+        os.kill(self.script("new"), signal.SIGKILL)
+        self.until_all(lambda: self.runs() == [])
+        self.assertIn("new is running", self.call("group", "new", "other"))  # its worker may be, as nobody has stopped it yet
+        self.go("x")
+        name = self.call("group", "new", "other")["grouped"]
+        self.go(name)
+        self.assertEqual(self.runs(), ["x", name])
+        said = "\u201cNew, and 1 more\u201d is working on the same PR, #9"
+        self.assertIn(said, self.call("run", "review"))
+        self.assertEqual([r["name"] for r in self.ui("data.queue()['runs']")], ["X", "New, and 1 more"])
+        for refused in (("edit", "other", "--task", "New."), ("ungroup", "other"), ("ungroup", name), ("remove", "other")):
+            self.assertIn("running", self.call(*refused), refused)
+        os.kill(self.script(name), signal.SIGKILL)
+        self.until_all(lambda: self.runs() == ["x"])
+        self.assertIn("running", self.call("ungroup", name))
 
     def test_a_pr_whose_worker_lost_its_script_is_left_alone(self):
         self.add("fix", source=self.pr["b"])

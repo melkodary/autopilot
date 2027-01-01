@@ -74,6 +74,7 @@ def about(config, task):
     if not pr["url"].lower().startswith(f"https://github.com/{home['nameWithOwner']}/pull/".lower()):
         return no("This PR isn\u2019t in the GitHub repo of your checkout, so it can\u2019t be merged here.")
     if pr["state"] != "OPEN":
+        github.pr_view(repo, result["pr"])  # for the queue, which shows it as it was last seen
         return no(f"It is {pr['state'].lower()} already.", "soft")
     if pr["baseRefName"] != "main":  # of a stacked one, the page already says which to merge first
         return no("" if result.get("base") else f"It goes into {pr['baseRefName']}, not into main.", "soft")
@@ -91,6 +92,8 @@ def about(config, task):
         return no(f"A rule of the repo on GitHub blocks it. {text}", again=True)
     if state == "UNSTABLE" and how in ("none", "passed"):  # two runs with one name look like one that ran again
         how, text = "failed", "GitHub says that a check failed or is still running."
+    if "group" in result and home["viewerDefaultMergeMethod"] == "SQUASH":
+        text += " Its tasks become one commit on main, so you can\u2019t take one of them back on its own after that."
     return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed",
             "number": pr["number"], "head": pr["headRefOid"], "how": home["viewerDefaultMergeMethod"].lower(), "repo": home["nameWithOwner"]}
 
@@ -126,6 +129,10 @@ def merge(config, task, head, failed):
                                     "GitHub didn\u2019t answer clearly, so it may be merged or not. Open the PR to see.")
             commit = now["commit"]
         store.append({"type": "merge", "task": task, "repo": result["repo"], "session": result["session"], "pr": result["pr"]})
+        # So that it is known to be merged at once, also by what is shown without asking.
+        if (github.pr_view(repo, result["pr"]) or {}).get("state") != "merged":  # GitHub can't be read now, or is behind
+            github.remember(result["pr"], {"state": "merged", "branch": result["branch"], "into": "main", "commit": commit,
+                                           "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fork": False})
         try:
             return pull(repo, commit)
         except Exception as err:  # it is merged, whatever goes wrong here

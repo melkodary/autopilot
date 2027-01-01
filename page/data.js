@@ -1,13 +1,13 @@
 // What the server says, and reading it again.
 import {draw} from './deck.js'
-import {STOPPED, length} from './dom.js'
+import {STOPPED, length, read} from './dom.js'
 import {dragging, moves} from './move.js'
-import {unsent} from './unsent.js'
+import './unsent.js'
 
 export let program = null, queue = null, usage = null, nights = null, settings = null
 export let marks = null  // what the owner thinks of each decision: {session: {number: its mark}}
-export let old = false  // the queue is the one from last time
 export let trouble = '', unread = ''  // why the queue, or the settings, can't be read
+export let updated = false  // the server is newer than the page that is open here
 let version = null, stale = true, loading = false, loads = 0, pressed = 0, latest = null
 
 // Every task that runs, the longest-running first.
@@ -22,9 +22,17 @@ export const upNext = () => queue && (queue.paused.find(t => !t.by_owner && !t.w
 // While the next task waits only for you to be away: how long that still takes, in whole minutes. Else nothing.
 export const countdown = () => program?.starts ? `in ${length(Math.max(1, Math.ceil((program.starts - Date.now()) / 6e4)) * 6e4)}` : ''
 
+function compare(answer) {
+  const now = answer.headers.get('X-Version'), before = updated
+  version ??= now
+  updated = now !== version
+  if (updated !== before) draw()
+}
+
 export async function look() {
   try {
     const r = await fetch('/program'), before = JSON.stringify(program)
+    compare(r)
     if (!r.ok) return
     program = await r.json()
     // A task started or ended since the queue was read. The server from before an update says only whether any runs.
@@ -34,32 +42,29 @@ export async function look() {
   } catch {}  // load() says so when the page is gone
 }
 
-// Working out the queue takes seconds, most of them for GitHub. Until then the page shows it as it was last time.
-function lastTime() {
-  try {
-    const kept = JSON.parse(localStorage.queue || 'null')
-    if (kept?.version !== version) return  // another version of the page may have kept it in another form
-    queue = listed(kept.queue)
-    queue.runs = running().filter(t => program?.running ? program.running.includes(t.id) : program?.kind === 'running')
-    old = true
-  } catch {}
-}
 // The server from before an update names only one running task.
 const listed = q => ({...q, runs: q.runs || (q.running ? [q.running] : [])})
-function keep() {
-  try { localStorage.queue = JSON.stringify({version, queue}) } catch {}  // no room: the next visit starts blank
+
+// What git says takes a moment, and seconds on a busy Mac. Until then the page shows the queue as it was last worked out.
+async function readSaved(wanted) {
+  try {
+    const r = await read('/queue-saved'), saved = r.ok ? await r.json() : null
+    if (!saved || !stale || dragging || !wanted()) return  // the newer one was faster, or it is from before the last change
+    queue = listed(saved)
+    draw()
+  } catch {}  // load() says so when the page is gone
 }
 
 async function readUsage() {
   try {
-    const u = await fetch('/usage')
+    const u = await read('/usage')
     usage = u.ok ? await u.json() : {limits: []}
   } catch { usage ??= {limits: []} }
   draw()
 }
 async function readSettings() {
   try {
-    const r = await fetch('/settings')
+    const r = await read('/settings')
     settings = r.ok ? await r.json() : null
     unread = r.ok ? '' : await r.text()
   } catch { [settings, unread] = [null, STOPPED] }
@@ -69,8 +74,8 @@ async function readSettings() {
 async function readMarks() {
   const before = pressed
   try {
-    const r = await fetch('/decisions'), read = r.ok ? await r.json() : null
-    if (read && before === pressed) marks = read  // else it may be from before the last press
+    const r = await read('/decisions'), kept = r.ok ? await r.json() : null
+    if (kept && before === pressed) marks = kept  // else it may be from before the last press
   } catch {}  // load() says so when the page is gone
   draw()
 }
@@ -80,48 +85,76 @@ export function marked(session, now) {
   draw()
 }
 
-// Done once the newest reading is, also if that began after this one.
-export const load = () => latest = read()
+async function readNights() {
+  const n = await read('/nights')
+  compare(n)
+  if (!n.ok) throw new Error(await n.text())
+  nights = await n.json()
+  draw()
+}
 
-async function read() {
-  const before = moves, mine = ++loads
+// The queue as autopilot knows it. Nothing comes of it once `wanted` says that something was changed since.
+async function readQueue(wanted) {
+  const r = await read('/queue')
+  if (!r.ok) throw new Error(await r.text())
+  const fresh = listed(await r.json())
+  while (dragging) await new Promise(done => setTimeout(done, 100))  // the drop needs the queue it began with
+  if (!wanted()) return
+  queue = fresh
+  stale = false
+  await look()
+  draw()
+}
+
+// Done once the newest reading is, also if that began after this one.
+export const load = () => latest = readAll()
+
+async function readAll() {
+  const before = moves, mine = ++loads, wanted = () => before === moves && mine === loads
   loading = true
   try {
     // Each part shows as soon as it is there.
-    const answer = fetch('/queue')
-    answer.catch(() => {})  // said below
     readUsage()
     readSettings()
     readMarks()
-    const [n] = await Promise.all([fetch('/nights'), look()])
-    version ??= n.headers.get('X-Version')
-    if (version !== n.headers.get('X-Version') && !unsent()) return location.reload()  // the page itself was updated
-    if (!n.ok) throw new Error(await n.text())
-    nights = await n.json()
-    if (!queue) lastTime()
-    draw()
-    const r = await answer
-    if (!r.ok) throw new Error(await r.text())
-    const fresh = listed(await r.json())
-    while (dragging) await new Promise(done => setTimeout(done, 100))  // the drop needs the queue it began with
+    look()
+    if (stale) readSaved(wanted)
+    await Promise.all([readQueue(wanted), readNights()])
     if (mine !== loads) return latest
-    if (before !== moves) return  // worked out before the last change, which loads again
-    queue = fresh
-    old = stale = false
+    if (!wanted() || !trouble) return
     trouble = ''
-    keep()
-    await look()
     draw()
   } catch (err) {
     if (mine !== loads) return latest
     trouble = `Can\u2019t load the queue${queue ? ', so this is how it was before' : ''}. ${err.message}. Check that \u201cautopilot.py page\u201d is still running, then reload.`
-    old = false
     draw()
   } finally {
     if (mine === loads) loading = false
   }
 }
 export const refresh = () => { if (!loading && !dragging) load() }
+
+// The list never asks GitHub. Opening a task does, for that one, and then the queue goes by what it said.
+export let asking = '', unasked = ''  // the task that GitHub is asked about, and the one it could not be asked about
+let asks = 0
+export async function check(id) {
+  const mine = ++asks
+  asking = id
+  unasked = ''
+  draw()
+  let said = null
+  try {
+    const r = await read(`/check?task=${encodeURIComponent(id)}`)
+    said = r.ok ? await r.json() : null
+  } catch {}  // load() says so when the page is gone
+  if (mine === asks) {  // else another one was opened since
+    asking = ''
+    if (!said?.read) unasked = id
+  }
+  stale = true  // so that what it said shows at once
+  draw()
+  load()
+}
 
 // Shows a saved edit at once: working out the queue again takes seconds. Where the task belongs now shows after that.
 export function edited(id, said) {
@@ -130,7 +163,6 @@ export function edited(id, said) {
   if (!queue || !now.edit) return
   queue.edit[id] = now.edit
   for (const t of [...queue.tonight, ...queue.waiting]) if (t.id === id) Object.assign(t, now.about)
-  keep()
 }
 
 // Something was just changed, so what is shown is out of date until it is read again.

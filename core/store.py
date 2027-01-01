@@ -117,6 +117,27 @@ def last_results():
                     continue
                 e = whole(before, e, wanted.get((e["session"], e["round"]), {}))
             found[e["task"]] = e
+            if e.get("group") and not e.get("round"):  # one line holds them all, so a crash can't leave half of them
+                for name, section in ((e.get("report") or {}).get("tasks") or {}).items():
+                    if name in e["group"] and not section.get("back"):
+                        found[name] = of_group(e, name, section)
+    return found
+
+
+def of_group(e, name, section):
+    """The result that a task has from a run of its group: its own status and section, with the run's session, branch
+    and PR. Nothing of a blocked one is in those."""
+    blocked, report = section["status"] == "blocked", e["report"]
+    own = {k: section.get(k) or [] for k in ("changes", "decisions", "left", "commits")}
+    found = {k: e.get(k) for k in ("type", "repo", "session", "model", "effort", "models", "at", "branch", "pr", "head", "base")} | {
+        "task": name, "of": e["task"], "version": e["group"][name], "status": section["status"], "error": None,
+        "report": own | {"status": section["status"], "built": section.get("built") or "", "question": section.get("question") or {},
+                         "checks": report.get("checks") or [], "split": report.get("split"), "noticed": []}}
+    found["task_type"] = e.get("types", {}).get(name, "")
+    if e.get("only_report") and not blocked:
+        found["only_report"] = True
+    if blocked:
+        found |= {"branch": section.get("branch") or "", "pr": None, "head": None, "base": None}
     return found
 
 
@@ -136,7 +157,10 @@ def whole(before, e, wanted):
         decided.append(d)
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
-    return e | {"status": before["status"], "report": e["report"] | {"decisions": decided + new},
+    kept = {k: before[k] for k in ("misfit", "only_report") if k in before}  # said of the task, when it finished
+    grouped = {k: before[k] for k in ("group", "types") if k in before}
+    sections = {"tasks": before["report"]["tasks"]} if "tasks" in (before.get("report") or {}) else {}
+    return e | kept | grouped | {"status": before["status"], "report": e["report"] | sections | {"decisions": decided + new},
                 "came": {"changed": changed, "not": len(wanted) - changed, "new": len(new)}}
 
 
@@ -174,9 +198,10 @@ def retries(task):
 
 def paused():
     """{task: its result} for each task whose latest run was paused, whatever became of its file, in the order they paused:
-    several may in the same second. The pause of a follow-up is gone once its changes were taken back."""
+    several may in the same second. So is a paused one that hit a usage limit as it went on: only such a limit has
+    `seconds`. The pause of a follow-up is gone once its changes were taken back."""
     latest, now = {c["task"]: r for c, r in runs()}, sent()
-    held = {task: r for task, r in latest.items() if r and r["status"] == "paused"
+    held = {task: r for task, r in latest.items() if r and (r["status"] == "paused" or r["status"] == "limited" and "seconds" in r)
             and (not r.get("round") or task in now and now[task]["round"] == r["round"])}
     return {r["task"]: r for r in events("result") if held.get(r["task"]) == r}
 

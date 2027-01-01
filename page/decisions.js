@@ -49,7 +49,8 @@ const canSend = t => queue?.became?.[t.id] === 'open' && !anew(t)
 // Where the changes can still go: what the overview says of it, and how the new task begins.
 function place(t) {
   const became = {merged: 'merged', closed: 'closed'}[t.hindered?.kind] || queue?.became?.[t.id]
-  if (!became) return ['Checking GitHub\u2026', '']
+  if (!became) return ['Reading the queue\u2026', '']
+  if (t.only_report) return ['A new task makes these changes.', 'An earlier task answered with a report only, and changed no files. Make these changes to its answer.']
   if (anew(t) && became === 'open') return [`${t.hindered.text}. A new task can still make these changes${t.pr ? ' in the same PR' : ''}.`, t.pr ? 'Make these changes in this PR, on its own branch.' : `Make these changes on the branch ${t.branch}, which has no PR.`]
   if (t.pr) return {merged: ['The PR is merged, so these need a PR of their own.', 'This PR is merged. Make these changes in a new PR.'],
     closed: ['The PR was closed without a merge. A new task can start from its branch, and open a new PR.', 'This PR was closed. Start from its branch, make these changes, and open a new PR.'],
@@ -61,7 +62,8 @@ function place(t) {
 // What the form of a new task is filled in with, or nothing if there is nothing to change.
 export function filled(id) {
   const t = finished(id), list = t?.cards ? those(t, 'change') : []
-  return list.length ? {repo: t.repo, name: `${t.name.slice(0, 42).trim()} changes`, sources: t.pr || '',
+  // Changes to an open PR are a review of it. Anything else is custom.
+  return list.length ? {repo: t.repo, name: `${t.name.slice(0, 42).trim()} changes`, sources: t.pr || '', type: t.pr && queue?.became?.[t.id] === 'open' ? 'review' : 'custom',
     task: `${place(t)[1]} They are about decisions its worker made.\n\n${list.map((c, i) => `${i + 1}. ${c.d.what}\n   I want: ${c.want}`).join('\n\n')}`,
     changes: {task: id, session: t.cards, asked: Object.fromEntries(list.map(c => [c.n, c.want]))}} : null
 }
@@ -157,7 +159,7 @@ function buttons(c, m, t) {
 function chosen(id) {
   const t = finished(id), crumbs = [['Queue', '#queue'], [t?.name || 'A task', taskAt(id)], ['Decisions', decisionsAt(id)]], other = main => ({other: {trail: crumbs, main, side: [tiles()]}})
   if (t?.cards) return marks ? {t, crumbs, lines: [decisionsAt(id), ...t.decisions.map((_, i) => decisionsAt(id, i + 1)), decisionsAt(id)]} : other(reading('Decisions', 'Reading what you said of them\u2026'))
-  if (!t && (checking() || !nights && !trouble)) return other(reading('Decisions', 'Checking GitHub\u2026'))
+  if (!t && (checking() || !nights && !trouble)) return other(reading('Decisions', 'Reading the queue\u2026'))
   return other(wrong(t ? 'Only a finished task that reported decisions has cards for them.' : 'That task isn\u2019t here any more, or isn\u2019t finished.', t ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
 }
 
