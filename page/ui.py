@@ -6,7 +6,8 @@ keeps of the workers' sessions: how fast each uses tokens, what one does now and
 remove a task, group tasks, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, queue what comes after research or a spec, list those on main that nobody built and queue or hide one, put away a report you read or that next step, pause one that runs,
 switch the program that starts them, and change its settings, nothing else.
 
-data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py and inside.py what a worker does and did, climbs.py how close each session is to the brake, and actions.py is what its buttons do. This file only serves them.
+data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py and inside.py what a worker does and did, climbs.py how close each session is to the brake,
+peaks.py how close they came in the last 30 days, and actions.py is what its buttons do. This file only serves them.
 """
 import json
 import os
@@ -22,6 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 import climbs
 import merging
 import mockups
+import peaks
 import peer
 import restart
 import session
@@ -100,6 +102,8 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(would_be(parse_qs(asked.query).get("task", []))))
             elif asked.path == "/brake":  # with the lines of the last hour only where they are drawn
                 self.reply(200, json.dumps(climbs.answer(parse_qs(asked.query).get("lines") == ["1"])))
+            elif asked.path == "/stats":
+                self.reply(200, json.dumps(peaks.answer()))
             elif asked.path == "/check":
                 self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
             elif asked.path == "/live":

@@ -1,7 +1,8 @@
 # Statistics: what the workers cost, and what came of it
 
 **Status:** written by a worker on 1 January 2027. Phase 1, saving the numbers, is built, the same day: see
-[Decided while building phase 1](#decided-while-building-phase-1). Phases 2 and 3 are not built. Open the
+[Decided while building phase 1](#decided-while-building-phase-1). Phases 2 and 3 are not built. The
+screen itself is there since, with [the brake in the last 30 days](../how-it-works.md#stopping-what-uses-too-much-too-fast) alone. Open the
 [mockups](mockups/2027-01-01-statistics.html) in a browser. The yellow bar switches between the screens, how much
 history there is, and dark and light. The choices on the screen really work there. All tasks in it are invented. The
 mockups are the reference for the look of phases 2 and 3, and this spec for the behaviour.
@@ -22,7 +23,7 @@ These were open. Riskiest first. The last column says what changes if you disagr
 | 4 | Phase 1 saves only what disappears: cost, tokens and subagents | Merges are on GitHub. Failures, pauses, retries, checks and reports are in the ledger already | More can be saved, but the ledger is read as a whole many times a minute |
 | 5 | A subagent's role is saved in the worker's own words, such as "Review the change" | Your page shows it today, and it would go after 30 days. Nothing else that was said is kept | Only its kind, model and effort. Run details then lose the roles after 30 days |
 | 6 | A repo is marked when something is at least twice as common there as in your other repos, and happened 3 times or more | You see where to look without reading a table. There is no score, because nobody could say what it means | No marks, only the figures |
-| 7 | Statistics is a screen of its own, opened from a line at the side of the home screen | It is something to look at once in a while, not every day | It becomes a panel on the home screen, with only the four figures |
+| 7 | Statistics is a screen of its own, opened from the menu | It is something to look at once in a while, not every day | It becomes a panel on the home screen, with only the four figures |
 
 ## Why
 
@@ -126,9 +127,10 @@ so there is one place that knows how a session looks.
 
 ## Phase 2: the screen
 
-At `#stats`, called "Statistics". At the side of the home screen it is one line: "Statistics: 17 of 17 merged · $5.63".
+At `#stats`, called "Statistics", which is in the menu and has the brake's panel already. Your own sessions are in that panel, and stay out of
+the figures below.
 
-**At the top** you choose the time, the repo and the kind of task. All panels follow. The kinds appear once
+**Under the brake's panel** you choose the time, the repo and the kind of task. All panels below follow: the choices don't change the brake's. The kinds appear once
 tasks have a type, and older tasks are then only in "All kinds".
 
 **Four figures:**

@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -23,7 +24,7 @@ from shots import Demo, Merged
 
 TSC = "npx --yes --package=typescript@7.1.2 tsc"
 ANSWERS = {"/queue": "Queue", "/queue-saved": "Queue", "/nights": "Night[]", "/program": "Program", "/usage": "Usage", "/settings": "Setting[]",
-           "/decisions": "Marks", "/ideas": "Ideas", "/sessions": "Sessions", "/brake": "Brake", "/brake?lines=1": "Brake"}
+           "/decisions": "Marks", "/ideas": "Ideas", "/sessions": "Sessions", "/brake": "Brake", "/brake?lines=1": "Brake", "/stats": "Stats"}
 
 
 def asked_for(nights):
@@ -44,6 +45,9 @@ def answers(demo):
             with urllib.request.urlopen(urllib.request.Request(url + path, headers={"Sec-Fetch-Site": "same-origin"}), timeout=60) as r:
                 return json.load(r)
         found = {path: (kind, read(path)) for path, kind in ANSWERS.items()}
+        while found["/stats"][1]["reading"]:  # a thread reads, and the first answer doesn't wait for it
+            time.sleep(.2)
+            found["/stats"] = "Stats", read("/stats")
         found |= {path: (kind, read(path)) for path, kind in asked_for(found["/nights"][1]).items()}
         return [(path, kind, said) for path, (kind, said) in found.items()]
     finally:

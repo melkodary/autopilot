@@ -85,7 +85,7 @@ waiting, running or paused.
 - [ ] Given a remote that can't be reached, when a build is edited on the page, then it is saved and answered without a fetch.
 - [ ] `tests/shots.py '#queue/one-keys'` shows two phases, and nothing sticks out. The other cases of the mockup are tested by what
       `about()` answers.
-- [ ] The spec `2027-01-01-brake-history-design.md` in this repo, and [the one before it](https://github.com/melkodary/autopilot/blob/a02faa380ef4d6ecbfa1dc10fdf4dfa4f2c9c2e2/docs/specs/2027-01-01-brake-design.md), can be read.
+- [ ] [The brake history spec](https://github.com/melkodary/autopilot/blob/cf64a4de76c20bb4201efd3b15684545f03fdb67/docs/specs/2027-01-01-brake-history-design.md), and [the one before it](https://github.com/melkodary/autopilot/blob/a02faa380ef4d6ecbfa1dc10fdf4dfa4f2c9c2e2/docs/specs/2027-01-01-brake-design.md), can be read.
 
 **Verify with:** `python3 tests/test_autopilot.py Plan`, a new group for the parser, and the new tests in `Page` by name. Then
 `python3 tests/shots.py '#queue/one-keys'`, and the full run in CI.

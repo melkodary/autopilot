@@ -19,6 +19,7 @@ import {sessionScreen} from './session.js'
 import {sessionsScreen} from './sessions.js'
 import {settingsScreen} from './settings.js'
 import {nightsList} from './side.js'
+import {statsScreen, toStats} from './stats.js'
 import {taskScreen} from './task.js'
 /** @import {Task} from './server.js' */
 
@@ -30,7 +31,7 @@ const fromChanges = at => ({at: changesAt(at.id, at.n), give: () => filled(at.id
 const fromNext = id => ({at: nextAt(id), give: () => inForm(id), says: `Filled in from \u201c${stepName(id)}\u201d.`, added: () => addedInForm(id), back: [taskAt(id), 'See the task'], none: 'This can\u2019t be queued from here now. It may be in the queue already.'})
 
 const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : queueScreen(), nights: at => at.n ? ranScreen(at.id, at.n) : nightScreen(at.id),
-  ideas: () => ideasScreen(), sessions: () => sessionsScreen(), room: () => roomScreen(), brake: () => ({trail: [['Room to run', '#room'], ['Brake', '#brake']], main: brakeScreen(), side: [brakeDoes(), allSettings()]}), settings: () => settingsScreen(), add: at => formScreen(null, at.id && fromChanges(at)), next: at => formScreen(null, fromNext(at.id)), edit: at => formScreen(at.id),
+  ideas: () => ideasScreen(), sessions: () => sessionsScreen(), room: () => roomScreen(), brake: () => ({trail: [['Room to run', '#room'], ['Brake', '#brake']], main: brakeScreen(), side: [brakeDoes(), allSettings(), toStats()]}), stats: () => ({trail: [['Statistics', '#stats']], main: statsScreen(), wide: true}), settings: () => settingsScreen(), add: at => formScreen(null, at.id && fromChanges(at)), next: at => formScreen(null, fromNext(at.id)), edit: at => formScreen(at.id),
   decisions: at => at.n ? cardScreen(at.id, at.n) : changesScreen(at.id),
   session: at => sessionScreen(at.id, at.n),
   mockup: at => mockupScreen(at.id, at.n, at.of),
@@ -42,7 +43,7 @@ export function draw() {
   trail = screen.trail || []
   lines = screen.lines || {all: [], at: -1}
   document.title = trail.length ? `${trail.at(-1)[0]} \u00b7 Autopilot` : 'Autopilot'
-  document.body.className = screen.full ? 'full' : ''
+  document.body.className = screen.full ? 'full' : screen.wide ? 'no-side' : ''
   drawTop()
   put($('menu'), menu())
   $('trail').hidden = !trail.length

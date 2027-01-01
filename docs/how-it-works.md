@@ -165,6 +165,15 @@ The page shows how close each session is. The limit is a setting, and a worker t
 - **While autopilot isn't running**, your own sessions aren't shown, because nothing would stop them. One that is stopped already still is.
 - Dollars are rounded down.
 
+"Statistics" in the page's menu shows how often that happens, so you can tell whether the limit is right.
+
+- **A dot for each session** of the last 30 days, at the day and the height of the most it used in any 10 minutes, counted as above. A red cross
+  is one that was stopped. A dot above the limit without a cross went over and wasn't stopped, such as while the hook was off.
+- **Under it** are all that were stopped, with what came of each, and the three that came closest.
+- **It is read once the screen is opened**, in the background, which takes some seconds the first time after the page started. The highest
+  10 minutes of each session are kept, because Claude Code deletes sessions. A kept dot only goes up.
+- A stop of your own session from before autopilot wrote them down has no cross. Above "nine in ten" the dollars are rounded up.
+
 ## When something goes wrong
 
 - **A task fails twice**: it waits for you. `attempts` in `local/config.json` sets how often it may try. Hitting
@@ -275,7 +284,7 @@ what each does now, and "Autopilot task" leads to the task of one that autopilot
 ## What it reads of your sessions
 
 - **Of your own sessions** it reads times, token counts, their name and their folder, to tell whether you are
-  away and to stop one that uses too much. For [the list](#sessions) also whether it is open and working. Never what was said.
+  away, to stop one that uses too much and to show how close each came. For [the list](#sessions) also whether it is open and working. Never what was said.
 - **Of a worker's session** the page also shows what it wrote and ran, when you open that task. It reads this from Claude Code's own file each time, keeps no copy and sends it nowhere. Only what a run cost, its tokens and its subagents, each with the few words the worker started it with, are
   saved in autopilot's own history.
 - **Known kinds of keys are hidden** there. Others can still show, so look before you share your screen.
@@ -303,6 +312,8 @@ Claude Code keeps only for how long.
 - The history is `local/ledger.jsonl`: one line per start, per result, per run for what it cost, per merge on the page, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, each time you send changes or conflicts to a session, or take them back, and each time your own session was stopped or reported for using too much too fast, or let go on.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
+- The most that each session used in any 10 minutes of the last 30 days is in `local/peaks.json`, with its name, for [Statistics](#stopping-what-uses-too-much-too-fast).
+  Without it, it is made again from what Claude Code still has.
 - The [open sessions](#sessions) in your repos are in `local/sessions.json`, with their names and folders. Of others only the number is there.
 - The last reading of the [ideas](#ideas) is in `local/ideas.json`. Without it the repos are read again.
 - Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
@@ -327,5 +338,6 @@ Claude Code keeps only for how long.
 
 In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for how its cost is worded), `queued.py` (the queue and
-its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show) and `climbs.py` (how close each session is to the brake, which `brake.js` draws). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
+its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `climbs.py` (how close each session is to the brake, which `brake.js` draws) and
+`peaks.py` (how close they came in the last 30 days, which `stats.js` draws). `common.py` has what these share. `peer.py` tells whether you are the one who asks. The rest runs in
 the browser.
