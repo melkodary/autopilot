@@ -7,18 +7,19 @@ import {failed, sentParts} from './decisions.js'
 import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
 import {mockupButton} from './mockups.js'
 import {move, sentFirst} from './move.js'
-import {details, facts, prLink, report, reported, runPanels} from './report.js'
+import {details, facts, fold, prLink, report, reported, runFacts, runPanels, spent} from './report.js'
 import {find, taskLines, tasksList} from './side.js'
 import {tag} from './types.js'
+import {unfoldedHere} from './unfold.js'
 
 const DONE = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it\u2019s next.',
   '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under \u201cRecently done\u201d now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/pause': on => on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'}
 const busy = new Set(), refused = {}  // the tasks something is being done with, and why something was refused
 export const starting = new Map()  // the tasks that "Run now" was pressed on, until the queue shows them as running
 
-export function forgetRefusals() {
+export function forgetRefusals(leaving = true) {
   for (const id of Object.keys(refused)) delete refused[id]
-  forgetPrs()
+  forgetPrs(leaving)
 }
 export const refusal = id => refused[id] ? el('p', {className: 'small red refusal', role: 'alert'}, refused[id]) : null
 
@@ -31,7 +32,7 @@ async function act(path, id, on) {
   busy.delete(id)
   if (problem) {
     refused[id] = problem
-    say(here === taskAt(id) ? '' : problem)  // else nothing here says it
+    say(here === taskAt(id) || unfoldedHere(id) ? '' : problem)  // else nothing here says it
   } else if (path !== '/open') {
     say(path === '/pause' ? DONE[path](on) : path === '/run' ? `It ${alongside(id) ? 'runs' : 'is running'} now${alongside(id)}.` : path === '/take-back' && (queue.sent?.[id] || queue.needs.find(n => n.task === id))?.sent?.conflict ? 'Taken back.' : DONE[path])
     const gone = path === '/remove' || path === '/ungroup', read = changed(gone ? id : null)
@@ -95,10 +96,10 @@ const editLink = (t, label, className) => queue.edit[t.id] ? link(`edit-${t.id}`
 const goesOn = t => t.by_owner ? 'When you press \u201cRun now\u201d' : program?.auto ? running().length > 1 ? 'After the tasks that run now' : running().length || program.kind === 'running' ? 'After the task that runs now' : (!countdown() ? upper(program.text) : upNext()?.id === t.id ? upper(countdown()) : t.waits ? null : `After \u201c${upNext()?.name}\u201d`)
   : program?.on ? 'When you press \u201cRun now\u201d, or switch autopilot on' : 'When you press \u201cRun now\u201d'
 
-const tools = t => el('div', {className: 'row'},
+const tools = (t, ...links) => el('div', {className: 'row'},
   t.able || starting.has(t.id) ? runButton(t) : null, editLink(t, 'Edit', 'key'),
   t.ready && queue.tonight.findIndex(x => x.id === t.id) > sentFirst() ? button('top', t, 'Move to the top', () => move(t.id, 0)) : null,
-  t.group ? breakUp(t) : button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), refusal(t.id))
+  t.group ? breakUp(t) : button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), links, refusal(t.id))
 // What runs now, next to which this one can.
 export const beside = (t, can = 'You can run this one') => {
   const list = running(), many = list.length > 1
@@ -127,31 +128,55 @@ const said = t => t.task ? el('p', {className: 'text', dir: 'auto'}, t.task) : n
 const runs = id => (nights || []).flatMap(n => n.tasks).filter(t => t.task === id || t.tasks_of?.includes(id)).sort((a, b) => b.from - a.from)
 function ran(id) {
   const all = runs(id)
-  return all.map(t => all.length > 1 ? details({...t, id: t.from}, `Run of ${date(t.from)}, ${clock(t.from)}`, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed]) : details(t))
+  return details(all.length > 1 ? all.map(t => fold({...t, id: t.from}, 'clock', `Run of ${date(t.from)}, ${clock(t.from)}`, spent(t), [runFacts(t, ['Ended', t.status === 'Running' ? '' : t.status], ['Changes', t.changed])])) : all.map(t => runFacts(t, ['Changes', t.changed])), all.length)
+}
+
+// What a task needs the owner for, and what can be done about it. `links` go beside its buttons.
+const needed = (n, ...links) => [n.ask ? [el('p', {className: 'label amber'}, 'It asks'), el('p', {className: 'mid', dir: 'auto'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
+  n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, failed(n) ? el('div', {className: 'row'}, el('p', {className: 'small red'}, failed(n)), n.sent.conflict ? sentButtons.back(n) : null) : null,
+  n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
+  n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key'), mockupButton(n), links) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), mockupButton(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id)), n.group ? breakUp(n) : null] : null, links, refusal(n.id)),
+  n.kind === 'Review' && n.pr ? null : typeLines(n), note(n.hint)]
+// Changes to it were sent: what becomes of them.
+const sentOn = (t, pausing, ...links) => {  // `pausing` is whether its Pause is beside it already
+  const s = sentParts(t)
+  return [el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, pausing ? null : s.tools, prLink(t, 'key'), mockupButton(t), links), note(s.foot)]
+}
+const gone = t => note(`It can\u2019t be changed while it is paused. ${t.group ? 'Breaking it up' : 'Removing it'} gives up the session, and leaves its branch.`)
+
+// What an unfolded row shows: what its task's screen shows first, with the main buttons and the way to the rest.
+const words = t => [t.task ? el('p', {className: 'text clamp', dir: 'auto'}, t.task) : t.sources?.length ? el('p', {className: 'mono soft'}, t.sources.join(', ')) : null,
+  t.group ? note(`In this order: ${t.group.map(m => m.name).join(', ')}.`) : null, t.warnings?.map(w => el('p', {className: 'small amber'}, w))]
+const FRONTS = {
+  needs: needed,
+  running: (t, open) => [words(t), el('div', {className: 'row'}, open)],  // its Pause is beside the row
+  paused: (t, open) => [words(t), tools(t, open), note(beside(t)), gone(t)],
+  next: (t, open) => [words(t), tools(t, open), note(beside(t))],
+  waiting: (t, open) => [words(t), tools(t, open), note(t.able ? beside(t) : '')],
+  done: (t, open) => [t.built ? el('p', {}, t.built) : null, el('div', {className: 'row'}, prLink(t, 'key'), mockupButton(t), open), mergedNote(t.id)]}
+export function front(kind, t) {
+  const open = link(`go-${t.id}`, taskAt(t.id), {className: 'key', ariaLabel: `Open ${t.name}`}, 'Open', icon('go')), sent = t.changes && queue.sent[t.id]
+  return sent ? sentOn(sent, kind === 'running', open) : FRONTS[kind](t, open)
 }
 
 const SCREENS = {
   // Changes to it were sent: it is done, and its report is the one from before.
   sent: t => {
-    const s = sentParts(t)
-    return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key'), mockupButton(t)), note(s.foot)), report(reported(t), ran(t.id))]
+    const {state} = sentParts(t)
+    return [lead(t, state, state === 'Running' ? 'green' : 'soft', sentOn(t, false)), report(t, reported(t), ran(t.id))]
   },
-  needs: n => [lead(n, n.kind), panel('alert body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'mid'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
-    n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, failed(n) ? el('div', {className: 'row'}, el('p', {className: 'small red'}, failed(n)), n.sent.conflict ? sentButtons.back(n) : null) : null,
-    n.recommend ? el('p', {}, el('b', {className: 'amber'}, 'It recommends: '), n.recommend) : null,
-    n.kind === 'Review' && n.pr ? mergeParts(n, prLink(n, 'key'), mockupButton(n)) : el('div', {className: 'row'}, n.kind === 'To read' ? button('passed', n, 'Got it', () => act('/leave', n.id), 'act') : null, prLink(n), mockupButton(n), n.stuck ? [editLink(n, 'Edit the task', 'act'), button('retry', n, 'Try again', () => act('/retry', n.id)), button('open', n, 'Open its files', () => act('/open', n.id)), n.group ? breakUp(n) : null] : null, refusal(n.id)),
-    n.kind === 'Review' && n.pr ? null : typeLines(n), note(n.hint)), report(reported(n), ran(n.id))],
+  needs: n => [lead(n, n.kind), panel('alert body stack', needed(n)), report(n, reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.' + goOn(t))),
-  inside(t), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(ran(t.id))],
-  paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(beside(t)), note(`It can\u2019t be changed while it is paused. ${t.group ? 'Breaking it up' : 'Removing it'} gives up the session, and leaves its branch.`)), inside(t), about(t, t.note, goesOn(t)), report(ran(t.id))],
+  inside(t), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
+  paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(beside(t)), gone(t)), inside(t), about(t, t.note, goesOn(t)), report(t, ran(t.id))],
   next: t => {
     const n = queue.tonight.findIndex(x => x.id === t.id) + 1
-    return [lead(t, starting.has(t.id) ? 'Starting' : `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(beside(t))), inside(t), about(t, starting.has(t.id) ? 'Starting' : `Number ${n} in line`), report(ran(t.id))]
+    return [lead(t, starting.has(t.id) ? 'Starting' : `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(beside(t))), inside(t), about(t, starting.has(t.id) ? 'Starting' : `Number ${n} in line`), report(t, ran(t.id))]
   },
-  waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t), note(t.able ? beside(t) : '')), inside(t), about(t, t.note), report(ran(t.id))],
+  waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t), note(t.able ? beside(t) : '')), inside(t), about(t, t.note), report(t, ran(t.id))],
   done: t => [lead(t, upper(t.how), t.how === 'closed without a merge' ? 'soft' : 'green', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t), mockupButton(t)) : null, mergedNote(t.id)),
-    panel('body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(reported(t), ran(t.id))]}
+    panel('body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(t, reported(t), ran(t.id))]}
 
 export function taskScreen(id) {
   // A task that is in a group, or was done in one, is on its group's screen.

@@ -59,13 +59,22 @@ async function readUsage() {
   } catch { usage ??= {limits: []} }
   draw()
 }
+let settles = 0  // how often a setting was saved
 async function readSettings() {
+  const before = settles
   try {
-    const r = await read('/settings')
-    settings = r.ok ? await r.json() : null
-    unread = r.ok ? '' : await r.text()
+    const r = await read('/settings'), said = r.ok ? await r.json() : await r.text()
+    if (before !== settles) return  // it may be from before the last change, which is followed by a reading of its own
+    settings = r.ok ? said : null
+    unread = r.ok ? '' : said
   } catch { [settings, unread] = [null, STOPPED] }
   draw()
+}
+
+// Shows what was just saved at once.
+export function settled(saved) {
+  settles++
+  settings = settings?.map(s => s.key in saved ? {...s, value: saved[s.key]} : s) || null
 }
 
 export async function readMarks(session) {  // of all, or only of this one
