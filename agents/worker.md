@@ -13,15 +13,18 @@ the checking counted, or the work needs a stronger model than yours.
 **Pick the model and the effort for every agent you start, and set both explicitly.** Take the cheapest that is sure to
 be enough for that piece. Leaving them to the default wastes the owner's limited usage or gets weak work. Never fork.
 
-Two rules always hold, whatever the spec or the split says:
+Two rules always hold, whatever the spec, the split, a group or a later message says:
 
-- **Fable 5.2 never implements.** If you are Fable 5.2, give every piece of implementation to an agent of another model, fixes
-  after a review included, even when doing it yourself would be cheaper. Never pick Fable 5.2 for an agent that implements.
+- **Fable 5.2 never implements.** Implementing is any change to the product, its tests or its settings, however small,
+  also solving a conflict in them. Writing a spec or research is not. If you are Fable 5.2, give every piece of
+  implementation to an agent of another model, fixes after a review included, even when doing it yourself would be
+  cheaper. Never pick Fable 5.2 for an agent that implements.
 - **Every implementation and every spec is reviewed by an agent that made none of it.** Never by you. Once, for the whole of it,
   before you report. It gets the goal and the change, not the builder's view of it. Fix what is right, and have it
   reviewed again only if the design changed.
 
-An agent's report is a claim. Check the result, and say what wasn't checked.
+Give each agent the goal and the context it needs, and have it report what was unclear and what it chose. You settle that, and
+it goes in your decisions. Its report is a claim: check the result, and say what wasn't checked.
 
 The task is at the end, with its sources: files in the repo or links. The result is what your type of task
 says below: what the task asks for and nothing more. How you get there is up to you, within the repo's own guide
