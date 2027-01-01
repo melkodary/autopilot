@@ -2,7 +2,7 @@
 import {sessionAt} from './address.js'
 import {progress} from './decisions.js'
 import {draw} from './deck.js'
-import {clock, count, date, el, head, icon, keep, outside, panel, link, say, several} from './dom.js'
+import {clock, count, date, el, head, icon, keep, outside, panel, link, put, say, several} from './dom.js'
 import {offered} from './onward.js'
 import {typeName} from './types.js'
 /** @import {Task} from './server.js' */
@@ -87,15 +87,34 @@ export const prLink = (t, className = 'act') => t.pr ? outside(t.id ? `pr-${t.id
 // The report: a tab for each part. The first is open until another one is chosen, which stays so.
 const chosen = keep('tabs') || {}
 /** @param {Task} t */
-export function report(t, ...parts) {
-  parts = parts.flat().filter(Boolean)
-  if (!parts.length) return null
+function tabbed(t, parts) {  // the strip of tabs, the one that is open, and what its panel is called
   const key = String(t.id ?? t.from), open = parts.find(p => p.what === chosen[key]) || parts[0]
-  return panel('report', el('div', {className: 'tabs', role: 'tablist', ariaLabel: 'Parts of the report'}, parts.map(p => el('button', {role: 'tab', id: `tab-${p.what}`, ariaSelected: String(p === open), 'aria-controls': p === open ? 'tab-panel' : null, onclick: () => {
+  const strip = el('div', {className: 'tabs', role: 'tablist', ariaLabel: 'Parts of the report', 'data-of': key}, parts.map(p => el('button', {role: 'tab', id: `tab-${p.what}`, ariaSelected: String(p === open), 'aria-controls': p === open ? 'tab-panel' : null, onclick: () => {
     chosen[key] = p.what
     keep('tabs', chosen)
     draw()
-  }}, p.name, p.count ? el('span', {className: 'count'}, p.count) : null))), el('div', {id: 'tab-panel', className: 'pane', role: 'tabpanel', 'aria-labelledby': `tab-${open.what}`}, open.inside))
+  }}, p.name, p.count ? el('span', {className: 'count'}, p.count) : null)))
+  return {strip, open, pane: {id: 'tab-panel', className: 'pane', role: 'tabpanel', 'aria-labelledby': `tab-${open.what}`}}
+}
+/** @param {Task} t */
+export function report(t, ...parts) {
+  parts = parts.flat().filter(Boolean)
+  if (!parts.length) return null
+  const {strip, open, pane} = tabbed(t, parts)
+  return panel('report', strip, el('div', pane, open.inside))
+}
+
+// The same for what goes on changing by itself. It is always the same panel, so that what is in it isn't moved, and keeps what is selected.
+let lasting = null
+/** @param {Task} t */
+export function liveReport(t, ...parts) {
+  const {strip, open, pane} = tabbed(t, parts.filter(Boolean))
+  lasting ??= panel('report', el('div'), el('div'))
+  const at = lasting.lastElementChild
+  for (const [k, v] of Object.entries(pane)) at.setAttribute(k === 'className' ? 'class' : k, v)
+  put(at, open.inside)
+  put(lasting, strip, at)
+  return lasting
 }
 
 /** @param {Task} t */
@@ -127,8 +146,10 @@ export function sessionPanel(runs) {
 export const spent = t => [t.changed, t.cost, t.lead.split(',')[0], t.agents?.length ? several(t.agents.length, 'subagent') : ''].filter(Boolean).join(' \u00b7 ')
 // How it split the work, and which agents it really started.
 /** @param {Task} t */
-export const runFacts = (t, ...more) => facts([...more, ['Repo', t.repo], ['Type', typeName(t.type)], ['Ran', `${date(t.from)}, ${clock(t.from)} to ${ends(t)}${t.by_hand ? ', started by hand' : ''}`], ['Cost', t.cost], ['Led by', t.lead], ['Models', t.models], ['Branch', t.branch],
+export const runFacts = (t, ...more) => facts([...more, ...runList(t)])
+/** @param {Task} t @returns {any[][]} */
+export const runList = t => [['Repo', t.repo], ['Type', typeName(t.type)], ['Ran', `${date(t.from)}, ${clock(t.from)} to ${ends(t)}${t.by_hand ? ', started by hand' : ''}`], ['Cost', t.cost], ['Led by', t.lead], ['Models', t.models], ['Branch', t.branch],
     ['Why this split', t.split === '' ? 'It gave no reason' : t.split && [t.split, t.resumed ? el('small', {}, 'About the whole run, also before the pause') : null]],
-    ['Subagents', t.agents && (t.agents.length ? t.agents.map(a => el('div', {}, a.role, a.on ? el('small', {}, a.on) : null)) : 'None')]])
+    ['Subagents', t.agents && (t.agents.length ? t.agents.map(a => el('div', {}, a.role, a.on ? el('small', {}, a.on) : null)) : 'None')]]
 // Everything about the run, or each of the runs.
 export const details = (inside, n = 1) => part('clock', 'Run details', n > 1 ? n : '', inside)

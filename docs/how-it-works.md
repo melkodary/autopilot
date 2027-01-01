@@ -294,7 +294,9 @@ what each does now, and "Autopilot task" leads to the task of one that autopilot
 Every task that ran has a "Session" panel with the session's ID, the way to everything it wrote and ran, and a command that opens a copy of it in Claude Code. The copy
 starts in plan mode. Don't open the session of a paused task itself: autopilot couldn't go on with it.
 
-"Now", on a running task, lags a few seconds behind. It can't tell thinking from writing, or how far a command is, and a long
+A running task has two tabs. "Details" has everything about it in one list, with its earlier runs folded under it.
+
+"Now", the other one, lags a few seconds behind. It can't tell thinking from writing, or how far a command is, and a long
 command is quiet. So it says how long nothing new has come, and leaves it to you what that means.
 
 "Everything it wrote and ran" has each text in full and a line for each step, which unfolds to what was asked and what came back: the
