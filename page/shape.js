@@ -5,10 +5,13 @@ import {$, TONE, clock, el, length} from './dom.js'
 
 const MINUTE = 6e4, STEPS = [15, 30, 60, 120, 180, 360, 720].map(m => m * MINUTE)
 const narrow = matchMedia('(width < 700px)')
-let shown = null, pointed = null  // the night on the screen, and the address of the row or bar under the mouse
+let shown = null, pointed = null, keys = false  // the night on the screen, the address of the row or bar under the mouse, and whether the keyboard was used last
 
-// The address of the row that is highlighted: the one under the mouse, or else the one the keyboard is on.
-const lit = () => pointed ?? document.activeElement?.closest('.ran:focus-visible')?.getAttribute('href')
+// The address of the row that is highlighted: the one under the mouse or the one the keyboard is on, whichever was used last.
+function lit() {
+  const focused = document.activeElement?.closest('.ran:focus-visible')?.getAttribute('href')
+  return keys ? focused ?? pointed : pointed ?? focused
+}
 export const isLit = (night, i) => nightAt(night, i + 1) === lit()
 
 // The line above the strip. What it says of a task lies over the summary, which keeps its room, so nothing moves.
@@ -24,7 +27,8 @@ export function summary(night, text) {
 
 function light() {
   if (!shown || !$('about')) return
-  $('about').replaceWith(line())
+  const now = line()
+  if (!$('about').isEqualNode(now)) $('about').replaceWith(now)
   for (const e of document.querySelectorAll('[data-ran]')) e.classList.toggle('on', e.dataset.ran === lit())
 }
 
@@ -52,9 +56,10 @@ export function shape(night) {
   }
   return el('div', {className: 'wide shape', ariaHidden: 'true'}, el('div', {className: 'bars'}, gaps, tasks.map((t, i) => {
     const above = tasks.filter(o => o.to - o.from > t.to - t.from).length + 1  // the shorter one is on top
+    const covered = tasks.some((o, j) => o.from < t.to && o.to > t.from && (o.to - o.from < t.to - t.from || o.to - o.from === t.to - t.from && j > i))
     const at = place(t.from, t.to)
     return [el('span', {className: `bar${isLit(night, i) ? ' on' : ''}`, 'data-ran': nightAt(night, i + 1), style: `${at};z-index:${above};background:var(--${TONE[t.status]})`,
-      onclick: e => $(`ran-${i + 1}`).dispatchEvent(new MouseEvent('click', e))}, el('span', {}, t.name)), el('span', {className: 'ring', style: at})]
+      onclick: e => $(`ran-${i + 1}`).dispatchEvent(new MouseEvent('click', e))}, covered ? null : el('span', {}, t.name)), el('span', {className: 'ring', style: at})]
   })), el('div', {className: 'axis mono soft'}, Array.from({length: steps}, (_, i) => el('span', {style: `left:${i / steps * 100}%`}, clock(start + i * step)))))
 }
 
@@ -63,5 +68,8 @@ narrow.onchange = draw
 const point = at => { if (at !== pointed) { pointed = at; light() } }
 addEventListener('pointerover', e => point(e.pointerType === 'touch' ? null : e.target.closest?.('[data-ran]')?.dataset.ran ?? null))
 document.documentElement.addEventListener('pointerleave', () => point(null))
+// Only a real move takes over from the keyboard: a page that scrolls or is drawn again under a still mouse doesn't.
+addEventListener('pointermove', e => { if (keys && (e.movementX || e.movementY)) { keys = false; light() } })
+addEventListener('keydown', e => { if (['Tab', 'Escape'].includes(e.key)) keys = true }, true)
 addEventListener('focusin', light)
 addEventListener('focusout', light)
