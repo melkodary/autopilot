@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The brake: mockups for the page</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* The page's own style, as it is in page/page.css. */
+/* The console's colours, by night and by day. Green is the one accent. The last three are a task's type, and never a state. */
+:root{color-scheme:light dark;--ground:light-dark(#f1f3f6,#0b0d10);--panel:light-dark(#fff,#12151a);--raised:light-dark(#eef0f4,#1a1f27);
+  --line:light-dark(#d5dae2,#272e39);--edge:light-dark(#8791a0,#4d5866);--text:light-dark(#14181f,#e8eaed);--soft:light-dark(#525d6b,#9ba4b1);
+  --green:light-dark(#0a7350,#4fd1a1);--amber:light-dark(#855600,#f0b44c);--blue:light-dark(#1d5fbf,#7ab8ff);--red:light-dark(#b3341f,#ff8d7a);
+  --build:light-dark(#5b3fc4,#b79cff);--spec:light-dark(#0b6f87,#5cc8e0);--review:light-dark(#a8326d,#f29ac2);
+  --shadow:light-dark(rgb(20 24 31 / .18),rgb(0 0 0 / .55));--mono:'JetBrains Mono',ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,p,ul,ol,dl,dd{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+h1:focus,h2:focus{outline:0}
+svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:26px;font-weight:600;line-height:1.2;text-wrap:balance}
+h2{font-size:15px;font-weight:600}
+b{font-weight:500}
+.big{font-size:22px;font-weight:600;line-height:1.25}
+.mid{font-size:16px;font-weight:500;line-height:1.3;text-wrap:pretty}
+.mono{font-family:var(--mono);font-size:12px}.small{font-size:13px}
+.soft{color:var(--soft)}.amber{color:var(--amber)}.green{color:var(--green)}.blue{color:var(--blue)}.red{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.grow{flex:1 1 0;min-width:0}
+.push{margin-left:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.text{white-space:pre-line;max-width:74ch}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+
+/* The top. */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:40px;font-size:15px;font-weight:700}
+.brand img{border-radius:8px}
+.now{flex:1 1 260px;min-width:0;color:var(--soft)}
+.now a{color:var(--text);font-weight:500}.now a:hover{text-decoration:underline;text-underline-offset:3px}
+.switch{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--raised);font-weight:500}
+.switch::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green)}
+.switch:hover{border-color:var(--soft)}
+.switch[aria-checked=false]{color:var(--soft)}.switch[aria-checked=false]::before{background:var(--edge)}
+.switch:disabled{border-style:dashed;cursor:default}
+.act,.key{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--raised);font-weight:500}
+.key:hover{border-color:var(--soft)}
+.act{border-color:var(--green);background:var(--green);color:var(--ground);font-weight:600}
+.act:hover{filter:brightness(1.08)}
+.key[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--ground)}
+.key.danger{color:var(--red)}
+.pill{min-height:36px;border-radius:999px}
+[aria-disabled=true]{opacity:.6;cursor:default}
+.act[aria-disabled=true]{opacity:1;border-color:var(--line);background:var(--line);color:var(--soft);filter:none}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{rotate:1turn}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.icon{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--soft)}
+.icon:hover{border-color:var(--line);color:var(--text)}
+.link{padding:0;border:0;background:none;color:var(--blue);text-align:left;text-decoration:underline;text-underline-offset:3px}
+kbd{font:11px var(--mono);padding:1px 6px;border:1px solid var(--line);border-radius:4px;color:var(--soft)}
+#said{position:fixed;z-index:3;left:50%;bottom:20px;translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow)}
+#said:empty{display:none}
+
+/* The three parts under it: the menu, the main part with its trail, and the side. */
+.shell{display:grid;grid-template-columns:200px minmax(0,1fr) clamp(260px,25vw,330px);gap:20px;align-items:start;max-width:1560px;margin:0 auto;padding:20px 20px 48px}
+.center,main,aside{display:flex;flex-direction:column;gap:16px;min-width:0}
+.center>:empty{display:none}
+#menu{display:flex;flex-direction:column;gap:2px;min-width:0}
+.place{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:8px;color:var(--soft);font-weight:500}
+.place:hover,.place[aria-current]{background:var(--raised)}
+.place[aria-current],.place.night{color:var(--text)}
+.place .amber,.place .green{padding:0 6px;border-radius:999px;background:color-mix(in srgb,currentColor 8%,var(--panel))}
+.recent{display:flex;flex-direction:column;gap:2px}
+.recent h2{margin:20px 10px 6px;font-size:12px;color:var(--soft)}
+.night{flex-wrap:wrap;gap:0 10px}.night .under{flex-basis:100%;font-size:12px;font-weight:400}
+.place.night{padding:6px 10px}.line.night{min-height:0;padding:8px 16px}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;font-size:13px;color:var(--soft)}
+.trail a{display:inline-flex;align-items:center;min-height:32px}.trail a:hover{color:var(--text)}
+.trail [aria-current]{color:var(--text);font-weight:500}
+.trail svg{width:14px;height:14px}
+.trail .close{margin-left:auto;gap:8px}
+#notices{display:flex;flex-direction:column;gap:8px}#notices:empty{display:none}
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.notice::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--amber)}
+.notice.bad::before{background:var(--red)}
+.notice .grow{flex-basis:220px}
+
+/* A panel, its head and its rows. */
+.panel{min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:44px;padding:8px 16px;font-size:13px}
+.head h2{font-size:13px;scroll-margin-top:20px}
+.alert .head h2{color:var(--amber)}
+.head a{color:var(--soft);font-weight:500}.head a:hover{color:var(--text)}
+.head .push{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}
+.head a+a::before{content:"\b7";margin-right:10px;color:var(--soft)}
+.count{font:12px var(--mono);color:var(--soft)}
+.label{display:block;font-size:12px;font-weight:600;color:var(--soft)}
+.label.amber{color:var(--amber)}.label.blue{color:var(--blue)}
+.body{padding:14px 16px 16px}
+.head+.body{padding-top:2px}
+.lead,.running{padding:18px 20px}
+.running{display:flex;flex-direction:column;gap:14px}
+.running .named{flex:1 1 200px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
+.lines>.running{padding:14px 16px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:12px;padding-top:14px;border-top:1px solid var(--line)}
+.facts span{display:block}.facts .mono{font-size:13px}
+.lines>li{border-top:1px solid var(--line)}
+.lines:first-child>li:first-child{border-top:0}
+.line{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px}
+a.line:hover,.place:focus-visible{background:var(--raised)}
+.line:focus-visible,.fold:focus-visible{outline-offset:-2px}
+.line>svg{color:var(--soft)}
+.line[aria-current]{background:var(--raised);box-shadow:inset 2px 0 var(--green)}
+.line[aria-current] .grow{font-weight:600}
+.panel>.lines:last-child>li:last-child,.panel>.lines:last-child>li:last-child>.line{border-radius:0 0 9px 9px}
+aside .line{min-height:40px;gap:10px}
+.under{display:block}
+.one-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.name{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.n{flex:none;min-width:18px;font:12px var(--mono);color:var(--soft)}
+.meta{flex:none;display:flex;align-items:center;gap:12px;color:var(--soft)}
+.meta .last{width:140px;text-align:right}.meta .last:empty{display:none}
+.short .last{width:84px}
+.movable{display:flex;align-items:stretch;background:var(--panel)}
+.movable .line{flex:1;min-width:0;padding-left:4px}
+.mini{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;max-width:50%}.mini i{width:12px;height:6px;border-radius:2px;background:var(--line)}
+.blank i{height:12px;border-radius:3px;background:var(--line)}
+.refusal{flex-basis:100%}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px}
+dt{color:var(--soft)}dd small,li small{display:block;font-size:12px;color:var(--soft)}
+
+/* How a task is: a word in the state's colour. And what type it is, in the type's own colour. */
+.chip,.kind,.tag{flex:none;display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:var(--raised);font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;overflow-wrap:normal}
+.live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.kind{width:92px}
+aside .kind{width:82px}
+.ran .kind{width:auto;min-width:92px;justify-content:center}
+/* The tint is mixed with the panel, so that it is the same on a row that is hovered. */
+.tag{color:var(--soft);background:color-mix(in srgb,currentColor 8%,var(--panel))}
+.tag svg{width:13px;height:13px}
+.build{color:var(--build)}.spec{color:var(--spec)}.review{color:var(--review)}
+.type-mark{flex:none;display:inline-flex;color:var(--soft)}
+.type-mark.build{color:var(--build)}.type-mark.spec{color:var(--spec)}.type-mark.review{color:var(--review)}
+
+/* How much of a limit is used, with the marks where tasks stop starting and pause. */
+.meter{position:relative;height:6px;border-radius:3px;background:var(--line)}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--blue)}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--amber)}.meter .pause{background:var(--red)}
+.meter.thick{height:10px;border-radius:5px}.meter.thick i{border-radius:5px}
+.pair{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
+.percent{font:500 30px/1 var(--mono)}
+.dot{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor}
+.mark-of{display:inline-block;width:2px;height:14px;margin-right:8px;vertical-align:-2px;background:var(--amber)}.mark-of.pause{background:var(--red)}
+
+/* The shape of a night. A text that doesn't fit whole wraps to a second line, which is out of sight. */
+.about{display:grid}.about>*{grid-area:1/1;min-width:0}.about.on>:first-child{visibility:hidden}
+.about .one{display:flex}.about .one>:last-child{flex:none;white-space:pre}
+.bars{position:relative;isolation:isolate;height:34px;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+.bar,.gap{position:absolute;top:0;bottom:0;display:flex;flex-wrap:wrap;justify-content:center;overflow:hidden;font-size:13px;line-height:32px;white-space:nowrap}
+.bar::before,.gap::before{content:"";height:100%}
+.bar>*,.gap>*{flex:none;padding:0 6px}
+.bar{min-width:4px;border-right:1px solid var(--ground);color:light-dark(#fff,#070b16);font-weight:700;cursor:pointer}
+.ring{display:none;position:absolute;z-index:1000;top:0;bottom:0;min-width:4px;outline:2px solid var(--text);outline-offset:1px;pointer-events:none}.bar.on+.ring{display:block}
+.gap{color:var(--soft)}
+.axis{position:relative;height:20px;margin:5px 1px 0;font-size:12px}
+.axis span{position:absolute;padding-left:5px;border-left:1px solid var(--edge);line-height:16px}
+.ran.on{background:var(--raised)}
+
+/* A worker's report: lines that unfold. */
+.part+.part{border-top:1px solid var(--line)}
+.fold{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px}
+.fold>svg{color:var(--soft)}
+summary.fold{cursor:pointer;list-style:none}summary.fold:hover{background:var(--raised)}
+summary::-webkit-details-marker{display:none}
+.fold h2{flex:1 1 auto;font-size:14px;font-weight:500}
+.fold small{font:12px var(--mono);color:var(--soft);text-align:right}
+div.fold{padding-left:44px}
+[open]>.fold .turn{rotate:90deg}
+.part ul,.part dl{max-width:82ch;padding:0 16px 16px 44px}
+.part>p{max-width:82ch;margin:0;padding:0 16px 12px 44px}
+.report li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:10px;padding:4px 0}
+.report li>svg{margin-top:2px}
+.report em{font-style:normal;font-weight:600}
+.report>:first-child,.report>:first-child>.fold{border-radius:9px 9px 0 0}
+.report>:last-child:not([open]),.report>:last-child:not([open])>.fold{border-radius:0 0 9px 9px}
+
+/* The decisions of a finished task: how far you are, a card for each, and what you want changed. */
+.decided>div.fold{padding-left:16px}
+.decided>.row{padding:0 16px 12px 44px}
+.decided summary{width:max-content;margin:0 16px 14px 44px;cursor:pointer}
+.strip{display:flex;gap:4px}
+.strip a{flex:1;padding:19px 0;margin:-10px 0}
+.strip i{display:block;height:4px;border-radius:2px;background:var(--line)}
+.strip [aria-current] i{outline:2px solid var(--text);outline-offset:2px}
+.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .task,.strip .changed{background:var(--blue)}.strip .changed{box-shadow:none}.strip .not{background:var(--red)}
+.card{padding:18px 20px 20px;gap:14px}
+.card h1{font-size:22px;max-width:34ch}
+.card .why{max-width:70ch}
+.way{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised);max-width:74ch}
+.way .label{margin-bottom:4px}
+.way .row,.way .small{margin-top:6px}
+.way .link{min-height:32px}
+.key.on,.key.on.change{background:var(--raised);border-color:var(--green);color:var(--green);font-weight:600}
+.key.on.change{border-color:var(--amber);color:var(--amber)}
+.talk,.ends{border-top:1px solid var(--line)}
+.talk>div:empty{display:none}
+.talk ol{display:flex;flex-direction:column;gap:14px;max-width:74ch}.talk li>b{display:block;font-size:13px;color:var(--soft)}
+.talk>div:empty{display:none}.talk .sug{margin-top:8px}.talk .link{min-height:32px}
+.waits{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.ends{display:flex;justify-content:space-between;gap:12px;padding:10px 16px}
+.send li{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:12px 16px}
+.send li .grow{flex-basis:260px}
+aside .mark{flex:none;width:16px}aside .mark svg{display:block}
+
+/* A mockup, which gets all the room there is. */
+.full{display:flex;flex-direction:column;height:100dvh}
+.full .shell{flex:1;display:flex;align-items:stretch;min-height:0;max-width:none;margin:0;padding:0}
+.full #menu,.full aside{display:none}
+.full .center{flex:1;gap:0}
+.full .trail,.full #notices{padding:4px 20px}
+.full main{flex:1;min-height:0;gap:0}
+/* Its frame takes the keys once it is clicked, so Escape does nothing then. */
+[data-keys=mockup] .full .trail kbd{display:none}
+.shown{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 20px}
+.shown .key{flex:none;margin-bottom:8px}.shown [aria-current]{border-color:var(--green);color:var(--green)}
+iframe{flex:1;display:block;width:100%;min-height:0;border:0;border-top:1px solid var(--line)}
+
+/* Fields, for a task and for the settings. */
+label,legend{font-weight:500}
+input,select,textarea{min-height:40px;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--ground)}
+input::placeholder{color:var(--soft);opacity:1}
+textarea{width:100%;line-height:1.5;resize:vertical}
+textarea.mono{font-size:13px}
+.find input{flex:0 1 240px;min-width:0}
+.fields{gap:18px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}.field input,.field select{width:100%}
+.some{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:16px}
+fieldset{min-width:0;margin:0;padding:0;border:0}legend{padding:0;margin-bottom:8px}
+fieldset p{margin-top:8px}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.type{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-weight:400;cursor:pointer}
+.type:hover{border-color:var(--soft)}
+.type:has(:checked){border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.type:has(:focus-visible){outline:2px solid var(--green);outline-offset:2px}
+.type input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0;padding:0}
+.type b{font-weight:600}
+/* A tick is drawn as a switch. */
+.tick,.field .tick{appearance:none;flex:none;position:relative;width:36px;height:20px;min-height:0;margin:0;padding:0;border:0;border-radius:10px;background:var(--edge);cursor:pointer}
+.tick::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:translate .15s}
+.tick:checked{background:var(--green)}.tick:checked::after{translate:16px}
+@media(prefers-reduced-motion:reduce){.tick::after{transition:none}}
+.choice{display:flex;align-items:flex-start;gap:12px;font-weight:400;cursor:pointer}.choice .small{display:block}.choice>span{font-weight:500}.choice .small{font-weight:400}
+details.when>.fold{font-weight:600}
+details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
+.when .inside{display:flex;flex-direction:column;gap:18px;padding:4px 20px 20px 44px}
+.setting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:60px;padding:10px 16px;border-top:1px solid var(--line)}
+.setting>div:first-child{flex:1 1 240px;min-width:0}
+.setting .small{font-size:12px}
+.setting .value{display:flex;align-items:center;gap:8px;min-width:170px}
+.setting input[type=number]{width:80px;font:13px var(--mono);text-align:right}
+.setting select{width:150px}
+.setting .link{display:block;min-height:28px}
+.changed{box-shadow:inset 2px 0 var(--amber)}
+.foot{position:sticky;z-index:1;bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow)}
+.foot .grow{flex-basis:180px;font-weight:500}
+
+/* Putting the tasks that are next in another order. */
+.grip{flex:none;width:32px;height:auto;min-height:40px;margin-left:6px;cursor:grab;touch-action:none}
+.dragged{position:relative;z-index:1;box-shadow:0 6px 24px 8px var(--shadow);user-select:none}
+.dragged .grip{cursor:grabbing}
+.drop-before,.drop-after{position:relative}
+.drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:var(--blue)}
+.drop-after::before{top:auto;bottom:-2px}
+
+/* Where the main part is narrow, the repo and the time go under the name. */
+@media(max-width:1100px){
+  main .line{flex-wrap:wrap;row-gap:0}
+  .meta{order:1;flex-basis:100%;flex-wrap:wrap;gap:0 12px;padding-bottom:4px}
+  .meta .last,.short .last{width:auto;text-align:left}
+}
+/* Under about 900 px the menu is a row under the top. Under about 700 px the side goes below the main part. */
+@media(max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr) clamp(230px,32vw,300px);gap:16px}
+  #menu{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:4px}
+  .recent{display:none}
+}
+@media(max-width:700px){
+  .shell{grid-template-columns:minmax(0,1fr);padding:14px 14px 40px}
+  .top{padding:8px 14px;gap:4px 10px}
+  .now{order:1;flex-basis:100%}
+  .top .act{margin-left:auto}
+  .place{padding:0 8px;gap:6px}.place>svg{display:none}
+  .brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .full .top{display:none}.full .trail,.shown{padding-left:14px;padding-right:14px}
+  h1{font-size:22px}
+  .lead,.running{padding:14px}
+  .card{padding:14px 14px 16px}.card h1{font-size:20px}
+  .ran{flex-wrap:wrap}.ran .when{order:1;flex-basis:100%}
+  .setting .value{min-width:0}
+  .when .inside{padding-left:16px}
+}
+/* What the brake adds to it. The end of a brake's bar is where it stops. */
+.brake i{max-width:100%}.brake.near i{background:var(--amber)}.brake.hit i{background:var(--red)}
+.brake b{right:0;background:var(--red)}
+.who{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}
+.who .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brakes li{padding:14px 20px;border-top:1px solid var(--line)}
+.brakes .who{flex-wrap:wrap}.brakes .who .grow{flex-basis:180px}
+.ruled{padding-top:12px;border-top:1px solid var(--line)}
+/* The graph: what each session used in the 10 minutes before each moment. */
+.graph{position:relative;padding:0 20px 8px}
+.graph svg{display:block;width:100%;height:auto;stroke:none;overflow:visible}
+.graph text{font:12px var(--mono);fill:var(--soft)}
+.graph .grid{stroke:var(--line);stroke-width:1}
+.graph .limit{stroke:var(--red);stroke-width:2}.graph .limit-is{fill:var(--text)}
+.graph .run{fill:none;stroke:var(--edge);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.graph .run.on{stroke:var(--blue);stroke-width:2.5}
+.graph .end{fill:var(--edge);stroke:var(--panel);stroke-width:2}.graph .end.on{fill:var(--blue)}
+.graph .cut{stroke:var(--red);stroke-width:2.5;stroke-linecap:round}
+.graph .hair{stroke:var(--soft);stroke-width:1}
+.tip{position:absolute;z-index:1;top:26px;width:190px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--raised);box-shadow:0 6px 20px var(--shadow);font-size:13px;pointer-events:none}
+.tip p{display:flex;justify-content:space-between;gap:10px}.tip .on{font-weight:600}
+.keys{display:flex;flex-wrap:wrap;gap:8px;padding:8px 20px 18px}
+.keys button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:none}
+.keys button:hover{border-color:var(--soft)}.keys [aria-pressed=true]{background:var(--raised);border-color:var(--soft);font-weight:600}
+.keys i{width:16px;height:3px;border-radius:2px;background:var(--edge)}.keys [aria-pressed=true] i{background:var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 16px;border-top:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{font-weight:500;color:var(--soft)}td{font-family:var(--mono);font-size:12px}
+.wide{overflow-x:auto}
+.graph .spot{fill:var(--blue);fill-opacity:.75;stroke:var(--panel);stroke-width:1}.graph .ring{fill:none;stroke:var(--text);stroke-width:2}
+.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:16px}.figures .body{padding-top:14px}
+.panel>.part{border-top:1px solid var(--line)}
+.no-side aside{display:none}.no-side .shell{grid-template-columns:200px minmax(0,1fr)}
+@media(max-width:900px){.no-side .shell{grid-template-columns:minmax(0,1fr)}}
+/* The mockup's own bar, which isn't part of the page. */
+.pick{display:flex;flex-wrap:wrap;gap:6px 20px;padding:8px 14px;background:#ffd23f;color:#14181f;font-size:13px}
+.pick div{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.pick button{min-height:32px;padding:0 10px;border:1px solid #14181f55;border-radius:6px;background:none}
+.pick button[aria-pressed=true]{background:#14181f;color:#ffd23f}
+.pick :focus-visible{outline-color:#14181f}
+.cap{padding:10px 14px;background:#fff3c4;color:#14181f;font-size:13px}
+</style>
+</head>
+<body>
+<nav class="pick" id="pick" aria-label="The mockups"></nav>
+<p class="cap" id="cap" role="status"></p>
+<header class="top"><a class="brand" href="#"><span>Autopilot</span></a><span class="switch" id="switch"></span><p class="now" id="now"></p><a class="act" href="#">Add a task</a></header>
+<div class="shell"><nav id="menu" aria-label="Sections"></nav><div class="center"><div id="notices"></div><main id="main"></main></div><aside id="side" aria-label="What belongs to what is open"></aside></div>
+<script>
+const by = id => document.getElementById(id), LIMIT = 20, NEAR = .6
+const go = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'
+const SCREENS = {overview: 'Overview', room: 'Room to run', brake: 'Brake, live', stats: 'Statistics', task: 'A task'}
+const task = (used, agents) => ({name: 'Search', task: true, used, agents})
+const mine = (name, used, agents) => ({name, used, agents})
+const STATES = {
+  quiet: {name: 'Quiet', about: 'Nothing is over $12, which is 60% of the limit. The side panel is one line, and the task has no meter. “Room to run” still lists every session.',
+    sessions: [task(3.1, 2), mine('Checkout ideas', 1.4, 0)]},
+  close: {name: 'Getting close', about: 'The task used $16 in the last 10 minutes. Its bar is amber on every screen, and the red mark at the end is where it stops.',
+    sessions: [{...task(16.4, 9), helpers: 13, climbs: 1.6, path: [[36, 0], [41, 3], [46, 4.2], [51, 6.5], [56, 12], [60, 16.4]]}, mine('Checkout ideas', 4.2, 0), mine('A session in blog', 1.1, 0), mine('Fix the footer', .6, 0)]},
+  stopped: {name: 'Stopped', about: 'Your own session went over. The notice is the one the page has today. The panel keeps the session until you let it go on.',
+    sessions: [{...mine('Checkout ideas', 21.3, 14), helpers: 19, stopped: true, path: [[0, 2], [14, 3.4], [30, 2.6], [38, 4], [42, 11], [46, 17], [48, 21.3]]}, task(3.1, 2)]},
+  hook: {name: 'Hook off', about: 'Autopilot can only notify you about your own sessions, because its hook isn’t switched on. Tasks are still stopped.', hook: false,
+    sessions: [{...mine('Checkout ideas', 17.2, 11), helpers: 14, path: [[0, 1], [20, 4], [34, 3], [44, 7], [52, 12], [60, 17.2]]}, task(3.1, 2)]},
+  off: {name: 'Autopilot off', about: 'Nobody looks at your own sessions now, so none are listed. A task you started with “Run now” still has its brake.', off: true,
+    sessions: [{...task(14.2, 6), helpers: 9}]}}
+const at = {screen: 'overview', state: 'close', theme: 'dark', of: '0'}
+let later = 0, hover = null, playing = null  // minutes played, the minute that is pointed at, the timer
+
+const near = s => s.used >= LIMIT * NEAR
+const tone = s => s.stopped ? 'hit' : near(s) ? 'near' : ''
+const color = s => s.stopped ? 'red' : near(s) ? 'amber' : 'soft'
+const dollars = s => `$${Math.round(s.used)}`
+const helped = s => s.agents ? `${s.agents} subagent${s.agents === 1 ? '' : 's'}` : ''
+const bar = (s, thick = '') => `<div class="meter brake ${thick} ${tone(s)}" aria-hidden="true"><i style="width:${Math.min(100, s.used / LIMIT * 100)}%"></i><b></b></div>`
+const row = s => `<div><p class="who"><span class="grow">${s.name}</span>${s.task ? '' : '<span class="small soft">yours</span>'}<span class="mono ${color(s)}">${s.stopped ? 'Stopped' : dollars(s)}</span></p>${bar(s)}</div>`
+const own = s => s.off ? 'Your own sessions aren’t watched while autopilot is off.' : s.hook === false ? 'Your own sessions: you’re only notified, because the hook is off.' : ''
+
+// Beside the overview, the queue and the nights.
+function sidePanel(s) {
+  const loud = s.sessions.some(x => near(x) || x.stopped), shown = loud ? s.sessions.slice(0, 2) : [], rest = s.sessions.length - shown.length
+  return `<section class="panel"><div class="head"><h2>Brake</h2><a class="push" href="#" data-screen="brake" aria-label="Open the brake, live">${go}</a></div><div class="body stack">
+    ${loud ? shown.map(row).join('') : `<p><span class="dot green"></span>&ensp;Nothing is close to $${LIMIT} in 10 min</p>`}
+    ${loud ? `<p class="small soft">${rest ? `And ${rest} quieter. ` : ''}Stops a session at $${LIMIT} in 10 min. <a class="link" href="#" data-screen="brake">See the last hour</a></p>` : ''}
+    ${own(s) ? `<p class="small soft">${own(s)}</p>` : ''}</div></section>`
+}
+
+const LIMITS = [['5-hour limit', 24, 70, 85, 'today at 18:10'], ['Weekly limit', 41, 80, 90, 'Mon 4 Jan at 09:00']]
+const meter = ([, used, start, pause], thick = '') => `<div class="meter ${thick}" aria-hidden="true"><i style="width:${used}%"></i><b style="left:${start}%"></b><b class="pause" style="left:${pause}%"></b></div>`
+const roomPanel = () => `<section class="panel"><div class="head"><h2>Room to run</h2><a class="push" href="#" data-screen="room" aria-label="Open room to run">${go}</a></div><div class="body stack">${LIMITS.map(l => `<div><p class="pair"><span>${l[0]}</span><span class="mono">${l[1]}%</span></p>${meter(l)}</div>`).join('')}</div></section>`
+const line = (word, color, name, last) => `<li><a class="line short" href="#" ${name === 'Search' ? 'data-screen="task"' : ''}><span class="kind ${color}">${word}</span><span class="grow"><b>${name}</b></span>${last ? `<span class="meta"><span class="mono last">${last}</span></span>` : ''}${go}</a></li>`
+
+const MAIN = {
+  overview: () => `<section class="panel running"><div class="row"><div class="named"><span class="chip green live">Running</span><h2 class="big">Search</h2></div><a class="key" href="#">Pause</a><a class="key" href="#" data-screen="task">Open</a></div><p class="soft">Search in the titles too.</p>
+      <div class="facts"><p><span class="small soft">Repo</span><span class="mono">shop</span></p><p><span class="small soft">Started</span><span class="mono">05:02 · 24 min</span></p><p><span class="small soft">Led by</span><span class="mono">Opus, high effort</span></p></div></section>
+    <section class="panel alert"><div class="head"><h2>Needs you</h2><span class="count">2</span></div><ul class="lines">${line('Question', 'amber', 'Export', '12 min ago')}${line('Review', 'blue', 'Dark mode', '40 min ago')}</ul></section>`,
+  room: s => `<div class="stack"><h1>Room to run</h1><p class="soft">How much of your Claude plan is used, and how fast each session uses it.</p></div>
+    ${LIMITS.map(l => `<section class="panel lead stack"><div class="row"><h2 class="grow">${l[0]}</h2><span class="chip green">Room for new tasks</span></div><p class="row" style="align-items:baseline"><span class="percent">${l[1]}%</span><span class="soft">used · resets ${l[4]}</span></p>${meter(l, 'thick')}<p class="row soft"><span><i class="mark-of"></i>Starts below ${l[2]}%</span><span><i class="mark-of pause"></i>Pauses at ${l[3]}%</span></p></section>`).join('')}
+    <section class="panel"><div class="lead stack"><div class="row"><h2 class="grow">Brake</h2><span class="chip ${s.sessions.some(x => x.stopped) ? 'red">Stopped a session' : s.sessions.some(near) ? 'amber">One is close' : 'green">Nothing is close'}</span></div>
+      <p class="soft">Stops a session that uses $${LIMIT} of tokens within 10 minutes, at API prices and with its subagents. It is for a runaway, and looks at each session alone.</p>
+      <div><a class="key" href="#" data-screen="brake">See the last hour</a></div></div>
+      <ul class="brakes">${s.sessions.map(x => `<li><p class="who"><b class="grow">${x.name}</b><span class="small soft">${[x.task ? 'Task' : 'Your session', helped(x)].filter(Boolean).join(' · ')}</span><span class="mono ${color(x)}">${x.stopped ? `Stopped at ${dollars(x)}` : `${dollars(x)} of $${LIMIT}`}</span></p>${bar(x, 'thick')}</li>`).join('')}</ul></section>`,
+  task: s => {
+    const t = s.sessions.find(x => x.task)
+    return `<section class="panel lead stack"><div class="row"><span class="chip green">Running</span><span class="mono soft">shop · Opus, high effort</span></div><h1>Search</h1><p>Search in the titles too.</p><div class="row"><a class="key" href="#">Pause</a></div>
+      ${near(t) ? `<div class="ruled"><p class="who"><b class="grow">Close to the brake</b><span class="mono amber">${dollars(t)} of $${LIMIT}</span></p>${bar(t)}<p class="small soft" style="margin-top:8px">Used in the last 10 minutes, with ${helped(t)}. At $${LIMIT} it is stopped and waits for you. Its commits stay. <a class="link" href="#" data-screen="brake">See the last hour</a></p></div>` : ''}
+      <p class="small soft">It can’t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.</p></section>
+      <section class="panel body"><dl><dt>State</dt><dd>Started at 05:02, 24 min ago</dd><dt>Repo</dt><dd>shop</dd><dt>Led by</dt><dd>Opus, high effort</dd></dl></section>`
+  }}
+// The graph. What a line shows is what the brake looks at: the 10 minutes before each moment, added up.
+const STEP = .25, NOW = 5 * 60 + 26, TOP = 24
+const clock = m => { const all = Math.floor(NOW - 60 + m); return `${String(Math.floor(all / 60)).padStart(2, '0')}:${String(all % 60).padStart(2, '0')}` }
+const pathOf = s => s.path || (s.task ? [[36, 0], [43, .5], [50, .8], [55, .6], [60, 1]] : [[0, .3], [13, 1.2], [27, .5], [44, .9], [60, 1]]).map(([m, v]) => [m, v * s.used])
+function value(s, m) {  // dollars at this minute, or null when it wasn't there
+  const path = pathOf(s), last = path.at(-1)
+  if (m < path[0][0] || s.stopped && m > last[0]) return null
+  if (m === last[0]) return last[1]
+  if (m > last[0]) return s.climbs ? Math.min(last[1] + (m - 60) * s.climbs, LIMIT) : Math.max(.2, last[1] - (m - 60) * .3)
+  const i = path.findIndex(x => x[0] > m), [a, b] = [path[i - 1], path[i]]
+  return Math.max(0, a[1] + (b[1] - a[1]) * (m - a[0]) / (b[0] - a[0]) + Math.sin(m * 2.1) * .12)
+}
+const stopsAt = s => s.stopped ? pathOf(s).at(-1)[0] : s.climbs && value(s, 60 + later) >= LIMIT ? 60 + Math.ceil((LIMIT - s.used) / s.climbs / STEP) * STEP : null
+const ended = () => STATES[at.state].sessions.some(s => s.climbs && stopsAt(s))
+const nowOf = s => ({...s, stopped: !!stopsAt(s), used: stopsAt(s) ? Math.max(LIMIT, s.used) : value(s, 60 + later)})
+
+function plot(s, wide) {
+  const high = wide < 500 ? 240 : 300, left = 34, right = 10, top = 22, low = high - 26, from = later, to = 60 + later
+  const x = m => left + (m - from) / 60 * (wide - left - right), y = v => low - v / TOP * (low - top), on = +at.of, mine = s.sessions[on]
+  const line = (q, i) => {
+    const end = stopsAt(q) ?? to, points = []
+    for (let m = from; m <= end; m += STEP) { const v = value(q, m); if (v !== null) points.push([x(m), y(v)]) }
+    if (!points.length) return ''
+    const [ex, ey] = points.at(-1), cls = i === on ? ' on' : ''
+    return `<path class="run${cls}" d="M${points.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}"/>` + (stopsAt(q) ? `<path class="cut" d="M${ex - 5} ${ey - 5}l10 10M${ex + 5} ${ey - 5}l-10 10"/>` : `<circle class="end${cls}" cx="${ex}" cy="${ey}" r="5"/>`)
+  }
+  const ticks = []
+  for (let m = Math.ceil((from + 4) / 15) * 15 + 4; m < to - 6; m += 15) ticks.push(m)
+  const says = s.hook === false && !mine.task ? 'you’re notified' : 'it’s stopped'
+  return `<svg viewBox="0 0 ${wide} ${high}" id="plot" tabindex="0" role="img" aria-label="What each session used in the 10 minutes before each moment of the last hour. ${mine.name} is at ${dollars(nowOf(mine))} of $${LIMIT}. The arrow keys move through it.">
+    ${[0, 5, 10, 15].map(v => `<path class="grid" d="M${left} ${y(v)}H${wide - right}"/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">$${v}</text>`).join('')}
+    <path class="limit" d="M${left} ${y(LIMIT)}H${wide - right}"/><text x="${left - 8}" y="${y(LIMIT) + 4}" text-anchor="end">$${LIMIT}</text><text class="limit-is" x="${left + 4}" y="${y(LIMIT) - 8}">Here ${says}</text>
+    ${ticks.map(m => `<text x="${x(m)}" y="${high - 6}" text-anchor="middle">${clock(m)}</text>`).join('')}<text x="${wide - right}" y="${high - 6}" text-anchor="end">now</text>
+    ${s.sessions.map((q, i) => i === on ? '' : line(q, i)).join('')}${line(mine, on)}
+    ${hover === null ? '' : `<path class="hair" d="M${x(hover)} ${top}V${low}"/>`}</svg>
+    ${hover === null ? '' : `<div class="tip" style="left:${Math.max(4, Math.min(x(hover) + (x(hover) > wide / 2 ? -182 : 32), wide - 160))}px"><p class="soft">${clock(hover)}</p>${s.sessions.map((q, i) => { const v = stopsAt(q) && hover > stopsAt(q) ? null : value(q, hover); return `<p class="${i === on ? 'on' : ''}"><span class="one-line">${q.name}</span><span class="mono">${v === null ? '–' : `$${v.toFixed(1)}`}</span></p>` }).join('')}</div>`}`
+}
+function graph(s) {
+  at.of = s.sessions[+at.of] ? at.of : '0'
+  const t = nowOf(s.sessions[+at.of]), when = stopsAt(s.sessions[+at.of]), few = [0, 10, 20, 30, 40, 50, 60].map(m => m + later)
+  const from = t.agents && t.helpers ? ` Most of it came from its ${helped(t)}: $${Math.round(t.helpers * t.used / s.sessions[+at.of].used)} of the ${dollars(t)}.` : ''
+  return `<nav class="trail" aria-label="Where you are"><a href="#" data-screen="room">Room to run</a>${go}<span aria-current="page">Brake</span></nav><h1>Brake</h1>
+    <section class="panel"><div class="head"><h2>The last hour</h2><span class="push soft">Live</span></div><div class="body stack"><div class="row"><h2 class="grow">${t.name}</h2><span class="chip ${when ? 'red">Stopped' : near(t) ? 'amber">Close' : 'green">Not close'}</span></div>
+      <p class="row" style="align-items:baseline"><span class="percent">${dollars(t)}</span><span class="soft">${when ? `in 10 minutes, when it was stopped at ${clock(when)}` : `of $${LIMIT} in the last 10 minutes`}</span></p>${from ? `<p>${from.trim()}</p>` : ''}
+      <p class="small soft">A line shows what a session used in the 10 minutes before each moment, at API prices. It falls again once that is more than 10 minutes ago.</p></div>
+      <div class="graph" id="graph"></div>
+      <div class="keys" role="group" aria-label="Which session is in colour">${s.sessions.map((q, i) => { const n = nowOf(q); return `<button type="button" data-of="${i}" aria-pressed="${i === +at.of}"><i></i>${q.name}<span class="mono ${color(n)}">${n.stopped ? 'Stopped' : dollars(n)}</span></button>` }).join('')}</div>
+    <details class="part" id="table"><summary class="fold"><h2>The last hour as a table</h2></summary><div class="wide"><table><thead><tr><th>Time</th>${s.sessions.map(q => `<th>${q.name}</th>`).join('')}</tr></thead><tbody>${few.map(m => `<tr><td>${clock(m)}</td>${s.sessions.map(q => { const v = stopsAt(q) && m > stopsAt(q) ? null : value(q, m); return `<td>${v === null ? '–' : `$${v.toFixed(1)}`}</td>` }).join('')}</tr>`).join('')}</tbody></table></div></details></section>`
+}
+MAIN.brake = graph
+MAIN.stats = s => `<h1>Statistics</h1>${history(s)}${workers()}`
+
+// The last 30 days: the most that each session used in any 10 minutes. Invented, and the same each time.
+let seed = 7
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647
+const DAYS = 30, dayOf = d => new Date(2026, 11, 3 + d).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})
+const PAST = Array.from({length: 211}, (_, i) => ({name: `${i % 3 ? 'A session in' : 'A task in'} ${['shop', 'blog', 'api'][i % 5 % 3]}`, task: i % 3 === 0, day: rnd() * 29, used: .4 + 9 * rnd() ** 2.2 + (rnd() < .07 ? 7 * rnd() : 0)}))
+const BEFORE = [{name: 'Docs cleanup', day: 19.4, used: 31, agents: 24, stopped: true, then: 'You let it go on'}, {name: 'Import rewrite', task: true, day: 8.2, used: 24, agents: 11, stopped: true, then: 'Tried again, and done'}]
+const past = s => [...PAST, ...BEFORE, ...s.sessions.map(nowOf).filter(x => x.stopped).map(x => ({...x, day: 29.6, then: 'Waits for you'}))]
+let dot = null  // the one that is pointed at
+function history(s) {
+  const all = past(s), stops = all.filter(x => x.stopped).sort((a, b) => b.day - a.day), under = all.map(x => x.used).sort((a, b) => a - b)[Math.floor(all.length * .9)]
+  const close = all.filter(x => !x.stopped).sort((a, b) => b.used - a.used).slice(0, 3)
+  const line = x => `<li class="line"><span class="kind ${x.stopped ? 'red">Stopped' : 'soft">Close'}</span><span class="grow"><b>${x.name}</b><span class="under small soft">${[x.task ? 'Task' : 'Your session', helped(x), x.then].filter(Boolean).join(' · ')}</span></span><span class="mono">$${Math.round(x.used)}</span><span class="mono soft">${dayOf(Math.floor(x.day))}</span></li>`
+  return `<section class="panel"><div class="head"><h2>The brake in the last 30 days</h2><a class="push" href="#" data-screen="brake">See it live</a></div><div class="body stack">
+      <p class="row" style="align-items:baseline"><span class="percent">${stops.length}</span><span class="soft">of ${all.length} sessions were stopped. Nine in ten never used more than $${Math.ceil(under)} in any 10 minutes.</span></p>
+      <p class="row small soft"><span><span class="dot blue"></span>&ensp;The most a session used in any 10 minutes</span><span><b class="red">✕</b>&ensp;Stopped</span></p></div>
+      <div class="graph" id="past"></div><ul class="lines">${[...stops, ...close].map(line).join('')}</ul></section>`
+}
+function scatter(s, wide) {
+  const high = 220, left = 34, right = 10, top = 14, low = high - 26, most = 35, all = past(s), x = d => left + d / DAYS * (wide - left - right), y = v => low - v / most * (low - top)
+  const on = all[dot]
+  return `<svg viewBox="0 0 ${wide} ${high}" role="img" aria-label="The most each of ${all.length} sessions used in any 10 minutes, by day. The ones that were stopped, and those that came closest, are in the list below.">
+    ${[0, 10, 30].map(v => `<path class="grid" d="M${left} ${y(v)}H${wide - right}"/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">$${v}</text>`).join('')}
+    <path class="limit" d="M${left} ${y(LIMIT)}H${wide - right}"/><text x="${left - 8}" y="${y(LIMIT) + 4}" text-anchor="end">$${LIMIT}</text>
+    ${(wide < 500 ? [0, 14, 29] : [0, 7, 14, 21, 29]).map(d => `<text x="${x(d)}" y="${high - 6}" text-anchor="${d ? d === 29 ? 'end' : 'middle' : 'start'}">${d === 29 ? 'today' : dayOf(d)}</text>`).join('')}
+    ${all.map(q => q.stopped ? `<path class="cut" d="M${x(q.day) - 5} ${y(q.used) - 5}l10 10M${x(q.day) + 5} ${y(q.used) - 5}l-10 10"/>` : `<circle class="spot" cx="${x(q.day).toFixed(1)}" cy="${y(q.used).toFixed(1)}" r="4"/>`).join('')}
+    ${on ? `<circle class="ring" cx="${x(on.day)}" cy="${y(on.used)}" r="8"/>` : ''}</svg>
+    ${on ? `<div class="tip" style="left:${Math.max(4, x(on.day) + (x(on.day) > wide / 2 ? -190 : 34))}px;top:${Math.max(0, y(on.used) - 30)}px"><p class="soft">${dayOf(Math.floor(on.day))}</p><p class="on"><span>${on.name}</span><span class="mono">$${on.used.toFixed(1)}</span></p></div>` : ''}`
+}
+function nearest(e) {
+  const box = by('past'), r = box.querySelector('svg').getBoundingClientRect(), all = past(STATES[at.state]), x = e.clientX - r.left, y = e.clientY - r.top
+  const far = all.map(q => Math.hypot(34 + q.day / DAYS * (r.width - 44) - x, 194 - q.used / 35 * 180 - y)), i = far.indexOf(Math.min(...far)), now = far[i] < 24 ? i : null
+  if (now !== dot) { dot = now; box.innerHTML = scatter(STATES[at.state], box.clientWidth - 40) }
+}
+
+// What the statistics spec has already, here only in brief.
+const workers = () => `<div class="row"><h2 class="grow" style="font-size:18px">What the workers cost, and what came of it</h2></div>
+  <div class="figures">${[['Merged', '40 of 49', '3 more wait for you'], ['Cost per merged PR', '$6.40', 'With reviews and what was closed'], ['Failed tries', '5 of 63', 'In 5 tasks'], ['From finished to merged', '1 h 30 min', 'Half took longer']].map(([name, value, note]) => `<section class="panel body"><p class="small soft">${name}</p><p class="big mono" style="font-size:22px">${value}</p><p class="small soft">${note}</p></section>`).join('')}</div>
+  <section class="panel"><div class="head"><h2>Models and efforts, repos, week by week</h2></div><p class="body soft">Here come the three panels of the statistics mockup, as they are there.</p></section>`
+function redraw() {  // only the graph, so that what is pointed at stays
+  const box = by('graph'), old = by('past')
+  if (old) old.innerHTML = scatter(STATES[at.state], old.clientWidth - 40)
+  if (!box) return
+  const had = document.activeElement?.id === 'plot'
+  box.innerHTML = plot(STATES[at.state], box.clientWidth - 40)
+  if (had) by('plot').focus({preventScroll: true})
+}
+function point(e) {
+  const r = by('plot').getBoundingClientRect(), share = (e.clientX - r.left - 34) / (r.width - 44)
+  hover = later + Math.round(Math.max(0, Math.min(1, share)) * 60 / STEP) * STEP
+  redraw()
+}
+function play(on) {
+  clearInterval(playing)
+  playing = on ? setInterval(() => {
+    later += STEP
+    if (hover !== null) hover += STEP
+    if (ended() || later >= 15) play(false)
+    draw()
+  }, 400) : null
+}
+document.addEventListener('pointermove', e => { if (e.target.closest('#past')) nearest(e); else if (dot !== null) { dot = null; redraw() }
+  if (e.target.closest('#graph')) point(e); else if (hover !== null && document.activeElement?.id !== 'plot') { hover = null; redraw() } })
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'plot' || !['ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key)) return
+  e.preventDefault()
+  hover = e.key === 'Escape' ? null : Math.max(later, Math.min(60 + later, (hover ?? 60 + later) + (e.key === 'ArrowLeft' ? -1 : 1)))
+  redraw()
+})
+document.addEventListener('focusout', e => { if (e.target.id === 'plot' && e.relatedTarget) { hover = null; redraw() } })
+addEventListener('resize', redraw)
+
+const does = (s, where) => `<section class="panel"><div class="head"><h2>${where}</h2></div><div class="body"><dl>
+  <dt>A task</dt><dd>Is ended, and waits until you try it again. Its commits stay.</dd>
+  <dt>Yours</dt><dd>${s.off ? own(s) : s.hook === false ? 'You’re only notified. To have it stopped, switch the hook on:<br><span class="mono">python3 autopilot.py hook on</span>' : 'Ends at its next step, and waits until you let it go on.'}</dd></dl></div></section>`
+const SIDE = {overview: s => roomPanel() + sidePanel(s),
+  room: s => does(s, 'When the brake stops a session') + `<section class="panel"><a class="line soft" href="#"><span class="grow">Change the limit in the settings</span>${go}</a></section>`,
+  brake: s => SIDE.room(s) + `<section class="panel"><a class="line soft" href="#" data-screen="stats"><span class="grow">The last 30 days, in the statistics</span>${go}</a></section>`,
+  stats: () => '',
+  task: () => `<section class="panel"><div class="head"><h2>Around it in the queue</h2></div><ul class="lines">${line('Question', 'amber', 'Export', '')}${line('Running', 'green', 'Search', '')}</ul></section>`}
+
+const buttons = (what, name, all) => `<div><b>${name}</b>${Object.entries(all).map(([key, v]) => `<button type="button" data-${what}="${key}" aria-pressed="${at[what] === key}">${v.name || v}</button>`).join('')}</div>`
+function draw() {
+  const s = STATES[at.state]
+  document.documentElement.dataset.theme = at.theme
+  by('pick').innerHTML = buttons('screen', 'Screen', SCREENS) + buttons('state', 'State', STATES) + buttons('theme', 'Look', {dark: 'Dark', light: 'Light'})
+    + (at.screen === 'brake' ? `<div><b>Live</b><button type="button" data-play="1" aria-pressed="${!!playing}">${playing ? 'Stop the time' : 'Let time pass'}</button></div>` : '')
+  const open = by('table')?.open, had = document.activeElement?.dataset?.of
+  by('cap').textContent = at.screen === 'stats' ? 'What the brake did in the last 30 days, above the figures of the statistics spec. The live graph is on the brake’s own screen.' : at.screen === 'brake' ? `${s.about} “Let time pass” shows it live, sped up: each step is one look of the brake, 15 seconds.` : s.about
+  by('switch').textContent = s.off ? 'Off' : 'On'
+  by('switch').setAttribute('aria-checked', !s.off)
+  by('now').innerHTML = ended() ? 'Nothing runs now. Search was stopped by the brake' : 'Working on <a href="#" data-screen="task">Search</a>, for 24 min'
+  by('menu').innerHTML = [['overview', 'Overview'], ['queue', 'Queue'], ['nights', 'Nights'], ['stats', 'Statistics'], ['room', 'Room to run'], ['settings', 'Settings']].map(([key, name]) =>
+    `<a class="place" href="#" ${SCREENS[key] ? `data-screen="${key}"` : ''} ${key === (({task: 'queue', brake: 'room'})[at.screen] || at.screen) ? 'aria-current="page"' : ''}><span class="grow">${name}</span></a>`).join('')
+  by('notices').innerHTML = s.sessions.filter(x => x.stopped).map(x => `<div class="notice bad"><span class="grow"><b>${x.name}</b> was stopped: it used ${dollars(x)} of tokens at API prices within 10 minutes, with ${helped(x)}.</span><button class="key" type="button">Let it go on</button></div>`).join('')
+  by('main').innerHTML = MAIN[at.screen](s)
+  document.body.classList.toggle('no-side', at.screen === 'stats')
+  by('side').innerHTML = SIDE[at.screen](s)
+  if (open) by('table').open = true
+  redraw()
+  if (had) document.querySelector(`[data-of="${had}"]`)?.focus()
+}
+document.addEventListener('click', e => {
+  const on = e.target.closest('a,button')
+  if (!on) return
+  if (on.closest('summary')) return
+  e.preventDefault()
+  if (on.dataset.play) {
+    if (!playing && (ended() || later >= 15)) later = 0
+    play(!playing)
+    draw()
+    return document.querySelector('[data-play]').focus()
+  }
+  if (on.dataset.of) { at.of = on.dataset.of; return draw() }
+  const what = ['screen', 'state', 'theme'].find(k => on.dataset[k])
+  if (!what) return
+  at[what] = on.dataset[what]
+  if (what !== 'theme') { play(false); [later, hover, at.of] = [0, null, '0'] }
+  draw()
+  if (on.closest('.pick')) document.querySelector(`.pick [data-${what}="${at[what]}"]`).focus()
+  else scrollTo(0, 0)
+})
+draw()
+</script>
+</body>
+</html>
