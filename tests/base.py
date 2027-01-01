@@ -239,8 +239,8 @@ elif sys.argv[2] == "view":
         sys.exit()
     if "-q" not in sys.argv:
         pr = prs[sys.argv[3]]
-        branch, state, into, commit, at = pr + ["main", None, None][len(pr) - 2:]
-        print(json.dumps({"state": state, "headRefName": branch, "baseRefName": into, "mergeCommit": commit and {"oid": commit},
+        branch, state, into, commit, at, head = pr + ["main", None, None, None][len(pr) - 2:]
+        print(json.dumps({"state": state, "headRefName": branch, "headRefOid": head, "baseRefName": into, "mergeCommit": commit and {"oid": commit},
                           "mergedAt": at, "url": sys.argv[3], "isCrossRepository": sys.argv[3] in more.get("forks", [])}))
         sys.exit()
     print(prs[sys.argv[3]][1])
@@ -312,6 +312,18 @@ class Base(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.dir / f"{repo}.git"], check=True)
         self.git(repo, "remote", "add", "origin", str(self.dir / f"{repo}.git"))
         self.git(repo, "push", "-q", "origin", "main")
+
+    def ends(self, url, state="MERGED", head=None):
+        """This PR is merged or closed on GitHub, and nobody here knows yet. `head` is its last commit then, if more came later."""
+        prs, hub = json.loads((self.home / "prs.json").read_text()), ["git", "-C", str(self.dir / "one.git")]
+
+        def git(*args):
+            return subprocess.check_output([*hub, *args], env=self.env, text=True).strip()
+        branch, commit = prs[url][0], None
+        if state == "MERGED":
+            commit = git("commit-tree", git("merge-tree", "--write-tree", "main", head or branch), "-p", "main", "-m", "squashed")
+            git("update-ref", "refs/heads/main", commit)
+        self.prs(prs | {url: [branch, state, "main", commit, "2026-01-01T00:00:00Z", git("rev-parse", head or branch)]})
 
     def prs(self, prs):
         (self.home / "prs.json").write_text(json.dumps(prs))

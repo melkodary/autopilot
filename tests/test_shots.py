@@ -41,7 +41,7 @@ if (!document.querySelector('#main .running .facts')) throw new Error('the runni
 # What the longer ones below use. `fresh` reads everything again, as the page does every minute.
 TOOLS = """const need = (ok, what) => { if (!ok) throw new Error(what) }
 const until = async (ok, what) => { for (let i = 0; !ok(); i++) { need(i < 200, `never: ${what}`); await new Promise(done => setTimeout(done, 100)) } }
-const text = at => document.querySelector(at).textContent
+const text = at => document.querySelector(at)?.textContent || ''
 const fresh = async () => (await import('/data.js')).load()
 const kept = async key => (await (await fetch('/settings')).json()).find(s => s.key === key).value
 const go = async (address, there) => { location.hash = address; await until(there, `${address} is open`) }
@@ -221,6 +221,192 @@ $('pause-one-keys').click()
 await until(() => $('pause-one-keys').textContent === 'Don\u2019t pause' || !$('pause-one-keys'), 'it pauses')
 need(document.activeElement.id === 'pause-one-keys', `the focus went to ${document.activeElement.id}`)"""
 
+# What the tests of the next step share.
+HELP = TOOLS + """const to = async (hash, id) => { if (location.hash !== hash) { location.hash = hash; await new Promise(done => addEventListener('hashchange', done, {once: true})) } await until(() => $(id), `${id} at ${hash}`) }
+const type = (id, words) => { $(id).value = words; $(id).dispatchEvent(new Event('input', {bubbles: true})) }
+let asked = ''
+window.confirm = q => { asked = q; return true }
+"""
+# From a card to the offer and into the queue, with the owner's words, and back by removing it.
+ONWARD = HELP + """
+need(!$('tab-decisions'), 'the report has the decisions too')
+type('more-one-menu', 'Keep it on phones')
+$('more-one-menu').focus()
+$('d-one-menu-1').click()
+await until(() => $('other'), 'the first card')
+$('other').click()
+await until(() => text('#other').includes('To change'), 'the mark')
+await to('#decisions/one-menu/2', 'keep')
+$('keep').click()
+await until(() => $('go-on'), 'the screen after the last card')
+need(text('#main').includes('which also puts them in the spec') && $('own-task').getAttribute('href') === '#add/one-menu', `it says ${text('#main')}`)
+$('go-on').click()
+await until(() => $('queue-next-one-menu'), 'the panel')
+need(document.activeElement.id === 'next-one-menu', `the focus is on ${document.activeElement.id}`)
+need(text('#queue-next-one-menu') === 'Build this with 1 change' && $('more-one-menu').value === 'Keep it on phones', 'the panel lost something')
+$('more-one-menu').focus()
+document.dispatchEvent(new Event('visibilitychange'))
+await new Promise(done => setTimeout(done, 1500))
+need(document.activeElement.id === 'more-one-menu' && $('more-one-menu').value === 'Keep it on phones', 'a refresh took the words or the focus')
+const words = 'Build this spec. I approved it by merging it.\\n\\nI want some of what it decided changed. My words win over the file. Where the file still says otherwise, change it too:\\n\\n'
+  + '1. It says: At most 20 searches are saved.\\n   I want: Save as many as they like.\\n   I asked: Does it get slow?\\n   The session said: No, it loads them when it opens.\\n\\nAlso: Keep it on phones'
+await to('#add', 'f-task')
+type('f-task', 'Another one')
+await to('#next/one-menu', 'f-task')
+need($('f-task').value === words && $('f-name').value === 'Menu build' && $('f-type-build').checked && $('f-sources').value === 'docs/specs/menu.md', `the form has ${$('f-task').value}`)
+await to('#add', 'f-task')
+need($('f-task').value === 'Another one', 'the other new task is lost')
+await to('#queue/one-menu', 'queue-next-one-menu')
+$('queue-next-one-menu').click()
+$('queue-next-one-menu').click()
+await until(() => location.hash === '#queue/one-menu-build' && $('remove-one-menu-build'), 'the new task')
+need(text('#main .text') === words, `its text is ${text('#main .text')}`)
+await to('#decisions/one-menu/1', 'title')
+need(text('#main').includes('In a new task') && document.querySelector('#main a[href="#queue/one-menu-build"]'), 'the card does not link the new task')
+await to('#queue/one-menu', 'next-one-menu')
+need(text('#main').includes('Queued as Menu build, with 1 change.') && !$('queue-next-one-menu'), 'it is still offered')
+await to('#queue/one-menu-build', 'remove-one-menu-build')
+$('remove-one-menu-build').click()
+await until(() => location.hash === '#queue', 'the queue')
+await until(() => $('row-one-menu') && text('#row-one-menu').includes('1 kept, 1 to change'), `the offer is back in the queue: ${text('#row-one-menu')}`)
+await to('#queue/one-menu', 'leave-one-menu')
+await until(() => $('leave-one-menu').ariaDisabled !== 'true', 'the queue is read again')
+$('leave-one-menu').click()
+await until(() => $('queue-next-one-menu') && !$('leave-one-menu'), 'it was left and can still be queued')
+await to('#queue', 'group-done')
+need(!text('#main').includes('Build itMenu'), 'it is still in the group')"""
+# The focus after each press on a key, as without a mouse.
+KEYS = HELP + """
+const order = [...document.querySelectorAll('#main a[href], #main button, #main input, #main textarea, #main summary')].map(e => e.id).filter(Boolean)
+const first = order.indexOf('d-one-searches-spec-1')
+need(first >= 0 && ['d-one-searches-spec-2', 'd-one-searches-spec-3', 'phase-one-searches-spec-1', 'phase-one-searches-spec-2', 'phase-one-searches-spec-3', 'more-one-searches-spec', 'queue-next-one-searches-spec', 'leave-one-searches-spec']
+  .every((id, i) => order[first + 1 + i] === id), `Tab goes ${order}`)
+need([...document.querySelectorAll('#main [tabindex]')].every(e => e.tabIndex <= 0), 'something jumps the line')
+$('phase-one-searches-spec-2').focus()
+$('phase-one-searches-spec-2').click()
+need(document.activeElement.id === 'phase-one-searches-spec-2', 'a tick loses the focus')
+$('leave-one-searches-spec').focus()
+$('leave-one-searches-spec').click()
+await until(() => !$('leave-one-searches-spec'), 'it was left')
+need(document.activeElement !== document.body, 'the focus is lost')
+const ahead = location.hash
+document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+await until(() => location.hash === '#queue', `Escape from ${ahead}`)"""
+# What was refused, and what is typed while it is on its way. Then every phase has the change, and an open decision is in none.
+ON_ITS_WAY = HELP + """
+const real = window.fetch, sent = []
+let answer
+window.fetch = (at, what) => { if (at !== '/next') return real(at, what); sent.push(JSON.parse(what.body)); return new Promise(done => { answer = said => done(new Response(said, {status: 409})) }) }
+await to('#decisions/one-searches-spec', 'go-on')
+$('go-on').click()
+await to('#decisions/one-searches-spec/1', 'other')
+$('other').click()
+await until(() => text('#other').includes('To change'), 'the mark')
+await to('#queue/one-searches-spec', 'more-one-searches-spec')
+$('phase-one-searches-spec-2').click()
+type('more-one-searches-spec', 'first')
+$('queue-next-one-searches-spec').click()
+await until(() => answer, 'the request')
+type('more-one-searches-spec', 'first and second')
+answer('It is older here.')
+await until(() => text('.next [role=alert]') === 'It is older here.', 'the reason')
+need($('more-one-searches-spec').value === 'first and second' && !$('phase-one-searches-spec-2').checked, 'the refusal took the words or the ticks')
+need(sent[0].tasks.map(t => t.phase).join() === '1,3' && sent[0].tasks.every(t => t.text.includes('I want: Save as many as they like.') && !t.text.includes('its filters')), `it sent ${JSON.stringify(sent)}`)
+window.fetch = async (at, what) => { if (at === '/next') type('more-one-searches-spec', 'third'); return real(at, what) }
+$('queue-next-one-searches-spec').click()
+await until(() => $('remove-one-searches-phase-1'), 'the new task')
+need(text('#main .text').includes('Also: first and second'), 'the words are not in it')
+await to('#queue/one-searches-phase-3', 'remove-one-searches-phase-3')
+$('remove-one-searches-phase-3').click()
+await until(() => location.hash === '#queue', 'the queue')
+await to('#queue/one-searches-phase-1', 'remove-one-searches-phase-1')
+$('remove-one-searches-phase-1').click()
+await until(() => location.hash === '#queue', 'the queue')
+await to('#queue/one-searches-spec', 'more-one-searches-spec')
+need($('more-one-searches-spec').value === 'third', `the field has ${$('more-one-searches-spec').value}`)
+await to('#queue/one-group-tags', 'leave-one-tags')
+$('leave-one-tags').click()
+await until(() => document.body.textContent.includes('The rest of the group is still offered.'), 'the rest is offered')
+await until(() => $('leave-one-links').ariaDisabled !== 'true' && !$('leave-one-tags'), 'one was left')
+$('leave-one-links').click()
+await until(() => document.body.textContent.includes('Recently done\u201d now.'), 'both were left')"""
+# The ticks of the phases, and the form for the one that is left.
+PHASES = HELP + """
+const button = () => text('#queue-next-one-searches-spec')
+await until(() => button() === 'Build this, 3 tasks', 'the offer')
+need(!$('form-one-searches-spec'), 'several tasks can\\'t be in one form')
+for (const n of [1, 3]) $(`phase-one-searches-spec-${n}`).click()
+need(button() === 'Build this' && document.activeElement, `the button says ${button()}`)
+$('form-one-searches-spec').click()
+await until(() => $('f-task'), 'the form')
+need($('f-name').value === 'Searches phase 2' && $('f-task').value === 'Build this spec. Phase 2 only: rename and delete. I approved the spec by merging it.', `the form has ${$('f-name').value}: ${$('f-task').value}`)
+await to('#queue/one-searches-spec', 'phase-one-searches-spec-2')
+need([1, 2, 3].map(n => $(`phase-one-searches-spec-${n}`).checked).join() === 'false,true,false', 'the ticks are lost')
+$('phase-one-searches-spec-2').click()
+need(button() === 'Tick a phase first' && $('queue-next-one-searches-spec').ariaDisabled === 'true', `the button says ${button()}`)
+$('phase-one-searches-spec-1').click()
+$('phase-one-searches-spec-3').click()
+$('queue-next-one-searches-spec').click()
+await until(() => location.hash === '#queue/one-searches-phase-1' && $('remove-one-searches-phase-1'), 'the first of them')
+await to('#queue/one-searches-spec', 'next-one-searches-spec')
+await until(() => text('#main').includes('Queued as Searches phase 1 and Searches phase 3.'), 'both are named')"""
+# A change to the spec in a group, and one to its build: each list takes only its own.
+GROUPED = HELP + """
+for (const n of [1, 2]) {
+  await to(`#decisions/one-group-tags/${n}`, 'other')
+  $('other').click()
+  await until(() => text('#other').includes('To change'), 'the mark')
+}
+await to('#decisions/one-group-tags', 'go-on')
+need(text('#go-on') === 'Go on to what comes next' && $('change-1').closest('section') !== $('change-2').closest('section'), 'there are no two lists')
+$('queue-changes').click()
+await until(() => $('f-task'), 'the form of the rest')
+need($('f-task').value.includes('Save the order too.') && !$('f-task').value.includes('as many as'), `the rest has ${$('f-task').value}`)
+await to('#decisions/one-group-tags', 'own-task')
+$('own-task').click()
+await until(() => $('f-task')?.value.includes('as many as'), 'the form of the first list')
+need(!$('f-task').value.includes('the order too'), 'it has the rest too')
+document.querySelector('.fields + .when + .row .act, #f-send').click()
+await until(() => location.hash.startsWith('#queue/one-'), 'the task of its own')
+await to('#queue/one-group-tags', 'queue-next-one-tags')
+await until(() => text('#main').includes('1 change is in'), 'it says what it waits for')
+need(text('#main').includes('The build waits until that is merged.') && text('#queue-next-one-tags') === 'Build this', 'the change goes into both')
+need($('queue-next-one-links') && $('tab-decisions'), 'the other panel or the decisions are gone')"""
+# The row of the queue, which has the same button, and the words and ticks of the screen.
+IN_A_ROW = HELP + """
+await to('#queue/one-searches-spec', 'more-one-searches-spec')
+type('more-one-searches-spec', 'Keep it small')
+await to('#queue', 'row-one-searches-spec')
+$('row-one-searches-spec').click()
+await until(() => $('front-one-searches-spec'), 'it unfolds')
+$('phase-one-searches-spec-2').click()
+need($('front-one-searches-spec').textContent.includes('Also: Keep it small') && text('#queue-next-one-searches-spec') === 'Build this, 2 tasks' && $('go-one-searches-spec'), 'the row does not say what it does')
+await to('#decisions/one-menu/1', 'other')
+$('other').click()
+await until(() => text('#other').includes('To change'), 'the mark')
+await to('#queue', 'row-one-menu')
+$('row-one-menu').click()
+need(text('#changes-one-menu') === '1 change' && text('#queue-next-one-menu') === 'Build this with 1 change', 'the change is not in the row')
+$('leave-one-menu').click()
+await until(() => $('row-one-menu').closest('section').querySelector('#group-done'), 'it is under Recently done')
+$('row-one-group-tags').click()
+need($('queue-next-one-tags') && $('queue-next-one-links'), 'the group has not both')
+$('row-one-searches-spec').click()
+need(!$('phase-one-searches-spec-2').checked, 'the tick is lost')
+$('queue-next-one-searches-spec').click()
+await until(() => location.hash === '#queue/one-searches-phase-1', 'the new task')"""
+# Merging a spec with a change that isn't sent.
+MERGES = HELP + """
+await to('#decisions/one-maps-spec/1', 'other')
+$('other').click()
+await until(() => text('#other').includes('To change'), 'the mark')
+await to('#queue/one-maps-spec', 'merge-one-maps-spec')
+need(text('#main').includes('After that you can queue its build here.'), 'it does not say what comes after')
+$('merge-one-maps-spec').click()
+need(asked.startsWith('1 change isn\\u2019t sent. Merge without it? It can still go into its build.'), `it asked ${asked}`)
+await until(() => $('queue-next-one-maps-spec'), 'the offer')
+need(text('#queue-next-one-maps-spec') === 'Build this with 1 change' && location.hash === '#queue/one-maps-spec', 'the change is lost')"""
+
 
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
@@ -247,6 +433,30 @@ class Shots(unittest.TestCase):
         code, said, count = self.shoot("#queue/one-keys", "--look", "dark", "--js", SEVERAL)
         self.assertEqual((code, count), (0, 1), said)
 
+    def onward(self, screen, js):
+        code, said, count = self.shoot("--merged", screen, "--look", "dark", "--js", js)
+        self.assertEqual((code, count), (0, 1), said)
+
+    def test_a_spec_goes_on_to_its_build_with_the_changes(self):
+        self.onward("#queue/one-menu", ONWARD)
+
+    def test_the_offer_works_without_a_mouse(self):
+        self.onward("#queue/one-searches-spec", KEYS)
+
+    def test_what_is_typed_while_it_is_sent_stays(self):
+        self.onward("#queue/one-searches-spec", ON_ITS_WAY)
+
+    def test_phases_are_ticked_and_queued(self):
+        self.onward("#queue/one-searches-spec", PHASES)
+
+    def test_a_group_has_a_list_for_what_comes_next_and_one_for_the_rest(self):
+        self.onward("#queue/one-group-tags", GROUPED)
+
+    def test_the_row_of_an_offer_has_its_buttons(self):
+        self.onward("#queue", IN_A_ROW)
+
+    def test_a_merge_says_where_changes_can_still_go(self):
+        self.onward("#queue/one-maps-spec", MERGES)
     def try_out(self, screen, js):
         code, said, count = self.shoot(screen, "--look", "dark", "--js", js)
         self.assertEqual((code, count), (0, 1), said)

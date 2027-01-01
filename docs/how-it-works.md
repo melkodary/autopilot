@@ -21,8 +21,26 @@ Each task has a type, which says what you get back. The page shows it as a tag.
 - A task file from before there were types has none. It runs as a `custom` one, and nothing rewrites it.
 - When a worker says it is done, autopilot looks once at the files the PR changes. If they don't fit the type, such as a
   research task that also changed code, the task is still done, and the page says what is off beside "Merge".
+- Merged research and specs offer [their next step](#from-research-to-a-spec-to-a-build).
 - A `custom` task that ends with no PR and no commits has only its report. It waits under "Needs you" as "To read" until
   you press "Got it". Tasks that run after it don't wait for that.
+
+## From research to a spec to a build
+
+Merging research or a spec approves it. The page then offers the next step: "Spec this" for research, "Build this" for a spec. Nothing
+is queued until you press it.
+
+- **Where**: on the task's screen, and in the queue under "Ready to spec or build". It stays there until you press it or "Leave it",
+  which moves it to "Recently done". You can still queue it from its screen after that.
+- **What you want changed** is said on the [decision cards](#changing-a-decision), before or after the merge. Everything that is
+  "To change" goes into the next task, which also puts it in the spec. What you left open stays as the file has it.
+- **A spec with several phases** becomes one task for each phase you leave ticked. Each waits for the one before it, or starts from its PR if
+  that is your default for new tasks.
+- **A change that you queued as a task of its own** isn't in the next task, which waits until that one is merged. If its PR is closed, the
+  change is "To change" again. So is one that the session made only after you merged the PR on GitHub.
+- **Remove the queued task** and the offer is back. A build of the same file that you queued yourself counts as the next step too.
+- There is no offer when the report names no file, as before there were types, or when that file isn't on `main`. After a merge on GitHub,
+  open the task once, so that `main` is fetched.
 
 ## Groups
 
@@ -155,6 +173,7 @@ A worker decides what its task left open. On a finished task, "Go through them" 
 - **What comes back** is a new report on the whole PR. Each change says how it is now, or why it wasn't made. New decisions come
   at the end.
 - **If it fails**, the task stays done, with its first report. A usage limit or a stop isn't a failure: it goes on by itself.
+- **Once research or a spec is merged**, the changes go into [its next step](#from-research-to-a-spec-to-a-build).
 - **"Queue as a new task"** is there instead when the session can't go on: Claude Code deleted it, its branch is gone, or the PR is
   merged or closed. It fills in the form, and nothing is queued until you add it. A worktree that is gone is made again.
 - **"Merge" asks first** while changes to that PR aren't sent, or are in a new task that isn't done.
@@ -220,7 +239,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - Besides `/queue`, three [skills](../skills) work in any repo: `write-spec` for a spec that says who should build and review it, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
+- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it" or "Leave it", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
 - Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
@@ -237,6 +256,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
+- **What comes after merged research and specs**: `onward.py`
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)
 - **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)

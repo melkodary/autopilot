@@ -4,15 +4,16 @@ import {changed, checking, countdown, load, marked, marks, nights, program, queu
 import {draw} from './deck.js'
 import {chip, clock, el, icon, link, panel, post, put, reading, say, several, since, title, wrong} from './dom.js'
 import {mergedNote, mergeParts} from './merge.js'
+import {headId, itsNext, mine, offered} from './onward.js'
 import {prLink} from './report.js'
 import {rows} from './side.js'
 import {alongside, beside, goOn, nextTo, pauseButton, question, refusal, sentButtons, starting} from './task.js'
 
-const MARKS = {kept: ['Kept', 'green', 'passed'], change: ['To change', 'amber', 'edit'], changed: ['Changed', 'blue', 'passed'], task: ['In a new task', 'blue', 'go'], open: ['Open', 'soft', 'undecided'], not: ['Not changed', 'red', 'failed']}
+export const MARKS = {kept: ['Kept', 'green', 'passed'], change: ['To change', 'amber', 'edit'], changed: ['Changed', 'blue', 'passed'], task: ['In a new task', 'blue', 'go'], open: ['Open', 'soft', 'undecided'], not: ['Not changed', 'red', 'failed']}
 const OPEN = ['open', 'not']  // what wasn't changed is still to be looked at
-const markOf = (session, n) => marks?.[session]?.[n] || {mark: 'open'}
+export const markOf = (session, n) => marks?.[session]?.[n] || {mark: 'open'}
 // The decisions with one of these marks, each with its number.
-const those = (t, ...which) => t.decisions.map((d, i) => ({d, n: i + 1, ...markOf(t.cards, i + 1)})).filter(x => which.includes(x.mark))
+export const those = (t, ...which) => t.decisions.map((d, i) => ({d, n: i + 1, ...markOf(t.cards, i + 1)})).filter(x => which.includes(x.mark))
 
 // What was asked about a decision, and what came of it.
 const waits = q => q.a === undefined && !q.failed
@@ -23,8 +24,8 @@ const waiting = session => talks(session).some(waits)
 
 // The finished task: from the queue, or from a night when it is long gone there.
 function finished(id) {
-  const {needs, done} = queue ? rows(queue) : {needs: [], done: []}, ran = () => (nights || []).flatMap(n => n.tasks).find(t => t.task === id && t.cards)
-  return queue?.sent?.[id] || [...needs, ...done].find(t => t.id === id) || ran() && {...ran(), id}
+  const {needs, ready, done} = queue ? rows(queue) : {needs: [], ready: [], done: []}, ran = () => (nights || []).flatMap(n => n.tasks).find(t => t.task === id && t.cards)
+  return queue?.sent?.[id] || [...needs, ...ready, ...done].find(t => t.id === id) || ran() && {...ran(), id}
 }
 
 // While changes are sent, their cards can only be read. After a run that failed they can be marked again.
@@ -32,13 +33,14 @@ const held = t => !!t.sent && !t.sent.failed
 const undone = t => !!t.sent?.failed && !t.sent.conflict  // whether changes were sent and not made
 export const failed = t => t.sent?.failed && t.sent.conflict ? `The conflicts were not resolved. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}` : undone(t) ? `Your ${several(t.sent.n, 'change')} ${t.sent.n === 1 ? 'was' : 'were'} not made. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}${t.pr ? ' The PR may have a part of them.' : ''}` : ''
 
-// How far the owner is with them, and where to go on.
-export function progress(t) {
+// How far the owner is with them, and where to go on. With `numbers`, only with these.
+export function progress(t, numbers) {
   if (!marks) return null
-  if (held(t) && t.sent.conflict) return {text: 'Only to read while its conflicts are being resolved', to: decisionsAt(t.id ?? t.task), label: 'Look at them'}
-  if (held(t) || undone(t)) return {text: `${several(t.sent.n, 'change')} ${t.sent.failed ? 'not made' : 'sent'}`, to: decisionsAt(t.id ?? t.task), label: t.sent.failed ? 'See what went wrong' : 'Look at them'}
-  const counts = Object.keys(MARKS).filter(k => k !== 'not').map(k => [those(t, ...k === 'open' ? OPEN : [k]).length, k]).filter(c => c[0]), [next] = those(t, ...OPEN)
-  return {text: counts.map(([n, k]) => `${n} ${MARKS[k][0].toLowerCase()}`).join(', '), to: decisionsAt(t.id ?? t.task, next?.n),
+  const these = (...which) => those(t, ...which).filter(c => !numbers || numbers.includes(c.n))
+  if (!numbers && held(t) && t.sent.conflict) return {text: 'Only to read while its conflicts are being resolved', to: decisionsAt(t.id ?? t.task), label: 'Look at them'}
+  if (!numbers && (held(t) || undone(t))) return {text: `${several(t.sent.n, 'change')} ${t.sent.failed ? 'not made' : 'sent'}`, to: decisionsAt(t.id ?? t.task), label: t.sent.failed ? 'See what went wrong' : 'Look at them'}
+  const counts = Object.keys(MARKS).filter(k => k !== 'not').map(k => [these(...k === 'open' ? OPEN : [k]).length, k]).filter(c => c[0]), [next] = these(...OPEN)
+  return {text: counts.map(([n, k]) => `${n} ${MARKS[k][0].toLowerCase()}`).join(', '), open: !!next, to: decisionsAt(t.id ?? t.task, next?.n ?? numbers?.[0]),
     label: !next ? 'Look at them' : counts.length > 1 ? 'Go on' : 'Go through them'}
 }
 
@@ -47,7 +49,11 @@ export function notMade(t) {
   if (!marks) return 'What you said of its decisions can\u2019t be read now. Merge anyway?'
   const all = queue.needs.filter(n => n.cards && n.pr?.toLowerCase() === t.pr.toLowerCase()), left = all.reduce((sum, n) => sum + those(n, 'change').length, 0)
   const waits = all.flatMap(n => those(n, 'task')).filter(c => !c.task.done), names = [...new Set(waits.map(c => `\u201c${c.task.name}\u201d`))]
-  return [left ? `${several(left, 'change')} ${left === 1 ? 'isn\u2019t' : 'aren\u2019t'} sent. Merge without ${left === 1 ? 'it' : 'them'}?` : '',
+  // Changes to research or a spec aren't lost with the merge.
+  const next = all.map(n => ({n, steps: (n.next || []).filter(s => s.state === 'open' && mine(n, s, 'change').length)})).filter(x => x.steps.length)
+  const go = next.reduce((sum, x) => sum + x.steps.reduce((sum, s) => sum + mine(x.n, s, 'change').length, 0), 0)
+  const still = go ? ` ${go < left ? `${go} of them` : left === 1 ? 'It' : 'They'} can still go into ${next.length > 1 ? 'what comes next' : itsNext(next[0].n, next[0].steps)}.` : ''
+  return [left ? `${several(left, 'change')} ${left === 1 ? 'isn\u2019t' : 'aren\u2019t'} sent. Merge without ${left === 1 ? 'it' : 'them'}?${still}` : '',
     waits.length ? `${several(waits.length, 'change')} ${waits.length === 1 ? 'is' : 'are'} in ${names.join(' and ')}, which ${names.length === 1 ? 'isn\u2019t' : 'aren\u2019t'} done. Merge without ${waits.length === 1 ? 'it' : 'them'}?` : ''].filter(Boolean).join('\n')
 }
 
@@ -68,12 +74,17 @@ function place(t) {
     : ['A new task makes these changes.', became === 'merged' ? 'The work this is about is merged. Make these changes on top of it.' : 'Make these changes.']
 }
 
-// What the form of a new task is filled in with, or nothing if there is nothing to change.
-export function filled(id) {
-  const t = finished(id), list = t?.cards ? those(t, 'change') : []
+// The changes as a task's text has them, each with what was asked about it.
+export const asText = (list, before = '') => list.map((c, i) => [`${i + 1}. ${before}${c.late && c.d.was || c.d.what}`, `I want: ${c.want}`, ...answers(c).flatMap(q => [`I asked: ${q.q}`, `The session said: ${q.a}`])].join('\n   ')).join('\n\n')
+const goesOn = t => { const numbers = offered(t).flatMap(s => s.numbers); return c => numbers.includes(c.n) }  // whether a change is to something that has a next step
+
+// What the form of a new task is filled in with, or nothing if there is nothing to change. Of a group, `part` tells the changes that
+// can go into a next step from the rest.
+export function filled(id, part) {
+  const t = queue?.became?.[id] && finished(id), list = (t?.cards ? those(t, 'change') : []).filter(c => part === 'next' ? goesOn(t)(c) : part === 'rest' ? !goesOn(t)(c) : true)
   // Changes to an open PR are a review of it. Anything else is custom.
   return list.length ? {repo: t.repo, name: `${t.name.slice(0, 42).trim()} changes`, sources: t.pr || '', type: t.pr && queue?.became?.[t.id] === 'open' ? 'review' : 'custom',
-    task: `${place(t)[1]} They are about decisions its worker made.\n\n${list.map((c, i) => [`${i + 1}. ${c.d.what}`, `I want: ${c.want}`, ...answers(c).flatMap(q => [`I asked: ${q.q}`, `The session said: ${q.a}`])].join('\n   ')).join('\n\n')}`,
+    task: `${place(t)[1]} They are about decisions its worker made.\n\n${asText(list)}`,
     changes: {task: id, session: t.cards, asked: Object.fromEntries(list.map(c => [c.n, c.want]))}} : null
 }
 
@@ -377,6 +388,26 @@ export function sentParts(t) {
   return {state: 'Next', name: it ? 'Its conflicts go next' : 'Your changes go next', text: waiting ? `${waiting.note}.` : starts(t), tools: [now, back, refusal(t.id)], foot: t.pr ? 'Until then the PR can\u2019t be merged here.' : ''}
 }
 
+// The same while the next step is offered: what goes into that, and in a group also the rest.
+function beforeNext(t, steps, left, still) {
+  const goes = goesOn(t), into = left.filter(goes), rest = left.filter(c => !goes(c)), sent = those(t, 'task'), next = itsNext(t, steps), at = headId(steps[0]), waits = steps.flatMap(s => s.waits.map(w => w.id))
+  const news = [...new Set(sent.map(c => c.task.id))].map(id => sent.filter(c => c.task.id === id))
+  const on = link('go-on', taskAt(t.id), {className: 'act', onclick: e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) go(taskAt(t.id), at) }}, `Go on to ${next}`)
+  const says = t.group ? rest.length ? 'Those to research or a spec go into what comes next. The rest needs a task of its own.' : 'These go into what comes next.'
+    : steps[0].from === 'spec' ? 'These go into its build, which also puts them in the spec.' : 'These go into its spec. The research stays as it is.'
+  return [el('div', {className: 'stack'}, title(left.length ? 'What you want changed' : sent.length ? `Your changes are in ${news.length === 1 ? 'a new task' : 'new tasks'}` : 'Nothing to change'),
+    undone(t) && left.length ? el('p', {}, failed(t)) : null,
+    left.length ? el('p', {className: 'soft'}, says) : sent.length ? null : el('p', {className: 'soft'}, still || 'You have been through all decisions.'), mergedNote(t.id)),
+  into.length ? changes(t, t.group ? 'For what comes next' : 'Changes', 'amber', into, still ? soft(still) : null,
+    el('div', {className: 'row'}, on, link('own-task', changesAt(t.id, t.group && 'next'), {className: 'link'}, 'Queue them as a task of their own')),
+    soft(t.group ? 'Nothing is queued before you press the button there.' : `Nothing is queued before you press \u201c${steps[0].type === 'build' ? 'Build' : 'Spec'} this\u201d there.`)) : el('div', {className: 'row'}, on),
+  rest.length ? changes(t, 'The rest', 'amber', rest, !into.length && still ? soft(still) : null, el('div', {className: 'row'}, link('queue-changes', changesAt(t.id, 'rest'), {className: 'act'}, 'Queue as a new task')), soft('You can read and change the task before you add it.')) : null,
+  news.map(list => {
+    const {id, name, done} = list[0].task, waited = waits.includes(id) ? ` ${t.group ? 'What comes next' : `The ${steps[0].type}`} waits until it is merged.` : ''
+    return changes(t, `In ${name}`, 'blue', list, left.length || !still ? null : soft(still), el('div', {className: 'row'}, link(`open-${id}`, taskAt(id), {className: 'key'}, 'Open the task')), soft(`That task ${done ? 'is done' : 'isn\u2019t done yet'}.${waited}`))
+  })]
+}
+
 // What you see after the last card.
 export function changesScreen(id) {
   const {t, crumbs, lines, other} = chosen(id)
@@ -391,6 +422,7 @@ export function changesScreen(id) {
     return screen(el('div', {className: 'stack'}, s.state === 'Next' ? null : el('div', {className: 'row'}, chip(s.state, s.state === 'Running' ? 'green' : 'soft')), title(s.name), el('p', {className: 'soft'}, s.text)),
       changes(t, 'Changes', 'amber', left, el('div', {className: 'row'}, s.tools), s.foot ? soft(s.foot) : null))
   }
+  if (offered(t).length) return screen(...beforeNext(t, offered(t), left, still))
   if (!left.length && !sent.length) return screen(el('div', {className: 'stack'}, title('Nothing to change'), el('p', {className: 'soft'}, still || (t.decisions.length === 1 ? 'You kept its one decision.' : those(t, 'changed').length ? 'You have been through all decisions.' : `You kept all ${t.decisions.length} decisions.`)), mergedNote(id)),
     t.kind === 'Review' && t.pr ? panel('alert body stack', mergeParts(t, prLink(t, 'key')), t.hint ? soft(t.hint) : null) : t.pr ? el('div', {className: 'row'}, prLink(t, 'key')) : null)
   const news = [...new Set(sent.map(c => c.task.id))].map(id => sent.filter(c => c.task.id === id))

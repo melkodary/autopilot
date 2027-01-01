@@ -17,8 +17,8 @@ function needs(list) {
     el('ul', {className: 'lines short'}, list.slice(0, MOST).map(n => row('needs', n, {first: label(n.kind), last: n.at ? ago(n.at) : ''})))) : null
 }
 
-function next({next: list, paused, waiting, ...rest}) {
-  const others = [paused.length ? more('paused', `${paused.length} paused`) : null, waiting.length ? more('waiting', `${waiting.length} waiting`) : null].filter(Boolean)
+function next({next: list, paused, waiting, ready, ...rest}) {
+  const others = [paused.length ? more('paused', `${paused.length} paused`) : null, waiting.length ? more('waiting', `${waiting.length} waiting`) : null, ready.length ? more('ready', `${ready.length} to spec or build`) : null].filter(Boolean)
   const empty = !others.length && !list.length && !Object.values(rest).flat().length
   return panel('', head('Next', count(list.length), el('span', {className: 'push'}, others, all('next', list.length))),
     list.length ? el('ol', {className: 'lines short', id: 'tonight'}, list.slice(0, MOST).map((t, i) => row('next', t, {first: el('span', {className: 'n'}, i + 1), last: turn(t, true), grip: grip(t)})))

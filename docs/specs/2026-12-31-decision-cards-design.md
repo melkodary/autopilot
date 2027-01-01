@@ -209,7 +209,7 @@ The worktree is the folder where the task did its work, apart from your own chec
 | Its branch is open in your own checkout, and the worktree is gone | Yes, from the repo's folder | It isn't started: "Switch your checkout to another branch first." |
 | The worktree is gone, and the branch too, here and on GitHub | Yes, from the repo's folder, and the card says that it can't see the PR's files | A new task |
 | Claude Code deleted the session, after 30 days by default | No, and the card says why. The thread so far stays | A new task |
-| The PR is merged | Yes | A new task, with a PR of its own |
+| The PR is merged | Yes | A new task, with a PR of its own. For research or a spec, [its next step](2026-12-31-task-types-design.md#the-next-step) |
 | The PR is closed without a merge | Yes | A new task, which starts from its branch and opens a new PR. You can say otherwise in its text |
 | There is no PR, because the repo isn't on GitHub | Yes | The same session, on its branch. A new task names the branch |
 | The task failed, is partly done, or has a question for you | No cards: "Try again" and "Edit" start it anew, as today | |
@@ -379,8 +379,8 @@ view. Whichever comes second shares its rules for hiding keys.
 
 A terminal in the page. Talking to a session while it works. Answering a task's question in the same session: it
 would fit the follow-up run, but "Edit" does it today. Several copies side by side. Discussing the checks or what
-was noticed. Asking about a spec once it is merged: there the draft on [task types](2026-12-31-task-types-design.md)
-has "Build this", with your corrections.
+was noticed. Queueing what comes after merged research
+or a merged spec, with your changes in it: that is in [task types](2026-12-31-task-types-design.md).
 
 ## Decided already
 

@@ -232,6 +232,14 @@ summary::-webkit-details-marker{display:none}
 .send li .grow{flex-basis:260px}
 aside .mark{flex:none;width:16px}aside .mark svg{display:block}
 
+/* What comes after merged research or a spec: its decisions, its phases and the button. */
+.decided-line{align-items:flex-start;padding-block:10px}
+.decided-line .mark{flex:none;margin-top:2px}.decided-line .mark svg,.decided-line>svg{display:block}
+.decided-line>svg,.decided-line .word{margin-top:2px}
+.decided-line .word{flex:none;font-size:13px;font-weight:500}
+.next>.lines{border-bottom:1px solid var(--line)}
+.phases .choice{padding:6px 0}
+
 /* A mockup, which gets all the room there is. */
 .full{display:flex;flex-direction:column;height:100dvh}
 .full .shell{flex:1;display:flex;align-items:stretch;min-height:0;max-width:none;margin:0;padding:0}
@@ -295,6 +303,7 @@ details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
 /* Where the main part is narrow, the repo and the time go under the name. */
 @media(max-width:1100px){
   main .line{flex-wrap:wrap;row-gap:0}
+  main .decided-line{flex-wrap:nowrap}
   .meta{order:1;flex-basis:100%;flex-wrap:wrap;gap:0 12px;padding-bottom:4px}
   .meta .last,.short .last{width:auto;text-align:left}
   button.line .meta{padding-left:28px}
