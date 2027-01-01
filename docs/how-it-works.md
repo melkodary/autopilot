@@ -42,6 +42,21 @@ is queued until you press it.
 - There is no offer when the report names no file, as before there were types, or when that file isn't on `main`. After a merge on GitHub,
   open the task once, so that `main` is fetched.
 
+## Ideas
+
+"Ideas" in the page's menu lists every spec and research file on `main`, in every repo, that isn't built yet, whoever wrote it. The
+overview says so once one has waited more than a week.
+
+- **Where it looks**: the `.md` files in `docs/specs/` and `docs/research/`. For a repo with other folders, name them in
+  `local/config.json`: `{ "name": "my-app", "specs": "docs/design", "research": ["notes", "docs/research"] }`.
+- **What state a spec is in** comes from its status: the paragraph in its first 15 lines that starts with `**Status:**` or `Status:`. "Draft" or
+  "not approved" is to approve, "not built" is ready to build, and anything else counts as built. So write "approved, not built".
+  Without a status it is built once a build has had it as a source. Research is done once a spec task has had it as a source.
+- **"Build this"** and "Spec this" queue a task with your default model and effort. Building a draft approves it, and the task says so.
+  For the result of a task it is [the same offer](#from-research-to-a-spec-to-a-build), with its phases and your changes.
+- **"Not now"** hides one for 14 days, and **"Leave it"** for good. "Bring it back" undoes both. A file that is moved counts as a new one.
+- The repos are read through `gh` while the page is open, at most every 10 minutes. One that can't be read shows its last reading.
+
 ## Groups
 
 Several queued tasks of one repo can be one group: **one worker, one PR**. Say "queue these as one PR", press "Group tasks" on the queue and tick them, or run
@@ -257,9 +272,10 @@ command is quiet. So it says how long nothing new has come, and leaves it to you
 - Besides `/queue`, three [skills](../skills) work in any repo: `write-spec` for a spec that says who should build and review it, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it" or "Leave it", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
+- The history is `local/ledger.jsonl`: one line per start, per result, per merge on the page, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, and each time you send changes or conflicts to a session, or take them back.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
+- The last reading of the [ideas](#ideas) is in `local/ideas.json`. Without it the repos are read again.
 - Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
 - What you said of each decision, your questions and the answers are in `local/decisions/`, one file per session. Nothing removes them.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
@@ -274,7 +290,7 @@ command is quiet. So it says how long nothing new has come, and leaves it to you
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
-- **What comes after merged research and specs**: `onward.py`
+- **What comes after merged research and specs**: `onward.py`, and `ideas.py` for all those on `main` that nobody built
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)
 - **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)

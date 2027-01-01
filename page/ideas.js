@@ -1,6 +1,6 @@
 // The ideas: every spec and research file on main that nobody built yet, and the ways to go on with one.
 import {taskAt} from './address.js'
-import {changed, ideas, noIdeas, queue} from './data.js'
+import {changed, ideas, noIdeas, queue, readIdeas} from './data.js'
 import {draw} from './deck.js'
 import {clock, count, date, el, head, link, outside, panel, post, put, say, several, title, upper} from './dom.js'
 import {forIdea} from './onward.js'
@@ -32,9 +32,10 @@ async function act(i, path, body, done) {
   const problem = await post(path, {repo: i.repo, file: i.file, ...body})
   if (problem) refused[i.id] = problem
   say(problem ? '' : done)
-  await changed()  // until then its buttons would look as if they can be pressed again
+  await readIdeas()  // until then its buttons would look as if they can be pressed again
   busy.delete(i.id)
   draw()
+  changed()  // the queue takes longer
 }
 const hide = (i, how) => act(i, '/idea', {how}, SAID[how])
 const button = (i, how, text) => el('button', {className: 'key', id: `${how}-${i.id}`, ariaLabel: how === 'back' ? `${text}: ${i.name}` : null, ariaDisabled: busy.has(i.id) ? 'true' : null, onclick: () => hide(i, how)}, text)

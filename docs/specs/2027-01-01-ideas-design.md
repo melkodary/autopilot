@@ -1,7 +1,8 @@
 # Ideas: every spec that isn't built yet
 
 **Status:** the owner asked for this on 1 January 2027 and chose what it lists: every spec file, not only
-the results of autopilot's own tasks. Not built yet. Open the [mockups](mockups/2027-01-01-ideas.html) in a
+the results of autopilot's own tasks. It is built, the same day, with the six assumptions as written: see
+[Decided while building](#decided-while-building). Open the [mockups](mockups/2027-01-01-ideas.html) in a
 browser: the screen, and the overview with what is new on it. The mockups are the reference for the look,
 and this spec for the behaviour.
 
@@ -136,6 +137,27 @@ line. `gh` gets a stand-in on the `PATH`, as the tests already do for it.
 
 Exact wording, how long a reading is kept, how the ledger's lines are named, and whether `/ideas` is its
 own address or a part of another answer.
+
+## Decided while building
+
+Riskiest first.
+
+1. **The status "line" is its whole paragraph**, within the first 15 lines. Most specs wrap it, and this one had "Not built yet" on its
+   second line. It ends at an empty line, a heading, a list, a table or a line such as `Date:`. The other way is to read one line only.
+2. **More words count as "not built"**: "isn't built", "not yet built" and "phases 2 and 3 are not". Else a spec whose status
+   says the last would be missing from the list.
+3. **"Approved" alone counts as built**, as the table says "anything else". Write "approved, not built".
+4. **Leaving the next step of a finished task is one thing in both places.** "Leave it" here also takes it out of "Ready to spec or
+   build", and "Bring it back" puts it back there. "Not now" only hides it here.
+5. **A draft that is also the next step of a task** is under To approve. Its tasks have the text of the task's own screen, and then the
+   sentence that the owner approved the draft.
+6. **A file whose build was merged after the last reading** stays under "Already on their way", as "Merged", until its repo is read
+   again. That is done at once. Else it would be offered again for up to 10 minutes.
+7. **A repo without a remote** is read with git, from its own `main`. It has no "Read it".
+8. **The last reading is kept** in `local/ideas.json`. A repo that can't be read is tried again after a minute.
+9. **Other folders** are `specs` and `research` of a repo in `config.json`, each one folder or a list.
+10. **Two things in the mockup are not there**: "written in a session" and "with mockups" on an unfolded row. Neither can be told for sure
+    from the file.
 
 ## Needs
 

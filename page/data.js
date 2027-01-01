@@ -94,7 +94,7 @@ export function marked(session, now) {
 
 // The server answers with its last reading of the repos. While it makes a new one, it is asked again.
 let asksIdeas = 0
-async function readIdeas() {
+export async function readIdeas() {
   const mine = ++asksIdeas
   try {
     const r = await read('/ideas'), said = r.ok ? await r.json() : await r.text()

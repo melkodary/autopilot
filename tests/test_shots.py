@@ -467,6 +467,62 @@ need(asked.startsWith('1 change isn\\u2019t sent. Merge without it? It can still
 await until(() => $('queue-next-one-maps-spec'), 'the offer')
 need(text('#queue-next-one-maps-spec') === 'Build this with 1 change' && location.hash === '#queue/one-maps-spec', 'the change is lost')"""
 
+# The ideas: a row unfolds to its buttons, and one that is built, put off or left goes where it says.
+IDEAS = TOOLS + """const id = name => `one/docs/specs/${name}.md`, lists = id('2026-12-01-lists-design'), tags = id('tags'), filters = id('filters')
+const group = i => $(`row-${i}`)?.closest('section').querySelector('h2').textContent, listed = () => $('menu-ideas').textContent.replace(/\\D/g, '')
+await until(() => $(`row-${lists}`), 'the ideas')
+need(listed() === '5' && group(lists) === 'Ready to build' && group(tags) === 'To approve', `the menu counts ${listed()}`)
+need(document.querySelector(`[id="row-${lists}"] .amber`).textContent === '12 days' && !document.querySelector(`[id="row-${filters}"] .amber`), 'the ages')
+$('ideas-of-two').click()
+need(!$(`row-${lists}`) && group('two/docs/research/engines.md') === 'Ready to spec', 'the filter')
+$('ideas-of-').click()
+$(`row-${lists}`).click()
+need($(`read-${lists}`).href === 'https://github.com/o/one/blob/main/docs/specs/2026-12-01-lists-design.md', 'Read it')
+$(`build-${lists}`).click()
+await until(() => $(`way-${lists}`) && !$(`row-${lists}`), 'it is on its way')
+await until(() => /^Reading listIts build is queuedNext \\d$/.test($(`way-${lists}`).textContent), 'its place in the queue')
+need($(`way-${lists}`).getAttribute('href') === '#queue/one-lists-build', 'it does not open its task')
+need(location.hash === '#ideas' && listed() === '4', 'it went away, or is still counted')
+$(`row-${tags}`).click()
+$(`later-${tags}`).click()
+await until(() => $('part-clock-off'), 'Not now')
+need(!$(`row-${tags}`) && listed() === '3' && /back on \\d+ \\w+/.test(text('#part-clock-off')), text('#part-clock-off'))
+$('part-clock-off').click()
+await fresh()
+$(`back-${tags}`).click()
+await until(() => $(`row-${tags}`) && !$('part-clock-off'), 'it is back')
+$(`left-${tags}`).click()
+await until(() => text('#part-passed-over').endsWith('2'), 'it is left')
+need(!$(`row-${tags}`), 'it is still listed')
+$(`row-${filters}`).click()
+await (await fetch('/build-idea', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({repo: 'one', file: 'docs/specs/filters.md'})})).text()  // in another tab
+$(`build-${filters}`).click()
+await until(() => $(`way-${filters}`), 'what the other tab did')
+await go('#', () => $('late-ideas'))
+need(text('#late-ideas').startsWith('1 idea has waited more than a week'), text('#late-ideas'))
+$('late-ideas').click()
+await until(() => text('h1') === 'Ideas', 'the line goes to the ideas')"""
+# One that is the next step of a finished task has its phases and its changes, and is listed once.
+IDEA_OF_A_TASK = TOOLS + """const searches = 'one/docs/specs/searches.md', menu = 'one/docs/specs/menu.md', tasks = async () => (await (await fetch('/queue')).json()).edit
+await until(() => $(`row-${searches}`) && $(`row-${menu}`), 'the ideas')
+$(`row-${searches}`).click()
+await until(() => $('queue-next-one-searches-spec'), 'the button of its task')
+need(text('#queue-next-one-searches-spec') === 'Build this, 3 tasks' && !$(`build-${searches}`) && $(`from-${searches}`).getAttribute('href') === '#queue/one-searches-spec', 'it has not what its task has')
+$('phase-one-searches-spec-2').click()
+$('queue-next-one-searches-spec').click()
+await until(() => $(`way-${searches}`), 'it is on its way')
+need(text(`[id="way-${searches}"]`).includes('2 tasks') && location.hash === '#ideas', text(`[id="way-${searches}"]`))
+need((await tasks())['one-searches-phase-1'].task === 'Build this spec. Phase 1 only: save a search and open it. I approved the spec by merging it.', 'the text is not that of its screen')
+$(`row-${menu}`).click()
+$('leave-one-menu').click()
+await until(() => $('part-passed-over'), 'it is left')
+$('part-passed-over').click()
+$(`back-${menu}`).click()
+await until(() => $(`row-${menu}`) && $('queue-next-one-menu'), 'it is back')
+$('queue-next-one-menu').click()
+await until(() => $(`way-${menu}`), 'it is queued')
+need(/^Build this spec\\. I approved it by merging it\\.\\n\\nThe owner approved this draft on \\d+ \\w+ \\d{4}/.test((await tasks())['one-menu-build'].task), (await tasks())['one-menu-build'].task)"""
+
 
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
@@ -541,6 +597,12 @@ class Shots(unittest.TestCase):
 
     def test_the_report_is_tabs(self):
         self.try_out("#queue/one-dark", TABS)
+
+    def test_an_idea_is_built_put_off_and_left(self):
+        self.try_out("#ideas", IDEAS)
+
+    def test_an_idea_that_a_task_wrote_has_its_phases(self):
+        self.onward("#ideas", IDEA_OF_A_TASK)
 
     def test_it_says_what_is_wrong(self):
         with tempfile.TemporaryDirectory() as folder:

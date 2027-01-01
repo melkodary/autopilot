@@ -171,7 +171,7 @@ class Merged(Demo):
         limits = decided(("At most 20 searches are saved.", "The menu gets hard to scan past that.", "Save as many as they like."),
                          ("A search keeps its filters, not its order.", "Others do it that way.", "Save the order too."), ("Deleting can't be undone.", "Saving it again is quick.", "Show \u201cUndo\u201d."))
         self.land("one-searches-spec", "spec", "docs/specs/searches.md", decisions=limits, phases=["Phase 1 only: save a search and open it.", "Phase 2 only: rename and delete.", "Phase 3 only: the shortcut keys."])
-        menu = self.land("one-menu", "spec", "docs/specs/menu.md", decisions=limits[:2])
+        menu = self.land("one-menu", "spec", "docs/specs/menu.md", text="# A menu\n\n**Status:** draft, not built.\n", decisions=limits[:2])
         (self.home / "decisions").mkdir(exist_ok=True)
         (self.home / f"decisions/{menu['session']}.json").write_text(json.dumps({"asked": [{"number": n, "q": q, "at": 1, "began": 1, "a": a, "change": "", "answered": 2, "seen": True}
             for n, q, a in ((1, "Does it get slow?", "No, it loads them when it opens."), (2, "Who does it?", "Every mail app."))]}))
@@ -185,11 +185,11 @@ class Merged(Demo):
         self.land("one-maps-spec", "spec", "docs/specs/maps.md", merged=False, decisions=limits[:2])
         self.add("one-export", task="Export the list.")
 
-    def land(self, id, kind, file, merged=True, **said):
+    def land(self, id, kind, file, merged=True, text="x\n", **said):
         if kind:
             self.add(id, type=kind)
         self.pulls += 1
-        (self.home / "files").write_text(json.dumps({file or "x.txt": "x\n"}))
+        (self.home / "files").write_text(json.dumps({file or "x.txt": text}))
         self.report(**{"built": f"What {id} says.", "changes": ["One file was added."], "file": file} | said)
         url = f"https://github.com/o/one/pull/{self.pulls}"
         done = self.call("run", id, PR=url)
