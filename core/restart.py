@@ -12,9 +12,9 @@ def files():
     return sorted(f for f in [store.ROOT / "autopilot.py", *(store.ROOT / "core").glob("*.py"), *page] if not f.name.startswith("."))  # an editor's own files
 
 
-def stamp():
-    """Changes whenever one of them does."""
-    return "-".join(str(f.stat().st_mtime_ns) for f in files())
+def stamp(*kinds):
+    """Changes whenever one of them does, or one of these kinds, such as ".py"."""
+    return "-".join(str(f.stat().st_mtime_ns) for f in files() if not kinds or f.suffix in kinds)
 
 
 def loads():
@@ -31,14 +31,17 @@ AGAIN = 60  # seconds until files that could not be started are tried again: the
 
 
 class Changes:
+    """Only Python files count: the page reads the others from the disk each time."""
+
     def __init__(self):
-        self.started = self.before = stamp()
+        self.started = self.before = stamp(".py")
+        self.shown = stamp()
         self.tried = None, False, 0  # the last ones tried, whether they can be started, and when
 
     def ready(self):
         """Whether they changed since this program started, have settled, and can be started."""
         try:
-            now = stamp()
+            now = stamp(".py")
             settled, self.before = now == self.before, now
             if not settled or now == self.started:
                 return False
@@ -48,3 +51,13 @@ class Changes:
             return self.tried[1]
         except OSError:  # one was removed just now
             return False
+
+    def version(self):
+        """What the page compares to notice an update. It stays the same until this program has started again with
+        the new files: a browser that loads the page before that gets an answer from the old program."""
+        try:
+            if stamp(".py") == self.started:
+                self.shown = stamp()
+        except OSError:  # one was removed just now
+            pass
+        return self.shown

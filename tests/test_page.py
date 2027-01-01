@@ -2,13 +2,16 @@
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
 import sys
 import time
+import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from base import Base, PATHS, ROOT
@@ -302,6 +305,55 @@ class Page(Base):
         self.assertIn("starting again", p.stdout.readline())
         self.assertIn("Autopilot is at", p.stdout.readline())
         self.assertEqual(headline(), "All quiet")
+
+    def test_an_update_cuts_nothing_off(self):
+        copy = self.copy()
+        ui = copy / "page/ui.py"
+        ui.write_text(ui.read_text().replace("def serve(", "class Slow:\n    def get(self):\n        time.sleep(4)\n        return 'done'\n\n\n"
+                                             "answers['/slow'] = Slow()\n\n\ndef serve("))
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        p = subprocess.Popen([sys.executable, copy / "autopilot.py", "page", "--port", str(port)], env=self.env,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(p.communicate)
+        self.addCleanup(p.terminate)
+        self.assertIn("Autopilot is at", p.stdout.readline())
+
+        def get(path):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=60) as r:
+                return r.read().decode(), r.headers["X-Version"]
+        first = get("/program")[1]
+        (copy / "page/page.css").write_text("/* new */")
+        text, second = get("/page.css")
+        self.assertEqual(text, "/* new */")  # without starting again
+        self.assertNotEqual(first, second)
+        with ThreadPoolExecutor() as pool:
+            slow = pool.submit(get, "/slow")
+            time.sleep(0.5)
+            (copy / "page/data.py").write_text((copy / "page/data.py").read_text() + "\n")
+            self.assertEqual(get("/program")[1], second)  # the old program still answers
+            versions = set()
+            while not slow.done():  # some of these arrive while it starts again, and wait
+                versions.add(get("/program")[1])
+                time.sleep(0.05)
+            self.assertEqual(slow.result()[0], '"done"')
+        while (now := get("/program")[1]) == second:
+            time.sleep(0.05)
+        self.assertLessEqual(versions, {second, now})
+        self.assertIn("starting again", p.stdout.readline())  # only now, so not for the .css file
+
+    @unittest.skipUnless(shutil.which("node"), "needs Node")
+    def test_a_lost_connection_is_tried_again(self):
+        code = f"""const {{read}} = await import({json.dumps((ROOT / "page/dom.js").as_uri())})
+            let calls = 0
+            globalThis.fetch = async () => {{ if (++calls < 3) throw new TypeError('Failed to fetch'); return 'there' }}
+            const said = [await read('/queue'), calls]
+            globalThis.fetch = async () => {{ throw new TypeError('gone') }}
+            await read('/queue', 0).catch(err => said.push(err.message))
+            console.log(JSON.stringify(said))"""
+        p = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True)
+        self.assertEqual(p.stdout.strip(), '["there",3,"gone"]', p.stderr)
 
     def test_a_broken_page_stops_no_other_command(self):
         copy = self.copy()
