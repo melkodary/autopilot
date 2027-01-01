@@ -413,7 +413,8 @@ class WholeSession(Made):
         texts = [before + s for s in SECRETS for before in ("", "echo a; ")]
         cut = [f"{'a' * 300} sk-ant-api03-{SECRET}"[:-4] + f"\n\n... [999 characters truncated] ...\n\n{SECRET}{'b' * 300} c", f"a{' b' * 300}\n... [9 characters truncated] ...\n{'c' * 400}{SECRET}\n-----END RSA PRIVATE KEY-----\nd",
                "a\n" * 39 + f"token = '{SECRET}'", "a" * 7990 + f" ghp_{SECRET}", "a " * 99_996 + f"ghp_{SECRET}", "a " * 129_990 + f"ghp_{SECRET}{'1' * 50}"]
-        found = self.python(f"""for t in {texts + cut!r}:
+        (self.dir / "texts.json").write_text(json.dumps(texts + cut))  # too long for a command on Linux
+        found = self.python(f"""for t in json.load(open({str(self.dir / 'texts.json')!r})):
     for whole in (False, True):
         print(json.dumps([inside.back(t, store.LOCAL / 'none', whole)] + [inside.part(n, x, whole) for tool, given in (('Bash', {{'command': t}}), ('Write', {{'content': t}}), ('Other', {{'a': t, 'b': [t]}})) for n, x in inside.asked(tool, given) if 'characters truncated' not in t]))""")
         for line in found.replace("S3CR3T", "s3cr3t").splitlines():
@@ -493,7 +494,7 @@ class SessionPage(Made):
         self.addCleanup(folder.cleanup)
         browser = Browser(find_browser(), folder.name)
         self.addCleanup(browser.close)
-        tab = browser.ask("Target.attachToTarget", targetId=browser.ask("Target.createTarget", url="about:blank")["targetId"], flatten=True)["sessionId"]
+        tab = browser.ask("Target.attachToTarget", targetId=browser.ask("Target.createTarget", patience=60, url="about:blank")["targetId"], flatten=True)["sessionId"]
         browser.ask("Page.enable", tab)
         browser.ask("Emulation.setFocusEmulationEnabled", tab, enabled=True)
         browser.ask("Page.navigate", tab, url=f"{url}/#queue/one-t")
