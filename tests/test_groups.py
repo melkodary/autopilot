@@ -1,5 +1,6 @@
 """Groups: several tasks, one worker, one PR."""
 import json
+import os
 import subprocess
 import sys
 
@@ -29,7 +30,7 @@ class Groups(Base):
         return self.call("run", name, FAKE=fake)
 
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, queued; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def merge(self, branch):
@@ -197,7 +198,7 @@ class Groups(Base):
         self.assertEqual(ran["task"], "b")
         self.assertIn(f"{name}: fable is over its usage limit", ran["held"])
 
-    def test_a_squash_is_warned_of(self):
+    def test_it_is_merged_in_a_way_that_keeps_its_commits_or_warns(self):
         self.remote("one")
         url = "https://github.com/o/one/pull/3"
         name = self.group("a", "b")["grouped"]
@@ -210,9 +211,127 @@ class Groups(Base):
 
         def said():
             return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, cwd=self.root / "one", text=True))
-        self.assertIn("one commit on main", said()["text"])
-        (self.home / "github.json").write_text(json.dumps({"method": "MERGE"}))
-        self.assertNotIn("one commit on main", said()["text"])
+        def way(**github):
+            (self.home / "github.json").write_text(json.dumps(github))
+            about = said()
+            return about.get("how"), (about.get("way") or {}).get("tone"), (about.get("way") or about)["text"]
+        linear = [{"type": "required_linear_history"}]
+        for how, github in (("merge", {}), ("rebase", {"allowed": ["rebaseMerge", "squashMerge"]}), ("rebase", {"rules": linear}),
+                            ("rebase", {"protection": {"required_linear_history": {"enabled": True}}}),
+                            ("rebase", {"rules": [{"type": "pull_request", "parameters": {"allowed_merge_methods": ["squash", "rebase"]}}]})):
+            self.assertEqual(way(**github)[:2], (how, "soft"), github)
+        for github in ({"allowed": ["squashMerge"]}, {"rules": linear, "rebaseable": False}):
+            how, tone, text = way(**github)
+            self.assertEqual((how, tone), ("squash", "amber"))
+            self.assertIn("one commit on main", text)
+        self.assertIn("no other way", way(allowed=["rebaseMerge"], rebaseable=False)[2])
+        self.assertIn("still working out", way(allowed=["rebaseMerge", "squashMerge"], rebaseable=None)[2])
+
+    def test_merging_keeps_a_commit_for_each_task(self):
+        """Also with a PR that is stacked on the group's: it is left with only its own changes."""
+        self.remote("one")
+        for id in "xy":
+            self.add(id)
+        for n, names, allowed in ((3, "ab", ["mergeCommit"]), (5, "xy", ["rebaseMerge", "squashMerge"])):
+            url, above = (f"https://github.com/o/one/pull/{i}" for i in (n, n + 1))
+            name = self.group(*names)["grouped"]
+            self.says(**{n: section() for n in names})
+            result = self.call("run", name, PR=url)
+            self.git("one", "push", "-q", "origin", result["branch"])
+            self.add(f"on-{names}", "--after", names[0], "--stack")
+            self.prs({url: [result["branch"], "OPEN", "main"]})
+            (self.home / "report.json").unlink()
+            top = self.call("run", f"on-{names}", PR=above)
+            self.git("one", "push", "-q", "origin", top["branch"])
+            self.prs({url: [result["branch"], "OPEN", "main"], above: [top["branch"], "OPEN", result["branch"]]})
+            own = self.git("one", "diff", "--name-only", f"{result['branch']}...{top['branch']}")
+            (self.home / "github.json").write_text(json.dumps({"allowed": allowed}))
+            head = self.git("one", "rev-parse", result["branch"])
+            how = "merge" if "mergeCommit" in allowed else "rebase"
+            sent = {"task": name, "head": head, "failed": False}
+            self.assertIn("reload the page", self.ui(f"actions.merge({sent!r})"))
+            sent["how"] = "squash"
+            self.assertIn("in another way", self.ui(f"actions.merge({sent!r})"))
+            self.assertIsNone(self.ui(f"actions.merge({sent | {'how': how}!r})"))
+            log = self.git("one", "log", "--format=%B", "origin/main")
+            for n in names:
+                self.assertIn(f"Autopilot-Task: {n}", log)
+            subprocess.run([sys.executable, "-c", f"import sys; sys.path[:0] = {PATHS}; import stacking, store; stacking.catch_up(store.load_config())"],
+                           env=self.env, check=True, capture_output=True)
+            self.git("one", "fetch", "-q", "origin")
+            self.assertEqual(self.git("one", "diff", "--name-only", f"origin/main...origin/{top['branch']}"), own)
+            self.assertEqual(json.loads((self.home / "prs.json").read_text())[above][2], "main")
+            os.remove(self.home / "github.json")
+
+    def test_the_page_makes_a_group_and_says_the_same_as_the_command(self):
+        self.add("wait", "--after", "b", "--model", "fable", type="build")
+        self.add("s", type="spec")
+        self.add("a5", repo="two")
+        said = self.ui("queued.would_be(['c', 'a', 's', 'wait'])")
+        self.assertEqual(said["led"], "Fable, max effort")
+        self.assertEqual(len(said["warnings"]), 3)  # it waits, a spec is with a build, and only some are led by Fable
+        self.assertEqual(self.ui("queued.would_be(['a', 'a5'])"), {"refused": "One group works in one repo, and these are of one and two."})
+        self.assertFalse(list((self.home / "queue").glob("*group*")))
+        sent = "sent := {'tasks': ['c', 'a', 's', 'wait']}"
+        self.assertEqual(self.ui(f"[({sent}), actions.group(sent), sent['answer']][1:]"), [None, "one-group-c"])
+        group, = [t for t in self.ui("data.queue()['waiting']") if t.get("group")]
+        self.assertEqual((group["warnings"], group["led"]), (said["warnings"], said["led"]))
+        self.assertEqual([m["id"] for m in group["group"]], ["c", "a", "s", "wait"])
+        self.assertIn("works in one repo", self.ui("actions.group({'tasks': ['b', 'a5']})"))
+
+    def test_its_order_is_changed_and_what_is_needed_stays_first(self):
+        self.add("d", "--after", "c")
+        name = self.group("a", "b", "c", "d")["grouped"]
+        file = self.home / f"queue/{name}.toml"
+
+        def put(*names):
+            return self.ui(f"[(sent := {{'task': {name!r}, 'tasks': {list(names)!r}}}), actions.arrange(sent), json.loads(sent.get('answer', '0'))][1:]")
+        self.assertEqual(put("d", "b", "a", "c"), [None, ["b", "a", "c", "d"]])
+        before = file.read_text()
+        self.assertEqual(put("b", "a"), [None, ["b", "a", "c", "d"]])  # from a tab that didn't know the other two
+        self.assertEqual((file.read_text(), self.states()["d"]), (before, "in the group B, and 3 more"))
+        self.assertIn("no group called", self.ui("actions.arrange({'task': 'a', 'tasks': []})").lower())
+
+    def test_a_group_and_its_tasks_are_edited_on_the_page(self):
+        name = self.group("a", "b")["grouped"]
+        file = self.home / f"queue/{name}.toml"
+
+        def edit(id, **changes):
+            now = self.ui(f"data.queue()['edit'][{id!r}]")
+            form = {k: now.get(k, "") for k in ("task", "model", "effort", "stamp", "type", "sources", "after")} | {"id": id} | changes
+            return self.ui(f"[(sent := {form!r}), actions.edit_task(sent), json.loads(sent.get('answer', '0'))][1:]")
+        problem, now = edit(name, task="Same menu.", model="haiku")
+        self.assertEqual((problem, now["edit"]["model"], now["edit"]["best"], now["about"]["led"]), (None, "haiku", {"model": "opus", "effort": "low"}, "Haiku, low effort"))
+        self.assertIn('task = "Same menu."', file.read_text())
+        edit(name, model="opus")
+        self.assertIn('model = "opus"', file.read_text())  # also where that is the strongest anyway
+        self.assertEqual(edit(name, model="", task="")[1]["about"]["led"], "Opus, low effort")
+        self.assertNotIn("orchestrator", file.read_text())
+        self.assertIsNone(edit("a", task="Build it well.")[0])
+        self.assertIn("has changed", edit(name, stamp="old")[0])
+        worker = self.start("run", name, FAKE="wait")
+        self.wait_for("working")
+        self.assertEqual(set(self.ui("data.queue()['edit']")), {"c"})
+        self.assertIn("is running", self.ui(f"actions.arrange({{'task': {name!r}, 'tasks': ['b', 'a']}})"))
+        (self.home / "finish").touch()
+        worker.communicate()
+
+    def test_two_changes_at_once_are_both_kept(self):
+        self.add("d")
+        name = self.group("a", "b", "c", "d")["grouped"]
+        both = [self.start("ungroup", id) for id in "ab"]
+        self.assertEqual([p.communicate()[1] for p in both], ["", ""])
+        self.assertEqual(self.ui(f"[m['id'] for t in data.queue()['tonight'] if t['id'] == {name!r} for m in t['group']]"), ["c", "d"])
+
+    def test_a_mistake_in_one_of_its_files_leaves_the_page(self):
+        name = self.group("a", "b")["grouped"]
+        file = self.home / "queue/a.toml"
+        file.write_text(file.read_text().replace('effort = "low"', 'effort = "extreme"'))
+        waiting = self.ui("data.queue()['waiting']")
+        self.assertIn("unknown effort extreme", next(t["note"] for t in waiting if t["id"] == name))
+        self.assertEqual(self.ui(f"data.queue()['edit'][{name!r}]['best']"), {"model": "opus", "effort": "low"})
+        gone = {"id": "one-group-gone", "task": "", "model": "", "effort": "", "stamp": ""}
+        self.assertIn("No task called", self.ui(f"actions.edit_task({gone!r})"))
 
     def test_changes_can_be_sent_to_a_group_with_a_task_left_out(self):
         decided = [{"what": "Newest first", "why": "w", "other_way": "Oldest first", "size": "small", "if_you_disagree": "i"}]

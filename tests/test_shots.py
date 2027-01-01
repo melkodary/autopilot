@@ -11,7 +11,7 @@ from shots import SCREENS, find_browser
 
 # For each screen: the menu's entry that is marked, and the headings of the side's panels. A run and what was done are only there if there are any.
 PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run(|Recently done)?'], queue: ['menu-queue', 'Quick controls|Room to run'],
-  'queue/': ['menu-queue', '(This run|)?(Subagents|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], nights: ['menu-nights', 'Nights|Room to run'],
+  'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], nights: ['menu-nights', 'Nights|Room to run'],
   room: ['menu-room', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
 const at = location.hash.slice(1)
 const need = (ok, what) => { if (!ok) throw new Error(`${at || 'the overview'}: ${what}`) }
@@ -190,6 +190,66 @@ $('tab-clock').click()
 need(text('#tab-panel').includes('Branch') && text('#tab-panel').includes('Why this split'), 'the run details are not all there')
 await go('#queue/two-flaky', () => text('h1') === 'Flaky')
 need(tabs() === 'Run details', `a part with nothing in it has a tab: ${tabs()}`)"""
+
+# A group is made by ticking, and changed on its own screen: its order, its tasks, who leads it. Then it is taken apart.
+GROUPS = TOOLS + """const names = () => [...document.querySelectorAll('#members b')].map(b => b.textContent).join()
+const key = (e, key) => e.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
+const box = id => $(`tick-${id}`), bar = () => text('#grouping')
+$('group-tasks').click()
+need(document.activeElement.id === 'tick-one-keys' && !document.querySelector('#main .grip') && bar().startsWith('Tick the tasks'), 'the boxes do not take the place of the handles')
+key(document.activeElement, 'Escape')
+need(!$('grouping') && location.hash === '#queue' && document.activeElement.id === 'group-tasks', 'Escape does not stop it')
+$('group-tasks').click()
+box('two-group-blog').focus()
+box('two-group-blog').click()
+need(box('one-keys').disabled && box('one-keys').closest('li').textContent.includes('this is in one'), 'one of another repo can be ticked, or does not say why')
+await fresh()
+need(box('two-group-blog').checked && document.activeElement === box('two-group-blog') && bar().includes('one more') && $('make-group').ariaDisabled === 'true', 'the tick did not stay')
+box('two-offline').click()
+await until(() => bar().includes('Led by'), 'who leads')
+need(bar().includes('3 tasks in two') && bar().includes('waits for Dark to be merged') && $('make-group').textContent === 'Add to the group', `the bar says ${bar()}`)
+$('make-group').click()
+await until(() => names() === 'Blog,Empty,Offline', 'the group opens with all three')
+await until(() => text('#side .mind').includes('waits for Dark'), 'its screen warns too')
+$('move-two-blog').focus()
+key($('move-two-blog'), 'ArrowDown')
+need(names() === 'Empty,Blog,Offline' && document.activeElement.id === 'move-two-blog', 'the arrow key does not move it')
+await until(() => text('h1') === 'Empty, and 2 more', 'the new order is kept')
+const grip = $('move-two-offline'), first = document.querySelector('#members > li').getBoundingClientRect()
+grip.setPointerCapture = () => {}
+for (const [type, clientY] of [['pointerdown', grip.getBoundingClientRect().top + 5], ['pointermove', first.top + 2]]) grip.dispatchEvent(new PointerEvent(type, {clientY, button: 0, pointerId: 1, bubbles: true}))
+await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+grip.dispatchEvent(new PointerEvent('pointerup', {pointerId: 1, bubbles: true}))
+await until(() => text('h1') === 'Offline, and 2 more', 'dragging is kept')
+$('out-two-offline').click()
+await until(() => names() === 'Empty,Blog', 'Take out')
+await go('#edit/two-group-blog', () => $('f-send'))
+$('f-task').value = 'Look at them as one.'
+$('f-model').value = 'sonnet'
+$('f-send').click()
+await until(() => location.hash === '#queue/two-group-blog' && text('#side').includes('Sonnet, high effort'), 'its own model is saved')
+need(text('#main').includes('Look at them as one.'), 'its text is not saved')
+await go('#edit/two-group-blog', () => $('f-send'))
+need($('f-model').value === 'sonnet', 'the form does not know its model')
+$('f-model').value = ''
+$('f-send').click()
+await until(() => location.hash === '#queue/two-group-blog' && text('#side').includes('Opus, high effort'), 'the strongest leads again')
+await go('#queue/two-blog', () => $('its-group'))
+need(text('h1') === 'Blog' && $('edit-two-blog') && $('remove-two-blog') && !$('run-two-blog') && text('#main').includes('Number 2 of 2'), 'a task in a group has no screen of its own')
+$('out-two-blog').click()
+await until(() => $('run-two-blog'), 'it is on its own again')
+await go('#queue', () => $('row-two-empty') && $('row-two-blog'))
+need(!$('row-two-group-blog'), 'one task is still a group')
+$('group-tasks').click()
+box('two-blog').click()
+box('two-empty').click()
+await until(() => bar().includes('the strongest of them'), 'who leads the new one')
+need($('make-group').textContent === 'Group 2 tasks' && bar().includes('in the place of '), `the bar says ${bar()}`)
+$('make-group').click()
+await until(() => document.querySelectorAll('#members > li').length === 2, 'a new group')
+$('join').click()
+await until(() => $('grouping') && document.activeElement.type === 'checkbox', 'Add another task goes to ticking')
+need(document.querySelectorAll('.box:checked').length === 1 && bar().includes('one more'), 'the group is not ticked')"""
 
 # Starts one task and then another next to the one that runs, and looks at what the page says of them.
 SEVERAL = TOOLS + """let asked = ''
@@ -469,6 +529,9 @@ class Shots(unittest.TestCase):
 
     def test_rows_are_dragged_on_the_overview(self):
         self.try_out("#", DRAGS)
+
+    def test_a_group_is_made_and_changed(self):
+        self.try_out("#queue", GROUPS)
 
     def test_a_quick_control_saves_at_once(self):
         self.try_out("#", QUICK)

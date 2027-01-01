@@ -1,6 +1,7 @@
 # Groups: several tasks, one worker, one PR
 
-**Status:** phase 1 built on 1 January 2027, with the nine assumptions as written. Phases 2 and 3 are not built. Open the
+**Status:** phase 1 built on 1 January 2027, with the nine assumptions as written, and phase 2 the same day. Phase 3 is not built. See
+[Decided while building phase 2](#decided-while-building-phase-2). Open the
 [mockups](mockups/2026-12-31-group-tasks.html) in a browser. The yellow bar switches between the screens, their states,
 and dark and light. On the "Queue" screen you can really tick tasks and group them. The mockups are the reference for
 the look, and this spec for the behaviour.
@@ -224,7 +225,7 @@ As in the mockup:
 |---|---|
 | `group NAME NAME [NAME ...] [--task TEXT] [--model M] [--effort E]` | Makes a group, in that order. If one of the names is a group, the others join it |
 | `ungroup NAME` | On a group: breaks it up. On a task: takes it out |
-| `edit GROUP [--task] [--model] [--effort]` | As for a task. `--source`, `--after` and `--stack` are refused: they belong to its tasks |
+| `edit GROUP [--task] [--model] [--effort]` | As for a task. An empty model or effort is worked out from its tasks again. `--source`, `--after` and `--stack` are refused: they belong to its tasks |
 | `run`, `retry`, `order` | Take a group's name like a task's. For a task in a group they refuse, and name the group |
 | `list` | Shows a group with its tasks, and "in the group …" at each of these |
 | `remove GROUP` | Refused: "break it up first" |
@@ -393,7 +394,7 @@ warns when it is a squash: then you can't take back one task on its own.
 
 - A rebase isn't always possible, such as when the branch has merge commits after an update from a PR below it. GitHub
   says so as `rebaseable` when asked for the PR through `gh api`. Then it is a squash, with the warning.
-- Until phase 2, groups are merged like any PR, and only the warning is there.
+- A rule on GitHub can forbid one of the ways too, such as one that wants a linear history. Those count as not allowed.
 - Even with a commit of its own, taking back a task can conflict, if a later one changed lines next to it. In the
   trial that was so for the first task of each group.
 
@@ -434,7 +435,7 @@ With the tests' stand-ins and throwaway repos:
 - [ ] Given a task in the group that is edited after a failed attempt, then the group has its attempts back.
 - [ ] Given a group stacked on an open PR, and a task stacked on the group, then `catch_up` updates each PR once, and
       the merge of the lower one, by rebase too, leaves the upper one with only its own changes.
-- [ ] Given a group in a repo that allows merge commits, one that allows only rebase and squash, and one that only
+- [x] Given a group in a repo that allows merge commits, one that allows only rebase and squash, and one that only
       squashes, then the first two leave the commits on `main`, and the last warns first.
 - [ ] Given a group and one open result in a repo with a limit of two, then a third task waits. The same without a
       remote.
@@ -488,6 +489,31 @@ and the command give the same ones.
 ## Needs
 
 Nothing new.
+
+## Decided while building phase 2
+
+Riskiest first. The last sentence of each is what changes if you disagree.
+
+1. **The rules of `main` count as what the repo allows**, not only its settings. Autopilot reads the rulesets, and the
+   branch protection if your account may see it. What it can't read counts as allowed, and GitHub then refuses the merge.
+   Without this, a repo with a rule for a linear history could not merge a group here. Then `allowed` in
+   `core/merging.py` goes.
+2. **A merge stops if GitHub would do it in another way than the page said**, such as after you changed the repo's
+   settings. The page reads the PR again and says the new way. Without it, the merge would go on.
+3. **Tasks that join a group come after its own**, wherever they stood in line, so the group keeps its name and your order.
+   New groups take the order of the line. The other way is the order of the line for all.
+4. **A task you drag can't pass what it runs after.** The file keeps the order that the worker gets, so dragging back
+   the needed one later doesn't bring back what you first wanted.
+5. **"Edit" can give the choice back**: "The strongest of its tasks" is the first entry of the model and of the effort, and is
+   chosen until you set another. The mockup has no such entry.
+6. **The warnings are asked from the server while you tick**, so they are the words that `group` gives. It also says there when
+   the ticked ones can't be a group. That reads the last known state, and "Group" looks again.
+7. **Ticks stay while you look at another screen**, and when the page refreshes. "Cancel" and Escape end it. They are gone when
+   the page is loaded again.
+8. **A group that is stuck has no "Add another task"**, as a stuck one can't be joined. Try it again or edit it first.
+9. **Any change to a stuck group gives it a fresh start**, also dragging a task or taking one out, as its file is then another.
+   Its screen says so under the tasks. The other way is no handles and no "Take out" there.
+10. **On a group's screen the warnings are in the side**, as in the second mockup. On a phone that is below its tasks.
 
 ## What was looked at
 

@@ -3,7 +3,7 @@
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
-remove a task, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, queue what comes after research or a spec, put away a report you read or that next step, pause one that runs,
+remove a task, group tasks, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, queue what comes after research or a spec, put away a report you read or that next step, pause one that runs,
 switch the program that starts them, and change its settings, nothing else.
 
 data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, and actions.py is what its buttons do. This file only serves them.
@@ -26,6 +26,7 @@ import restart
 import store
 from actions import ACTIONS
 from data import answers, check, marks
+from queued import would_be
 
 PARTS_OF_PAGE = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
 
@@ -89,6 +90,8 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(merging.about(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
             elif asked.path == "/decisions":  # of one session, while a question is open
                 self.reply(200, json.dumps(marks(parse_qs(asked.query).get("session", [""])[0])))
+            elif asked.path == "/would-be":  # a group of these
+                self.reply(200, json.dumps(would_be(parse_qs(asked.query).get("task", []))))
             elif asked.path == "/check":
                 self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
             elif asked.path in ("/mockups", "/mockup"):

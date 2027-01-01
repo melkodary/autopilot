@@ -224,20 +224,23 @@ def in_order(members):
     return found
 
 
+def strongest(members):
+    """The strongest model and the highest effort that is set for any of these tasks."""
+    return {"model": min((m["model"] for m in members), key=rank), "effort": max((m["effort"] for m in members), key=EFFORTS.index)}
+
+
 def lead(repo, group, members):
     """What the group takes from its tasks. Returns its problem, or None."""
     names = [m["id"] for m in members]
     members = in_order(members)
     outside = list(dict.fromkeys(a for m in members for a in m["after"] if a not in names))
-    chosen = group.get("chosen", {})
-    model = chosen.get("model") or min((m["model"] for m in members), key=rank)
-    effort = chosen.get("effort") or max((m["effort"] for m in members), key=EFFORTS.index)
+    leads = strongest(members) | {k: v for k, v in group.get("chosen", {}).items() if v}
     group |= {"members": members, "sources": list(dict.fromkeys(s for m in members for s in m["sources"])), "after": outside,
               "stacks": {a for a in outside if all(m["stack"] for m in members if a in m["after"])},
-              "queued": min(m["queued"] for m in members), "model": model, "effort": effort,
+              "queued": min(m["queued"] for m in members), "model": leads["model"], "effort": leads["effort"],
               "whole": combined(group["text"], (m["text"] for m in (next(x for x in members if x["id"] == n) for n in names)))}
     group["stack"] = bool(group["stacks"])
-    return model_problem(repo, model, effort)
+    return model_problem(repo, leads["model"], leads["effort"])
 
 
 def write_task(name, data):
