@@ -184,7 +184,7 @@ else:
 '''
 
 GH = r'''#!/usr/bin/env python3
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 home = os.environ["AUTOPILOT_HOME"]
 file = home + "/prs.json"
 prs = json.load(open(file))  # url: [branch, state, the branch it goes into, its merge commit, when it was merged]
@@ -192,6 +192,25 @@ more = json.load(open(home + "/github.json")) if os.path.exists(home + "/github.
 
 def hub(*args, repo="one"):
     return subprocess.check_output(["git", "-C", home + "/../" + repo + ".git", *args], text=True).strip()
+if sys.argv[1:3] == ["api", "graphql"]:  # the files in some folders of main, or when some files were last changed
+    name = os.path.basename(os.getcwd())
+    open(home + "/asked-github", "a").write(name + "\n")
+    if name in more.get("down", []):
+        sys.exit("HTTP 502")
+    found, last = {"url": "https://github.com/o/" + name, "ref": {"target": {"oid": hub("rev-parse", "main", repo=name)}}}, r'("(?:[^"\\]|\\.)*")'
+    for key, folder in re.findall(r"(f\d+):object\(expression:" + last, sys.argv[-1]):
+        entries, folder = [], json.loads(folder)
+        if subprocess.run(["git", "-C", home + "/../" + name + ".git", "rev-parse", "-q", "--verify", folder], capture_output=True).returncode == 0:
+            for line in filter(None, hub("ls-tree", "-z", folder, repo=name).split("\0")):
+                (_, kind, oid), path = line.split("\t")[0].split(), line.split("\t")[1]
+                entries.append({"name": path, "type": kind, "oid": oid, "object": {"text": hub("cat-file", "blob", oid, repo=name)} if kind == "blob" else {}})
+        found[key] = {"entries": entries} if entries else None
+    if "history" in sys.argv[-1] and "no-dates" in more:
+        sys.exit("HTTP 504")
+    for key, path in re.findall(r"(f\d+):history\(first:1,path:" + last, sys.argv[-1]):
+        found["ref"]["target"][key] = {"nodes": [{"committedDate": hub("log", "-1", "--format=%cI", "main", "--", json.loads(path), repo=name)}]}
+    print(json.dumps({"data": {"repository": found}}))
+    sys.exit()
 if sys.argv[1] == "repo":
     print(json.dumps({"nameWithOwner": more.get("name", "o/" + os.path.basename(os.getcwd())), "viewerDefaultMergeMethod": more.get("method", "SQUASH")}
                      | {f"{w}Allowed": w in more.get("allowed", ["mergeCommit", "rebaseMerge", "squashMerge"]) for w in ("mergeCommit", "rebaseMerge", "squashMerge")}))
@@ -324,6 +343,18 @@ class Base(unittest.TestCase):
     def commit(self, repo):
         self.git(repo, "add", "docs")
         self.git(repo, "commit", "-qm", "docs")
+
+    def write(self, repo, files, days=0):
+        """Puts these files, {path: text}, on main, as if that was so many days ago. Without a text, one is removed."""
+        for path, text in files.items():
+            file = self.root / repo / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.unlink() if text is None else file.write_text(text)
+        self.git(repo, "add", "-A", "docs")
+        at = f"{int(time.time() - days * 86400 - 60)} +0000"
+        subprocess.run(["git", "commit", "-qm", "docs"], cwd=self.root / repo, env=self.env | {"GIT_COMMITTER_DATE": at, "GIT_AUTHOR_DATE": at}, check=True)
+        if (self.dir / f"{repo}.git").exists():
+            self.git(repo, "push", "-q", "origin", "main")
 
     def remote(self, repo):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.dir / f"{repo}.git"], check=True)

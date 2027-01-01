@@ -3,12 +3,13 @@ import {where} from './address.js'
 import {nights, queue, usage} from './data.js'
 import {trail} from './deck.js'
 import {el, icon, link} from './dom.js'
+import {howMany} from './ideas.js'
 import {nightLine, rows} from './side.js'
 
-const PLACES = [['home', '#', 'Overview', 'overview'], ['queue', '#queue', 'Queue', 'queue'], ['nights', '#nights', 'Nights', 'dark'], ['room', '#room', 'Room to run', 'room'], ['settings', '#settings', 'Settings', 'settings']]
+const PLACES = [['home', '#', 'Overview', 'overview'], ['queue', '#queue', 'Queue', 'queue'], ['ideas', '#ideas', 'Ideas', 'ideas'], ['nights', '#nights', 'Nights', 'dark'], ['room', '#room', 'Room to run', 'room'], ['settings', '#settings', 'Settings', 'settings']]
 const UNDER = {add: 'queue', next: 'queue', edit: 'queue', decisions: 'queue', mockup: 'queue'}  // the screens that belong to another place
 
-// What the one-line tiles said: how many tasks run, if several do, how many need you, how many are in the queue, and the fullest limit.
+// What the one-line tiles said: how many tasks run, if several do, how many need you, how many are in the queue, how many ideas wait, and the fullest limit.
 function told(place) {
   if (place === 'queue' && queue) {
     const q = rows(queue), needs = q.needs.length
@@ -16,6 +17,7 @@ function told(place) {
       needs ? el('span', {className: 'mono amber', title: `${needs} ${needs === 1 ? 'needs' : 'need'} you`}, needs, el('span', {className: 'sr'}, needs === 1 ? ' needs you, of ' : ' need you, of ')) : null,
       el('span', {className: 'mono'}, needs + q.running.length + q.paused.length + q.next.length + q.waiting.length)]
   }
+  if (place === 'ideas' && howMany()) return el('span', {className: 'mono amber', title: `${howMany()} to approve, build or spec`}, howMany())
   if (place === 'room' && usage?.limits.length) return el('span', {className: 'mono', title: usage.live ? null : 'From the last run'}, `${Math.max(...usage.limits.map(l => l.used))}%`)
   return null
 }

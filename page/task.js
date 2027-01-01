@@ -5,6 +5,7 @@ import {draw} from './deck.js'
 import {chip, clock, count, date, el, head, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
 import {comesBack, inShort, itsTasks, mind, takeOut, thisGroup} from './group.js'
+import {forgetIdeas} from './ideas.js'
 import {livePanel} from './live.js'
 import {forgetPrs, mergedNote, mergeParts, typeLines} from './merge.js'
 import {mockupButton} from './mockups.js'
@@ -25,6 +26,7 @@ export function forgetRefusals(leaving = true) {
   for (const id of Object.keys(refused)) delete refused[id]
   forgetPrs(leaving)
   forgetNext()
+  forgetIdeas()
 }
 export const refusal = id => refused[id] ? el('p', {className: 'small red refusal', role: 'alert'}, refused[id]) : null
 

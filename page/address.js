@@ -24,7 +24,7 @@ export const mockupAt = (id, pr, n = 1) => `#mockup/${encodeURIComponent(id)}/${
 export const sessionAt = (id, agent) => `#session/${encodeURIComponent(id)}${agent ? `/${encodeURIComponent(agent)}` : ''}`  // what a worker wrote and ran, or its subagent
 export const nightAt = (night, n) => `#nights/${encodeURIComponent(night.id)}${n ? `/${n}` : ''}`
 
-const LEVELS = {'': [1, 1], queue: [1, 2], nights: [1, 3], room: [1, 1], settings: [1, 1], add: [1, 3], next: [2, 2], edit: [2, 2], decisions: [2, 3], session: [2, 3], mockup: [4, 4]}
+const LEVELS = {'': [1, 1], queue: [1, 2], ideas: [1, 1], nights: [1, 3], room: [1, 1], settings: [1, 1], add: [1, 3], next: [2, 2], edit: [2, 2], decisions: [2, 3], session: [2, 3], mockup: [4, 4]}
 export function where() {
   try {
     const parts = here.slice(1).split('/').map(decodeURIComponent), [least, most] = LEVELS[parts[0]] || [9, 0]
