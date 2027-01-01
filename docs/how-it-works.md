@@ -156,7 +156,7 @@ it are not stopped, also not several tasks that run at once. It looks every 15 s
 
 The page shows how close each session is. The limit is a setting, and a worker that runs already keeps the one it started with.
 
-- **"Brake" at the side** is one line until a session is at 60% of the limit. Then it has the two that used the most, and any that was stopped.
+- **"Brake" at the side** is one line until a session is at 60% of the limit. Then it has two: those that were stopped first, then those that used the most.
   "Room to run" lists each session that used something in the last 10 minutes, and a running task that is close says so on its screen.
 - **The Brake screen** has a line for each session of the last hour: what it used in the 10 minutes before each moment. So a line falls by
   itself 10 minutes after the use. A red cross is where one was stopped.

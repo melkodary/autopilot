@@ -46,6 +46,9 @@ class Look:
         for when, cost, session, _ in meter.requests.values():
             self.requests[session].append((when, cost))
         self.stops = defaultdict(dict)  # {session: {when it was stopped: its dollars then, or None}}
+        self.let_go = defaultdict(list)
+        for e in store.events("let_go"):
+            self.let_go[e["session"]].append(e["moment"])
         for e in store.events("brake"):
             if e["what"] == "stopped":
                 self.stops[e["session"]][e["moment"]] = e["dollars"]
@@ -108,8 +111,9 @@ class Look:
         """The points of its line, and where it was stopped."""
         requests, starts, stops = sorted(self.requests[session]), sorted(self.starts[session]), self.stops[session]
         times, sums = [when for when, _ in requests], [0, *accumulate(cost for _, cost in requests)]
-        # From each stop until the next start: until it was let go on, or was sent changes.
-        gaps = [(at, next((s for s in starts if s > at + .001), math.inf)) for at in stops]
+        # From each stop until it was let go on or was sent changes. Nobody has to let a worker's session go on: it does once it is used.
+        ends = sorted({*starts, *self.let_go[session]})
+        gaps = [(at, min([s for s in ends if s > at + .001] + [t - .001 for t in times if t > at and dollars is None and session not in self.held], default=math.inf)) for at, dollars in stops.items()]
 
         def value(at):
             """What it used in the ten minutes before this moment, or None if it wasn't there or was stopped."""

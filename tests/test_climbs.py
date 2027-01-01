@@ -156,6 +156,51 @@ class Climbing(Braking):
         self.assertEqual((s["used"], s["lately"], [d for _, d in s["stops"]], s["points"][-1][1]), (21, True, [21], None))
         self.assertEqual(s["stops"][0][0], s["stopped"])
 
+    def test_a_stopped_task_that_the_owner_goes_on_with_has_a_line_again(self):
+        self.watching()
+        self.claim(40)
+        self.spend("p/s.jsonl", 21, minutes=30.2)
+        self.ended_as("runaway", 30)
+        self.spend("p/s.jsonl", 6, minutes=5)
+        s = self.sessions()["s"]
+        self.assertEqual((s["used"], s["task"], s["stopped"], [d for _, d in s["stops"]]), (6, None, None, [21]))
+        self.assertEqual((self.highest(s, 1700, 330), self.highest(s, 280, 60)), (None, 6))
+
+    def test_a_stop_while_a_task_was_paused_is_no_start_once_it_goes_on(self):
+        now = time.time()
+        self.claim(20)
+        self.spend("p/s.jsonl", 9, minutes=8)
+        self.ended_as("paused", 7, seconds=700)
+        self.happened("brake", 5, session="s", title="S", what="stopped", moment=now - 300, dollars=21, agents=0, helped=0)
+        self.happened("let_go", 4, session="s", title="S", forgotten=False, moment=now - 240)
+        self.claim(2)
+        self.spend("p/s.jsonl", 5, minutes=1)
+        s = self.sessions()["s"]
+        self.assertEqual((s["used"], self.its_own()), (14, 14))
+        self.assertEqual((self.highest(s, 290, 245), self.highest(s, 50)), (None, 14))
+
+    def test_a_full_disk_does_not_end_the_brake(self):
+        """The log that says so is on the same disk."""
+        for name in "ab":
+            self.spend(f"p/{name}.jsonl", 21)
+        said = self.python("""import store
+told, looks = [], []
+class Full:
+    def write(self, text): raise OSError('full')
+    flush = write
+def fails(event): raise OSError('full')
+def sleep(seconds):
+    looks.append(len(told))
+    brake.Others.look = lambda self: fails(None)
+    if len(looks) == 2: raise KeyboardInterrupt
+store.append, brake.time.sleep, out = fails, sleep, sys.stdout
+sys.stdout = sys.stderr = Full()
+try: brake.keep_looking(lambda title, text: told.append(title))
+except KeyboardInterrupt: pass
+sys.stdout, sys.stderr = out, sys.__stderr__
+print(looks)""")
+        self.assertEqual(said, "[2, 2]")
+
     def test_a_ledger_that_cannot_be_written_holds_nothing_up(self):
         self.connect()
         for name in "ab":

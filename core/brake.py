@@ -16,6 +16,7 @@ import shlex
 import sys
 import time
 from collections import defaultdict
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -262,7 +263,8 @@ def keep_looking(notify):
         try:
             others.look()
         except (Exception, SystemExit) as err:  # a config being edited, a full disk: the next look is soon
-            print(f"can't tell how fast sessions use the plan: {err!r}", flush=True)
+            with suppress(OSError):  # the log is on the same full disk, and this thread must not end
+                print(f"can't tell how fast sessions use the plan: {err!r}", flush=True)
         time.sleep(CHECK)
 
 
@@ -274,7 +276,8 @@ def note(type, session, title, **more):
     try:
         store.append({"type": type, "session": session, "title": title, **more})
     except Exception as err:
-        print(f"can't write down what the brake did: {err!r}", file=sys.stderr, flush=True)
+        with suppress(OSError):  # nor can the log be written then
+            print(f"can't write down what the brake did: {err!r}", file=sys.stderr, flush=True)
 
 
 def stop(session, title, why, **kept):
@@ -317,11 +320,11 @@ def let_go(session=None, forgotten=False):
 def starts():
     """{session: every moment from which what it uses counts anew}, for the page. Others.since() is what the brake goes by, and leaves out a
     running worker. There it is when changes were sent to it, when its run ended, when it was stopped, and when it was let go on."""
-    found, ended = defaultdict(set), {}
+    found, ended, paused = defaultdict(set), {}, []
     for r in history.runs():
         session = r.claim["session"]
-        if r.resumed:  # its own brake counts from before the pause, so the end of that run is no start any more
-            found[session].discard(ended.get(session))
+        if r.resumed:  # its own brake counts from before the pause, so nothing from the end of that run until now is a start any more
+            paused.append((session, ended.get(session, 0), datetime.fromisoformat(r.claim["at"]).timestamp()))
         elif r.claim.get("round"):
             found[session].add(datetime.fromisoformat(r.claim["at"]).timestamp())
         if r.result:
@@ -337,6 +340,8 @@ def starts():
             found[file.name].add(file.stat().st_mtime)
         except OSError:
             pass  # `watch` removed it just now: it is old
+    for session, since, until in paused:
+        found[session] = {at for at in found[session] if not since <= at < max(until, since + .001)}
     return found
 
 
