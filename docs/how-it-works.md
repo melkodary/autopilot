@@ -1,7 +1,7 @@
 # How autopilot works
 
 What it does by itself, and why a task may wait, pause or stop. The [README](../README.md) has the setup and the
-commands. The numbers here are the defaults. Most are settings: the sliders icon on the page changes them.
+commands. The numbers here are the defaults. Most are settings: “Settings” in the page’s menu changes them.
 
 ## What to queue
 
@@ -155,7 +155,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 ## The page
 
-- It works on this Mac only, and loads its font from Google.
+- It works on this Mac only, and loads its two fonts from Google.
 - Every screen has its own address. Escape goes one level up, and left and right go to the one before and after
   it in the list at the side.
 - What you type or change stays until you send or discard it, but not when the tab is closed or reloaded.
