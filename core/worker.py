@@ -404,7 +404,7 @@ def run_task(config, run, task, read, start, own):
         report = groups.settle(report, {m["id"]: m["after"] for m in task["group"]})
 
     status, error, cut = how_it_ended(report, error, broke, by_owner, kind.starts_over)
-    alone = bool(report and auto_merge.of_run(claim))  # the owner may have switched it on while it ran  # it may merge without the owner, so the report doesn't say where its work is
+    alone = bool(report and auto_merge.of_run(claim))  # it may merge without the owner, so the report doesn't say where its work is
     branch = github.own_branch(kind.repo, kind.left_on, report["branch"] if report and not alone else None)
     link = github.PR_URL.search(report["pr"]) if report else None
     found = github.find_pr(kind.repo, branch) if alone else None

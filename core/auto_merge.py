@@ -50,7 +50,7 @@ def may(task):
 
 def may_run(event):
     """The same from a claim or a result. One that makes changes you sent waits for you in any case."""
-    return "group" not in event and not event.get("round") and event.get("task_type") in TYPES
+    return not any(event.get(k) for k in ("group", "of", "round")) and event.get("task_type") in TYPES
 
 
 def can_switch(task):
@@ -168,6 +168,9 @@ def needs_you(config, result, pr):
         below = stacking.under(repo, base)
         if not (below and below[2]):
             return "The PR it is built on isn\u2019t in main yet."
+        # GitHub may point it at main before it has what changed below. Merging it then could bring back what was taken out there.
+        if not stacking.within(repo, below[1]["commit"], pr["head"]):
+            return "It doesn\u2019t have what was merged below it yet. Autopilot brings that in."
     if together.in_owners_stack(repo, pr):
         return "You made a stack with it on GitHub."
     return None
