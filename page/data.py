@@ -181,7 +181,7 @@ def outcome(root, refs, result):
         except (RuntimeError, OSError):
             return "open"  # can't tell now, so keep showing it
     state = github.review_state(root / repo, refs.get(repo), result)
-    if state != "open":
+    if state != "open" and not github.from_disk():  # a closed one may have been opened again since
         settled[result["session"]] = state
     return state
 
@@ -311,7 +311,18 @@ def need(kind, r, report, repo):
 
 
 def queue():
-    with github.reading():
+    with github.reading(last=True):
+        found, unread = read_queue(), github.unread()
+        seen = github.seen()
+        for n in found["needs"]:
+            if n.get("pr") in unread:
+                n["unread"] = {"since": seen.get(n["pr"], {}).get("seen")}
+        return found
+
+
+def saved_queue():
+    """The queue at once, from what is on this Mac. The page shows it until queue() has asked GitHub."""
+    with github.reading(saved=True):
         return read_queue()
 
 
@@ -452,5 +463,5 @@ class Cached:
             self.at = 0
 
 
-answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/usage": Cached(usage, 180),
+answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15), "/queue-saved": Cached(saved_queue, 0), "/usage": Cached(usage, 180),
            "/program": Cached(always.program, 0), "/decisions": Cached(marks, 0), "/settings": Cached(all_settings, 0)}

@@ -2,31 +2,50 @@
 import json
 import re
 import threading
+import time
 from concurrent.futures import Future
 from contextlib import contextmanager
 
 import shell
+import store
 
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 AT_ONCE = 8  # questions to GitHub at the same time
-merged = {}  # {(repo, pr): what GitHub said of it}. That stays as it is, so nobody has to ask again
+# {the link of a merged PR: what GitHub said of it}. That stays as it is, so nobody has to ask again. It is kept on disk
+# because a PR that can't be read counts as open: after a restart, a bad connection would bring all of them back.
+MERGED = store.LOCAL / "merged.json"
+SEEN = store.LOCAL / "seen.json"  # {the link of another PR: what GitHub last said of it, and when}. Only for the page to show
+writing = threading.Lock()
 here = threading.local()  # the reading that this thread is in
 
 
 @contextmanager
-def reading():
+def reading(saved=False, last=False):
     """Until this ends, each PR and each main is asked about only once, and what ask_ahead() named is asked at the same
-    time. Only for looking: what changes meanwhile doesn't show. One inside another is part of it."""
+    time. Only for looking: what changes meanwhile doesn't show. One inside another is part of it.
+
+    Two ways are only for showing, never for what starts or pushes something. With `saved`, nothing is asked over the
+    network: it all comes from what is on this Mac. With `last`, a PR that can't be read is as it was last seen."""
     if getattr(here, "asked", None) is not None:
         yield
         return
-    here.asked, here.room = {}, threading.Semaphore(AT_ONCE)
+    here.asked, here.room, here.saved, here.last, here.unread = {}, threading.Semaphore(AT_ONCE), saved, last, set()
     try:
         yield
     finally:
         for answer in here.asked.values():
             answer.cancel()  # unless it is on its way already
         here.asked = here.room = None
+        here.saved = here.last = False
+
+
+def from_disk():
+    return getattr(here, "saved", False)
+
+
+def unread():
+    """The links of the PRs that could not be read in this reading."""
+    return here.unread
 
 
 def begin(ask, repo, *args):
@@ -54,29 +73,38 @@ def once(ask, *args):
 
 def ask_ahead(mains, results):
     """Begins to read the main of these repos, and the PRs of these results with those below them: [(repo, result)]."""
+    if from_disk():
+        return
     for repo in mains:
         begin(ask_main, repo)
+    merged = known()
     for repo, r in results:
         while r:
-            if r.get("pr") and (repo, r["pr"]) not in merged:
+            if r.get("pr") and r["pr"] not in merged:
                 begin(ask_pr, repo, r["pr"])
             r = r.get("base")
 
 
 def main_ref(repo):
     """The latest main: GitHub's, or the local one in a repo with no remote."""
-    return once(ask_main, repo)
+    return ask_main(repo) if from_disk() else once(ask_main, repo)
 
 
 def ask_main(repo):
     if shell.git(repo, "remote", "get-url", "origin")[0]:
         return "main"
+    if from_disk():
+        if shell.git(repo, "rev-parse", "--verify", "--quiet", "origin/main")[0]:
+            raise RuntimeError("its main was never fetched")
+        return "origin/main"
     if shell.git(repo, "fetch", "--quiet", "origin", "main")[0]:
         raise RuntimeError("git fetch failed")
     return "origin/main"
 
 
 def find_pr(repo, branch):
+    if from_disk():
+        return None
     code, url = shell.gh(repo, "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "url", "-q", ".[0].url")
     return url if code == 0 and url else None
 
@@ -92,7 +120,35 @@ def is_on(repo, ref, commit):
 def pr_view(repo, pr):
     """{state, branch, into, commit, at, fork}: the branch it is on and the one it goes into, its merge commit and
     when it was merged. None if it can't be read."""
-    return merged.get((repo, pr)) or once(ask_pr, repo, pr)
+    if view := known().get(pr):
+        return view
+    if from_disk():
+        return seen().get(pr)
+    view = once(ask_pr, repo, pr)
+    if not view and getattr(here, "last", False):
+        here.unread.add(pr)
+        return seen().get(pr)
+    return view
+
+
+def known():
+    return store.read_json(MERGED) or {}
+
+
+def seen():
+    return store.read_json(SEEN) or {}
+
+
+def remember(pr, view):
+    over = view["state"] == "merged" and view["commit"]
+    try:
+        with writing:  # two programs at the same time may lose one, which is then asked about again
+            if over:
+                store.write_whole(MERGED, json.dumps(known() | {pr: view}, indent=1) + "\n")
+            others = {k: v for k, v in seen().items() if k != pr} | ({} if over else {pr: view | {"seen": int(time.time() * 1000)}})
+            store.write_whole(SEEN, json.dumps(others, indent=1) + "\n")
+    except OSError:  # such as a full disk
+        pass
 
 
 def ask_pr(repo, pr):
@@ -103,8 +159,7 @@ def ask_pr(repo, pr):
                 "commit": (found["mergeCommit"] or {}).get("oid"), "at": found["mergedAt"] or "", "fork": found["isCrossRepository"]}
     except (ValueError, KeyError):
         return None
-    if view["state"] == "merged" and view["commit"]:
-        merged[repo, pr] = view
+    remember(pr, view)
     return view
 
 
@@ -146,7 +201,7 @@ def review_state(repo, ref, event):
 def fetch_branch(repo, branch):
     """The commit GitHub has for this branch, or None."""
     ref = f"refs/remotes/origin/{branch}"
-    if shell.git(repo, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}")[0]:
+    if not from_disk() and shell.git(repo, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}")[0]:
         return None
     return shell.git(repo, "rev-parse", "--verify", "--quiet", ref)[1] or None
 
