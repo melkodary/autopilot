@@ -253,6 +253,65 @@ print(got, len(made), slow.get())"""
             self.assertLess(time.time(), end)
             time.sleep(0.05)
 
+    AGENTS = "## The agents\n\n| Phase | Work | Model | Effort | Why |\n|-|-|-|-|-|\n| 1: {} | Build | sonnet | low | x |\n| All of it | Review | fable | low | x |\n"
+
+    def plans(self, asked="data.queue()"):
+        """{task: its panel "Phases"}, of all that are next or waiting."""
+        return {t["id"]: t.get("plan") for kind in ("tonight", "waiting") for t in self.ui(asked)[kind]}
+
+    def test_a_build_shows_the_phases_of_the_spec_on_main(self):
+        self.remote("two")
+        self.git("two", "checkout", "-qb", "draft")
+        (self.root / "two/docs/s.md").write_text(self.AGENTS.format("first"))
+        self.commit("two")
+        self.assertIsNone(self.add("b", type="build", repo="two", source="docs/s.md").get("error"))
+        self.assertEqual(self.plans()["b"], {"phases": [], "says": "Its spec isn\u2019t on main yet, so its phases can\u2019t be read."})
+        self.git("two", "checkout", "-q", "main")
+        self.write("two", {"docs/s.md": self.AGENTS.format("first")})
+        found = self.plans()["b"]
+        self.assertEqual(([p["name"] for p in found["phases"]], found["says"]), (["first", "All of it"], ""))  # also with fable to review, which this repo does not let implement
+        self.assertEqual(self.plans("data.saved_queue()")["b"], found)
+        self.write("two", {"docs/s.md": self.AGENTS.format("changed")})
+        self.assertEqual(self.plans()["b"]["phases"][0]["name"], "changed")
+        self.write("two", {"docs/s.md": self.AGENTS.replace("sonnet", "gpt").format("x")})
+        self.assertEqual(self.plans()["b"], {"phases": [], "says": 'The table of agents in its spec can\u2019t be read: row 1 has the model "gpt".'})
+
+    def test_the_spec_is_the_first_source_with_the_table_and_only_a_build_has_phases(self):
+        self.write("one", {"docs/s.md": self.AGENTS.format("first"), "docs/t.md": self.AGENTS.format("second")})
+        self.add("first", "--source", "docs/s.md", "--source", "docs/t.md", type="build")  # docs/a.md has no heading
+        self.add("none", type="build")
+        self.add("link", type="build", source="https://example.com/s.md")
+        self.add("research", type="research", source="docs/s.md")
+        for id in ("g1", "g2"):
+            self.add(id, type="build", source="docs/s.md")
+        group = self.call("group", "g1", "g2")["grouped"]
+        found = self.plans()
+        self.assertEqual(found["first"]["phases"][0]["name"], "first")
+        self.assertEqual(found["none"], {"phases": [], "says": "No phases found in its spec. The worker decides who does what."})
+        self.assertEqual((found["link"], found["research"], found[group]), (None, None, None))
+        self.assertEqual([m["plan"] for t in self.ui("data.queue()['tonight']") if t["id"] == group for m in t["group"]], [None, None])
+
+    def test_a_spec_that_git_cannot_read_has_no_panel(self):
+        self.write("one", {"docs/s.md": self.AGENTS.format("first")})
+        self.add("b", type="build", source="docs/s.md")
+        self.add("other", type="build")
+        blob = self.git("one", "rev-parse", "main:docs/s.md")
+        (self.root / "one/.git/objects" / blob[:2] / blob[2:]).unlink()
+        found = self.plans()
+        self.assertIsNone(found["b"])
+        self.assertEqual(found["other"]["phases"], [])
+
+    def test_editing_a_build_needs_no_connection(self):
+        self.write("one", {"docs/s.md": self.AGENTS.format("first")})
+        self.remote("one")
+        self.add("b", type="build", source="docs/s.md")
+        old = self.ui("data.queue()")["edit"]["b"]
+        (self.dir / "one.git").rename(self.dir / "gone.git")
+        form = {k: old[k] for k in ("type", "sources", "after", "model", "effort", "stamp")} | {"id": "b", "task": "Only this"}
+        problem, sent = self.ui(f"(lambda f: [actions.edit_task(f), f])({form!r})")
+        self.assertIsNone(problem)
+        self.assertEqual(json.loads(sent["answer"])["about"]["plan"]["phases"][0]["name"], "first")
+
     def usage(self, text=None):
         (self.home / "usage").write_text(text or "")
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.usage()))"

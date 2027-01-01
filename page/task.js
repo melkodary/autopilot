@@ -141,6 +141,20 @@ const inside = (t, fixed) => t.group ? [itsTasks(t, fixed, !fixed && !t.unfit), 
 /** @param {Task} t */
 const apart = t => t.group ? note(`Breaking up puts the ${t.group.length} tasks back in line, where the group is. Nothing is removed.`) : null
 
+// The phases in the spec of a build, and the agents that work on each.
+/** @param {Task} t */
+function phases(t) {
+  if (!t.plan) return null
+  const list = t.plan.phases, numbered = list.filter(p => p.number !== null).length
+  return panel('', head('Phases', numbered ? count(numbered) : null), list.length
+    ? el('ol', {className: 'lines'}, list.map(p => el('li', {className: 'phase'},
+      el('h3', {}, numbered ? el('span', {className: 'n'}, p.number === null ? '' : String(p.number)) : null, el('span', {dir: 'auto'}, p.name)),
+      el('ul', {className: numbered ? 'agents indented' : 'agents'}, p.agents.map(a => el('li', {},
+        el('span', {className: 'grow', dir: 'auto'}, a.work), el('span', {className: `mono ${a.wrong ? 'red' : 'soft'}`}, a.on),
+        a.wrong ? el('span', {className: 'warn small red'}, 'Fable 5.2 must not build. Change this in the spec.') : null))))))
+    : el('p', {className: 'body soft'}, t.plan.says))
+}
+
 /** @param {Task} t @param {any} [state] @param {any} [next] @param {any[]} [by] */
 const about = (t, state, next, by) => panel('body', facts([['State', state], ['Goes on', next], ['Runs next to', by?.length ? by : null], ...(t.group ? [] : [['Repo', t.repo], ['Led by', t.led]]),
   ['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null],
@@ -211,13 +225,13 @@ const SCREENS = {
   needs: n => [lead(n, n.kind, undefined, Array.isArray(n.group) ? said(n, n.task_text) : null), panel('alert body stack', needed(n)), Array.isArray(n.group) ? [itsTasks(n, false, false, true), comesBack(n)] : null, report(n, reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)), brakeMeter(t),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.' + goOn(t))),
-  livePanel(t), inside(t, true), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
-  paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(beside(t)), gone(t)), inside(t, true), about(t, t.note, goesOn(t)), report(t, ran(t.id))],
+  livePanel(t), inside(t, true), phases(t), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
+  paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(beside(t)), gone(t)), inside(t, true), phases(t), about(t, t.note, goesOn(t)), report(t, ran(t.id))],
   next: t => {
     const n = queue.tonight.findIndex(x => x.id === t.id) + 1
-    return [lead(t, starting.has(t.id) ? 'Starting' : `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(beside(t)), apart(t)), inside(t), about(t, starting.has(t.id) ? 'Starting' : `Number ${n} in line${t.group && turn(t) ? `, ${turn(t)}` : ''}`), report(t, ran(t.id))]
+    return [lead(t, starting.has(t.id) ? 'Starting' : `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(beside(t)), apart(t)), inside(t), phases(t), about(t, starting.has(t.id) ? 'Starting' : `Number ${n} in line${t.group && turn(t) ? `, ${turn(t)}` : ''}`), report(t, ran(t.id))]
   },
-  waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t), note(t.able ? beside(t) : ''), apart(t)), inside(t), about(t, t.note), report(t, ran(t.id))],
+  waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t), note(t.able ? beside(t) : ''), apart(t)), inside(t), phases(t), about(t, t.note), report(t, ran(t.id))],
   done: t => [lead(t, upper(t.how), {merged: 'purple', done: 'green'}[t.how] || 'soft', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t, t.next?.length ? 'key' : 'act'), mockupButton(t)) : null, mergedNote(t.id)), nextPanels(t),
     panel('body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.how}`]])), report(t, reported(t), ran(t.id))]}
 SCREENS.ready = SCREENS.done

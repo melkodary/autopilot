@@ -1,13 +1,18 @@
 """The queue as the page shows it, and what its form needs: what can be chosen, and the tasks that can be edited."""
+import functools
 import hashlib
+import os
 from datetime import datetime
+from pathlib import Path
 
 import github
 import groups
 import history
 import look
+import plan
 import say
 import session
+import shell
 import store
 import taskfile
 import tasks
@@ -29,6 +34,7 @@ def saved_queue():
 
 def read_queue():
     config = store.load_config()
+    specs = spec_reader(config)
     queued, claims = look.look(config), history.running(config)
     at_work = {c["task"] for c in claims} | {t["id"] for t in queued if t["state"].kind == look.Kind.RUNNING}  # one may have started or ended in between
     needs, recent, offered, became, sent = cards(config, queued)
@@ -55,11 +61,11 @@ def read_queue():
         """What the page shows of a group's tasks, and what to know before it runs."""
         if "members" not in t:
             return {}
-        return {"own_lead": bool(t.get("chosen")), "queued": t["queued"].replace(" ", "T"), "group": [{"id": m["id"], "name": name(m["id"], t["repo"] or ""), "type": m.get("type", ""), **about(config, m)} for m in t["members"]],
+        return {"own_lead": bool(t.get("chosen")), "queued": t["queued"].replace(" ", "T"), "group": [{"id": m["id"], "name": name(m["id"], t["repo"] or ""), "type": m.get("type", ""), **about(config, m, specs)} for m in t["members"]],
                 "warnings": [] if t["problem"] else groups.warnings(t, lambda id: called(config, id))}
 
     def item(t, note=""):
-        return {"id": t["id"], **basics(t["id"], t["repo"], t.get("round"), called_task(t)), **of_group(t), "note": note, "type": t.get("type", ""), **about(config, t),
+        return {"id": t["id"], **basics(t["id"], t["repo"], t.get("round"), called_task(t)), **of_group(t), "note": note, "type": t.get("type", ""), **about(config, t, specs),
                 "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")), "unfit": tasks.unfit(t)}
 
     def doing(claim):
@@ -68,7 +74,7 @@ def read_queue():
         called_it = called_task(t) if t else title(claim)
         return {"id": claim["task"], **session.about(config, claim, True), **basics(claim["task"], claim["repo"], t and t.get("round"), called_it), "of": called_it,
                 "type": t.get("type", "") if t else claim.get("task_type", ""),  # the file's, or the claim's if the file is gone
-                **(about(config, t) | of_group(t) if t else {}), "from": ms(when(claim)),
+                **(about(config, t, specs) | of_group(t) if t else {}), "from": ms(when(claim)),
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
     runs = [doing(c) for c in claims]
@@ -88,10 +94,59 @@ def read_queue():
             "waiting": [item(t, why(t)) for t in waiting]}
 
 
-def about(config, t):
-    """What the page shows of a task as it was written."""
+def about(config, t, specs):
+    """What the page shows of a task as it was written. `specs` is spec_reader()."""
+    if t["problem"]:
+        return {}
+    built = t["type"] == "build" and not t.get("in_group")
     return {"type": t["type"], "led": led(t), "task": t["instruction"], "sources": t["sources"],
-            "after": [called(config, id) for id in t["after"]], "stack": t["stack"]} if not t["problem"] else {}
+            "after": [called(config, id) for id in t["after"]], "stack": t["stack"], "plan": phases(specs, t) if built else None}
+
+
+def spec_reader(config):
+    """read(repo, path) gives what plan.read() says of a file on main, None if it isn't there, or False if that can't be
+    told. Main is asked once for each repo, and each file once: each call starts a program."""
+    @functools.cache
+    def main(repo):
+        try:
+            return github.main_ref(Path(config["root"]) / repo)
+        except (OSError, RuntimeError):
+            return False
+
+    @functools.cache
+    def read(repo, path):
+        ref, folder = main(repo), Path(config["root"]) / repo
+        if not ref:
+            return False
+        try:
+            if shell.git(folder, "rev-parse", "--verify", "--quiet", f"{ref}:{path}")[0]:
+                return None
+            code, text = shell.git(folder, "show", f"{ref}:{path}")
+        except OSError:
+            return False
+        return False if code else plan.read(text) or []
+    return read
+
+
+def phases(read, t):
+    """The panel "Phases": {phases, says}, where `says` is why there are none. None for no panel."""
+    files = (os.path.normpath(s) for s in t["sources"] if not taskfile.LINK.fullmatch(s))
+    files = [f for f in files if f.endswith(".md") and not f.startswith(("/", "../"))]
+    absent = False
+    for file in files:
+        found = read(t["repo"], file)
+        if found is False:
+            return None
+        if found is None:
+            absent = True
+        elif isinstance(found, str):
+            return {"phases": [], "says": f"The table of agents in its spec can\u2019t be read: {found}."}
+        elif found:
+            return {"phases": found, "says": ""}
+    if not files:
+        return None
+    return {"phases": [], "says": "Its spec isn\u2019t on main yet, so its phases can\u2019t be read." if absent
+            else "No phases found in its spec. The worker decides who does what."}
 
 
 def form(config, queued, needs):

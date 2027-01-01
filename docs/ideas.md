@@ -45,7 +45,7 @@ to keep them small.
   nights. Each task already has its cost.
 
 - [ ] **Change an agent of a phase from the page.** Another model or effort for a row of the panel that
-  [the phases of a task](specs/2027-01-01-phases-design.md) adds, before the task runs. The change is kept
+  [the phases of a task](https://github.com/melkodary/autopilot/blob/04d5d3a3e88996e48b440bcb16d444849ae7a1d3/docs/specs/2027-01-01-phases-design.md) adds, before the task runs. The change is kept
   with the task and told to the worker, and the spec stays as it is.
 
 - [ ] **Split a task by its phases.** One task for each phase, each with its own PR, for a spec whose owner
