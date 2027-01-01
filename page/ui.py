@@ -6,7 +6,7 @@ keeps of the workers' sessions. It can add, edit, reorder, run, open, retry and
 remove a task, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, put away a report you read, pause the running one,
 switch the program that starts them, and change its settings, nothing else.
 
-data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, and actions.py is what its buttons do. This file only serves them.
+data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, and actions.py is what its buttons do. This file only serves them.
 """
 import json
 import os
@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import merging
+import mockups
 import peer
 import restart
 import store
@@ -35,7 +36,7 @@ def parts():
 
 
 class Page(BaseHTTPRequestHandler):
-    def reply(self, code, body, kind="application/json"):
+    def reply(self, code, body, kind="application/json", **headers):
         data = body if isinstance(body, bytes) else body.encode()
         self.send_response(code)
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
@@ -43,10 +44,10 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Version", self.server.changes.version())
         # No other website may show the page inside its own, where a click could land on a button that nobody sees.
-        self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        sent = {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
+                "Cross-Origin-Resource-Policy": "same-origin"}
+        for name, value in (sent | {name.replace("_", "-"): value for name, value in headers.items()}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 
@@ -55,7 +56,8 @@ class Page(BaseHTTPRequestHandler):
         port, host, origin = self.server.server_port, self.headers.get("Host"), self.headers.get("Origin")
         if host not in (f"localhost:{port}", f"127.0.0.1:{port}") or origin not in (None, f"http://{host}"):
             return False
-        # A link to the page is fine. Anything else that another site asks for would only make this Mac work for it.
+        # A link to the page is fine. Anything else that another site asks for would only make this Mac work for it, and
+        # a mockup that sends its own frame to one of the page's addresses counts as another site.
         if self.path != "/" and self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
             return False
         try:
@@ -89,6 +91,17 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(marks(parse_qs(asked.query).get("session", [""])[0])))
             elif asked.path == "/check":
                 self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
+            elif asked.path in ("/mockups", "/mockup"):
+                task, number, blob = (parse_qs(asked.query).get(k, [""])[0] for k in ("task", "pr", "blob"))
+                if asked.path == "/mockups":
+                    return self.reply(200, json.dumps(mockups.of(store.load_config(), task, number)))
+                text = mockups.read(store.load_config(), task, number, blob)
+                if text is None:
+                    self.reply(404, "This mockup can\u2019t be read now. Go back to the task and open it again.", "text/plain")
+                else:
+                    # The page shows it in a frame, which the headers of every other reply forbid.
+                    self.reply(200, text, "text/html", Content_Security_Policy=f"{mockups.SANDBOX}; frame-ancestors 'self'",
+                               X_Frame_Options="SAMEORIGIN")
             else:
                 self.reply(404, "Not found", "text/plain")
         self.answer(make)

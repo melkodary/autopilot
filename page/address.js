@@ -6,6 +6,7 @@ import {draw, lines, trail} from './deck.js'
 import {forgetRefusals} from './task.js'
 import {reveal} from './queue.js'
 import {checking} from './data.js'
+import {forgetMockups} from './mockups.js'
 
 const now = () => location.hash || '#'
 export let here = now(), came = null  // the address shown, and the one before it
@@ -17,13 +18,14 @@ export const taskAt = id => `#queue/${encodeURIComponent(id)}`
 export const editAt = id => `#edit/${encodeURIComponent(id)}`
 export const decisionsAt = (id, n) => `#decisions/${encodeURIComponent(id)}${n ? `/${n}` : ''}`
 export const changesAt = id => `#add/${encodeURIComponent(id)}`  // the form of a new task that makes the changes to this one
+export const mockupAt = (id, pr, n = 1) => `#mockup/${encodeURIComponent(id)}/${pr}/${n}`  // the number of the PR, and which of its mockups
 export const nightAt = (night, n) => `#nights/${encodeURIComponent(night.id)}${n ? `/${n}` : ''}`
 
-const LEVELS = {'': [1, 1], queue: [1, 2], nights: [1, 3], room: [1, 1], settings: [1, 1], add: [1, 2], edit: [2, 2], decisions: [2, 3]}
+const LEVELS = {'': [1, 1], queue: [1, 2], nights: [1, 3], room: [1, 1], settings: [1, 1], add: [1, 2], edit: [2, 2], decisions: [2, 3], mockup: [4, 4]}
 export function where() {
   try {
     const parts = here.slice(1).split('/').map(decodeURIComponent), [least, most] = LEVELS[parts[0]] || [9, 0]
-    if (parts.length >= least && parts.length <= most && (parts.length === 1 || parts.every(Boolean))) return {screen: parts[0] || 'home', id: parts[1], n: parts[2]}
+    if (parts.length >= least && parts.length <= most && (parts.length === 1 || parts.every(Boolean))) return {screen: parts[0] || 'home', id: parts[1], n: parts[2], of: parts[3]}
   } catch {}  // not an address
   return {screen: 'unknown'}
 }
@@ -45,6 +47,7 @@ function arrive() {
   history.replaceState({seen: true}, '')
   forgetRefusals()
   forgetRefused()
+  forgetMockups()
   if (here !== '#queue') aim = null
   if (aim) reveal(aim)
   else if (closing && here === '#queue') reveal(null, from)
