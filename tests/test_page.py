@@ -231,6 +231,7 @@ class Page(Base):
         now = running[1]["running"]
         self.assertEqual((now["id"], now["name"], now["repo"], now["led"], now["task"]),
                          ("one-c", "C", "one", "Opus, high effort", "Build it."))
+        self.assertEqual((running[1]["runs"], now["session"]), ([now], self.ledger("claim")[-1]["session"]))
         os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
         end = time.time() + 20
         while not self.ledger():

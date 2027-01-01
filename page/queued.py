@@ -34,13 +34,13 @@ def read_queue():
     config = store.load_config()
     root, results = Path(config["root"]), [r for r in history.last_results().values() if r["status"] == "done" and r["session"] not in settled]
     github.ask_ahead([], [(root / r["repo"], r) for r in results])
-    queued, now = look.look(config), next(iter(history.running(config)), None)
+    queued, claims = look.look(config), history.running(config)
+    at_work = {c["task"] for c in claims}
     needs, recent, became, sent = cards(config, queued)
     ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
     paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
     tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
-    waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in look.STUCK
-               and not (now and now["task"] == t["id"])]
+    waiting = [t for t in queued if t not in tonight and t not in paused and t["state"].kind not in look.STUCK and t["id"] not in at_work]
 
     def why(t):
         text = t["state"].text
@@ -50,18 +50,20 @@ def read_queue():
 
     def item(t, note=""):
         return {"id": t["id"], **basics(t["id"], t["repo"], t.get("round")), "note": note, "type": t.get("type", ""), **about(config, t),
-                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not now}
+                "ready": t["state"].kind == look.Kind.READY, "able": bool(t.get("able")) and not claims}
 
     def doing(claim):
         t = next((t for t in queued if t["id"] == claim["task"]), None)
         asked = store.asked(claim["session"]).exists()
-        return {"id": claim["task"], **basics(claim["task"], claim["repo"], t and t.get("round")), "of": name(claim["task"], claim["repo"]),
+        return {"id": claim["task"], "session": claim["session"], **basics(claim["task"], claim["repo"], t and t.get("round")), "of": name(claim["task"], claim["repo"]),
                 "type": t.get("type", "") if t else claim.get("task_type", ""),  # the file's, or the claim's if the file is gone
                 **(about(config, t) if t else {}), "from": ms(when(claim)),
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
-    return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not t.get("round") and not (now and now["task"] == t["id"])]),
-            "needs": needs, "running": now and doing(now), "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
+    runs = [doing(c) for c in claims]
+    return {"form": form(config, queued, needs), "edit": editable(config, [t for t in queued if t not in paused and not t.get("round") and t["id"] not in at_work]),
+            "needs": needs, "runs": runs, "running": runs[0] if runs else None,  # `running` is for tabs that were open before an update
+            "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
             "recent": recent, "became": became, "sent": sent, "fable_next": any("fable" in t["model"] for t in tonight),
             "tonight": [item(t, "You sent these. They go before new tasks" if t.get("round") else "") for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting]}

@@ -1,6 +1,6 @@
 // A task from the queue, and what can be done with it.
 import {ask, editAt, go, here, nightAt, taskAt} from './address.js'
-import {changed, checking, countdown, nights, program, queue, trouble, upNext} from './data.js'
+import {changed, checking, countdown, nights, program, queue, running, trouble, upNext} from './data.js'
 import {draw} from './deck.js'
 import {chip, clock, date, el, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
 import {failed, sentParts} from './decisions.js'
@@ -60,7 +60,7 @@ const runButton = (t, label = 'Run now') => starting === t.id ? spinning(t, 'Sta
 const spinning = (t, label) => el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('spin', 'spin'), label)
 // Of changes that were sent, also on the decisions' own screen.
 export const sentButtons = {back: t => button('back', t, 'Take them back', () => act('/take-back', t.id)),
-  now: (t, label) => queue.running ? el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('run'), label) : runButton(t, label)}
+  now: (t, label) => running(queue).length ? el('button', {className: 'act', id: `run-${t.id}`, ariaDisabled: 'true'}, icon('run'), label) : runButton(t, label)}
 const editLink = (t, label, className) => queue.edit[t.id] ? link(`edit-${t.id}`, editAt(t.id), {className}, icon('edit'), label) : null
 
 // When a paused task goes on: what the program waits for now.
@@ -71,7 +71,7 @@ const tools = t => el('div', {className: 'row'},
   t.able || starting === t.id ? runButton(t) : null, editLink(t, 'Edit', 'key'),
   t.ready && queue.tonight.findIndex(x => x.id === t.id) > sentFirst() ? button('top', t, 'Move to the top', () => move(t.id, 0)) : null,
   button('remove', t, 'Remove', () => act('/remove', t.id), 'key danger'), refusal(t.id))
-const oneAtATime = t => queue.running && (t.ready || queue.paused.some(p => p.id === t.id)) ? `You can run it once \u201c${queue.running.name}\u201d has ended or is paused. Only one task runs at a time.` : ''
+const oneAtATime = t => running(queue).length && (t.ready || queue.paused.some(p => p.id === t.id)) ? `You can run it once \u201c${running(queue)[0].name}\u201d has ended or is paused. Only one task runs at a time.` : ''
 const note = text => text ? el('p', {className: 'small soft'}, text) : null
 
 const about = (t, state, next) => panel('wide body', facts([['State', state], ['Goes on', next], ['Type', typeName(t.type)], ['Repo', t.repo], ['Led by', t.led],
