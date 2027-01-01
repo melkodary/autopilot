@@ -331,7 +331,7 @@ const MADE = {
     ['Deleting one can’t be undone.', 'It takes seconds to save it again.', 'Show a notice with “Undo” for 10 seconds.', 'small', 'A notice in the menu.']],
   research: [['Compared only links, not invitations by e-mail.', 'The app sends no e-mail yet.', 'Compare both.', 'medium', 'The part on who can open what you share.'],
     ['Looked at five apps of a similar size.', 'Larger ones solve sharing in teams, which my-app doesn’t have.', 'Add two apps that are made for teams.', 'small', 'Two more rows in the table.']]}
-const PHASES = ['Phase 1: save a search and open it', 'Phase 2: rename and delete', 'Phase 3: the shortcut keys']
+const PHASES = ['Phase 1 only: save a search and open it.', 'Phase 2 only: rename and delete.', 'Phase 3 only: the shortcut keys.']
 const FILES = {spec: 'docs/specs/saved-searches-design.md', research: 'docs/research/sharing.md'}
 const BUILT = {spec: 'The spec lets someone save the search they are looking at, give it a name, and open it from a menu.',
   research: 'Five similar apps let people share a list. Four use a link that anyone can open, and one asks for an account. Two found that most links are opened on a phone.'}
@@ -358,7 +358,13 @@ const quick = () => panel('', head('Quick controls', '', `<a href="#${at}">All s
 const room = () => panel('', head('Room to run', '') + `<div class="body stack">${[['5-hour limit', 31], ['Weekly limit', 48]].map(([n, v]) => `<div><div class="pair"><span>${n}</span><span class="mono">${v}%</span></div><div class="meter"><i style="width:${v}%"></i><b style="left:${n[0] === '5' ? 70 : 80}%"></b><b class="pause" style="left:${n[0] === '5' ? 85 : 90}%"></b></div></div>`).join('')}</div>`)
 const run = () => panel('', head('This run', '') + '<div class="body"><dl><dt>Ran</dt><dd class="mono">Mon 4 Jan, 02:10 to 02:31</dd><dt>Cost</dt><dd>$2.10</dd><dt>Led by</dt><dd>Opus, high effort</dd><dt>Branch</dt><dd class="mono">worktree-my-app-4c1e</dd></dl></div>')
 const AROUND = [['Review', 'blue', 'Offline maps', 'research', 'review'], ['1', 'soft', 'Export', 'build', ''], ['2', 'soft', 'Dark mode', 'build', ''], ['Waiting', 'soft', 'Weekly digest', 'custom', '']]
-const around = here => panel('', head('Around it in the queue', '', '<a href="#queue">All 7</a>') + lines([...AROUND, ['Build it', 'soft', 'Saved searches', 'spec', 'spec'], ['Spec it', 'soft', 'Sharing', 'research', 'research'], ['Spec it', 'soft', GROUP, '', 'group']].map(([k, c, n, t, to]) => `<a class="line" ${to === here ? 'aria-current="true"' : ''} href="#${to || at}"><span class="kind ${c}">${k}</span><span class="grow">${n}</span>${t && typeMark(t)}</a>`)))
+const around = here => {
+  const spec = from === 'spec', offer = [spec ? 'Build it' : 'Spec it', 'soft', title(), from, from], other = spec ? ['Spec it', 'soft', 'Sharing', 'research', 'research'] : ['Build it', 'soft', 'Saved searches', 'spec', 'spec/phases']
+  const phases = state === 'queuedPhases' || here === 'queued' && state === 'phases', queued = here === 'queued' || state === 'queued' || phases, first = here === 'review' ? ['Review', 'blue', 'Saved searches', 'spec', 'review'] : AROUND[0]
+  const list = [first, AROUND[1], AROUND[2], queued && ['3', 'soft', `${title()} ${phases ? 'phase 1' : next()}`, next(), 'queued'], AROUND[3], phases && ['Waiting', 'soft', 'Saved searches phase 3', 'build', ''],
+    here !== 'review' && !queued && !['gone', 'left'].includes(state) && offer, other, ['Spec it', 'soft', GROUP, '', 'group']].filter(Boolean)
+  return panel('', head('Around it in the queue', '', `<a href="#queue">All ${list.length}</a>`) + lines(list.map(([k, c, n, t, to]) => `<a class="line" ${to && to === here ? 'aria-current="true"' : ''} href="#${to || at}"><span class="kind ${c}">${k}</span><span class="grow">${n}</span>${t && typeMark(t)}</a>`)))
+}
 const lead = (word, tone, type, name, ...more) => panel('lead stack', `<div class="row">${chip(word, tone)}${tag(type)}<span class="mono soft">my-app</span></div><h1 id="title" tabindex="-1">${name}</h1>${more.join('')}`)
 const part = (what, name, note, inside = '') => `<details class="part"><summary class="fold">${icon('go', 'turn')}${icon(what)}<h2>${name}</h2><small>${note}</small></summary>${inside}</details>`
 const points = list => `<ul>${list.map(t => `<li>${icon('dot', 'soft')}<div>${t}</div></li>`).join('')}</ul>`
@@ -376,7 +382,7 @@ function onward(name = '') {
   const button = `${verb()}${many && picked !== 1 ? `, ${picked} tasks` : ''}${n ? ` with ${several(n, 'change')}` : ''}`, none = many && !picked
   return panel('next', head(headed, '', `<a href="${toCard()}">${going()}</a>`, 'next') + `<div class="body stack"><p>You approved this ${from} by merging it. Its worker decided the following without you. Open one to change it, or to ask about it.</p>
       ${state === 'later' ? '<p class="small amber">“<a class="link" href="#spec/later">Review pr 12</a>” changed this PR later, so the file may say something else by now.</p>' : ''}</div>
-    ${lines(made().map((d, i) => { const m = markOf(i), [word, tone, what] = MARKS[m.mark]; return `<a class="line decided-line" id="d-${i + 1}" href="#card/${i + 1}"><span class="mark ${tone}">${icon(what)}</span><span class="grow"><b>${d[0]}</b><span class="under small ${m.mark === 'change' ? 'amber' : 'soft'}">${m.mark === 'change' ? `You want: ${esc(m.want)}` : d[1]}</span></span><span class="word ${tone}">${word}</span>${icon('go')}</a>` }))}
+    ${lines(made().map((d, i) => { const m = markOf(i), [word, tone, what] = MARKS[m.mark]; return `<a class="line decided-line" id="d-${i + 1}" href="#card/${i + 1}"><span class="mark ${tone}">${icon(what)}</span><span class="grow"><b>${d[0]}</b><span class="under small ${m.mark === 'change' ? 'amber' : 'soft'}">${m.want ? `You want: ${esc(m.want)}` : d[1]}</span></span><span class="word ${tone}">${word}</span>${icon('go')}</a>` }))}
     <div class="body stack" style="gap:16px">${many ? `<fieldset class="phases"><legend>Its phases</legend>${PHASES.map((p, i) => `<label class="choice"><input class="tick" type="checkbox" id="p-${i}" data-p="${i}" ${off[i] ? '' : 'checked'}><span>${p}</span></label>`).join('')}${soft('One task and one PR for each. Each waits until the one before it is merged.')}</fieldset>` : ''}
       <div class="field"><label for="extra">Anything else it should know</label><textarea id="extra" rows="2" placeholder="${spec ? 'Such as: keep the menu as it is on phones' : 'Such as: I want the link, not the account'}">${esc(extra)}</textarea></div>
       ${state === 'refused' ? `<p class="small red" role="alert">Your copy of ${file} differs from the one on main. Get it there first, then queue it.</p>` : ''}
@@ -448,7 +454,7 @@ function group() {
     + tags + onward('Share links')
     + panel('report', part('dot', 'Tags', '<span class="soft">Spec · </span><span class="green">Done</span>') + part('dot', 'Share links', '<span class="soft">Research · </span><span class="green">Done</span>') + decidedPart() + part('clock', 'Run details', '$3.40 · Opus'))
 }
-const queued = () => { const phases = state === 'phases'; return lead('Next · number 3', 'soft', next(), `${title()} ${phases ? 'phase 1' : next()}`, `<p class="text">${esc(phases ? text().replace('Build this spec.', 'Phase 1: save a search and open it. Build only that part of this spec.') : text())}</p>`,
+const queued = () => { const phases = state === 'phases'; return lead('Next · number 3', 'soft', next(), `${title()} ${phases ? 'phase 1' : next()}`, `<p class="text">${esc(phases ? text().replace('I approved it', `${PHASES[0]} I approved the spec`) : text())}</p>`,
     `<div class="row"><button class="act">${icon('run')}Run now</button><button class="key">${icon('edit')}Edit</button><button class="key danger" id="remove">${icon('remove')}Remove</button></div>`)
   + panel('body', `<dl><dt>State</dt><dd>Number 3 in line</dd><dt>Repo</dt><dd>my-app</dd><dt>Led by</dt><dd>Opus, high effort</dd><dt>Sources</dt><dd class="mono">${FILES[from]}</dd></dl>`) }
 
@@ -463,7 +469,7 @@ const SCREENS = {
   research: ['Merged research', () => [merged(), run() + around('research'), [Q, ['Sharing', '']]], {'': 'Offered', queued: 'Queued'}],
   card: ['A decision’s card', () => [card(Math.min(+state || 1, made().length)), decisionList(+state || 1), [Q, S(), ['Decisions', 'changes'], [`Decision ${+state || 1}`, '']]]],
   changes: ['After the last card', () => [changes(), decisionList(0), [Q, S(), ['Decisions', '']]]],
-  queued: ['The new task', () => [queued(), around(''), [Q, [`${title()} ${next()}`, '']]], {'': 'One task', phases: 'The first of several'}],
+  queued: ['The new task', () => [queued(), around('queued'), [Q, [`${title()} ${state === 'phases' ? 'phase 1' : next()}`, '']]], {'': 'One task', phases: 'The first of several'}],
   form: ['In the form', () => [form(), panel('', head('Where it lands in Next', 3) + lines([['1', 'Export'], ['2', 'Dark mode']].map(([n, t]) => `<a class="line" href="#${at}">${num(n)}<span class="grow">${t}</span>${typeMark('build')}</a>`).concat(`<span class="line" aria-current="true">${num(3)}<span class="grow">${title()} ${next()}</span>${typeMark(next())}<span class="chip green">New</span></span>`))), [['Add a task', '']]]],
   queue: ['The queue', () => [queue(), quick() + room(), [['Queue', '']]]],
   home: ['The overview', () => [home(), quick() + room() + done(), []]],

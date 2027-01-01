@@ -181,8 +181,8 @@ It isn't in "Needs you", because nothing is stuck. It isn't counted in the menu 
 **The panel** has, from the top:
 
 - what you approved, and "Go through them", which opens the first open card, as in the report
-- **the worker's decisions**, in its order, each with its mark and its reason. One that is "To change" says how you
-  want it instead of the reason. A press on a decision opens its card. Without any decisions there is no list
+- **the worker's decisions**, in its order, each with its mark and its reason. One that is "To change" or "In a new
+  task" says how you want it instead of the reason. A press on a decision opens its card. Without any decisions there is no list
 - **its phases**, if there are any, all ticked
 - a field for anything else the next worker should know
 - the button, which counts: "Build this, 3 tasks with 1 change". Then "Open it in the form" and "Leave it"
@@ -236,7 +236,7 @@ Also: keep the menu as it is on phones.
 The questions and answers on a card go along, as they do in a new task today. For research the first line is "Write a
 spec for the idea in this research. I approved it by merging it.", and the line before the list says only "I want some
 of what it decided changed. My words win over the file:", because the research stays a record of what was found. With
-phases, the first line starts with the phase as the worker wrote it. Every phase gets all the changes, since one may be
+phases, the phase as the worker wrote it comes after the first sentence. Every phase gets all the changes, since one may be
 about a later phase. Whether a later phase starts before the one before it is merged is as you set it for new tasks.
 
 Then the page opens the new task, or the first of them.
