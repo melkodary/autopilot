@@ -2,6 +2,7 @@
 import {ask, decisionsAt, here, taskAt} from './address.js'
 import {changed, queue, running} from './data.js'
 import {notMade} from './decisions.js'
+import {itsNext} from './onward.js'
 import {draw} from './deck.js'
 import {el, icon, post, say} from './dom.js'
 import {alongside, beside, question, starting} from './task.js'
@@ -66,8 +67,9 @@ async function merge(t) {
 const line = (colour, text, role) => text ? el('p', {className: `small ${colour}`, role}, text) : null
 
 // What the result's type has to say before a merge. Only a merge approves research or a spec.
+const then = t => { const next = (t.next || []).filter(s => s.state === 'open'); return next.length ? ` After that you can queue ${itsNext(t, next)} here.` : '' }
 export const typeLines = t => t.kind !== 'Review' ? [] : [line('amber', t.misfit ? `${t.misfit} Look at that before you merge.` : ''),
-  line('soft', [t, ...(t.sections || []).filter(s => s.word === 'Done' || s.word === 'Partly done')].some(x => x.type === 'research' || x.type === 'spec') ? 'Merging it means that you approve it.' : '')]
+  line('soft', [t, ...(t.sections || []).filter(s => s.word === 'Done' || s.word === 'Partly done')].some(x => x.type === 'research' || x.type === 'spec') ? `Merging it means that you approve it.${then(t)}` : '')]
 
 const solving = new Set()  // the tasks whose conflicts are being sent to their sessions, until the queue shows them
 const words = {}  // {task: what the owner typed about a conflict that was left to them}

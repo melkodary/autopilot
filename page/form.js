@@ -1,13 +1,12 @@
 // Adding and editing a task. Each form is made once and keeps what is typed in it until that is sent or discarded.
-import {came, changesAt, decisionsAt, editAt, go, here, taskAt} from './address.js'
+import {came, editAt, go, here, taskAt} from './address.js'
 import {changed, checking, edited, load, marks, queue, trouble} from './data.js'
-import {filled} from './decisions.js'
 import {draw} from './deck.js'
 import {$, el, icon, link, post, reading, say, title, upper, wrong} from './dom.js'
 import {find, nextList} from './side.js'
 import {NO_TYPE, TYPES} from './types.js'
 
-let adding = null, editing = null, filling = null  // the new task being written, the one edit, and the new task filled in with changes to a finished one
+let adding = null, editing = null, filling = null  // the new task being written, the one edit, and the new task filled in from a finished one
 let shown = null  // the one on the screen
 
 const read = (f, k) => f.field[k].type === 'checkbox' ? f.field[k].checked : f.field[k].value
@@ -140,7 +139,7 @@ function make(id, from) {
 
 // Gives a form what is known now, without touching what was typed in it.
 function renew(f) {
-  const q = queue.form, task = f.id && queue.edit[f.id], given = f.from && filled(f.from), title = list => list.map(x => [x, upper(x)])
+  const q = queue.form, task = f.id && queue.edit[f.id], given = f.from?.give(), title = list => list.map(x => [x, upper(x)])
   if (!f.id) choices(f, 'repo', q.repos.map(r => [r, r]))
   choices(f, 'after', [['', 'Nothing, run it when it\u2019s next'], ...q.earlier.filter(t => t.id !== f.id).map(t => [t.id, t.name])])
   choices(f, 'model', title(task && !q.models.includes(task.model) ? [...q.models, task.model] : q.models))
@@ -155,7 +154,7 @@ function renew(f) {
   }
   if (f.from) {
     f.news.hidden = stamp === f.stamp
-    if (!f.news.hidden && !f.news.firstChild) f.news.append(el('span', {className: 'grow'}, 'This is out of date: what you want changed, or its PR, is different since you began. What you typed is still here.'),
+    if (!f.news.hidden && !f.news.firstChild) f.news.append(el('span', {className: 'grow'}, 'This is out of date: what it was filled in from is different since you began. What you typed is still here.'),
       el('button', {type: 'button', className: 'key', id: 'f-anew', onclick: () => { filling = null; draw(); ($('f-task') || $('title'))?.focus() }}, 'Drop it and fill it in anew'))
   }
   if (f.id) {
@@ -202,6 +201,7 @@ async function submit(f) {
     if (f === editing) editing = null
     if (f === adding) adding = null
     if (f === filling) filling = null
+    f.from?.added?.()
   }
   say(f.id ? 'Saved.' : 'Added to the queue.')
   changed()
@@ -222,18 +222,18 @@ export function formScreen(id, from) {
   if (id && !queue.edit[id] && !(editing?.id === id && touched(editing).length)) {
     return screen(checking() ? reading('Edit a task', 'Reading the queue\u2026') : wrong(trouble && !task ? 'The queue can\u2019t be read now, so this task can\u2019t be found.' : task ? 'This task can\u2019t be edited: it runs, is paused, or is done.' : 'That task isn\u2019t in the queue any more, so it can\u2019t be edited.', task ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
   }
-  if (from && filling && filling.from !== from && touched(filling).length) {
-    return screen(wrong('You are writing another task with changes, which isn\u2019t added yet. The page keeps one at a time.', link('other', changesAt(filling.from), {className: 'act'}, 'Go to that task'),
+  if (from && filling && filling.from.at !== from.at && touched(filling).length) {
+    return screen(wrong('You are writing another task that was filled in, which isn\u2019t added yet. The page keeps one at a time.', link('other', filling.from.at, {className: 'act'}, 'Go to that task'),
       el('button', {className: 'key danger', id: 'drop-other', onclick: () => { filling = null; draw(); $('title')?.focus() }}, 'Discard it and write this one')))
   }
-  if (from && !(filled(from) && queue.became?.[from]) && !(filling?.from === from && touched(filling).length)) {
-    return screen(!marks || checking() ? reading('Add a task', 'Reading what you want changed\u2026') : wrong('There is nothing to change here, or it is in a new task already.', link('back', decisionsAt(from), {className: 'key'}, 'See the decisions')))
+  if (from && !from.give() && !(filling?.from.at === from.at && touched(filling).length)) {
+    return screen(!marks || checking() ? reading('Add a task', 'Reading what you want changed\u2026') : wrong(from.none, link('back', from.back[0], {className: 'key'}, from.back[1])))
   }
   if (id && editing?.id !== id) editing = make(id)
-  if (from && filling?.from !== from) filling = make(null, from)
+  if (from && filling?.from.at !== from.at) filling = make(null, from)
   if (!id && !from) adding ??= make()
   const f = shown = id ? editing : from ? filling : adding
   renew(f)
   const heading = title(id ? `Edit \u201c${name}\u201d` : 'Add a task')
-  return screen([from ? el('div', {className: 'stack'}, heading, el('p', {className: 'soft'}, 'Filled in from what you want changed. Nothing is queued until you add it.')) : heading, f.form])
+  return screen([from ? el('div', {className: 'stack'}, heading, el('p', {className: 'soft'}, 'Filled in from your finished task. Nothing is queued until you add it.')) : heading, f.form])
 }

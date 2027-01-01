@@ -8,6 +8,7 @@ import asking
 import decisions
 import github
 import history
+import onward
 import settings
 import store
 import taskfile
@@ -49,8 +50,11 @@ def check(id):
     # A group's tasks may have left work of their own, such as a partly done one, which the group waits for.
     of = [id, *(m["id"] for m in task.get("members", [])), *task.get("after", [])] if task else [id]
     found = [results[i] for i in of if i in results]
-    # Main tells whether the files a task needs are there, and whether work without a PR of its own is.
-    mains = {root / r["repo"] for r in found if not r.get("pr") or r.get("base")} | ({root / task["repo"]} if task else set())
+    # And the tasks that hold changes to it, which the next one waits for.
+    held = {d.get("task") for r in found[:1] if onward.has_document(r) for d in decisions.read(r["session"]).values()}
+    found += [results[i] for i in held if i in results and results[i] not in found]
+    # Main tells whether the files a task needs are there, whether work without a PR of its own is, and whether a spec can be built.
+    mains = {root / r["repo"] for r in found if not r.get("pr") or r.get("base") or onward.has_document(r)} | ({root / task["repo"]} if task else set())
     read = True
     with github.reading():
         github.ask_ahead(mains, [(root / r["repo"], r) for r in found])
@@ -67,6 +71,7 @@ def check(id):
             while below:
                 read = bool(not below.get("pr") or github.pr_view(root / r["repo"], below["pr"])) and read
                 below = below.get("base")
+    onward.let_go_of_closed(config)
     answers["/queue"].forget()
     return {"read": read}
 

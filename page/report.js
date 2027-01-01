@@ -1,6 +1,7 @@
 // What a worker reported, the same for a night and for the queue.
 import {progress} from './decisions.js'
 import {clock, count, date, el, head, icon, outside, panel, link, several} from './dom.js'
+import {offered} from './onward.js'
 import {typeName} from './types.js'
 
 export const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
@@ -69,7 +70,7 @@ export const reported = t => [
   section(t, 'left', 'Left for you', t.left.length || '', t.left.map(l => point('todo', 'soft', l)), true),
   section(t, 'changes', 'What changed', t.changes.length || '', t.changes.map(c => point('dot', 'soft', c))),
   checks(t),
-  decisions(t),
+  !t.group && offered(t).length ? null : decisions(t),  // else the offer has them
   section(t, 'noticed', 'Noticed, not fixed', t.noticed.length || '', t.noticed.map(n => point('noticed', 'amber', n)))]
 
 export const prLink = (t, className = 'act') => t.pr ? outside(t.id ? `pr-${t.id}` : 'pr', t.pr, className, 'Open the PR') : null

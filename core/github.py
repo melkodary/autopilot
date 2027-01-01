@@ -23,21 +23,21 @@ here = threading.local()  # the reading that this thread is in
 
 
 @contextmanager
-def reading(shown=False, saved=False):
+def reading(shown=False, saved=False, part=False):
     """Until this ends, each PR and each main is asked about only once, and what ask_ahead() named is asked at the same
     time. Only for looking: what changes meanwhile doesn't show. One inside another is part of it.
 
     `shown` is only for showing, never for what starts or pushes something. Then GitHub is asked nothing: each PR is as it
     was last seen, and one that nobody looked at yet counts as open. With `saved` too, what git answered last time is used
-    again, because on a busy Mac each program takes seconds to start."""
+    again, because on a busy Mac each program takes seconds to start. A `part` of the queue is not kept for that."""
     if getattr(here, "asked", None) is not None:
         yield
         return
     here.asked, here.room, here.shown = {}, threading.Semaphore(AT_ONCE), shown
-    shell.here.known, shell.here.heard = (store.read_json(GIT) or {}) if saved else None, {} if shown and not saved else None
+    shell.here.known, shell.here.heard = (store.read_json(GIT) or {}) if saved else None, {} if shown and not saved and not part else None
     try:
         yield
-        if shown and not saved:
+        if shown and not saved and not part:
             keep(GIT, shell.here.heard)
     finally:
         shell.here.known = shell.here.heard = None

@@ -1,0 +1,145 @@
+// What comes after research or a spec that was merged: the panel that queues its spec or its build, and the words for it elsewhere.
+import {decisionsAt, go, here, nextAt, taskAt} from './address.js'
+import {asking, changed, check, checking, load, marks, queue} from './data.js'
+import {MARKS, asText, progress, those} from './decisions.js'
+import {draw} from './deck.js'
+import {el, icon, link, panel, post, say, several, upper} from './dom.js'
+
+const words = {}, off = {}  // {task: what was typed for the next one} and {task: the phases that aren't ticked}, until it is queued
+const busy = new Set(), refused = {}
+export const typedForNext = () => Object.values(words).some(w => w.trim())
+export const forgetNext = () => { for (const id of Object.keys(refused)) delete refused[id] }
+const over = s => { delete words[s.task]; delete off[s.task]; delete refused[s.task] }
+
+export const offered = t => (t.next || []).filter(s => s.state === 'offered')
+const waiting = t => offered(t).filter(s => !s.left)  // for the owner
+export const mine = (t, s, ...which) => those(t, ...which).filter(c => s.numbers.includes(c.n))
+const picked = s => s.phases.map((_, i) => i + 1).filter(n => !off[s.task]?.has(n))
+const verb = s => s.type === 'build' ? 'Build this' : 'Spec this'
+// What the next task is called from a place that may have several of them.
+export const itsNext = (t, steps) => t.group || steps.length > 1 ? 'what comes next' : `its ${steps[0].type}`
+const and = list => list.flatMap((x, i) => [i ? i < list.length - 1 ? ', ' : ' and ' : '', x])
+
+// Before the name of a row in the queue, and under it.
+export const word = t => waiting(t)[0]?.type === 'build' ? 'Build it' : 'Spec it'
+export function under(t) {
+  const all = waiting(t), [s] = all
+  if (t.group) return all.map(s => s.name).join(' \u00b7 ')
+  return s ? [s.phases.length ? several(s.phases.length, 'phase') : '', marks && s.numbers.length ? `Decisions: ${progress(t, s.numbers).text}` : ''].filter(Boolean).join(' \u00b7 ') : ''
+}
+
+// The text of the new task, which the owner can still edit.
+function text(t, s, phase) {
+  const spec = s.from === 'spec', list = mine(t, s, 'change'), more = (words[s.task] || '').trim(), part = phase ? s.phases[phase - 1] : ''
+  return [part ? `Build this spec. ${part}${/[.!?]$/.test(part) ? '' : '.'} I approved the spec by merging it.` : `${spec ? 'Build this spec' : 'Write a spec for the idea in this research'}. I approved it by merging it.`,
+    list.length ? `I want some of what it decided changed. My words win over the file${spec ? '. Where the file still says otherwise, change it too' : ''}:\n\n${asText(list, 'It says: ')}` : '',
+    more ? `Also: ${more}` : ''].filter(Boolean).join('\n\n')
+}
+const asked = (t, s) => Object.fromEntries(mine(t, s, 'change').map(c => [c.n, c.want]))
+
+// What the form of a new task is filled in with, or nothing if this isn't one task that can be queued now.
+export function inForm(id) {
+  const t = [...queue?.onward || [], ...queue?.recent || []].find(t => offered(t).some(s => s.task === id)), s = t && offered(t).find(s => s.task === id)
+  if (!s || s.numbers.length && !marks || s.phases.length && picked(s).length !== 1) return null
+  const [phase] = picked(s), changes = asked(t, s)
+  return {repo: t.repo, name: `${s.stem.slice(0, 40).trim()} ${phase ? `phase ${phase}` : s.type}`, type: s.type, sources: s.file, task: text(t, s, phase),
+    ...s.waits.length ? {after: s.waits.map(w => w.id).join('\n'), stack: false} : {}, changes: Object.keys(changes).length ? {task: t.id, session: s.session, asked: changes} : null}
+}
+export const addedInForm = id => over({task: id})
+
+async function add(t, s) {
+  if (busy.has(s.task)) return
+  const at = here, phases = s.phases.length ? picked(s) : [0]
+  busy.add(s.task)
+  delete refused[s.task]
+  draw()
+  let id
+  const problem = await post('/next', {task: s.task, session: s.session, asked: asked(t, s), tasks: phases.map(phase => ({phase, text: text(t, s, phase)}))}, said => { id = said })
+  if (problem) {
+    busy.delete(s.task)
+    if (here === at) refused[s.task] = problem
+    else say(`${s.name}: ${problem}`)
+    load()  // it may have changed elsewhere
+    return draw()
+  }
+  over(s)
+  say(phases.length > 1 ? 'Added to the queue, one task for each phase.' : 'Added to the queue.')
+  const read = changed()
+  if (here === at) go(taskAt(id))
+  else draw()
+  await read  // until then the button would look as if it can be pressed again
+  busy.delete(s.task)
+  draw()
+}
+
+async function leave(t, s) {
+  if (busy.has(s.task)) return
+  const at = here, last = waiting(t).length < 2
+  busy.add(s.task)
+  delete refused[s.task]
+  draw()
+  const problem = await post('/leave', {task: s.task})
+  if (problem && here === at) refused[s.task] = problem
+  else say(problem || (last ? 'It is under \u201cRecently done\u201d now.' : 'Left. The rest of the group is still offered.'))
+  await changed()
+  busy.delete(s.task)
+  draw()
+}
+
+const soft = (...text) => el('p', {className: 'small soft'}, text)
+const mono = file => el('span', {className: 'mono'}, file)
+const taskLink = (s, t) => link(`next-${s.task}-${t.id}`, taskAt(t.id), {className: 'link'}, t.name)
+export const headId = s => `next-${s.task}`
+
+function decision(t, s, c) {
+  const [name, tone, what] = MARKS[c.mark], wants = c.mark === 'change' || c.mark === 'task'
+  return el('li', {}, link(`d-${s.task}-${c.n}`, decisionsAt(t.id, c.n), {className: 'line decided-line'}, el('span', {className: `mark ${tone}`}, icon(what)),
+    el('span', {className: 'grow'}, el('b', {}, c.d.what), el('span', {className: `under small ${c.mark === 'change' ? 'amber' : 'soft'}`, dir: 'auto'}, wants ? `You want: ${c.want}` : c.d.why)), el('span', {className: `word ${tone}`}, name), icon('go')))
+}
+
+function phases(s) {
+  return el('fieldset', {className: 'phases'}, el('legend', {}, 'Its phases'), s.phases.map((p, i) => el('label', {className: 'choice'},
+    el('input', {type: 'checkbox', className: 'tick', id: `phase-${s.task}-${i + 1}`, checked: !off[s.task]?.has(i + 1), onchange: e => {
+      const out = off[s.task] ??= new Set()
+      e.currentTarget.checked ? out.delete(i + 1) : out.add(i + 1)
+      draw()
+    }}), el('span', {}, p))),
+  soft(`One task and one PR for each. ${queue.form.stack ? 'Each starts from the PR of the one before it, once that is done.' : 'Each waits until the one before it is merged.'}`))
+}
+
+// The offer itself.
+function offer(t, s, heading) {
+  const n = mine(t, s, 'change').length, far = progress(t, s.numbers), chosen = queue.form.chosen, count = s.phases.length ? picked(s).length : 1, many = count > 1
+  const unread = s.numbers.length && !marks, stuck = busy.has(s.task), cant = !count || unread || stuck, held = s.waits.reduce((sum, w) => sum + w.n, 0)
+  return panel('next', el('div', {className: 'head'}, heading, s.numbers.length && far ? el('span', {className: 'push'}, link(`far-${s.task}`, far.to, {}, far.label)) : null),
+    el('div', {className: 'body stack'}, el('p', {}, `You approved this ${s.from} by merging it. Its worker decided ${s.numbers.length ? 'the following without you. Open one to change it, or to ask about it.' : 'nothing without you.'}`),
+      s.later ? el('p', {className: 'small amber'}, '\u201c', taskLink(s, s.later), '\u201d changed this PR later, so the file may say something else by now.') : null),
+    s.numbers.length ? el('ul', {className: 'lines'}, mine(t, s, ...Object.keys(MARKS)).map(c => decision(t, s, c))) : null,
+    el('div', {className: 'body stack', style: 'gap:16px'}, s.phases.length ? phases(s) : null,
+      el('div', {className: 'field'}, el('label', {htmlFor: `more-${s.task}`}, 'Anything else it should know'),
+        el('textarea', {id: `more-${s.task}`, rows: 2, dir: 'auto', value: words[s.task] || '', placeholder: s.from === 'spec' ? 'Such as: keep the menu as it is on phones' : 'Such as: I want the link, not the account', oninput: e => { words[s.task] = e.currentTarget.value }})),
+      !unread ? null : checking() ? soft('Reading what you said of its decisions\u2026') : el('p', {className: 'small red', role: 'alert'}, 'What you said of its decisions can\u2019t be read now. The button is back once it can.'),
+      refused[s.task] ? el('p', {className: 'small red', role: 'alert'}, refused[s.task]) : null,
+      held ? el('p', {className: 'small amber'}, `${several(held, 'change')} ${held === 1 ? 'is' : 'are'} in `, and(s.waits.map(w => ['\u201c', taskLink(s, w), '\u201d'])), `. The ${s.type} waits until ${s.waits.length > 1 ? 'those are' : 'that is'} merged.`) : null,
+      el('div', {className: 'row'}, el('button', {className: 'act', id: `queue-next-${s.task}`, ariaDisabled: cant ? 'true' : null, onclick: () => cant ? null : add(t, s)},
+        stuck ? 'One moment\u2026' : !count ? 'Tick a phase first' : `${verb(s)}${many ? `, ${count} tasks` : ''}${n ? ` with ${several(n, 'change')}` : ''}`),
+      count === 1 && !unread ? link(`form-${s.task}`, nextAt(s.task), {className: 'key'}, 'Open it in the form') : null,
+      s.left ? null : el('button', {className: 'key', id: `leave-${s.task}`, ariaDisabled: stuck ? 'true' : null, onclick: () => leave(t, s)}, 'Leave it')),
+      soft(`${many ? 'They run' : 'It runs'} with ${upper(chosen.model)}, ${chosen.effort} effort, when ${many ? 'they\u2019re' : 'it\u2019s'} next. ${n && far?.open ? 'What is still open stays as the file has it. ' : ''}You can remove ${many ? 'them' : 'it'} again.`)))
+}
+
+function one(t, s) {
+  const heading = el('h2', {id: headId(s), tabIndex: -1}, `Next: ${s.type === 'build' ? 'build it' : 'a spec'}${t.group ? ` \u00b7 ${s.name}` : ''}`)
+  const only = (...inside) => panel('', el('div', {className: 'head'}, heading), el('div', {className: 'body stack'}, inside))
+  if (s.state === 'offered') return offer(t, s, heading)
+  if (s.state === 'queued') {
+    const names = s.queued.map(q => q.id), n = mine(t, s, 'task').filter(c => names.includes(c.task.id)).length, many = names.length
+    return only(el('p', {}, 'Queued as ', and(s.queued.map(q => taskLink(s, q))), `${n ? `, with ${several(n, 'change')}` : ''}.`),
+      soft(`If you remove ${many > 2 ? 'all of them' : many > 1 ? 'both' : 'that task'}, you can queue ${many > 1 ? 'them' : 'it'} here again.${s.phases.length > many ? ' For another phase, add a task.' : ''}`))
+  }
+  if (s.state === 'gone') return only(el('p', {}, mono(s.file), ` isn\u2019t on main any more, so there is nothing to ${s.type === 'build' ? 'build' : 'write a spec for'} from here.`), soft('If it was moved, add a task with its new path.'))
+  if (checking() || asking) return only(soft('Reading main\u2026'))  // also right after "Merge", until the queue is read again
+  return s.state !== 'reading' ? null : only(el('p', {}, 'Main wasn\u2019t fetched since the merge, so it can\u2019t be told whether ', mono(s.file), ' is there.'),
+    el('div', {className: 'row'}, el('button', {className: 'key', id: `read-${s.task}`, onclick: () => check(t.id)}, 'Check again')))
+}
+export const nextPanels = t => t.how === 'merged' ? (t.next || []).map(s => one(t, s)) : null

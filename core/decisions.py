@@ -132,8 +132,13 @@ def hand_over(task, session, asked, add):
         new = add()
         for d in found:
             d["task"] = new
-        while (sent := history.follow_ups().get(task)) and sent["over"] in (None, "failed") and not sent.get("conflict"):  # its session couldn't make them
-            back(sent)
+        take_back_failed(task)
+
+
+def take_back_failed(task):
+    """Its session couldn't make the changes, and now a new task does."""
+    while (sent := history.follow_ups().get(task)) and sent["over"] in (None, "failed") and not sent.get("conflict"):
+        back(sent)
 
 
 def let_go(task):
