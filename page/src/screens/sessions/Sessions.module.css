@@ -1,0 +1,8 @@
+/* The open sessions: a row for each. Their names are global, as the tests look for them. */
+.sessions :global(.open-session .kind){width:96px;justify-content:center}
+.sessions :global(.open-session .meta .last){width:92px}
+.sessions :global(.open-session .whose){flex:none;width:112px;display:flex;justify-content:flex-end}
+.sessions :global(.open-session a.chip){text-decoration:underline;text-underline-offset:3px}
+@media(max-width:700px){
+  .sessions :global(.open-session .whose),.sessions :global(.open-session .meta .last){width:auto}
+}
