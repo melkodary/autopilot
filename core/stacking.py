@@ -138,7 +138,7 @@ def one(config, repo, result):
             # Its hooks would check the owner's checkout, not this commit. GitHub checks the PR.
             if code or shell.git(repo, "push", "--quiet", "--no-verify", "origin", f"{commit}:refs/heads/{pr['branch']}")[0]:
                 raise RuntimeError("can't push the update")
-        note(result, "updated", onto)
+        note(result, "updated", onto, **{"from": head, "head": commit})
     elif (said := latest(result)) and said["how"] in ("conflict", "failed"):
         note(result, "solved", onto)
 
@@ -326,7 +326,7 @@ def latest(result):
     return next((e for e in reversed(store.events("stack")) if e["session"] == result["session"]), None)
 
 
-def note(result, how, onto):
+def note(result, how, onto, **pushed):
     said = latest(result)
-    if not said or (said["how"], said["onto"]) != (how, onto):
-        store.append({"type": "stack", "task": result["task"], "session": result["session"], "how": how, "onto": onto})
+    if pushed or not said or (said["how"], said["onto"]) != (how, onto):
+        store.append({"type": "stack", "task": result["task"], "session": result["session"], "how": how, "onto": onto, **pushed})

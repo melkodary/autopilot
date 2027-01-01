@@ -9,7 +9,7 @@ import type {NeedRow} from '../tasks'
 import {Busy, Button, Refusal} from './Basics'
 import {Icon} from './Icon'
 import {approves, itsNext} from './steps'
-import {ByHand, TaskRefusal, useAuto, useBeside} from './TaskButtons'
+import {MergeSwitch, TaskRefusal, useAuto, useBeside} from './TaskButtons'
 
 const Said = ({tone = '', children, role}: {tone?: string, children: ReactNode, role?: string}) => children ? <p className={`small ${tone}`} role={role}>{children}</p> : null
 
@@ -29,18 +29,17 @@ function ByItself({pr}: {pr: Looked}) {
   if (pr.auto === 'now') return <p><b className="amber">Doesn’t merge by itself now: </b>{pr.text || 'It goes into another PR.'}</p>
   return pr.auto ? <p>{auto ? 'Merges by itself once CI passes.' : 'It would merge by itself, but autopilot is switched off.'}</p> : null
 }
-const NotByItself = ({t, pr}: {t: NeedRow, pr: Looked | null}) => pr?.auto ? <ByHand t={t} /> : null
 const Merging = ({id}: {id: string}) => <Button className="act" id={`merge-${id}`} off><Icon what="spin" className="spin" />Merging…</Button>
 const CheckAgain = ({id}: {id: string}) => <button className="key" id={`check-${id}`} onClick={() => forgetPr(id)}>Check again</button>
 
 /** The buttons, and under them what GitHub says of the PR. */
 export function MergeParts({t, links}: {t: NeedRow, links?: ReactNode}) {
   const alone = doing.use('merging')[t.id], both = doing.use('both')[t.id], busy = !!(alone || both), pr = usePr(t.id, busy), refused = doing.use('notMerged')[t.id]
-  if (pr?.conflict && !busy) return <><ByItself pr={pr} /><Solve t={t} text={pr.auto && !pr.why ? '' : pr.text} links={<><NotByItself t={t} pr={pr} />{links}</>} /><TaskRefusal id={t.id} /><TypeLines t={t} /></>
-  if (pr?.stack?.prs.length && !busy) return <InStack t={t} pr={pr} stack={pr.stack} links={links} />
+  if (pr?.conflict && !busy) return <><ByItself pr={pr} /><Solve t={t} text={pr.auto && !pr.why ? '' : pr.text} links={<><MergeSwitch t={t} />{links}</>} /><TaskRefusal id={t.id} /><TypeLines t={t} /></>
+  if (pr?.stack?.prs.length && !busy) return <InStack t={t} pr={pr} stack={pr.stack} links={<><MergeSwitch t={t} />{links}</>} />
   return <>{pr && !busy ? <ByItself pr={pr} /> : null}
     <div className="row">{busy || pr?.can ? <Button className="act" id={`merge-${t.id}`} off={busy} onClick={() => merge(t)}>{busy ? 'Merging…' : 'Merge'}</Button> : pr?.again ? <CheckAgain id={t.id} /> : null}
-      {busy ? null : <NotByItself t={t} pr={pr} />}{links}</div>
+      {busy ? null : <MergeSwitch t={t} />}{links}</div>
     <Refusal text={refused} /><TaskRefusal id={t.id} />
     {busy ? <Said tone="soft">Merging it, then pulling main.</Said> : pr ? <>{pr.auto && pr.auto !== 'ci' && !pr.why ? null : <Said tone={pr.tone}>{pr.text}</Said>}{pr.way ? <Said tone={pr.way.tone}>{pr.way.text}</Said> : null}</> : <Said tone="soft">Checking the PR…</Said>}
     <TypeLines t={t} /></>
@@ -98,7 +97,7 @@ function InStack({t, pr, stack, links}: {t: NeedRow, pr: Looked, stack: Stack, l
   const note = list.length > 1 ? `This also merges what it is built on: ${listed(list.slice(0, -1).map(p => p.name))}.` : !list.length && me?.state === 'ready' && !stack.pending && !stack.again && lowest !== me ? `${lowest.name} has to be merged first.` : ''
   const said = pr.auto && pr.auto !== 'ci' && !pr.why  // why it can't be merged now, by ByItself
   return <><ByItself pr={pr} />
-    <div className="row"><StackButton at={t.id} id={t.id} stack={stack} />{all ? <StackButton at={t.id} id={last!} stack={stack} className="key" /> : null}{stack.again || !list.length && !stack.pending ? <CheckAgain id={t.id} /> : null}<NotByItself t={t} pr={pr} />{links}</div>
+    <div className="row"><StackButton at={t.id} id={t.id} stack={stack} />{all ? <StackButton at={t.id} id={last!} stack={stack} className="key" /> : null}{stack.again || !list.length && !stack.pending ? <CheckAgain id={t.id} /> : null}{links}</div>
     <TaskRefusal id={t.id} /><Refusal text={refused === stack.says?.text ? '' : refused} /><Said>{note}</Said>
     {me?.text && !said ? <Said tone={me.state === 'ready' || me.state === 'stopped' ? me.tone : 'amber'}>{me.text}</Said> : null}
     {stack.says && !(me?.text && stack.says.text.includes(me.text.slice(1))) ? <Said tone={stack.says.tone}>{stack.says.text}</Said> : null}

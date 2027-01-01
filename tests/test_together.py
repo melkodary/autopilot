@@ -401,6 +401,16 @@ class StackByItself(Together):
         self.catch_up()
         self.assertEqual((self.goes_into("b"), self.about("b")["can"]), ("main", ["b"]))
 
+    def test_the_one_on_top_merges_by_itself_once_the_one_below_is_in_main(self):
+        self.ui("auto_merge.switch('b', True)", "import auto_merge")
+        self.assertEqual((self.look(), self.merged()), (["a was merged by itself"], ["a"]))
+        self.catch_up()  # autopilot pushes the merge of main to b
+        self.assertEqual((self.look(), self.merged()), ([], ["a"]))  # CI gets its time again
+        file = self.home / "ledger.jsonl"
+        lines = [json.loads(line) for line in file.read_text().splitlines()]
+        file.write_text("".join(json.dumps(e | ({"at": "2026-01-01T00:00:00+00:00"} if e["type"] == "stack" else {})) + "\n" for e in lines))
+        self.assertEqual((self.look(), self.merged()), (["b was merged by itself"], ["a", "b"]))
+
     def test_it_waits_while_github_merges_the_stack(self):
         self.github(slow=True)
         self.merge("ab")

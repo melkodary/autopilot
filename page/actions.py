@@ -99,14 +99,6 @@ def edit_task(form):
     return problem
 
 
-def merge_by_itself(name, on):
-    """The switch on a task in the queue."""
-    task = next((t for t in taskfile.load_tasks(store.load_config()) if t["id"] == name), None)
-    if on and task and (task.get("in_group") or not auto_merge.may(task)):
-        return "This task can\u2019t merge by itself."
-    return change(tasks.edit, name=name, by_itself=on)
-
-
 def group(sent):
     """Makes one group of these tasks. Its answer is the group's name, for the page to open it."""
     def make():
@@ -282,4 +274,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: merge_by_itself(sent["task"], bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: change(auto_merge.switch, name=sent["task"], on=bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

@@ -9,6 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import auto_merge
 import costs
 import decisions
 import fits
@@ -122,7 +123,7 @@ def tidy(config):
             file.unlink(missing_ok=True)
         cwd = Path(config["root"]) / claim["repo"]
         branch = github.own_branch(cwd, claim["branch"])
-        result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types", "auto_merge") if k in claim},
+        result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types", "sig", "auto_merge") if k in claim},
                 **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
                    else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
                 "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
@@ -387,10 +388,9 @@ def run_task(config, run, task, read, start, own):
     if task["group"]:
         same["group"] = {m["id"]: m["version"] for m in task["group"]}
         same["types"] = {m["id"]: m.get("type") or "" for m in task["group"]}
-    if kind.auto_merge:
-        same["auto_merge"] = True
+    same |= kind.marks
     broke, begun = None, time.monotonic()
-    kind.begin({"type": "claim", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
+    kind.begin(claim := {"type": "claim", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
     start.close()  # the next one can be chosen now
     keep_awake()
     try:
@@ -404,7 +404,7 @@ def run_task(config, run, task, read, start, own):
         report = groups.settle(report, {m["id"]: m["after"] for m in task["group"]})
 
     status, error, cut = how_it_ended(report, error, broke, by_owner, kind.starts_over)
-    alone = bool(report and kind.auto_merge)  # it may merge without the owner, so the report doesn't say where its work is
+    alone = bool(report and auto_merge.of_run(claim))  # the owner may have switched it on while it ran  # it may merge without the owner, so the report doesn't say where its work is
     branch = github.own_branch(kind.repo, kind.left_on, report["branch"] if report and not alone else None)
     link = github.PR_URL.search(report["pr"]) if report else None
     found = github.find_pr(kind.repo, branch) if alone else None

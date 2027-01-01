@@ -5,19 +5,22 @@ say in it: worker.py takes the branch of such a task from its worktree, and its 
 to the branch of somebody else, so only a branch that autopilot made for the task counts.
 
 The switch is a line in the ledger, {"type": "auto_merge", "task", "on", "of"}, and not a field of the task file, which a worker could
-write. `of` says which text it was switched on for, so a changed task has it off. Only the page switches it on. The claim of a run
-that finds it on has `auto_merge`, and so has its result.
+write. `of` says which text it was switched on for, so a changed task has it off. Each claim and result says in `sig` which text it
+ran. One switched on for a task that had begun also names the "session" of that run. Only the page switches it on.
 """
 import hashlib
 import json
 import sys
+import tomllib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import github
 import history
 import merging
+import stacking
 import store
+import taskfile
 import together
 
 TYPES = ("build", "custom")  # a review works on the PR of somebody else, and merging research or a spec approves it
@@ -35,14 +38,24 @@ def of_file(data):
     return sign(data.get("queued", ""), data.get("type", ""), data.get("task", ""), data.get("sources", []), data.get("stack", False))
 
 
+def of_task(task):
+    """The same of a task as load_tasks() gives it."""
+    return sign(task["queued"], task["type"], task["instruction"], task["sources"], task["stack"])
+
+
 def may(task):
-    """Whether this task can have the switch, from its file or from load_tasks(). Not a group, or one that may start from an open PR."""
-    return "group" not in task and task.get("type") in TYPES and not task.get("stack")
+    """Whether this task can have the switch, from its file or from load_tasks(). Not a group."""
+    return "group" not in task and task.get("type") in TYPES
+
+
+def may_run(event):
+    """The same from a claim or a result. One that makes changes you sent waits for you in any case."""
+    return "group" not in event and not event.get("round") and event.get("task_type") in TYPES
 
 
 def can_switch(task):
-    """Whether the page has the switch on this task, from mark(). One that has begun only has the button that turns it off."""
-    return may(task) and not (task.get("in_group") or task.get("paused") or task.get("round"))
+    """Whether the page has the switch on this task in the queue, from load_tasks()."""
+    return may(task) and not (task.get("in_group") or task.get("round"))
 
 
 def lines():
@@ -53,23 +66,23 @@ def lines():
 def is_on(task, said=None):
     """Whether this task, as load_tasks() gives it, has the switch on. `said` is lines(), if that was read already."""
     line = (lines() if said is None else said).get(task["id"])
-    return bool(line and line["on"] and "instruction" in task and may(task)
-                and line["of"] == sign(task["queued"], task["type"], task["instruction"], task["sources"], task["stack"]))
+    return bool(line and line["on"] and "instruction" in task and may(task) and line["of"] == of_task(task))
+
+
+def of_run(event, said=None):
+    """Whether the run with this claim or result has the switch, whenever that was switched on."""
+    line = (lines() if said is None else said).get(event["task"], {})
+    same = any(event.get(theirs) and line.get(ours) == event[theirs] for ours, theirs in (("of", "sig"), ("session", "session")))
+    return bool(line.get("on") and (same or event.get("auto_merge")))  # `auto_merge` is on runs from an earlier version
 
 
 def mark(tasks):
-    """Notes on each of these whether its switch is on. One in a group keeps its line, but the group has no switch. One that
-    is paused, or that changes were sent to, goes on as it began."""
+    """Notes on each of these whether its switch is on. One in a group keeps its line, but the group has no switch."""
     said, last = lines(), history.last_results()
     for t in tasks:
         began = t.get("paused") or t.get("round") and last[t["id"]]
-        t["auto_merge"] = stays(began, said) if began else not t.get("in_group") and is_on(t, said)
+        t["auto_merge"] = of_run(began, said) if began else not t.get("in_group") and is_on(t, said)
     return tasks
-
-
-def stays(event, said):
-    """Whether this claim or result has the switch, and nobody turned it off since."""
-    return bool(event.get("auto_merge") and said.get(event["task"], {}).get("on"))
 
 
 def turn(name, data, on):
@@ -80,15 +93,34 @@ def turn(name, data, on):
         store.append({"type": "auto_merge", "task": name, "on": on, "of": now})
 
 
-def turn_off(name):
-    """For a task that runs, is paused or is finished. Off counts whatever its file says, also for a run that began with it on."""
-    said, result = lines(), history.last_results().get(name)
+def switch(name, on):
+    """What the button on the page does, in whatever state the task is: until its PR is merged or closed."""
+    task = next((t for t in taskfile.load_tasks(store.load_config()) if t["id"] == name), None)
     begun = next((c for c in history.left_behind() if c["task"] == name), None) or history.paused().get(name)
-    if not any(e and stays(e, said) for e in (begun, result)):
-        raise store.Refused("that task doesn't merge by itself")
-    if not begun and is_over(result):
+    no = store.Refused("this task can\u2019t merge by itself")
+    if task and task.get("in_group"):
+        raise no
+    file = store.QUEUE / f"{name}.toml"
+    if not begun and file.is_file():
+        data = tomllib.loads(file.read_text())
+        if on and not may(data):
+            raise no
+        return turn(name, data, on)
+    event = begun or history.last_results().get(name)
+    if not event or on and not may_run(event):
+        raise no
+    if not begun and event.get("pr") and is_over(event):
         raise store.Refused("its PR is merged or closed already")
-    store.append({"type": "auto_merge", "task": name, "on": False, "of": ""})
+    if on:
+        store.append({"type": "auto_merge", "task": name, "on": True, "of": event.get("sig", ""), "session": event["session"]})
+    elif lines().get(name, {}).get("on"):
+        store.append({"type": "auto_merge", "task": name, "on": False, "of": ""})
+    else:
+        raise store.Refused("that task doesn't merge by itself")
+
+
+def turn_off(name):
+    switch(name, False)
 
 
 # What it waits for
@@ -100,11 +132,20 @@ def is_over(result):
 
 def has_it(result):
     """Whether this result has a PR that should merge by itself."""
-    return bool(result and result["status"] == "done" and result.get("pr")) and stays(result, lines()) and not is_over(result)
+    return bool(result and result["status"] == "done" and result.get("pr")) and of_run(result) and not is_over(result)
+
+
+def updated(result):
+    """(the commit its PR is at by what autopilot knows, when that got there). Autopilot itself brings a stacked PR up to date."""
+    head, at = result.get("head"), result["at"]
+    for e in store.events("stack"):
+        if e["session"] == result["session"] and head and e.get("from") == head:
+            head, at = e["head"], e["at"]
+    return head, at
 
 
 def is_new(result):
-    return datetime.now(timezone.utc) - datetime.fromisoformat(result["at"]) < SOON
+    return datetime.now(timezone.utc) - datetime.fromisoformat(updated(result)[1]) < SOON
 
 
 def needs_you(config, result, pr):
@@ -113,16 +154,21 @@ def needs_you(config, result, pr):
         return "You sent something to its session after it was done."
     if not pr["can"]:
         return None
+    repo = Path(config["root"]) / result["repo"]
     if result["branch"] not in {c["branch"] for c in store.events("claim") if c["task"] == result["task"]}:
         return "It ended on another branch than the one autopilot made for it."
-    found = github.find_pr(Path(config["root"]) / result["repo"], result["branch"])  # none from a fork
+    found = github.find_pr(repo, result["branch"])  # none from a fork
     if not found:
         return "No PR of this task\u2019s own branch was found on GitHub."
     if found.lower() != result["pr"].lower():
         return "This is not the PR of this task\u2019s own branch."
-    if not result.get("head") or pr["head"] != result["head"]:
+    if not result.get("head") or pr["head"] != updated(result)[0]:
         return "The PR is not at the commit that the task ended on."
-    if together.in_owners_stack(Path(config["root"]) / result["repo"], pr):
+    if base := stacking.built_on(result):  # also one that a worker pointed at main too early
+        below = stacking.under(repo, base)
+        if not (below and below[2]):
+            return "The PR it is built on isn\u2019t in main yet."
+    if together.in_owners_stack(repo, pr):
         return "You made a stack with it on GitHub."
     return None
 

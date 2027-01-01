@@ -60,6 +60,9 @@ class AutoMerge(Merging):
         if auto_merge:
             self.press(f"one-{fields.get('name', 'New').lower()}")
 
+    def has(self, event):
+        return self.ui(f"auto_merge.of_run({event!r})".replace("null", "None"))
+
     def press(self, task, on=True):
         return self.ui(f"actions.ACTIONS['/merge-by-itself']({ {'task': task, 'on': on}!r})")
 
@@ -149,6 +152,22 @@ class MergesByItself(AutoMerge):
         self.rewrite(lambda e: {k: v for k, v in e.items() if k != "auto_merge"})
         self.waits()
         self.assertIsNone(self.state()[0])
+
+    def test_a_done_task_can_be_switched_on_later(self):
+        self.rewrite(lambda e: {k: v for k, v in e.items() if k != "auto_merge"})
+        self.ui("actions.ACTIONS['/dont-merge']({'task': 't'})")
+        self.assertTrue(self.ui("data.queue()['needs'][0]['can_merge']"))
+        self.assertIsNone(self.ui("actions.ACTIONS['/merge-by-itself']({'task': 't', 'on': True})"))
+        self.assertEqual(self.look(), [["t was merged by itself", "x"]])
+        self.assertIn("merged or closed already", self.ui("actions.ACTIONS['/merge-by-itself']({'task': 't', 'on': True})"))
+
+    def test_only_what_autopilot_pushed_counts_as_the_same_work(self):
+        head = self.ledger()[-1]["head"]
+        self.assertEqual(self.ui("auto_merge.updated(history.last_results()['t'])[0]"), head)
+        session = self.ledger()[-1]["session"]
+        for before, after in (("someone", "else"), (head, "ours")):
+            self.ui(f"store.append({ {'type': 'stack', 'task': 't', 'session': session, 'how': 'updated', 'onto': 'o', 'from': before, 'head': after}!r})")
+        self.assertEqual(self.ui("auto_merge.updated(history.last_results()['t'])[0]"), "ours")
 
     def test_the_owner_can_take_it_back(self):
         off = "actions.ACTIONS['/dont-merge']({'task': 't'})"
@@ -322,16 +341,13 @@ class Switch(AutoMerge):
         self.added(name="build", type="build", sources="docs/a.md", auto_merge=True)
         self.assertTrue(self.on("one-build"))
 
-    def test_a_stacked_task_has_none(self):
+    def test_a_stacked_task_has_one_too_and_waits_for_the_one_below(self):
         self.limit(unreviewed_per_repo=9)
-        self.added(after="t", stack="on")
-        self.assertIn("merge by itself", self.press("one-new"))
-        self.assertEqual([e["task"] for e in self.ledger("auto_merge")], ["t"])
-        self.stray("one-new")
-        self.assertFalse(self.on())
+        self.added(after="t", stack="on", auto_merge=True)
+        self.assertTrue(self.on())
         self.work()
         ran = self.ledger()[-1]
-        self.assertEqual((ran["task"], ran["base"]["task"], ran.get("auto_merge")), ("one-new", "t", None))
+        self.assertEqual((ran["task"], ran["base"]["task"], self.has(ran)), ("one-new", "t", True))
 
     def test_stacking_it_later_turns_it_off(self):
         self.added(after="t", auto_merge=True)
@@ -384,7 +400,7 @@ class Switch(AutoMerge):
     def test_the_run_and_its_result_have_it(self):
         self.added(auto_merge=True)
         self.work()
-        self.assertEqual([e.get("auto_merge") for e in (self.ledger("claim")[-1], self.ledger()[-1])], [True, True])
+        self.assertTrue(all(self.has(e) for e in (self.ledger("claim")[-1], self.ledger()[-1])))
         self.assertTrue(self.ui("data.nights()[0]['tasks']")[-1]["auto_merge"])
 
     def test_it_can_be_turned_off_while_it_runs_or_is_paused(self):
@@ -404,8 +420,9 @@ class Switch(AutoMerge):
                     ran.wait()
                 self.assertTrue(self.ui(f"data.queue()[{how!r}][0]['auto_merge']"))
                 if how == "paused":
-                    self.assertFalse(self.ui("data.queue()['paused'][0]['can_merge']"))
-                self.assertTrue(self.press(task))  # a run goes on as it began, so it can only be turned off
+                    self.assertTrue(self.ui("data.queue()['paused'][0]['can_merge']"))
+                self.assertIsNone(self.press(task))
+                self.assertTrue(self.ui(f"data.queue()[{how!r}][0]['auto_merge']"))
                 self.assertIsNone(self.ui(off))
                 self.assertFalse(self.ui(f"data.queue()[{how!r}][0]['auto_merge']"))
                 self.assertIn("doesn't merge by itself", self.ui(off))
@@ -415,15 +432,31 @@ class Switch(AutoMerge):
                     (self.home / "finish").unlink()
                 else:
                     self.call("run", task, FAKE="done")
-                done = self.ui(f"(lambda r: [r['status'], r['auto_merge'], auto_merge.has_it(r | {{'pr': 'x'}})])(history.last_results()[{task!r}])")
-                self.assertEqual(done, ["done", True, False])
+                done = self.ui(f"(lambda r: [r['status'], auto_merge.has_it(r | {{'pr': 'x'}})])(history.last_results()[{task!r}])")
+                self.assertEqual(done, ["done", False])
+
+    def test_it_can_be_switched_on_while_it_runs(self):
+        self.added()
+        (self.home / "working").unlink(missing_ok=True)
+        ran = self.start("run", "one-new", FAKE="wait")
+        self.addCleanup(ran.communicate)
+        self.addCleanup(ran.terminate)
+        self.wait_for("working")
+        now = lambda: [(t["auto_merge"], t["can_merge"]) for t in self.ui("data.queue()['runs']")]
+        self.assertEqual(now(), [(False, True)])
+        for on in (True, False, True):
+            self.assertIsNone(self.press("one-new", on))
+            self.assertEqual(now(), [(on, True)])
+        (self.home / "finish").touch()
+        ran.wait()
+        self.assertTrue(self.has(self.ledger()[-1]))
 
     def test_a_worker_cannot_give_it_to_its_own_task(self):
         self.added()
         file = self.home / "queue" / "one-new.toml"
         file.write_text("auto_merge = true\n" + file.read_text())
         self.work()
-        self.assertFalse(any(e.get("auto_merge") for e in self.ledger("claim") if e["task"] == "one-new"))
+        self.assertFalse(any(self.has(e) for e in self.ledger("claim") if e["task"] == "one-new"))
         self.assertEqual(self.ledger("auto_merge")[-1]["task"], "t")
 
     def test_a_run_that_was_killed_and_goes_on_keeps_it(self):
@@ -434,9 +467,9 @@ class Switch(AutoMerge):
         ran.send_signal(signal.SIGKILL)
         ran.communicate()
         self.assertEqual(self.call("run", "one-new", FAKE="done")["status"], "done")
-        ends = [(e["status"], e.get("auto_merge")) for e in self.ledger() if e["task"] == "one-new"]
+        ends = [(e["status"], self.has(e)) for e in self.ledger() if e["task"] == "one-new"]
         self.assertEqual(ends, [("paused", True), ("done", True)])
-        self.assertEqual([e.get("auto_merge") for e in self.ledger("claim") if e["task"] == "one-new"], [True, True])
+        self.assertEqual([self.has(e) for e in self.ledger("claim") if e["task"] == "one-new"], [True, True])
 
     def test_a_follow_up_keeps_the_tag_and_waits_for_the_owner(self):
         self.rewrite(lambda e: e | {"report": e["report"] | {"decisions": [decision("A")]}} if e["type"] == "result" else e)
@@ -450,7 +483,7 @@ class Switch(AutoMerge):
         (self.home / "report.json").write_text(json.dumps({"asked": [{"decision": 1, "done": True, "now": "B", "why": ""}]}))
         self.work(PR=PR)
         self.assertTrue(self.ledger()[-1].get("round"))
-        self.assertEqual((self.ledger("claim")[-1]["auto_merge"], self.ledger()[-1]["auto_merge"]), (True, True))
+        self.assertEqual((self.has(self.ledger("claim")[-1]), self.has(self.ledger()[-1])), (True, True))
         self.assertTrue(self.ui("data.queue()['needs'][0]['auto_merge']"))
         self.ages(6)
         self.waits()

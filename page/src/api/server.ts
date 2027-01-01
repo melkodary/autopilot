@@ -16,7 +16,7 @@ export interface Section extends Named {  // one task of a group
 interface Report {
   reported: boolean, conflicts: Conflict[], changes: string[], checks: Check[], decisions: Decision[], left: string[], noticed: string[]
   stacked?: string[], on?: string  // the tasks whose PRs are built on each other, and what the one below is called while it is open
-  branch: string | null, type: string, sections?: Section[], cards?: string | null, forgotten?: boolean, auto_merge: boolean  // whether it merges by itself
+  branch: string | null, type: string, sections?: Section[], cards?: string | null, forgotten?: boolean, auto_merge: boolean, can_merge?: boolean  // whether it merges by itself, and has the switch for that
 }
 
 // The step after research or a spec.
@@ -48,7 +48,7 @@ export interface Paused extends Item { by_owner: boolean, waits: boolean }
 export interface Run extends Basics, Written, OfGroup, Session { id: string, of: string, from: number, pausing: boolean, asked: boolean }
 export interface Need extends Finished, Omit<OfGroup, 'group'> {
   group?: true | Member[], task: string, repo: string, name: string, title: string, pr: string | null, at: number | null, kind: string, text: string
-  hint?: string, misfit?: string, can_merge?: boolean, recommend?: string, stuck?: boolean, session?: string, hindered?: Hindered | null, next?: Step[], led?: string, task_text?: string
+  hint?: string, misfit?: string, recommend?: string, stuck?: boolean, session?: string, hindered?: Hindered | null, next?: Step[], led?: string, task_text?: string
 }
 export interface Done extends Finished { id: string, name: string, repo: string, pr: string | null, at: number, built: string, how: string, next: Step[]
   by_itself?: true, not_pulled?: string }  // of one that merged by itself. `not_pulled` is why main was not pulled after it

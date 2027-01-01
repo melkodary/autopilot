@@ -18,7 +18,7 @@ import {Screen} from '../../parts/Screen'
 import {SentOn, useSent, type SentTask} from '../../parts/Sent'
 import {TasksList, taskLines} from '../../parts/Side'
 import {StackPanel, StackTag} from '../../parts/Stack'
-import {ByHand, EditLink, PauseButton, Remove, Spinning, TaskButton, TaskRefusal, Tools, goOn, useNextTo} from '../../parts/TaskButtons'
+import {EditLink, MergeSwitch, PauseButton, Remove, Spinning, TaskButton, TaskRefusal, Tools, goOn, useNextTo} from '../../parts/TaskButtons'
 import {doing, view} from '../../state'
 import {find, member, membersOf, runsOf, type NeedRow, type Placed} from '../../tasks'
 import {startTicking} from '../queue/ticked'
@@ -99,7 +99,7 @@ function NeedScreen({t}: {t: NeedRow}) {
 }
 function RunScreen({t}: {t: Run}) {
   const list = useRunning()
-  return <><Lead t={t} word={t.pausing ? 'Pausing' : 'Running'} tone="green"><Said text={t.task} /><div className="row">{t.pausing ? null : <Spinning id={t.id}>Running</Spinning>}<PauseButton t={t} /><ByHand t={t} /><TaskRefusal id={t.id} /></div><BrakeMeter session={t.session} />
+  return <><Lead t={t} word={t.pausing ? 'Pausing' : 'Running'} tone="green"><Said text={t.task} /><div className="row">{t.pausing ? null : <Spinning id={t.id}>Running</Spinning>}<PauseButton t={t} /><MergeSwitch t={t} /><TaskRefusal id={t.id} /></div><BrakeMeter session={t.session} />
     <Small>{t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}`
       : `It can’t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.${goOn(list, t.id)}`}</Small></Lead>
     <Tabs t={t} /><Inside t={t} fixed /><Phases plan={t.plan} /></>
