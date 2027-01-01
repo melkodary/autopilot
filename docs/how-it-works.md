@@ -177,5 +177,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
-In `page/`, `ui.py` serves the page, `data.py` works out what it shows, `actions.py` is what its buttons do, and
-`spent.py` reads what a run cost. The rest runs in the browser.
+In `page/`, `ui.py` serves the page, `data.py` has the answers to what it asks for, and `actions.py` is what its
+buttons do. The answers come from `nights.py` (what ran, with `spent.py` for what it cost), `queued.py` (the queue and
+its form) and `cards.py` (what needs you, and what was done). `common.py` has what these share. The rest runs in
+the browser.

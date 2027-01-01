@@ -16,7 +16,9 @@ import history
 import store
 import taskfile
 import tasks
-from data import about, answers, choices, editable, marks, name, stamp
+from common import name
+from data import answers, choices, marks
+from queued import about, editable, stamp
 
 
 def open_task(task_id):

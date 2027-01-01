@@ -297,11 +297,11 @@ class Page(Base):
                 return json.loads(r.read())[0]["headline"]
         self.old_night("n", "x")
         self.assertEqual(headline(), "Nothing ran")
-        data = (copy / "page/data.py").read_text()
-        (copy / "page/data.py").write_text(data + "\ndef half(")
+        nights = (copy / "page/nights.py").read_text()
+        (copy / "page/nights.py").write_text(nights + "\ndef half(")
         time.sleep(3.5)
         self.assertEqual(headline(), "Nothing ran")  # a broken edit is waited out
-        (copy / "page/data.py").write_text(data.replace("nothing ran", "all quiet"))
+        (copy / "page/nights.py").write_text(nights.replace("nothing ran", "all quiet"))
         self.assertIn("starting again", p.stdout.readline())
         self.assertIn("Autopilot is at", p.stdout.readline())
         self.assertEqual(headline(), "All quiet")

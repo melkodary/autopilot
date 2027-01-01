@@ -80,17 +80,17 @@ print(json.dumps([read(), read()]))"""
         self.work(PR=self.URL)
         self.work(PR=other)
         self.add("new")
-        code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
+        code = f"""import sys, json; sys.path[:0] = {PATHS}; import cards, data, shell
 real, network = shell.run, []
 def run(*cmd, cwd=None):
     if cmd[0] == "gh" or "fetch" in cmd:
         network.append(cmd)
     return real(*cmd, cwd=cwd)
 data.queue()
-data.settled.clear()  # as after a restart
+cards.settled.clear()  # as after a restart
 shell.run = run
 saved = data.saved_queue()
-print(json.dumps([len(network), len(data.settled), saved == data.queue(), len(network) > 0, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
+print(json.dumps([len(network), len(cards.settled), saved == data.queue(), len(network) > 0, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
         said = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
         self.assertEqual(said, [0, 0, True, True, {"p": "merged", "d": "closed"}, ["new"]])
 
