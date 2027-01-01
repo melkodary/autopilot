@@ -16,7 +16,7 @@ something. This shows how close every session is now, and what made it climb.
 | Phase | Work | Model | Effort | Why |
 |---|---|---|---|---|
 | All of it | Lead and build: what is kept and answered, in `core/` and `page/*.py`, with the tests | `opus` | `medium` | The behaviour is settled. But it touches `brake.py`, where a mistake stops the owner's own work or lets a runaway go on |
-| All of it | Build the page's part, in `page/*.js` and `page/page.css`: panel, bars, meter and graph | `sonnet` | `medium` | About half of the work, at half the price. The mockup has the markup, and `draw()` and `put()` already keep the focus |
+| All of it | Build the page's part, in `page/*.js` and `page/*.css`: panel, bars, meter and graph | `sonnet` | `medium` | About half of the work, at half the price. The mockup has the markup, and `draw()` and `put()` already keep the focus |
 | All of it | Review: does the brake still stop what it stopped before, and nothing else? | `opus` | `medium` | The tests can't show all of it, and a miss is costly |
 
 To queue it, once this is approved and on `main`, for `python3 autopilot.py`:

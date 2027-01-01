@@ -1,0 +1,12 @@
+/* A mockup, which gets all the room there is. */
+.full{display:flex;flex-direction:column;height:100dvh}
+.full .shell{flex:1;display:flex;align-items:stretch;min-height:0;max-width:none;margin:0;padding:0}
+.full #menu,.full aside{display:none}
+.full .center{flex:1;gap:0}
+.full .trail,.full #notices{padding:4px 20px}
+.full main{flex:1;min-height:0;gap:0}
+/* Its frame takes the keys once it is clicked, so Escape does nothing then. */
+[data-keys=mockup] .full .trail kbd{display:none}
+.shown{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 20px}
+.shown .key{flex:none;margin-bottom:8px}.shown [aria-current]{border-color:var(--green);color:var(--green)}
+iframe{flex:1;display:block;width:100%;min-height:0;border:0;border-top:1px solid var(--line)}

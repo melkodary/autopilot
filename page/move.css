@@ -1,0 +1,7 @@
+/* Putting the tasks that are next in another order. */
+.grip{flex:none;width:32px;height:auto;min-height:40px;margin-left:6px;cursor:grab;touch-action:none}
+.dragged{position:relative;z-index:1;box-shadow:0 6px 24px 8px var(--shadow);user-select:none}
+.dragged .grip{cursor:grabbing}
+.drop-before,.drop-after{position:relative}
+.drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:var(--blue)}
+.drop-after::before{top:auto;bottom:-2px}

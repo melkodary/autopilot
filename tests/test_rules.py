@@ -215,9 +215,15 @@ class Rules(unittest.TestCase):
             self.assertRegex(names, rf"(?m)^  {kind}: \{{name: '")
             self.assertRegex(icons, rf"(?m)^  {kind}: '<")
 
+    def test_the_page_loads_all_its_styles(self):
+        """The colours come first. What a narrow window changes comes last, or the other files would win over it."""
+        loaded = re.findall(r'<link rel="stylesheet" href="/(\w+\.css)">', (ROOT / "page" / "page.html").read_text())
+        self.assertEqual(sorted(loaded), sorted(f.name for f in (ROOT / "page").glob("*.css")))
+        self.assertEqual((loaded[0], loaded[-1]), ("page.css", "narrow.css"))
+
     def test_every_colour_of_the_page_can_be_read(self):
         """Each colour that text has, on each ground it can stand on, by night and by day: a contrast of 4.5 to 1."""
-        style = (ROOT / "page" / "page.css").read_text()
+        style = "".join(f.read_text() for f in (ROOT / "page").glob("*.css"))
         pairs = {name: both for name, *both in re.findall(r"--(\w+):light-dark\((#\w+),(#\w+)\)", style)}
 
         def light(colour):
