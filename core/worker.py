@@ -67,8 +67,7 @@ REPORT = fields(
         now=text("how it is decided now, in one short sentence like the first one. Empty if you didn't make it"),
         why=text("why you didn't make the change, in one or two sentences. Else empty"))),
     file=text("the path, from the repo's root, of the research or spec file that this task made. Else empty"),
-    phases=listed("for a spec that takes more than one PR, each phase in the order to build. Else none",
-                  text("one phase, as a short instruction such as: Phase 1 only: save a search and open it.")),
+    phases=listed("always none: a spec is one task", text("one phase")),
     split=text("how you split the work and why, in one to three sentences: what you did yourself, what agents did, "
                "and the reason for each. Say so if it changed on the way"),
     left=listed("what the owner has to do, and any part of the task you skipped, one step each", text("one step, in one sentence")),
