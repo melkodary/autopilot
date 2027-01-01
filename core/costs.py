@@ -12,7 +12,6 @@ import brake
 import history
 import owner
 import store
-import transcript
 
 UNKNOWN = (OSError, ValueError, KeyError, TypeError, AttributeError)  # Claude Code may change what it keeps
 # What a `spent` line says of a model, by Claude Code's names. `write` is all that was written to the cache, and `write_1h` the
