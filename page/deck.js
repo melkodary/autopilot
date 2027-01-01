@@ -5,6 +5,7 @@ import {cardScreen, changesScreen} from './decisions.js'
 import {$, el, icon, link, post, put, say, several, since, wrong} from './dom.js'
 import {formScreen} from './form.js'
 import {home} from './home.js'
+import {mockupScreen} from './mockups.js'
 import {dragging} from './move.js'
 import {nightScreen, ranScreen} from './nights.js'
 import {queueScreen} from './queue.js'
@@ -19,6 +20,7 @@ export let lines = {all: [], at: -1}  // the addresses in the side's list, and w
 const SCREENS = {home: () => home(), queue: at => at.id ? taskScreen(at.id) : queueScreen(), nights: at => at.n ? ranScreen(at.id, at.n) : nightScreen(at.id),
   room: () => roomScreen(), settings: () => settingsScreen(), add: at => formScreen(null, at.id), edit: at => formScreen(at.id),
   decisions: at => at.n ? cardScreen(at.id, at.n) : changesScreen(at.id),
+  mockup: at => mockupScreen(at.id, at.n, at.of),
   unknown: () => ({trail: [['Not found', here]], main: wrong('There is nothing at this address.'), side: [tiles('night'), nightsList()]})}
 
 export function draw() {
@@ -27,6 +29,7 @@ export function draw() {
   trail = screen.trail || []
   lines = screen.lines || {all: [], at: -1}
   document.title = trail.length ? `${trail.at(-1)[0]} \u00b7 Autopilot` : 'Autopilot'
+  document.body.className = screen.full ? 'full' : ''
   drawTop()
   $('trail').hidden = !trail.length
   put($('trail'), trail.length ? [link('trail-home', '#', {}, 'Deck'), trail.map(([name, href], i) => [icon('go'),
@@ -34,7 +37,7 @@ export function draw() {
   link('close', up(), {className: 'close'}, 'Close ', el('kbd', {}, 'Esc'))] : [])
   put($('notices'), notices())
   put($('main'), screen.main)
-  put($('side'), screen.side)
+  put($('side'), screen.side || [])
   // What had the focus was drawn again, or is gone.
   if (focused && document.activeElement?.id !== focused) {
     ($(focused) || $('title'))?.focus({preventScroll: true})

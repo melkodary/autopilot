@@ -91,26 +91,26 @@ async function solve(t, now) {
 }
 
 // What can be done about the conflicts of a PR: its session solves them, or a new task if that can't go on.
-function solveParts(t, pr, openPr) {
+function solveParts(t, pr, links) {
   const [runs] = running(queue), busy = solving === t.id, why = t.hindered, off = runs || solving || why
-  if (why && why.kind !== 'switch') return [el('div', {className: 'row'}, openPr), line('red', refused[t.id], 'alert'), line('amber', `${pr.text} ${why.text}. Queue a task that links this PR to solve it.`.trim())]
+  if (why && why.kind !== 'switch') return [el('div', {className: 'row'}, links), line('red', refused[t.id], 'alert'), line('amber', `${pr.text} ${why.text}. Queue a task that links this PR to solve it.`.trim())]
   const field = t.conflicts?.some(c => c.yours) ? el('textarea', {id: 'answer', rows: 2, dir: 'auto', ariaLabel: 'Which way you want it', value: words[t.id] ?? t.answer ?? '', oninput: e => { words[t.id] = e.currentTarget.value }}) : null
   return [field ? el('div', {className: 'stack'}, el('span', {className: 'label amber'}, 'Which way do you want it?'), field) : null,
     el('div', {className: 'row'}, el('button', {className: 'act', id: `solve-${t.id}`, ariaDisabled: off ? 'true' : null, onclick: () => off ? null : solve(t, true)}, icon(busy ? 'spin' : 'run', busy ? 'spin' : ''), busy ? 'Sending\u2026' : 'Solve conflicts'),
-      el('button', {className: 'key', id: `queue-${t.id}`, ariaDisabled: solving ? 'true' : null, onclick: () => solve(t, false)}, 'Queue it'), openPr),
+      el('button', {className: 'key', id: `queue-${t.id}`, ariaDisabled: solving ? 'true' : null, onclick: () => solve(t, false)}, 'Queue it'), links),
     line('red', refused[t.id], 'alert'), line('amber', pr.text), why ? line('amber', `${why.text}.`) : null,
     line('soft', `The session that made this PR solves that, and adds a merge commit to it. First it reads the whole session again${t.reading ? `, about $${t.reading.toFixed(2)} at API prices` : ''}.`),
     runs ? line('soft', `${runs.name} is running, and only one task runs at a time. Queued, this goes right after it, once autopilot may start a task.`) : null]
 }
 
 // The buttons, and under them what GitHub says of the PR.
-export function mergeParts(t, openPr) {
+export function mergeParts(t, ...links) {
   const pr = prs[t.id], busy = merging.has(t.id)
   if (!busy && (!pr || Date.now() - pr.at > AGAIN)) read(t.id)
-  if (pr?.conflict && !busy) return [...solveParts(t, pr, openPr), ...typeLines(t)]
+  if (pr?.conflict && !busy) return [...solveParts(t, pr, links), ...typeLines(t)]
   return [el('div', {className: 'row'},
     busy || pr?.can ? el('button', {className: 'act', id: `merge-${t.id}`, ariaDisabled: busy ? 'true' : null, onclick: () => merge(t)}, busy ? 'Merging\u2026' : 'Merge')
-      : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, openPr),
+      : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, links),
   line('red', refused[t.id], 'alert'),
   busy ? line('soft', 'Merging it, then pulling main.') : pr ? line(pr.tone, pr.text) : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
 }
