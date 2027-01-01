@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Screenshots of the page with made-up tasks, in a browser that is already on this computer:
+
+  python3 tests/shots.py                                  the main screens
+  python3 tests/shots.py '#queue' '#queue/one-dark'       these screens
+  python3 tests/shots.py '#queue' --js "$('gear').click()"  after this ran on the page. It may use `await`, and
+                                                          the page's own questions are answered with yes
+  python3 tests/shots.py --file docs/specs/mockups/x.html a file instead of the page, such as a mockup
+  python3 tests/shots.py --stay                           no screenshots: only serve the page, to click around in it
+
+Each screen is taken whole, in dark and light and as on a phone. --look takes only some of these. It also says what went
+wrong on the page and what sticks out of the screen, and then ends with 1.
+
+Everything is in a temporary folder, with the stand-ins of the tests, so nothing reaches the real queue or Claude.
+"""
+import argparse
+import base64
+import fcntl
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from base import Base, ROOT
+
+SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#decisions/one-dark/1", "#nights", "#room", "#settings", "#add")
+LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "phone": (375, 812, "dark")}
+QUIET, PATIENCE = 0.4, 20  # seconds without a request until a screen counts as loaded, and until it is given up
+# Chrome gets its commands through 3 and sends its answers through 4.
+PIPED = "import os, sys; os.dup2(int(sys.argv[1]), 3); os.dup2(int(sys.argv[2]), 4); os.execv(sys.argv[3], sys.argv[3:])"
+STICKS_OUT = """[...document.querySelectorAll('body *')].filter(e => {
+  const r = e.getBoundingClientRect()
+  return r.width && r.right > document.documentElement.clientWidth + 1 && document.documentElement.scrollWidth > document.documentElement.clientWidth
+}).slice(0, 3).map(e => e.tagName.toLowerCase() + (e.id && '#' + e.id) + [...e.classList].map(c => '.' + c).join(''))"""
+
+
+class Demo(Base):
+    """A queue with a task in most of the states there are."""
+
+    def runTest(self):
+        pass
+
+    def setUp(self):
+        super().setUp()
+        opener = self.dir / "bin" / "open"  # the page opens a worker's session with it
+        opener.write_text("#!/bin/sh\n")
+        opener.chmod(0o755)
+        resets = datetime.now(timezone.utc) + timedelta(hours=3)
+        at = f"resets {resets:%b} {resets.day} at {resets:%I%p} (UTC)".replace("AM", "am").replace("PM", "pm")
+        (self.home / "usage").write_text(f"Current session: 24% used · {at}\nCurrent week (all models): 41% used · {at}\nCurrent week (Fable): 12% used · {at}\n")
+        self.remote("one")
+        self.add("one-dark", task="Add a dark mode that follows the system.", type="build")
+        self.finish("one-dark", 1, built="Every screen has a dark mode, and a button to switch it.",
+                    changes=["The colours follow the system's setting.", "A button in the header switches them."],
+                    checks=[{"what": "Unit tests", "result": "passed", "note": ""}, {"what": "On a real phone", "result": "not run", "note": "There is none here."}],
+                    decisions=[{"what": "Follow the system until the button is used.", "why": "It is what people expect.", "other_way": "Always start light",
+                                "size": "small", "if_you_disagree": "One line in the header."},
+                               {"what": "Keep the charts as they are.", "why": "Their colours work on both.", "other_way": "Give the charts colours of their own",
+                                "size": "medium", "if_you_disagree": "The colours of four charts."}],
+                    left=["Look at it on your phone."], noticed=["The print styles are out of date."])
+        self.add("one-export", task="Export the list as a CSV file.")
+        self.report(question={"ask": "May the export hold e-mail addresses?", "why": "A wrong guess would leak them.", "recommend": "Leave them out."})
+        self.call("run", "one-export", FAKE="blocked")
+        self.limit(attempts=1)
+        self.add("two-flaky", repo="two", task="Find out why the tests fail now and then.", type="research")
+        self.call("run", "two-flaky", FAKE="empty")
+        self.add("one-keys", "--model", "sonnet", "--effort", "medium", task="Add shortcut keys for search and for going back.", type="build")
+        self.add("two-offline", "--after", "one-dark", repo="two", task="Show the last data without a connection.", type="spec")
+        for id, task in (("two-blog", "Write a page for the blog."), ("two-empty", "Say something useful on empty screens.")):
+            self.add(id, repo="two", task=task)
+        self.call("group", "two-blog", "two-empty", "--task", "They share a layout.")
+        self.add("two-search", repo="two", task="Search in the titles too.", type="build")
+        self.report()
+        worker = self.start("run", "two-search", FAKE="wait")
+        self.addCleanup(worker.communicate)
+        self.addCleanup((self.home / "finish").touch)
+        self.wait_for("working")
+
+    def report(self, **said):
+        (self.home / "report.json").write_text(json.dumps(said))
+
+    def finish(self, task, number, **said):
+        """Has it done, with an open PR."""
+        self.report(**said)
+        url = f"https://github.com/o/one/pull/{number}"
+        done = self.call("run", task, PR=url)
+        self.git("one", "push", "-q", "origin", done["branch"])
+        self.prs({url: [done["branch"], "OPEN", "main"]})
+
+    def serve(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        page = self.start("page", "--port", str(port))
+        self.addCleanup(page.communicate)
+        self.addCleanup(page.terminate)
+        if not page.stdout.readline():
+            sys.exit(page.stderr.read())
+        return f"http://localhost:{port}/"
+
+
+def find_browser():
+    """One that can be told what to do, or None. The smallest first: the one that Playwright keeps for screenshots."""
+    def version(path):
+        return [int(n) for n in re.findall(r"\d+", str(path))]
+    if own := os.environ.get("AUTOPILOT_BROWSER"):
+        return own
+    for cache in (Path.home() / "Library/Caches/ms-playwright", Path.home() / ".cache/ms-playwright"):
+        if found := [p for p in cache.glob("chromium_headless_shell-*/*/*") if p.name in ("chrome-headless-shell", "headless_shell")]:
+            return str(max(found, key=version))
+    for name in ("Google Chrome", "Chromium", "Brave Browser", "Microsoft Edge"):
+        if (app := Path(f"/Applications/{name}.app/Contents/MacOS/{name}")).exists():
+            return str(app)
+    return next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser"))), None)
+
+
+class Browser:
+    """Chrome without a window, and with nothing of the owner's in it. It is told what to do through a pipe, as Python has no web sockets."""
+
+    def __init__(self, program, folder):
+        def high(fd):  # out of the way of 3 and 4
+            moved = fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 10)
+            os.close(fd)
+            return moved
+        theirs, self.out = map(high, os.pipe())
+        self.into, answers = map(high, os.pipe())
+        self.process = subprocess.Popen(
+            [sys.executable, "-c", PIPED, str(theirs), str(answers), program, "--headless", "--remote-debugging-pipe", f"--user-data-dir={folder}",
+             "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--use-mock-keychain", "about:blank"],
+            pass_fds=(theirs, answers), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.close(theirs)
+        os.close(answers)
+        self.rest, self.count, self.events = b"", 0, []
+
+    def read(self, seconds):
+        """The next thing it says, or None if it says nothing for so long."""
+        end = time.monotonic() + seconds
+        while b"\0" not in self.rest:
+            if not select.select([self.into], [], [], max(0, end - time.monotonic()))[0]:
+                return None
+            if not (more := os.read(self.into, 1 << 20)):
+                raise RuntimeError("the browser ended by itself")
+            self.rest += more
+        said, self.rest = self.rest.split(b"\0", 1)
+        said = json.loads(said)
+        if said.get("method") == "Page.javascriptDialogOpening":  # the page's own question holds everything up until it is answered
+            self.send("Page.handleJavaScriptDialog", said["sessionId"], accept=True)
+        return said
+
+    def send(self, method, session=None, **params):
+        self.count += 1
+        os.write(self.out, json.dumps({"id": self.count, "method": method, "params": params} | ({"sessionId": session} if session else {})).encode() + b"\0")
+        return self.count
+
+    def ask(self, method, session=None, **params):
+        sent = self.send(method, session, **params)
+        end = time.monotonic() + PATIENCE
+        while said := self.read(end - time.monotonic()):
+            if said.get("id") == sent:
+                if "error" in said:
+                    raise RuntimeError(f"{method}: {said['error']['message']}")
+                return said["result"]
+            self.events.append(said)
+        raise RuntimeError(f"{method}: no answer")
+
+    def settle(self, loading):
+        """Waits until nothing is loading any more."""
+        end, quiet = time.monotonic() + PATIENCE, time.monotonic()
+        while time.monotonic() < end:
+            if not loading and time.monotonic() - quiet > QUIET:
+                return
+            said = self.events.pop(0) if self.events else self.read(0.1)
+            if not said:
+                continue
+            method, params = said.get("method", ""), said.get("params", {})
+            if method == "Network.requestWillBeSent":
+                loading.add(params["requestId"])
+                quiet = time.monotonic()
+            elif method in ("Network.loadingFinished", "Network.loadingFailed"):
+                loading.discard(params["requestId"])
+                quiet = time.monotonic()
+            elif method == "Runtime.exceptionThrown":
+                found = params["exceptionDetails"]
+                self.wrong.append(found.get("exception", {}).get("description") or found["text"])
+            elif method == "Runtime.consoleAPICalled" and params["type"] == "error":
+                self.wrong.append(" ".join(str(a.get("value", a.get("description", ""))) for a in params["args"]))
+        self.wrong.append(f"still loading after {PATIENCE} seconds")
+
+    def shoot(self, url, look, js, file):
+        """Saves what the page looks like. Returns what is wrong with it."""
+        width, height, scheme = LOOKS[look]
+        self.wrong, loading = [], set()
+        target = self.ask("Target.createTarget", url="about:blank")["targetId"]
+        tab = self.ask("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+
+        def run(code):
+            said = self.ask("Runtime.evaluate", tab, expression=code, returnByValue=True)
+            return said["result"].get("value")
+        for domain in ("Page", "Runtime", "Network"):
+            self.ask(f"{domain}.enable", tab)
+        self.ask("Emulation.setDeviceMetricsOverride", tab, width=width, height=height, deviceScaleFactor=1, mobile=look == "phone")
+        self.ask("Emulation.setEmulatedMedia", tab, features=[{"name": "prefers-color-scheme", "value": scheme}])
+        if problem := self.ask("Page.navigate", tab, url=url).get("errorText"):
+            self.wrong.append(problem)
+        self.settle(loading)
+        if js:
+            run(f"const $ = id => document.getElementById(id); (async () => {{ {js}\n }})(); 0")
+            self.settle(loading)
+        if out := run(STICKS_OUT):
+            self.wrong.append(f"sticks out of the screen: {', '.join(out)}")
+        file.write_bytes(base64.b64decode(self.ask("Page.captureScreenshot", tab, captureBeyondViewport=True)["data"]))
+        self.ask("Target.closeTarget", targetId=target)
+        return self.wrong
+
+    def close(self):
+        os.close(self.out)  # it ends by itself then
+        try:
+            self.process.wait(5)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+        os.close(self.into)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("screens", nargs="*", help="what the address ends with, such as #queue")
+    p.add_argument("--js", help="what to run on each screen before its screenshot. `$` finds by id")
+    p.add_argument("--file", type=Path, help="a file to show instead of the page")
+    p.add_argument("--look", action="append", choices=LOOKS, help="only this one. Can be given more than once")
+    p.add_argument("--to", type=Path, help="the folder for the screenshots. Left out, a new temporary one")
+    p.add_argument("--stay", action="store_true", help="only serve the page, until this is stopped")
+    a = p.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that it cleans up
+    program = find_browser()
+    if not program and not a.stay:
+        sys.exit("No browser found. Set AUTOPILOT_BROWSER to the program of Chrome or one like it.")
+    demo, bad = Demo(), False
+    try:
+        if a.file:
+            url = a.file.resolve(strict=True).as_uri()
+        else:
+            demo.setUp()
+            url = demo.serve()
+        if a.stay:
+            print(f"The page is at {url} until this is stopped.", flush=True)
+            while True:
+                time.sleep(60)
+        to = a.to or Path(tempfile.mkdtemp(prefix="shots-"))
+        to.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            browser = Browser(program, folder)
+            try:
+                for screen in a.screens or ([""] if a.file else SCREENS):
+                    for look in a.look or LOOKS:
+                        file = to / f"{re.sub(r'\W+', '-', screen).strip('-') or 'home'}-{look}.png"
+                        wrong = browser.shoot(url + screen, look, a.js, file)
+                        bad |= bool(wrong)
+                        print(file, *(f"  WRONG: {w}" for w in wrong), sep="\n", flush=True)
+            finally:
+                browser.close()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        demo.doCleanups()
+    sys.exit(bad)
+
+
+if __name__ == "__main__":
+    main()
