@@ -4,6 +4,7 @@ import {nights, trouble} from './data.js'
 import {HOW_TO_ADD, chip, clock, el, icon, label, length, link, panel, reading, several, title, wrong} from './dom.js'
 import {details, ends, point, prLink, report, reported, section} from './report.js'
 import {nightsList, ranList, tiles} from './side.js'
+import {typeName} from './types.js'
 
 const span = night => `${clock(Math.min(...night.tasks.map(t => t.from)))} to ${ends(night.tasks.reduce((last, t) => t.to > last.to ? t : last))}`
 const sums = night => {
@@ -37,7 +38,7 @@ export function ranScreen(id, n) {
   const at = /^[1-9]\d*$/.test(n) ? n - 1 : -1, t = night.tasks[at], up = [night.label, nightAt(night)], side = [night.tasks.length ? ranList(night, at) : null, tiles('night')]
   if (!t) return {trail: [up, ['Not found']], side, main: wrong(`That night has no task ${n}.`)}
   return {trail: [up, [`Task ${n} of ${night.tasks.length}`]], side, lines: {all: night.tasks.map((_, i) => nightAt(night, i + 1)), at}, main: [
-    el('div', {className: 'wide stack'}, el('div', {className: 'row'}, chip(t.status), el('span', {className: 'mono small soft'}, `${t.repo} \u00b7 ${clock(t.from)} to ${ends(t)} \u00b7 ${length(t.to - t.from)}${t.by_hand ? ' \u00b7 started by hand' : ''}`)),
+    el('div', {className: 'wide stack'}, el('div', {className: 'row'}, chip(t.status), el('span', {className: 'mono small soft'}, `${t.repo}${typeName(t.type) ? ` \u00b7 ${typeName(t.type)}` : ''} \u00b7 ${clock(t.from)} to ${ends(t)} \u00b7 ${length(t.to - t.from)}${t.by_hand ? ' \u00b7 started by hand' : ''}`)),
       title(t.name), el('p', {}, t.built), t.pr ? el('div', {className: 'row'}, prLink(t)) : null),
     report(question(t), reported(t), details(t))]}
 }

@@ -61,7 +61,8 @@ function place(t) {
 // What the form of a new task is filled in with, or nothing if there is nothing to change.
 export function filled(id) {
   const t = finished(id), list = t?.cards ? those(t, 'change') : []
-  return list.length ? {repo: t.repo, name: `${t.name.slice(0, 42).trim()} changes`, sources: t.pr || '',
+  // Changes to an open PR are a review of it. Anything else is custom.
+  return list.length ? {repo: t.repo, name: `${t.name.slice(0, 42).trim()} changes`, sources: t.pr || '', type: t.pr && queue?.became?.[t.id] === 'open' ? 'review' : 'custom',
     task: `${place(t)[1]} They are about decisions its worker made.\n\n${list.map((c, i) => `${i + 1}. ${c.d.what}\n   I want: ${c.want}`).join('\n\n')}`,
     changes: {task: id, session: t.cards, asked: Object.fromEntries(list.map(c => [c.n, c.want]))}} : null
 }
