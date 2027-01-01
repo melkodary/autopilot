@@ -34,9 +34,9 @@ again.
    - A PR to review must be open on GitHub by now.
    - An idea needs nothing settled: the worker assumes the answers and lists them. Don't
      interview the user.
-4. **Decide the tasks.** One task is one PR, unless the user groups them (see below). For a spec with several phases, make one task per
-   phase, with `--after` naming each phase that the spec says it needs, or the one before it if the spec doesn't
-   say. It then waits for the user to merge that one, or
+4. **Decide the tasks.** One task is one PR, unless the user groups them (see below). A spec is one task, also with
+   several phases: its lead divides them. Name a phase only if the user wants just that one. If one spec says that
+   another has to be merged first, give it `--after` with that one's task. It then waits for the user to merge that one, or
    starts from its open PR if they set that as the default on the page. Add `--stack` or `--no-stack` only
    if they ask for one of them. `stack` in the answer says which it is. Specs that only make sense together go in one
    task. A spec task ends at the spec. Building it is a new task, once the user has approved it.
@@ -44,7 +44,7 @@ again.
    limit the user named, or their idea in their own words. A build, a review and a spec with sources can do
    without `--task`. A `custom` task says what the result should be.
 6. **Choose who leads.** The worker plans, decides and hands the work to agents it picks. If the spec names
-   who leads a phase, take that model and effort, unless the user says otherwise. Else use
+   who leads, take that model and effort, unless the user says otherwise. Else use
    `--effort medium` for a detailed spec, and `--effort high` for an idea or a spec that leaves real
    design open. Leave out `--model` for the default, use `--model fable` when the design is hard or
    the work is large (Fable 5.2 then only leads, and agents of other models implement), and a smaller model when it is mechanical.

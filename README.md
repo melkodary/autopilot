@@ -41,7 +41,7 @@ Each task is one file in `local/queue/`, such as `my-app-dark-mode.toml`. `/queu
 ```toml
 type = "build"                          # research, spec, build, review or custom
 repo = "my-app"
-task = "Build phase 1 only."
+task = "Build this spec."
 sources = ["docs/specs/2026-12-26-dark-mode-design.md"]   # paths or links, or none
 queued = 2026-12-27T18:30:00
 after = ["my-app-settings-page"]   # optional: must be done and merged first

@@ -264,7 +264,7 @@ Until phase 3 it also refuses a task that works on a PR that is there already.
 
 ### By type of task
 
-In terms of the [task types](2026-12-31-task-types-design.md):
+In terms of the [task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md):
 
 | Together | One PR? |
 |---|---|

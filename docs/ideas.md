@@ -10,7 +10,7 @@ later: what it is, what is already known, and what it would be built on.
 ## Working with a running task
 
 Today you can pause a running task, and nothing else. [The session view](specs/2026-12-31-session-view-design.md)
-would let you watch it, and [decision cards](specs/2026-12-31-decision-cards-design.md) let you ask a
+would let you watch it, and [decision cards](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-decision-cards-design.md) let you ask a
 session questions once it is done. The owner wants the session view first. These three go further, from
 the cheapest to the riskiest, and all of them sit on top of it.
 
@@ -43,6 +43,19 @@ to keep them small.
 
 - [ ] **What a night cost.** The sum of its tasks' costs, on the night's screen and in the list of
   nights. Each task already has its cost.
+
+- [ ] **Change an agent of a phase from the page.** Another model or effort for a row of the panel that
+  [the phases of a task](specs/2027-01-01-phases-design.md) adds, before the task runs. The change is kept
+  with the task and told to the worker, and the spec stays as it is.
+
+- [ ] **Split a task by its phases.** One task for each phase, each with its own PR, for a spec whose owner
+  would rather review it in parts. One spec is one task today, and its lead divides it.
+
+- [ ] **Say which tasks will be costly.** A "Costly" label on a task before it runs, from what similar tasks
+  really cost, not from a guess by whoever wrote the spec. It needs phase 1 of
+  [the Statistics spec](specs/2027-01-01-statistics-design.md), which saves what each run cost, and then
+  enough runs to compare with.
+  *Not known yet:* what makes two tasks similar. The type, the repo and who leads are known before a run.
 
 - [ ] **List this file on the Ideas screen.** Each open entry here as a row under "Ready to spec", with
   "Spec this". The Ideas spec lists spec and research files only, so an idea that is only a line here
