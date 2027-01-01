@@ -11,14 +11,15 @@ import decisions
 import github
 import look
 import shell
+import history
 import store
 import taskfile
 
 
 def listing():
     config = store.load_config()
-    now = store.running(config)
-    return {"running": now and now["task"],
+    now = history.running(config)
+    return {"running": now[0]["task"] if now else None,
             "tasks": [{k: t.get(k) for k in ("id", "type", "repo", "instruction", "sources", "model", "effort")} | {"state": t["state"].text}
                       for t in look.look(config)]}
 
@@ -49,7 +50,7 @@ def plan(ready, claims, run_id):
 def pick(run, skip=(), only=None):
     """What this run takes next, without the models to skip. Or this one task, if the owner asks for it."""
     config = store.load_config()
-    now = store.running(config)
+    now = history.running(config)
 
     def chosen(task, held):
         return {"next": {k: task[k] for k in ("id", "type", "repo", "instruction", "sources", "model", "effort", "version",
@@ -57,7 +58,7 @@ def pick(run, skip=(), only=None):
                 | {k: task.get(k) for k in ("paused", "base", "round")}, "held": held}
 
     if now:
-        return {"next": None, "reason": f"a worker is still running: {now['task']}"}
+        return {"next": None, "reason": f"a worker is still running: {now[0]['task']}"}
     if only:
         task = next((t for t in look.look(config) if t["id"] == only), None)
         if not task:
@@ -166,16 +167,15 @@ def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=No
 def edit(name, type=None, task=None, sources=None, after=None, stack=None, model=None, effort=None):
     """Changes what is given and leaves the rest. Its repo and name stay: its history hangs on them."""
     config = store.load_config()
-    now = store.running(config)
     queued = {t["id"]: t for t in taskfile.load_tasks(config)}
     old = queued.get(name)
     if not old:
         raise store.Refused(f"no task called {name} is in the queue")
-    if now and now["task"] == name:
+    if history.running_task(config, name):
         raise store.Refused("that task is running")
-    if name in store.sent():
+    if name in history.sent():
         raise store.Refused("changes were sent to that task. Take them back first")
-    if (held := store.paused().get(name)) and held["version"] == taskfile.version(old.get("text"), store.retries(name)):
+    if (held := history.paused().get(name)) and held["version"] == taskfile.version(old.get("text"), history.retries(name)):
         raise store.Refused("that task is paused. Run it now to go on, or remove it to give up what it was doing")
     repo = next((r for r in config["repos"] if r["name"] == old["repo"]), None)
     if not repo:  # also when the file can't be read
@@ -254,12 +254,12 @@ def retry(name):
 
 def remove(name):
     config = store.load_config()
-    file, now = store.QUEUE / f"{name}.toml", store.running(config)
+    file = store.QUEUE / f"{name}.toml"
     if name not in {p.stem for p in store.QUEUE.glob("*.toml")}:
         raise store.Refused(f"no task called {name} is in the queue")
-    if now and now["task"] == name:
+    if history.running_task(config, name):
         raise store.Refused("that task is running")
-    if name in store.sent():  # the task itself is done
+    if name in history.sent():  # the task itself is done
         decisions.take_back(name)
         return {"removed": name, "kept_as": str(store.FINISHED / file.name)}
     if needing := [t["id"] for t in taskfile.load_tasks(config) if name in t.get("after", [])]:

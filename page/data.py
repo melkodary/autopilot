@@ -15,6 +15,7 @@ import look
 import say
 import settings
 import stacking
+import history
 import store
 import taskfile
 import tasks
@@ -79,22 +80,21 @@ def sections(result):
 
 
 def nights():
-    config, latest = store.load_config(), store.last_results()
+    config, latest = store.load_config(), history.last_results()
     claims, ends = store.events("claim"), {e["run"]: e for e in store.events("end")}  # the old nightly runs left a closing note
-    runs, now = store.runs(), store.running(config)
-    sent = {(e["session"], e["round"]): e for e in store.events("changes")}
+    runs, now = history.runs(), {c["session"] for c in history.running(config)}
     out = []
     for day_id in sorted({day(c["run"]) for c in claims} | set(ends), reverse=True)[:14]:
         tasks, last = [], {}  # a task that was paused and went on has a row for each part, and counts once
-        for c, r in (pair for pair in runs if day(pair[0]["run"]) == day_id):
+        for run in (run for run in runs if day(run.claim["run"]) == day_id):
+            c, r, follows = run.claim, run.result, run.changes
             if r:
                 # When a worker was found left behind says nothing about when it stopped.
                 status, to = r["status"], when(c) + timedelta(minutes=10) if r.get("orphan") else when(r)
-            elif now and now["session"] == c["session"]:
+            elif c["session"] in now:
                 status, to = "running", datetime.now(timezone.utc)
             else:
                 status, to = "failed", when(c) + timedelta(minutes=10)
-            follows = sent.get((c["session"], c.get("round")))
             if follows and r and r.get("report"):  # its report is about the PR, and its task was done before
                 status = "done"
             last[c["session"], c.get("round")] = status
@@ -102,21 +102,20 @@ def nights():
             # Of the run that reported last, the decisions have those from before it too.
             shown = newest if r and newest and (r["session"], r.get("round")) == (newest["session"], newest.get("round")) and r.get("report") else None
             report = sections(shown or r)
-            went_on = next((when(o) for o in claims if o["session"] == c["session"] and when(o) > when(c)), None)
             error = f"Paused, because {r['error']}." if status == "paused" else r.get("error") or ""
             problem = say.upper(error) or ("Still working." if status == "running" else "It stopped without leaving a result.")
             tasks.append({
                 "task": c["task"], "name": follow_up_name(c["task"], c["repo"], follows) if follows else name(c["task"], c["repo"]), "repo": c["repo"], "type": c.get("task_type", ""), "from": ms(when(c)), "to": ms(to),
                 "round": c.get("round"), "changed": told_of(follows, r) if follows else "",
                 "status": say.label(status), "built": report["built"] or problem, "split": report["split"],
-                "resumed": any((o["session"], o.get("round")) == (c["session"], c.get("round")) and when(o) < when(c) for o in claims),
+                "resumed": run.resumed,
                 "reported": bool(r.get("report")), "pr": r.get("pr"), "by_hand": c["run"].endswith(store.BY_HAND),
                 "lead": led(r) if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
                 "cards": decisions.cards_of(shown) if shown else None,
                 **{k: report[k] for k in (*PARTS, "question")},
-                **spent(c["session"], when(c), went_on)})
+                **spent(c["session"], when(c), run.went_on and datetime.fromisoformat(run.went_on))})
         end, counts = ends.get(day_id), Counter((bool(follow), s) for (_, follow), s in last.items())
         parts = [f"{number(n)} {('follow-up ' if n == 1 else 'follow-ups ') * follow}{say.headline(s)}"
                  for (follow, s), n in sorted(counts.items(), key=lambda i: (i[0][0], list(say.STATUSES).index(i[0][1])))]
@@ -193,12 +192,12 @@ def cards(config, queued):
     """What needs the owner, what was merged or closed lately, what became of each finished task: {task: merged, open or closed},
     and the finished ones whose changes were sent: {task: its card}."""
     root, states, refs, needs, recent = Path(config["root"]), {t["id"]: t["state"] for t in queued}, {}, [], []
-    became, sent, follow_ups = {}, {}, store.follow_ups()
+    became, sent, follow_ups = {}, {}, history.follow_ups()
     states_of = {t["id"]: t for t in queued}
     left = {e["session"] for e in store.events("leave")}  # the reports the owner has read and put away
     stuck = {t["id"]: {"task": t["id"], "task_type": t.get("type", ""), "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
              for t in queued if t["state"].kind in look.STUCK}
-    for r in (stuck | store.last_results()).values():
+    for r in (stuck | history.last_results()).values():
         report = sections(r)
         told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch"), "type": r.get("task_type", ""),
                 "only_report": bool(r.get("only_report"))}
@@ -298,9 +297,9 @@ def saved_queue():
 
 def read_queue():
     config = store.load_config()
-    root, results = Path(config["root"]), [r for r in store.last_results().values() if r["status"] == "done" and r["session"] not in settled]
+    root, results = Path(config["root"]), [r for r in history.last_results().values() if r["status"] == "done" and r["session"] not in settled]
     github.ask_ahead([], [(root / r["repo"], r) for r in results])
-    queued, now = look.look(config), store.running(config)
+    queued, now = look.look(config), next(iter(history.running(config)), None)
     needs, recent, became, sent = cards(config, queued)
     ready, paused = [t for t in queued if t["state"].kind == look.Kind.READY], [t for t in queued if t.get("paused") and t["state"].kind != look.Kind.RUNNING]
     paused.sort(key=lambda t: t["paused"]["at"])  # as they go on
@@ -340,7 +339,7 @@ def read_queue():
 def marks():
     """{session: {number: what the owner thinks of that decision}}. A change that is in a new task is marked "task",
     and says which one that is and whether it is done. One that a follow-up was sent is "changed" or "not" after it."""
-    config, results, ended = store.load_config(), store.last_results(), decisions.outcomes()
+    config, results, ended = store.load_config(), history.last_results(), decisions.outcomes()
 
     def shown(session, n, kept):
         d = {k: v for k, v in kept[n].items() if k != "round"} | {"mark": decisions.mark_of(session, n, kept, ended)}

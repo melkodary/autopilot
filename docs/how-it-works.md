@@ -168,7 +168,8 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 
 `autopilot.py` has the commands and starts everything else. Each file says at its top what it is for. In `core/`:
 
-- **What the rest builds on**: `store.py` (what is kept in `local/`), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
+- **What the rest builds on**: `store.py` (what is kept in `local/`), `history.py` (what the ledger says
+  of each run, task and follow-up), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
 - **What it reads**: `taskfile.py` (also the types and their rules), `github.py`, `owner.py` (whether you are working), `usage.py` (your plan)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next)
 - **PRs**: `stacking.py`, `merging.py`

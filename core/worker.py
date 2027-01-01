@@ -17,6 +17,7 @@ import github
 import pausing
 import shell
 import stacking
+import history
 import store
 import taskfile
 import tasks
@@ -77,10 +78,10 @@ REPORT = fields(
 
 def tidy_up(config):
     """Stops workers whose script is gone, and writes down that they stopped. Returns their claims."""
-    if not store.left_behind() or not (lock := store.take_lock(0)):
+    if not history.left_behind() or not (lock := store.take_lock(0)):
         return []
     with lock:
-        gone = store.left_behind()  # again: one may have ended before the lock was free
+        gone = history.left_behind()  # again: one may have ended before the lock was free
         for claim in gone:
             stop_session(claim["session"])
             # The owner wanted it paused, so it must not start again by itself.
@@ -94,7 +95,7 @@ def tidy_up(config):
                        else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
                     "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
                     "model": claim["model"] if pause else None, "effort": claim["effort"] if pause else None, "models": [], "report": None})
-            if claim.get("round") and store.follow_ups()[claim["task"]]["over"]:  # cut off twice, so it waits for the owner
+            if claim.get("round") and history.follow_ups()[claim["task"]]["over"]:  # cut off twice, so it waits for the owner
                 decisions.put_away(claim["task"])
     return gone
 
@@ -273,7 +274,7 @@ def launch(task, cwd, session, worktree, hours, pause):
 def take_over():
     """The lock, so two runs can't pick the same task. None if another run has it."""
     lock = store.take_lock()
-    if not lock and (left := store.left_behind()) and not any(store.at_work(c) for c in left):
+    if not lock and (left := history.left_behind()) and not any(history.at_work(c) for c in left):
         lock = store.take_lock(3 * GRACE)  # `watch` holds it to stop a worker whose script is gone
     return lock
 
@@ -303,7 +304,7 @@ def pick(run, skip, only):
             text = (store.QUEUE / f"{task['id']}.toml").read_text()
         except FileNotFoundError:
             continue
-        if taskfile.version(text, store.retries(task["id"])) == task["version"]:
+        if taskfile.version(text, history.retries(task["id"])) == task["version"]:
             return found
 
 
@@ -336,7 +337,7 @@ def work(run, skip=(), only=None):
     with lock:
         if not by_hand and store.controls()["held"]:
             return {"next": None, "reason": "the owner switched autopilot off on the page"}
-        if not by_hand and (why := store.stopped_itself()):
+        if not by_hand and (why := history.stopped_itself()):
             return {"next": None, "reason": f"it stopped itself, because {why}"}
         end_on_signals()
         if by_hand:  # `watch` does this itself, all the time, but it may be off
@@ -372,7 +373,7 @@ def run_task(config, run, task):
     claim = {"type": "claim", "run": run, "branch": branch, "pid": os.getpid(), **same, "model": task["model"], "effort": task["effort"], "seconds": before}
     if sent:
         with decisions.locked():
-            if (now := store.sent().get(task["id"])) is None or now["round"] != sent["round"]:
+            if (now := history.sent().get(task["id"])) is None or now["round"] != sent["round"]:
                 raise store.Refused("the changes were taken back just now")
             store.append(claim)
     else:
@@ -404,7 +405,7 @@ def run_task(config, run, task):
     if status == "done" and not sent:  # a follow-up keeps what its first result said
         result |= fits.look(cwd, task, result)
     store.append({"type": "result", **result})
-    if store.follow_ups()[task["id"]]["over"] if sent else status == "done":
+    if history.follow_ups()[task["id"]]["over"] if sent else status == "done":
         decisions.put_away(task["id"])
     if broke:
         raise broke

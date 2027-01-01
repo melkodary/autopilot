@@ -261,4 +261,4 @@ class Types(Base):
         before = {"type": "result", "task": "t", "session": "s", "status": "done", "misfit": "Off.", "task_type": "build", "report": report}
         after = {"type": "result", "task": "t", "session": "s", "round": 1, "status": "done", "task_type": "build", "report": {"asked": [], "decisions": []}}
         (self.home / "ledger.jsonl").write_text("".join(json.dumps(e) + "\n" for e in (before, after)))
-        self.assertEqual(self.ui("store.last_results()['t']['misfit']"), "Off.")
+        self.assertEqual(self.ui("history.last_results()['t']['misfit']"), "Off.")
