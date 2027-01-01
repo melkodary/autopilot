@@ -85,7 +85,7 @@ def whole(before, e, wanted):
                 d = {k: v for k, v in d.items() if k != "tried"} | {
                     "what": a.get("now") or wanted[n], "why": "You asked for this.", "was": d["what"], "other_way": f"Put it back as it was: {d['what']}"}
             else:
-                d["tried"] = {"want": wanted[n], "why": a.get("why") or "It didn\u2019t say what became of this."}
+                d["tried"] = {"want": wanted[n], "why": a.get("why") or "It didn\u2019t say what became of this.", "at": e["at"]}
         decided.append(d)
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)

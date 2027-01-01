@@ -22,7 +22,26 @@ if "/usage" in a:
     sys.exit()
 said = sys.stdin.read()
 more = json.load(open(home + "/report.json")) if os.path.exists(home + "/report.json") else {}  # what else the worker reports
-open(home + "/calls", "a").write(json.dumps({"args": a, "said": said}) + "\n")
+open(home + "/calls", "a").write(json.dumps({"args": a, "said": said, "cwd": os.getcwd()}) + "\n")
+
+if "--tools" in a:  # a copy that answers a question
+    mode = open(home + "/asked").read() if os.path.exists(home + "/asked") else ""
+    of = a[a.index("--resume") + 1]
+    copy = a[a.index("--session-id") + 1] if "--fork-session" in a else of
+    if not os.path.exists(home + "/session-" + of):
+        sys.exit("No conversation found with session ID: " + of)
+    if copy != of:  # with all that was in the first one
+        open(home + "/session-" + copy, "w").close()
+        folder = os.environ["AUTOPILOT_TRANSCRIPTS"] + "/p/"
+        open(folder + copy + ".jsonl", "w").write(open(folder + of + ".jsonl").read())
+    open(home + "/answering", "w").write(str(os.getpid()))
+    while mode == "wait" and os.path.isdir(home) and not os.path.exists(home + "/reply"):
+        time.sleep(0.05)
+    if mode.startswith("error:"):
+        print(json.dumps({"is_error": True, "result": mode[6:]}))
+    else:
+        print(json.dumps({"structured_output": {"answer": "To " + said.splitlines()[-1], "change": "Do so"}}))
+    sys.exit()
 
 def step(tool, **who):
     """Asks the hook in the settings, as Claude does before each step. False if it is held back."""

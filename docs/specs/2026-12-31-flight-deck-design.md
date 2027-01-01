@@ -75,7 +75,8 @@ night or the queue.
   says why beside its button, as today. If the task is gone, the main part says so and links to
   the latest night.
 - **A night.** Each task is a row with its name, one line of result, its start and its length.
-  There is no timeline: it mostly showed when nothing ran, and the rows say the rest. Twelve tasks are twelve readable rows.
+  Twelve tasks are twelve readable rows. Above them, one strip shows
+  [the shape of the night](2026-12-31-night-timeline-design.md).
 - **A task that ran.** Its status, what it built, "Open the PR", then the report as lines that
   unfold. "It needs your answer" and "Left for you" start open and the rest folded, and a line
   opened or closed by hand stays so when the page refreshes. Subagents move from the popover into
