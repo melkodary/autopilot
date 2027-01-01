@@ -16,6 +16,7 @@ import merging
 import onward
 import say
 import history
+import ideas
 import store
 import taskfile
 import tasks
@@ -207,10 +208,17 @@ def leave(task_id):
         result = steps.last.get(task_id)
         if not result or not result.get("only_report") and not ("group" not in result and steps.documents(result) and (steps.step(result) or {}).get("state") == "offered"):
             return "There is no report of that task to put away, and no next step."
-    if not any((e["task"], e["session"]) == (task_id, result["session"]) for e in store.events("leave")):
+    if not steps.is_left(result):
         store.append({"type": "leave", "task": task_id, "session": result["session"]})
     answers["/queue"].forget()
     return None
+
+
+def build_idea(sent):
+    """Queues the build of a spec that is on main, or the spec of research. Its answer is the new task."""
+    def add():
+        sent["answer"] = ideas.build(store.load_config(), sent["repo"], sent["file"])
+    return change(add)
 
 
 def press(button, *args):
@@ -247,4 +255,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

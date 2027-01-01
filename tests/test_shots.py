@@ -11,7 +11,7 @@ from shots import SCREENS, find_browser
 
 # For each screen: the menu's entry that is marked, and the headings of the side's panels. A run and what was done are only there if there are any.
 PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run(|Recently done)?'], queue: ['menu-queue', 'Quick controls|Room to run'],
-  'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], nights: ['menu-nights', 'Nights|Room to run'],
+  'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run'],
   room: ['menu-room', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
 const at = location.hash.slice(1)
 const need = (ok, what) => { if (!ok) throw new Error(`${at || 'the overview'}: ${what}`) }
@@ -22,7 +22,7 @@ if (at.startsWith('mockup/')) {  // it gets all the room there is
 }
 const [marked, side] = SIDES[at] || SIDES[at.split('/')[0] + '/']
 const places = [...document.querySelectorAll('#menu > a')].map(a => a.textContent.replace(/[\\d%].*/, '').trim())
-need(places.join('|') === 'Overview|Queue|Nights|Room to run|Settings', `the menu has ${places}`)
+need(places.join('|') === 'Overview|Queue|Ideas|Nights|Room to run|Settings', `the menu has ${places}`)
 const open = [...document.querySelectorAll('#menu [aria-current=page]')].map(a => a.id)
 need(open.join() === marked, `the menu marks ${open}`)
 const heads = [...document.querySelectorAll('#side .head h2')].map(h => h.textContent).join('|')

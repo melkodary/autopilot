@@ -14,7 +14,9 @@ def decided(*names):
     return [{"what": f"What {n}", "why": "y", "other_way": f"Other {n}", "size": "small", "if_you_disagree": "i"} for n in names]
 
 
-class Onward(Base):
+class Landed(Base):
+    """Tasks whose PRs are merged or closed, and what the page says of them. Only helpers: a group that others build on isn't run itself."""
+
     def setUp(self):
         super().setUp()
         self.remote("one")
@@ -83,6 +85,8 @@ class Onward(Base):
                 "changes": {"task": id, "session": self.sessions[id], "asked": {str(number): want}}}
         self.assertIsNone(self.ui(f"actions.add_task({form!r})"))
 
+
+class Onward(Landed):
     def test_a_press_queues_one_build_and_removing_it_brings_the_offer_back(self):
         self.done("one-menu-spec")
         self.assertEqual((self.state("one-menu-spec"), self.offered()), ("open", []))

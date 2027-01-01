@@ -135,6 +135,7 @@ button.line{flex:1;width:100%;min-width:0;border:0;border-radius:inherit;backgro
 .front{padding:4px 16px 16px 44px}
 .front .text,.front>p{max-width:74ch}
 .front .clamp{-webkit-line-clamp:8}
+.held .clamp{-webkit-line-clamp:2}.held [aria-expanded=true] .clamp{-webkit-line-clamp:none}
 .mini{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;max-width:50%}.mini i{width:12px;height:6px;border-radius:2px;background:var(--line)}
 .blank i{height:12px;border-radius:3px;background:var(--line)}
 .refusal{flex-basis:100%}
@@ -248,6 +249,9 @@ aside .mark{flex:none;width:16px}aside .mark svg{display:block}
 .decided-line .word{flex:none;font-size:13px;font-weight:500}
 .next>.lines{border-bottom:1px solid var(--line)}
 .phases .choice{padding:6px 0}
+
+/* The ideas that are put off, built or left. */
+.hidden-ideas .row{min-height:36px}.hidden-ideas .key{min-height:36px}
 
 /* A mockup, which gets all the room there is. */
 .full{display:flex;flex-direction:column;height:100dvh}

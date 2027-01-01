@@ -25,9 +25,10 @@ const meta = (t, last) => el('span', {className: 'meta'}, el('span', {className:
 export const face = (t, {first, under, last}) => [first, el('span', {className: 'grow'}, el('span', {className: 'name'}, el('b', {}, t.name), kindTag(t)), under ? el('span', {className: 'under small soft'}, under) : null), meta(t, last)]
 
 // `first` stands before the name, `under` under it and `last` after it. `grip` moves the row, and `after` is what stays beside it.
-export function row(kind, t, {first, under, last, grip, after, more, className = ''}) {
+// What is no task gives what it holds as `inside`.
+export function row(kind, t, {first, under, last, grip, after, more, inside, className = ''}) {
   const open = unfolded === t.id
-  return el('li', {className: [grip ? 'movable' : '', className].join(' ').trim(), 'data-to': taskAt(t.id)}, el('div', {className: 'held'}, grip,
+  return el('li', {className: [grip ? 'movable' : '', className].join(' ').trim(), 'data-to': inside ? null : taskAt(t.id)}, el('div', {className: 'held'}, grip,
     el('button', {className: 'line', id: `row-${t.id}`, ariaExpanded: String(open), onclick: () => toggle(t.id)}, icon('go', 'turn'), face(t, {first, under, last})), after), more,
-    open ? el('div', {className: 'front stack', id: `front-${t.id}`}, front(kind, t)) : null)
+    open ? el('div', {className: 'front stack', id: `front-${t.id}`}, inside ? inside() : front(kind, t)) : null)
 }
