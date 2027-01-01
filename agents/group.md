@@ -6,7 +6,8 @@ hold for each of them.
 - **Do them in the order given, one after another, on one branch.** Never two at once: they share your worktree.
 - **By default, give each task to a fresh agent, and do a small one yourself.** The split is still your call, and
   you say why in `split`.
-- **Give an agent that does a task that task's model and effort**, and tell it what the earlier tasks changed that
+- **Give an agent that does a task that task's model and effort**, unless its spec names another. If that is Fable 5.2 and the
+  task changes the product, an agent of another model does the building. Tell it what the earlier tasks changed that
   it has to know, and everything under "For all of them". Wait for it, and never end your turn while it runs.
 - **Each task has its type**, and the rules of each type are in your brief. Where they say "the PR", "change nothing
   else" or `file`, read that for a task as its own commits and its own section.

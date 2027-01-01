@@ -18,7 +18,7 @@ These were open. Riskiest first. The last column says what changes if you disagr
 | 1 | "Cost per merged PR" counts all money spent on decided tasks, also on closed ones, failed tries and reviews of autopilot's own PRs, and divides it by the PRs that were merged | It is what a merged PR really cost you. With only the merged ones, a model that fails half the time would look cheap | Only the merged tasks' own cost. One rule, no change in what is saved |
 | 2 | The money of a run goes to the model and effort that led it, also what its subagents spent on other models | You choose the leader. It chooses the rest, so that is part of what your choice costs | Money by the model that spent it. That is saved too, so it can be added |
 | 3 | The page never says which model is better. It shows every task as a dot, and a row under 5 tasks gives no cost per merged PR | You give harder tasks to stronger models, so a higher cost alone proves nothing. See [today's numbers](#what-the-first-19-tasks-say) | A verdict in words. It would be wrong now |
-| 4 | Phase 1 saves only what disappears: cost, tokens, subagents, and whether the orchestrator skill was loaded | Merges are on GitHub. Failures, pauses, retries, checks and reports are in the ledger already | More can be saved, but the ledger is read as a whole many times a minute |
+| 4 | Phase 1 saves only what disappears: cost, tokens and subagents | Merges are on GitHub. Failures, pauses, retries, checks and reports are in the ledger already | More can be saved, but the ledger is read as a whole many times a minute |
 | 5 | A subagent's role is saved in the worker's own words, such as "Review the change" | Your page shows it today, and it would go after 30 days. Nothing else that was said is kept | Only its kind, model and effort. Run details then lose the roles after 30 days |
 | 6 | A repo is marked when something is at least twice as common there as in your other repos, and happened 3 times or more | You see where to look without reading a table. There is no score, because nobody could say what it means | No marks, only the figures |
 | 7 | Statistics is a screen of its own, opened from a line at the side of the home screen | It is something to look at once in a while, not every day | It becomes a panel on the home screen, with only the four figures |
@@ -71,7 +71,7 @@ You see nothing new, except that "Run details" keep their cost and subagents aft
 {"type": "spent", "task": "my-app-dark-mode", "repo": "my-app", "session": "…", "since": "2027-01-01T10:00:00+00:00",
  "cost": 5.19, "how": "told", "models": {"claude-opus-5-6": {"cost": 4.94, "in": 60, "write": 310000, "write_1h": 190000, "read": 2900000, "out": 61000}},
  "lead": 3.80, "agents": [{"role": "Review the change", "kind": "general-purpose", "model": "opus", "effort": "high", "cost": 1.13}],
- "skill": true, "at": "2027-01-01T10:31:00+00:00"}
+ "at": "2027-01-01T10:31:00+00:00"}
 ```
 
 | Field | What it is |
@@ -81,7 +81,6 @@ You see nothing new, except that "Run details" keep their cost and subagents aft
 | `how` | `told` by Claude Code, `least` if it told a cost but didn't know every model's price, or `counted` by autopilot |
 | `models` | The cost and tokens for each model. Tokens, so that it can be worked out again if a price was wrong |
 | `lead`, `agents` | What the worker itself spent, and each subagent. Claude Code's own small helpers belong to neither, so these can add up to a few cents less than `cost` |
-| `skill` | Whether the orchestrator skill was loaded by then. The page shows that today |
 
 It is a line of its own and not part of the result, so that the same code serves three cases: a run that just ended,
 one whose script was killed, and the runs from before this.
@@ -234,7 +233,7 @@ Phase 1, with the tests' stand-ins:
       starts again, then none is added.
 - [ ] Given a session's file that is gone, is empty or has an unknown form, then the run ends as it would have, and
       its cost comes from `session_cost` if there is one.
-- [ ] Given a session that Claude Code deleted, then "Run details" still show the cost, the subagents and the skill.
+- [ ] Given a session that Claude Code deleted, then "Run details" still show the cost and the subagents.
 - [ ] Given a ledger with `spent` lines, then the queue, the nights and what runs next are the same as without them.
 
 Phases 2 and 3:
