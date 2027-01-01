@@ -1,5 +1,6 @@
 // A night, and a task that ran in it.
 import {nightAt} from './address.js'
+import {brakePanel} from './brake.js'
 import {nights, trouble} from './data.js'
 import {HOW_TO_ADD, chip, clock, count, el, head, icon, label, length, link, panel, reading, several, title, wrong} from './dom.js'
 import {details, ends, part, point, prLink, report, reported, runFacts, runPanels, sessionPanel} from './report.js'
@@ -20,7 +21,7 @@ const sums = night => {
 
 // The night at this address, or the screen that says why there is none.
 function chosen(id) {
-  const at = id ? nights?.findIndex(n => n.id === id) : 0, night = nights?.[at], side = [nightsList(at), roomPanel()]
+  const at = id ? nights?.findIndex(n => n.id === id) : 0, night = nights?.[at], side = [nightsList(at), roomPanel(), brakePanel()]
   if (night) return {night, at, side}
   if (!nights) return {other: {trail: [['Nights', '#nights']], side, main: trouble ? wrong('The nights can\u2019t be read now.') : reading('Reading the nights\u2026')}}
   if (id) return {other: {trail: [['Not found', '#nights']], side, main: wrong('That night isn\u2019t here. Only the latest ones are kept on this page.')}}

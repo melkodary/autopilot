@@ -4,7 +4,7 @@ import {STOPPED, length, read} from './dom.js'
 import {dragging, moves} from './move.js'
 import './unsent.js'
 
-/** @import {Ideas, Marks, Night, Program, Queue, Run, Sessions, Setting, Usage} from './server.js' */
+/** @import {Brake, Ideas, Marks, Night, Program, Queue, Run, Sessions, Setting, Usage} from './server.js' */
 
 /** @type {Program} */
 export let program = null
@@ -73,6 +73,27 @@ export async function readSessions() {
   const now = JSON.stringify([sessions && {...sessions, at: 0}, sessionsOld() && sessions?.at])
   if (now === shownSessions) return
   shownSessions = now
+  draw()
+}
+
+/** @type {Brake} */
+export let brake = null  // how close each session is to the brake. Nothing while that can't be read
+export let brakeFailed = false, brakeLines = false  // whether the last reading failed, and whether it has the graph's points
+let asksBrake = 0, shownBrake = ''
+export async function readBrake() {
+  const mine = ++asksBrake, lines = location.hash === '#brake'  // only that screen has a use for the points
+  let said = null
+  try {
+    const r = await read(`/brake${lines ? '?lines=1' : ''}`, 5000)  // not so long that the next reading begins first
+    said = r.ok ? await r.json() : null  // the server from before an update doesn't know it
+  } catch {}  // load() says so when the page is gone
+  if (mine !== asksBrake) return
+  brake = said
+  brakeFailed = !said
+  brakeLines = !!said && lines
+  const now = JSON.stringify([said && {...said, at: 0}, brakeFailed, lines])
+  if (now === shownBrake && !lines) return  // the graph moves on also while the numbers stay
+  shownBrake = now
   draw()
 }
 

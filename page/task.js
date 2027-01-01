@@ -1,5 +1,6 @@
 // A task from the queue, and what can be done with it.
 import {ask, editAt, go, here, nightAt, taskAt} from './address.js'
+import {brakeMeter} from './brake.js'
 import {asking, changed, checking, countdown, nights, program, queue, running, settings, trouble, unasked, upNext, usage} from './data.js'
 import {draw} from './deck.js'
 import {chip, clock, count, date, el, head, icon, link, outside, panel, post, reading, say, several, since, title, upper, wrong} from './dom.js'
@@ -205,10 +206,10 @@ const SCREENS = {
   // Changes to it were sent: it is done, and its report is the one from before.
   sent: t => {
     const {state} = sentParts(t)
-    return [lead(t, state, state === 'Running' ? 'green' : 'soft', sentOn(t, false)), report(t, reported(t), ran(t.id))]
+    return [lead(t, state, state === 'Running' ? 'green' : 'soft', sentOn(t, false), brakeMeter(running().find(r => r.id === id(t)))), report(t, reported(t), ran(t.id))]
   },
   needs: n => [lead(n, n.kind, undefined, Array.isArray(n.group) ? said(n, n.task_text) : null), panel('alert body stack', needed(n)), Array.isArray(n.group) ? [itsTasks(n, false, false, true), comesBack(n)] : null, report(n, reported(n), ran(n.id))],
-  running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
+  running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)), brakeMeter(t),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.' + goOn(t))),
   livePanel(t), inside(t, true), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],
   paused: t => [lead(t, 'Paused', 'soft', said(t), tools(t), note(beside(t)), gone(t)), inside(t, true), about(t, t.note, goesOn(t)), report(t, ran(t.id))],

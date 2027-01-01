@@ -1,6 +1,6 @@
 // Where the page starts.
 import {where} from './address.js'
-import {check, load, look, readSessions, refresh} from './data.js'
+import {check, load, look, readBrake, readSessions, refresh} from './data.js'
 import {draw} from './deck.js'
 import {$, icon} from './dom.js'
 
@@ -31,10 +31,17 @@ function opened() {
   const {screen, id} = where(), task = id && ['queue', 'decisions'].includes(screen) ? id : ''
   if (task && task !== last) check(task)  // going from one of its decisions to the next isn't opening it again
   last = task
+  if (screen === 'brake') readBrake()  // its points are asked for only while it is open
 }
 opened()
+if (where().screen !== 'brake') readBrake()
 addEventListener('hashchange', opened)
 // So that what starts and ends shows by itself.
 setInterval(() => { if (!document.hidden) { look(); readSessions() } }, 10000)
+setInterval(() => { if (!document.hidden) readBrake() }, 15000)
 setInterval(() => { if (!document.hidden) refresh() }, 60000)
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return
+  refresh()
+  readBrake()
+})

@@ -1,0 +1,32 @@
+/* The brake. The end of a brake's bar is where it stops. */
+.brake i{max-width:100%}.brake.near i{background:var(--amber)}.brake.hit i{background:var(--red)}
+.meter.brake b{right:0;background:var(--red)}
+.braked{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}
+.braked .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.braked>:not(.grow){flex:none}
+.brakes li{padding:14px 20px;border-top:1px solid var(--line)}
+.brakes .braked{flex-wrap:wrap}.brakes .braked .grow{flex-basis:180px}
+.ruled{padding-top:12px;border-top:1px solid var(--line)}
+/* Its graph: what each session used in the 10 minutes before each moment. */
+.graph{position:relative;padding:0 20px 8px}
+.graph svg{display:block;width:100%;height:auto;stroke:none;overflow:visible;touch-action:pan-y}
+.graph text{font:12px var(--mono);fill:var(--soft)}
+.graph .grid{stroke:var(--line);stroke-width:1}
+.graph .limit{stroke:var(--red);stroke-width:2}.graph .limit-is{fill:var(--text)}
+.graph .run{fill:none;stroke:var(--edge);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.graph .run.on{stroke:var(--blue);stroke-width:3}
+.graph .end{fill:var(--edge);stroke:var(--panel);stroke-width:2}.graph .end.on{fill:var(--blue)}
+.graph .cut{stroke:var(--red);stroke-width:2.5;stroke-linecap:round}
+.graph .hair{stroke:var(--soft);stroke-width:1}
+.tip{position:absolute;z-index:1;top:26px;width:190px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--raised);box-shadow:0 6px 20px var(--shadow);font-size:13px;pointer-events:none}
+.tip p{display:flex;justify-content:space-between;gap:10px}.tip p>*{min-width:0}.tip .mono{flex:none}.tip .on{font-weight:600}
+.keys{display:flex;flex-wrap:wrap;gap:8px;padding:8px 20px 18px}
+.keys button{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:none;text-align:left}
+.keys button>*{min-width:0}.keys button>.mono{flex:none}
+.keys button:hover{border-color:var(--soft)}.keys [aria-pressed=true]{background:var(--raised);border-color:var(--soft);font-weight:600}
+.keys i{flex:none;width:16px;height:3px;border-radius:2px;background:var(--edge)}.keys [aria-pressed=true] i{background:var(--blue)}
+.wide{overflow-x:auto}.wide:focus-visible{outline-offset:-2px}
+.wide table{width:100%;border-collapse:collapse;font-size:13px}
+.wide th,.wide td{padding:6px 16px;border-top:1px solid var(--line);text-align:right}
+.wide th:first-child,.wide td:first-child{position:sticky;left:0;background:var(--panel);text-align:left}
+.wide th{font-weight:500;color:var(--soft);overflow-wrap:break-word}.wide th span{width:7em;margin-left:auto}.wide th:first-child{overflow-wrap:normal}.wide td{font-family:var(--mono);font-size:12px;white-space:nowrap}

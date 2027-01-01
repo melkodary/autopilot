@@ -10,10 +10,10 @@ from shots import SCREENS, find_browser
 
 
 # For each screen: the menu's entry that is marked, and the headings of the side's panels. A run and what was done are only there if there are any.
-PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run(|Recently done)?'], queue: ['menu-queue', 'Quick controls|Room to run'],
-  'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run'], sessions: ['menu-sessions', 'Room to run'],
+PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run|Brake(|Recently done)?'], queue: ['menu-queue', 'Quick controls|Room to run|Brake'],
+  'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run|Brake'], sessions: ['menu-sessions', 'Room to run'],
   'session/': ['menu-queue', 'Who worked in it|Open a copy in Claude Code|This task’s other sessions'],
-  room: ['menu-room', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
+  room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
 const at = location.hash.slice(1)
 const need = (ok, what) => { if (!ok) throw new Error(`${at || 'the overview'}: ${what}`) }
 if (at.startsWith('mockup/')) {  // it gets all the room there is
@@ -564,6 +564,42 @@ need(/^This is how it was (on .* )?at \\d\\d:\\d\\d\\.$/.test(text('#main .notic
 need(await says({sessions: [], others: 0}) === '' && text('#main .panel .body') === 'No session is open in your repos.' && text('.foot-note').startsWith('Only open') && text('#menu-sessions').endsWith('0'), 'none open')"""
 
 
+# The graph of the brake: what is pointed at, the focus and the open table stay when new numbers come.
+GRAPH = TOOLS + """const press = key => $('plot').dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
+const time = () => document.querySelector('.tip').hidden ? '' : text('.tip p')
+await until(() => document.querySelector('#plot .run.on'), 'the graph is drawn')
+need(text('#main .percent') === '$16' && text('#main').includes('Most of it came from its 9 subagents: $10 of the $16'), text('#main'))
+need($('quieter').textContent === '2 quieter' && document.querySelectorAll('#plot .run').length === 8, 'the quieter ones have no line')
+document.querySelector('#main details').open = true
+$('plot').focus()
+press('ArrowLeft'); press('ArrowLeft'); press('ArrowLeft')
+const was = time(), numbers = text('#brake-rows')
+need(was && document.querySelector('#plot .hair'), 'nothing is pointed at')
+await (await import('/data.js')).readBrake()
+await new Promise(done => setTimeout(done, 300))
+need(numbers && time() === was && document.activeElement.id === 'plot' && document.querySelector('#main details').open, `it was at ${was} and is at ${time()}`)
+press('ArrowRight')
+need(time() !== was && location.hash === '#brake', 'the right arrow does not move it')
+press('Escape')
+need(!time() && location.hash === '#brake', 'Escape does not end the pointing first')
+press('Escape')
+await until(() => location.hash === '#room', 'the second Escape goes up')
+await until(() => $('brake-all'), 'the bars are there')
+need(text('#main .brakes li') === 'SearchTask \u00b7 9 subagents$16 of $20' && document.querySelectorAll('.brakes li').length === 6, text('#main .brakes'))
+need(!document.querySelector('#main img'), 'a name is read as HTML')"""
+
+# A stopped one that is let go on, and then a server that doesn't know of the brake.
+LET_GO = TOOLS + """await until(() => text('#side').includes('Stopped at $21'), 'it is at the side')
+document.querySelector('[id^=let-go-]').click()
+await until(() => text('#side').includes('Nothing is close to $20 in 10 min'), 'the panel follows')
+const real = window.fetch
+window.fetch = (path, ...more) => String(path).startsWith('/brake') ? Promise.resolve(new Response('no', {status: 500})) : real(path, ...more)
+await (await import('/data.js')).readBrake()
+need(!$('brake-open') && $('room-open') && $('row-one-export'), 'the panel stays, or more than that is gone')
+location.hash = '#brake'
+await until(() => text('#main').includes('This can\u2019t be read now. It is tried again by itself.'), 'the screen says so')"""
+
+
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
     def shoot(self, *args):
@@ -580,6 +616,14 @@ class Shots(unittest.TestCase):
         """The menu marks where you are, the side holds what belongs to the screen, and the tiles are gone."""
         code, said, count = self.shoot("--look", "tablet", "--js", PARTS)
         self.assertEqual((code, count), (0, len(SCREENS)), said)
+
+    def test_the_graph_of_the_brake_keeps_what_is_pointed_at(self):
+        code, said, count = self.shoot("#brake", "--brake", "close", "--look", "dark", "--js", GRAPH)
+        self.assertEqual((code, count), (0, 1), said)
+
+    def test_the_brake_follows_and_the_rest_works_without_it(self):
+        code, said, count = self.shoot("#", "--brake", "stopped", "--look", "dark", "--js", LET_GO)
+        self.assertEqual((code, count), (0, 1), said)
 
     def test_the_overview_fits_a_window(self):
         code, said, count = self.shoot("#", "--look", "dark", "--js", FITS)
