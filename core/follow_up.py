@@ -78,6 +78,10 @@ def message(sent, pr, cut):
              f"They go into {pr}." if pr else "There is no PR, so they go on your branch."]
     for c in sent["changes"]:
         lines += ["", f"Decision {c['decision']}: {c['what']}", f"The owner wants: {c['want']}"]
+        if c.get("talk"):
+            lines += ["Before that, the owner asked a copy of you about it:"]
+        for t in c.get("talk") or []:
+            lines += [f"- They asked: {t['q']}", f"  The copy said: {t['a']}", *([f"  It suggested: {t['change']}"] if t["change"] else [])]
     return "\n".join(lines)
 
 

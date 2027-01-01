@@ -1,0 +1,258 @@
+"""Asking the session about a decision: a copy of it answers, which can only read."""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+from base import PATHS
+from test_follow_up import Following, decision
+
+TOOLS = ["--tools", "Read,Grep,Glob"]
+
+
+class Asking(Following):
+    def ask(self, number, words, **more):
+        """Why it was refused, or None."""
+        return self.ui(f"actions.ACTIONS['/ask']({self.sent(number) | {'words': words} | more!r})")
+
+    def sent(self, number):
+        return {"task": "t", "session": self.session, "number": number}
+
+    def thread(self, number):
+        return self.ui(f"data.marks({self.session!r})").get(self.session, {}).get(str(number), {}).get("thread", [])
+
+    def kept(self):
+        return json.loads((self.home / f"decisions/{self.session}.json").read_text())
+
+    def until_kept(self, true, what):
+        self.until(lambda: true(self.kept().get("asked", [])), what)
+
+    def answered(self, n):
+        self.until_kept(lambda asked: sum("a" in q for q in asked) == n, f"{n} answers")
+
+    def mode(self, text):
+        (self.home / "asked").write_text(text)
+
+    def questions(self):
+        return [c for c in self.calls() if "--tools" in c["args"]]
+
+    def copies(self):
+        return [e["copy"] for e in self.ledger("copy")]
+
+    def no_process(self):
+        self.until(lambda: not self.ui(f"__import__('asking').alive({self.session!r})"), "the end of what answers")
+
+
+class Answers(Asking):
+    def test_one_copy_answers_all_in_order_and_can_only_read(self):
+        file = self.dir / f"transcripts/p/{self.session}.jsonl"
+        before = file.read_bytes()
+        self.mode("wait")
+        self.assertIsNone(self.ask(1, " Why <script>? "))
+        self.assertIsNone(self.ask(2, "And this?"))
+        self.assertIsNone(self.ask(1, "Sure?"))
+        self.wait_for("answering")
+        self.assertEqual([("began" in q, "a" in q) for q in self.kept()["asked"]], [(True, False), (False, False), (False, False)])
+        (self.home / "reply").touch()
+        self.answered(3)
+        self.assertEqual([(q["q"], q["a"], q["change"], q["place"]) for q in self.thread(1)], [("Why <script>?", "To Why <script>?", "Do so", 0), ("Sure?", "To Sure?", "Do so", 2)])
+        self.assertEqual([q["a"] for q in self.thread(2)], ["To And this?"])
+        calls, [copy] = self.questions(), self.copies()
+        self.assertEqual([c["said"].splitlines()[-1] for c in calls], ["Why <script>?", "And this?", "Sure?"])
+        for call, resumed in zip(calls, (["--resume", self.session, "--fork-session", "--session-id", copy], *[["--resume", copy]] * 2), strict=True):
+            text = " ".join(call["args"])
+            for part in (TOOLS, resumed, ["--model", self.first["model"], "--effort", "low"], ["--strict-mcp-config"]):
+                self.assertIn(" ".join(part), text)
+            self.assertNotIn("auto", call["args"])
+            self.assertEqual(call["cwd"], str(self.tree))
+        self.assertIn("What 1", calls[0]["said"])
+        self.assertEqual(file.read_bytes(), before)
+        self.assertEqual(self.marks()["2"], "open")  # an answer marks nothing
+        # Until the owner opens the card, an answer is news.
+        self.assertFalse(any(q.get("seen") for q in self.thread(1)))
+        self.ui(f"actions.ACTIONS['/saw']({self.sent(1)!r})")
+        self.assertEqual(([q["seen"] for q in self.thread(1)], [q.get("seen") for q in self.thread(2)]), ([True, True], [None]))
+
+    def test_it_is_neither_the_owners_work_nor_a_session_to_stop(self):
+        self.ask(1, "Why?")
+        self.answered(1)
+        [copy] = self.copies()
+        self.transcript(f"own/{copy}.jsonl")
+        self.assertIsNone(self.ui("__import__('owner').active(30)"))
+        self.assertTrue(self.ui(f"__import__('brake').Others.since()[{copy!r}] > 1e12"))
+
+    def test_it_is_answered_beside_a_running_task(self):
+        self.add("u", repo="two")
+        ran = self.start("work", "--run", "n", FAKE="steps")
+        self.wait_for("working")
+        self.assertIsNone(self.ask(1, "Why?"))
+        self.answered(1)
+        self.assertIsNone(ran.poll())
+        self.assertEqual(self.ui("store.running(store.load_config())['task']"), "u")
+        (self.home / "finish").touch()
+        self.assertEqual(json.loads(ran.communicate(timeout=30)[0])["status"], "done")
+
+    def test_usage_over_the_mark_for_pausing_or_unknown_starts_nothing(self):
+        self.use(5, five=87)
+        self.assertIn("87% used", self.ask(1, "Why?"))
+        (self.home / "usage.json").unlink()
+        (self.home / "usage").write_text("?")
+        self.assertIn("can't be read", self.ask(1, "Why?"))
+        self.assertEqual((self.questions(), self.thread(1)), ([], []))
+        self.use(5, five=75)  # over "Start below"
+        self.assertIsNone(self.ask(1, "Why?"))
+        self.answered(1)
+
+    def test_what_cannot_be_asked(self):
+        for number, words in ((0, "x"), (4, "x"), ("1", "x"), (1, " \n")):
+            self.assertTrue(self.ask(number, words), (number, words))
+        self.assertIn("another report", self.ask(1, "x", session="../x"))
+        self.assertIn("nothing was asked", self.call("ask", "../x"))
+        self.send()
+        self.assertIn("nothing can be asked now", self.ask(1, "Why?"))
+        self.back()
+        (self.dir / f"transcripts/p/{self.session}.jsonl").unlink()
+        self.assertIn("deleted the session", self.ask(1, "Why?"))
+        self.assertTrue(self.ui("data.queue()['needs'][0]['forgotten']"))
+        self.assertEqual(self.questions(), [])
+
+    def test_presses_while_an_answer_arrives_are_all_kept(self):
+        self.mode("wait")
+        self.ask(1, "Why?")
+        self.wait_for("answering")
+        code = (f"import sys, pathlib; sys.path[:0] = {PATHS}; import decisions\n"
+                f"for i in range(50):\n    decisions.decide('t', {self.session!r}, 2, 'kept' if i % 2 else 'open')\n    i == 5 and pathlib.Path({str(self.home / 'reply')!r}).touch()")
+        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.answered(1)
+        self.assertEqual(self.marks(), {"1": "change", "2": "kept", "3": "change"})
+
+
+class Unanswered(Asking):
+    def spend(self, session, dollars, minutes=0):
+        at = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - minutes * 60 + 1))
+        with (self.dir / f"transcripts/p/{session}.jsonl").open("a") as f:
+            f.write(json.dumps({"type": "assistant", "timestamp": at, "message": {"id": os.urandom(4).hex(), "model": "claude-opus-5-6", "usage": {"output_tokens": dollars * 50000}}}) + "\n")
+
+    def test_the_brake_counts_from_the_question(self):
+        self.spend(self.session, 19, minutes=1)
+        self.mode("wait")
+        self.ask(1, "Why?")
+        self.wait_for("answering")
+        [copy] = self.copies()
+        self.spend(copy, 5)
+        time.sleep(1.5)
+        self.assertNotIn("failed", self.thread(1)[0])
+        self.spend(copy, 16)
+        self.until_kept(lambda asked: "failed" in asked[0], "the brake")
+        self.assertIn("it used $21", self.thread(1)[0]["failed"])
+        self.assertGone((self.home / "answering").read_text())
+
+    def test_stopped_cut_off_or_too_long_it_can_be_asked_again(self):
+        self.mode("wait")
+        self.ask(1, "Why?")
+        self.wait_for("answering")
+        self.assertIn("already", self.ask(1, "", again=0))
+        self.ui(f"actions.ACTIONS['/stop-asking']({self.sent(1) | {'place': 0}!r})")
+        self.assertEqual(self.thread(1)[0]["failed"], "You stopped it.")
+        self.assertGone((self.home / "answering").read_text())
+        self.no_process()
+        # Killed, with a question that waits behind it.
+        (self.home / "answering").unlink()
+        self.assertIsNone(self.ask(1, "", again=0))
+        self.wait_for("answering")
+        rows = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True).stdout.splitlines()
+        [asker] = [int(r.split()[0]) for r in rows if f"autopilot.py ask -- {self.session}" in r]
+        left = (self.home / "answering").read_text()
+        os.kill(asker, signal.SIGKILL)
+        self.until(lambda: "cut off" in self.thread(1)[0].get("failed", ""), "a question that was cut off")
+        (self.home / "reply").touch()
+        self.assertIsNone(self.ask(2, "And this?"))
+        self.answered(1)
+        self.assertGone(left)
+        self.assertIn("cut off", self.thread(1)[0]["failed"])
+        self.no_process()
+        # Too long, and then it works.
+        (self.home / "reply").unlink()
+        self.env["AUTOPILOT_ANSWER"] = "0.6"
+        self.assertIsNone(self.ask(1, "", again=0))
+        self.until_kept(lambda asked: "longer than" in asked[0].get("failed", ""), "the time limit")
+        del self.env["AUTOPILOT_ANSWER"]
+        self.mode("")
+        self.assertIsNone(self.ask(1, "", again=0))
+        self.answered(2)
+        self.assertEqual([(q["q"], q["a"]) for q in self.thread(1)], [("Why?", "To Why?")])
+
+    def test_a_usage_limit_says_when_it_resets(self):
+        self.mode("error:You've hit your session limit \u00b7 resets 3pm (Europe/Berlin)")
+        self.ask(1, "Why?")
+        self.until_kept(lambda asked: "failed" in asked[0], "the limit")
+        self.assertRegex(self.thread(1)[0]["failed"], r"^You hit a usage limit before it could answer\. It resets on \w{3} \d+ \w{3} at \d\d:00\.$")
+
+
+class Copies(Asking):
+    def test_changes_stop_a_question_and_the_next_one_gets_a_new_copy(self):
+        self.ask(1, "Why?")
+        self.answered(1)
+        self.ask(2, "Not sent")
+        self.answered(2)
+        self.mode("wait")
+        (self.home / "answering").unlink()
+        self.ask(3, "Too late?")
+        self.wait_for("answering")
+        self.assertIsNone(self.send())
+        self.assertGone((self.home / "answering").read_text())
+        self.assertEqual(self.thread(3)[0]["failed"], "You stopped it.")
+        self.follow()
+        said = self.calls()[-1]["said"]
+        self.assertIn("The owner wants: Mine\nBefore that, the owner asked a copy of you about it:\n- They asked: Why?\n  The copy said: To Why?\n  It suggested: Do so", said)
+        self.assertNotIn("Not sent", said)
+        self.assertNotIn("Too late", said)
+        self.mode("")
+        self.ask(4, "And now?")
+        self.answered(3)
+        last = self.questions()[-1]
+        self.assertIn("--fork-session", last["args"])
+        self.assertIn("the owner asked: Why?\nThe answer: To Why?", last["said"])
+        self.assertEqual(len(set(self.copies())), 2)
+
+    def test_when_only_the_copy_is_gone_a_new_one_is_made(self):
+        self.ask(1, "Why?")
+        self.answered(1)
+        for n, gone in enumerate((self.home / f"session-{self.copies()[0]}", None), 2):
+            (gone or self.dir / f"transcripts/p/{self.copies()[-1]}.jsonl").unlink()
+            self.ask(1, "Again?")
+            self.answered(n)
+            self.assertEqual(len(self.copies()), n)
+
+    def test_a_session_that_turns_out_to_be_gone(self):
+        (self.home / f"session-{self.session}").unlink()
+        self.ask(1, "Why?")
+        self.until_kept(lambda asked: "failed" in asked[0], "the failure")
+        self.assertIn("deleted the session", self.thread(1)[0]["failed"])
+        self.assertEqual(len(self.questions()), 1)
+
+    def test_where_it_looks_when_the_worktree_is_gone(self):
+        shutil.rmtree(self.tree)
+        self.ask(1, "Why?")
+        self.answered(1)
+        self.assertEqual(self.questions()[-1]["cwd"], str(self.tree))  # made again
+        self.assertNotIn("can't be opened", self.questions()[-1]["said"])
+        self.git("one", "worktree", "remove", "--force", str(self.tree))
+        self.git("one", "branch", "-D", self.branch)
+        self.git("one", "push", "-q", "origin", f":{self.branch}")
+        self.ask(1, "And now?")
+        self.answered(2)
+        self.assertEqual(self.questions()[-1]["cwd"], str(self.root / "one"))
+        self.assertIn("can't be opened", self.questions()[-1]["said"])
+        self.assertEqual(self.ui("data.queue()['needs'][0]['hindered']['kind']"), "branch")
+
+    def test_a_merged_one_can_still_be_asked(self):
+        self.prs({"https://github.com/o/one/pull/1": [self.branch, "MERGED"]})
+        self.ui("[data.check('t'), None][1]")
+        self.assertFalse(self.ui("data.queue()['recent'][0]['forgotten']"))
+        self.assertIsNone(self.ask(1, "Why?"))
+        self.answered(1)
+        self.assertEqual(decision("What 1"), self.last()["report"]["decisions"][0])

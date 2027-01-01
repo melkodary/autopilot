@@ -3,7 +3,7 @@ the changes to that session, or taking them back.
 
 It holds {"decisions": {number: {"mark": "kept"} or {"mark": "change", "want": their words, "task": the new task that
 makes the change, if there is one, "round": the follow-up it was last sent with}}}. A decision that isn't in it is still open.
-Its number is its place in the reports of its session, one after the other.
+Its number is its place in the reports of its session, one after the other. asking.py keeps its questions in the same file.
 """
 import fcntl
 import json
@@ -13,6 +13,7 @@ import follow_up
 import store
 
 FOLDER = store.LOCAL / "decisions"
+STOPPED = "You stopped it."  # why a question has no answer
 
 
 def cards_of(result):
@@ -25,8 +26,22 @@ def decided(result):
     return (result.get("report") or {}).get("decisions") or []
 
 
+def whole(session):
+    return store.read_json(FOLDER / f"{session}.json") or {}
+
+
 def read(session):
-    return (store.read_json(FOLDER / f"{session}.json") or {}).get("decisions", {})
+    return whole(session).get("decisions", {})
+
+
+def is_open(question):
+    """Whether it still has to be answered."""
+    return "a" not in question and "failed" not in question
+
+
+def talk(kept, number):
+    """What was asked about this decision and answered, for the session that wasn't part of it."""
+    return [{k: q[k] for k in ("q", "a", "change")} for q in kept.get("asked", []) if str(q["number"]) == number and "a" in q]
 
 
 def outcomes():
@@ -56,15 +71,22 @@ def locked():
 
 
 @contextmanager
-def changing(session):
-    """What is kept of this session, to change it. Nothing else writes meanwhile, and nothing is written after an error."""
+def keeping(session):
+    """All that is kept of this session, to change it. Nothing else writes meanwhile, and nothing is written after an error."""
     with locked():
         file = FOLDER / f"{session}.json"
         if file.exists() and store.read_json(file) is None:
             raise store.Refused(f"{file.name} in local/decisions can't be read. Mend or remove it first")
-        kept = read(session)
+        kept = {"decisions": {}} | whole(session)
         yield kept
-        store.write_whole(file, json.dumps({"decisions": kept}, indent=1, ensure_ascii=False) + "\n")
+        store.write_whole(file, json.dumps(kept, indent=1, ensure_ascii=False) + "\n")
+
+
+@contextmanager
+def changing(session):
+    """The same, only for what the owner thinks of the decisions."""
+    with keeping(session) as kept:
+        yield kept["decisions"]
 
 
 def check(task, session):
@@ -130,9 +152,10 @@ def being_made(task):
 
 def send(task, session, asked):
     """Sends all changes, {number: the owner's words as the page showed them}, to the session that made the decisions. That
-    puts its task back in the queue. Returns the number of this round."""
+    puts its task back in the queue. A question that is still open is stopped. Returns the number of this round."""
     check(task, session)
-    with changing(session) as kept:
+    with keeping(session) as all_kept:
+        kept = all_kept["decisions"]
         if task in store.sent():
             raise store.Refused("the changes are sent already")
         ended = outcomes()
@@ -146,8 +169,11 @@ def send(task, session, asked):
             raise store.Refused(f"{follow_up.FORGOTTEN}. Queue the changes as a new task")
         decided_now = decided(store.last_results()[task])
         number = 1 + sum(e["session"] == session for e in store.events("changes"))
+        for q in all_kept.get("asked", []):
+            if is_open(q):
+                q["failed"] = STOPPED
         store.append({"type": "changes", "task": task, "session": session, "round": number, "changes": [
-            {"decision": int(n), "what": decided_now[int(n) - 1]["what"], "want": mine[n]["want"]} for n in sorted(mine, key=int)]})
+            {"decision": int(n), "what": decided_now[int(n) - 1]["what"], "want": mine[n]["want"], "talk": talk(all_kept, n)} for n in sorted(mine, key=int)]})
         for d in mine.values():
             d["round"] = number
         file.rename(queued)

@@ -100,7 +100,7 @@ class Sending(Following):
         one, two, three, new = queue["needs"][0]["decisions"]
         self.assertEqual((one["what"], one["was"], one["other_way"]), ("Now 1", "What 1", "Put it back as it was: What 1"))
         self.assertEqual(two, decision("What 2"))
-        self.assertEqual((three["what"], three["tried"]), ("What 3", {"want": "Third", "why": "It can't"}))
+        self.assertEqual((three["what"], three["tried"]), ("What 3", {"want": "Third", "why": "It can't", "at": ran["at"]}))
         self.assertEqual((new["what"], new["new"]), ("New", True))
         self.assertEqual(self.marks(), {"1": "changed", "3": "not"})
 

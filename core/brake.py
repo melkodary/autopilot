@@ -189,6 +189,7 @@ class Others:
         found = {}
         for claim, result in store.runs():
             found[claim["session"]] = datetime.fromisoformat(result["at"]).timestamp() + 1 if result else float("inf")
+        found |= {e["copy"]: float("inf") for e in store.events("copy")}  # as is one that answers a question
         for file in ALLOWED.glob("*"):
             at = file.stat().st_mtime
             if at < time.time() - WINDOW:

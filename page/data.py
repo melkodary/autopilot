@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import always
+import asking
 import decisions
 import follow_up
 import github
@@ -133,7 +134,7 @@ def nights():
                 "lead": led(r) if r.get("model") else "",
                 "models": ", ".join(r.get("models") or []),
                 "branch": r.get("branch") or c["branch"],
-                "cards": decisions.cards_of(shown) if shown else None,
+                "cards": (of := decisions.cards_of(shown) if shown else None), "forgotten": bool(of) and not follow_up.remembered(of),
                 **{k: report[k] for k in (*PARTS, "question")}, **({"changes": []} if grouped else {}),  # each task has its own
                 **part})
         end, counts = ends.get(day_id), Counter((bool(follow), s) for (_, follow, _), s in last.items())
@@ -268,7 +269,11 @@ def cards(config, queued):
     recent = sorted(reversed(recent), key=lambda r: -max(r["at"], later.get(r["id"], 0)))  # of two in the same second, the later one first
     kinds = ("Too fast", "Question", "Review", "To read", "Partly done", "Failed")
     needs.sort(key=lambda n: kinds.index(n["kind"]))
-    return needs, recent[:RECENT], became, sent
+    recent = recent[:RECENT]
+    for t in [*needs, *recent, *sent.values()]:
+        if t.get("cards"):  # whether its session can be asked, and what reading it again costs
+            t |= {"forgotten": not follow_up.remembered(t["cards"]), "reading": follow_up.reading(t["cards"])}
+    return needs, recent, became, sent
 
 
 def about_sent(follows):
@@ -283,14 +288,14 @@ def hindered(kind, text):
 
 
 def can_go_on(repo, result):
-    """Whether the changes can go to the session of this open result: why not, or what reading it again costs."""
+    """Whether the changes can go to the session of this open result: why not, or None."""
     try:
         why = follow_up.hindrance(repo, result)
     except OSError:  # its repo is gone
         why = None
     if not why and not (store.FINISHED / f"{result['task']}.toml").exists():
         why = "file", "its task file isn't with the finished ones any more"
-    return {"hindered": hindered(*why) if why else None, "reading": follow_up.reading(result["session"])}
+    return {"hindered": hindered(*why) if why else None}
 
 
 def need(kind, r, report, repo):
@@ -412,8 +417,8 @@ def read_queue():
             "waiting": [item(t, why(t)) for t in waiting]}
 
 
-def marks():
-    """{session: {number: what the owner thinks of that decision}}. A change that is in a new task is marked "task",
+def marks(only=None):
+    """{session: {number: what the owner thinks of that decision}}, or `only` of this one. What was asked about it is its `thread`. A change that is in a new task is marked "task",
     and says which one that is and whether it is done. One that a follow-up was sent is "changed" or "not" after it."""
     config, results, ended = store.load_config(), store.last_results(), decisions.outcomes()
 
@@ -423,8 +428,12 @@ def marks():
             return d
         done = d["task"] in results and results[d["task"]]["status"] == "done"
         return d | {"task": {"id": d["task"], "name": called(config, d["task"]), "done": done}}
-    kept = {f.stem: decisions.read(f.stem) for f in decisions.FOLDER.glob("*.json")}
-    return {session: {n: shown(session, n, all) for n in all} for session, all in kept.items()}
+    kept = {f.stem: decisions.read(f.stem) for f in decisions.FOLDER.glob("*.json") if only in (None, f.stem)}
+    found = {session: {n: shown(session, n, all) for n in all} for session, all in kept.items()}
+    for session, all in found.items():
+        for n, thread in asking.threads(session).items():
+            all.setdefault(n, {"mark": "open"})["thread"] = thread
+    return found
 
 
 def called(config, id):

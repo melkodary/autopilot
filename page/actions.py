@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import always
+import asking
 import brake
 import decisions
 import look
@@ -118,8 +119,20 @@ def decide(sent):
         decisions.decide(sent["task"], sent["session"], sent["number"], sent["mark"], sent.get("want", ""))
     except store.Refused as err:
         return f"{say.upper(str(err))}."
-    sent["answer"] = json.dumps(marks().get(sent["session"], {}))
+    sent["answer"] = json.dumps(marks(sent["session"]).get(sent["session"], {}))
     return None
+
+
+def about_question(command):
+    """Something about the questions to a session. Its answer is what is kept of the decisions in this report."""
+    def done(sent):
+        try:
+            command(sent["task"], sent["session"], sent["number"], **{k: sent[k] for k in ("words", "again", "place") if k in sent})
+        except store.Refused as err:
+            return f"{say.upper(str(err))}."
+        sent["answer"] = json.dumps(marks(sent["session"]).get(sent["session"], {}))
+        return None
+    return done
 
 
 def send(sent):
@@ -129,6 +142,7 @@ def send(sent):
         return f"{name(now['task'], now['repo'])} is still running. Only one task runs at a time."
     if problem := change(decisions.send, task=task, session=sent["session"], asked=sent["asked"]):
         return problem
+    asking.wait_until_over(sent["session"])  # sending stopped its questions
     if not sent["now"] or not (problem := run_now(task)):
         return None
     follows = store.sent().get(task)
@@ -193,4 +207,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/decide": decide, "/send": send, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/leave": lambda sent: leave(sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/leave": lambda sent: leave(sent["task"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

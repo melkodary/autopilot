@@ -30,7 +30,7 @@ def active(minutes):
     """When the owner last used Claude Code, or None if not in the last minutes. Raises OSError if that can't be told."""
     since, seen = time.time() - minutes * 60, False
     latest = since
-    workers = {c["session"] for c in store.events("claim")}
+    workers = {e["copy"] if e["type"] == "copy" else e["session"] for e in store.events() if e["type"] in ("claim", "copy")}
 
     def fail(err):
         if not isinstance(err, FileNotFoundError):  # else cleaned up meanwhile
@@ -42,7 +42,7 @@ def active(minutes):
             seen = True
             path = Path(folder, file)
             inside = path.relative_to(TRANSCRIPTS)
-            # A worker, its subagents, or a session started in a worker's worktree.
+            # A worker, a copy of one that answers questions, its subagents, or a session started in a worker's worktree.
             if workers & {inside.stem, *inside.parts} or "-worktrees-autopilot-" in inside.parts[0]:
                 continue
             try:

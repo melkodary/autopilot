@@ -1,7 +1,7 @@
 # Decision cards, and a way to discuss them with the session
 
 **Status:** approved by the owner on 31 December 2026, with the assumed answers as written. [Phases 1 and 2](#phases) were built the same
-day. Phase 3 is not built. Open the
+day, and phase 3 on 1 January 2027. Open the
 [mockups](mockups/2026-12-31-decision-cards.html) in a browser: the yellow bar switches between the screens, their
 states, and dark and light. The mockups are the reference for the look, and this spec for the behaviour.
 
@@ -338,21 +338,21 @@ With the tests' stand-ins and a temporary `AUTOPILOT_HOME`. The number is the ph
       done.
 - [x] (2) Given sent changes that wait, then "Merge" is refused, and works again once they are taken back.
 - [x] (2) Given two follow-ups in a row, then the numbers stay, and each night's row has its own cost.
-- [ ] (3) Given a session, when three questions are asked on two cards, then one copy is made, the answers come in
+- [x] (3) Given a session, when three questions are asked on two cards, then one copy is made, the answers come in
       order and on the right cards, and the session's file hasn't changed.
-- [ ] (3) Given a copy, then it was started with only the three tools for reading, for the first question and the
+- [x] (3) Given a copy, then it was started with only the three tools for reading, for the first question and the
       later ones.
-- [ ] (3) Given a running task, then a question is answered beside it, and the task goes on.
-- [ ] (3) Given usage over "Pause at", or usage that can't be read, then nothing is started and the text stays in
+- [x] (3) Given a running task, then a question is answered beside it, and the task goes on.
+- [x] (3) Given usage over "Pause at", or usage that can't be read, then nothing is started and the text stays in
       the field.
-- [ ] (3) Given a worker that used $19 and ended a minute ago, when a question is asked, then the brake doesn't stop
+- [x] (3) Given a worker that used $19 and ended a minute ago, when a question is asked, then the brake doesn't stop
       it.
-- [ ] (3) Given an answer that arrives while "Keep it" is pressed on another card, 50 times in a row, then both are
+- [x] (3) Given an answer that arrives while "Keep it" is pressed on another card, 50 times in a row, then both are
       kept.
-- [ ] (3) Given an open question, when changes are sent, then it is stopped first.
-- [ ] (3) Given a question whose process is killed, one of over 5 minutes, and one that you stop, then each says so
+- [x] (3) Given an open question, when changes are sent, then it is stopped first.
+- [x] (3) Given a question whose process is killed, one of over 5 minutes, and one that you stop, then each says so
       and can be asked again.
-- [ ] (3) Given a follow-up after questions, then its message has the threads, and the next question makes a new
+- [x] (3) Given a follow-up after questions, then its message has the threads, and the next question makes a new
       copy.
 - [ ] (1, 2, 3) Given `<script>` in a decision, a question or an answer, then it shows as text. Given a POST without
       an `Origin`, then it is refused.
