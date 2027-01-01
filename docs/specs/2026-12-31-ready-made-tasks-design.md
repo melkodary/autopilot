@@ -1,12 +1,16 @@
 # Ready-made tasks
 
-**Status:** draft, written by a worker on 31 December 2026. Not approved and not built. Open the
-[mockups](mockups/2026-12-31-ready-made-tasks.html) in a browser. The yellow bar switches between the screens, their
-states, and dark and light. Queueing, "Undo", adding, editing and removing really work there. The mockups are the
-reference for the look, and this spec for the behaviour.
+**Status:** draft, written by a worker on 31 December 2026. Not approved and not built.
 
-It needs phase 1 of [task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md), which isn't built yet. Without it, a check that finds
-nothing has no PR, counts as merged at once, and its answer is easily missed.
+On 1 January 2027 the owner chose [the console](2027-01-01-console-design.md) as the page's look. Open the
+[mockups](mockups/2027-01-01-ready-made-tasks-console.html) in that look in a browser. The yellow bar switches between the
+screens, their states, and dark and light. Queueing, "Undo", adding, editing and removing really work there. They are the
+reference for the look and for where each part stands, and this spec for the behaviour. The rest of the page in them is
+only there to show the place, and its state "Buttons in every state" has made-up names. The
+[first mockups](mockups/2026-12-31-ready-made-tasks.html) show the page as it was before, and aren't a reference any more.
+
+It needs phase 1 of [task types](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-task-types-design.md), which is built. So a check that finds nothing has no PR, and waits
+under "Needs you" as "To read" until you press "Got it".
 
 ## Assumed, for you to check
 
@@ -22,6 +26,12 @@ These were open. Riskiest first. The last column says what changes if you disagr
 | 6 | One at a time for each repo: until the last one is done and you dealt with it, its button opens that task | Two dependency checks at once would make two PRs with the same changes | The button always queues, and you may get doubles |
 | 7 | An example that you edit is yours from then on. A better text in a later version doesn't reach that one | Else an update would change your words | The page says when the example is newer than yours. One more line on its screen |
 | 8 | Each works for every repo | Nothing to set up. What fits only one repo can say so in its name | A field `repos`, and the panel hides the others |
+| 9 | The panel is on the overview only, last in its main part. Its buttons are a grid, two beside each other on a phone | It is where the first mockups had it, and a grid stays short with many of them | It is on the queue too, or a row for each, as in the other panels |
+| 10 | The menu gets no entry. `#ready` and its forms mark "Overview", and the trail says "Overview", then "Ready-made tasks" | You get there from the overview's panel | An entry "Ready-made" in the menu |
+| 11 | Beside the list are "Quick controls" and "Room to run", as beside the queue. Beside its forms are the ready-made tasks, with the open one marked | The side holds what belongs to what is open, and "Your default" is set in the quick controls | Another choice of panels, such as "Next" |
+| 12 | On the list, "Queue" is a plain button, and only "New ready-made task" is green | A green button in every row is loud | "Queue" is green too |
+| 13 | The form is like "Add a task", with the type's cards at the top. Model and effort show without unfolding | There are only those two to fold away | They are in a folded section, as on "Add a task" |
+| 14 | "Keep this as a ready-made task" is on its own line under the buttons of "Add a task". "Made from" is the last of the facts on a task's screen | Neither is used often | Another place in the same screens |
 
 ## Why
 
@@ -33,10 +43,10 @@ task, since they are used again and again: see [what the trials changed](#what-w
 
 ## Behaviour
 
-### On the home screen
+### On the overview
 
-A panel "Ready-made" under "Needs you" and "Next", with a button for each, in the order of their names. There is no limit:
-remove what you don't use.
+A panel "Ready-made" in the main part, under "Needs you" and "Next", with a button for each, in the order of their names.
+There is no limit: remove what you don't use.
 
 - **The repo** is chosen in the panel's head. This browser remembers it. The first time none is chosen, unless you have
   only one. A press then queues nothing, says "Choose a repo first." and goes to that choice.
@@ -66,7 +76,7 @@ remove what you don't use.
 
 "Change them" opens it, at `#ready`. It lists each one with its type, what you get, its model and effort, and:
 
-- **"Queue"**, or where it is now, as on the home screen.
+- **"Queue"**, or where it is now, as on the overview.
 - **"Adjust first"** opens "Add a task" with everything filled in, for this one time. What comes out is an ordinary task without `ready_made`. So
   assumption 6 doesn't hold it back, and "Last ran" doesn't count it. If a new task is being written there already, the page asks which to keep.
 - **Edit**, at `#ready/<name>`, and **Remove**, which asks first. Tasks that are queued already keep the text they got.
@@ -100,7 +110,7 @@ effort = "medium"
 - **The examples** are in the repo, in `ready-made/`. Both folders are read, and yours wins for a name that is in both. So editing
   an example writes your own copy, and the others follow the updates.
 - **The rules** are those of `taskfile.py`, plus: only the three types, and `task` can't be empty. One that breaks a rule has
-  no button on the home screen, only "1 more can't be used". The list says why, with "Open the file".
+  no button on the overview, only "1 more can't be used". The list says why, with "Open the file".
 - **The file's name** stays when you change the name, so "Last ran" stays right. A new one gets it from its name, with "-2"
   if that is taken; `new` is taken, because of the address. Removing one moves it to `local/ready-made/removed/`,
   or copies it there if it is an example. An example whose name is in there isn't shown, until you put it back or have one of
@@ -238,8 +248,7 @@ From how the code works:
 - **`/queue` gets the list**, with where each is for each repo. That comes from what it works out already.
 - **An update meets the old version still running.** An old `watch` calls `ready_made` an unknown field and lets the task wait
   until it has started again, some seconds later.
-- **With the other drafts**: in a [group](2026-12-31-group-tasks-design.md),
-  [while you work](2026-12-31-start-while-you-work-design.md) or
+- **With the other drafts**: in a [group](2026-12-31-group-tasks-design.md) or
   [next to another task](https://github.com/melkodary/autopilot/blob/1691179cf5ad6336bc5417f64bffa81b570aad62/docs/specs/2026-12-31-run-alongside-design.md), it is a task like any other.
 
 ## Agent may decide

@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockups: ready-made tasks in the console look</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* The page's own styles, page/page.css, as they were on 1 January 2027. What is new is after them. */
+/* The console's colours, by night and by day. Green is the one accent, and purple says merged, as on GitHub. The last three are a task's type, and never a state. */
+:root{color-scheme:light dark;--ground:light-dark(#f1f3f6,#0b0d10);--panel:light-dark(#fff,#12151a);--raised:light-dark(#eef0f4,#1a1f27);
+  --line:light-dark(#d5dae2,#272e39);--edge:light-dark(#8791a0,#4d5866);--text:light-dark(#14181f,#e8eaed);--soft:light-dark(#525d6b,#9ba4b1);
+  --green:light-dark(#0a7350,#4fd1a1);--amber:light-dark(#855600,#f0b44c);--blue:light-dark(#1d5fbf,#7ab8ff);--red:light-dark(#b3341f,#ff8d7a);
+  --purple:light-dark(#7a3fd6,#ab7df8);
+  --build:light-dark(#5b3fc4,#b79cff);--spec:light-dark(#0b6f87,#5cc8e0);--review:light-dark(#a8326d,#f29ac2);
+  --shadow:light-dark(rgb(20 24 31 / .18),rgb(0 0 0 / .55));--mono:'JetBrains Mono',ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,p,ul,ol,dl,dd{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+h1:focus,h2:focus{outline:0}
+svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:26px;font-weight:600;line-height:1.2;text-wrap:balance}
+h2{font-size:15px;font-weight:600}
+b{font-weight:500}
+.big{font-size:22px;font-weight:600;line-height:1.25}
+.mid{font-size:16px;font-weight:500;line-height:1.3;text-wrap:pretty}
+.mono{font-family:var(--mono);font-size:12px}.small{font-size:13px}
+.soft{color:var(--soft)}.amber{color:var(--amber)}.green{color:var(--green)}.blue{color:var(--blue)}.red{color:var(--red)}.purple{color:var(--purple)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.grow{flex:1 1 0;min-width:0}
+.push{margin-left:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.text{white-space:pre-line;max-width:74ch}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+
+/* The top. */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:40px;font-size:15px;font-weight:700}
+.brand img{border-radius:8px}
+.now{flex:1 1 260px;min-width:0;color:var(--soft)}
+.now a{color:var(--text);font-weight:500}.now a:hover{text-decoration:underline;text-underline-offset:3px}
+.switch{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--raised);font-weight:500}
+.switch::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green)}
+.switch:hover{border-color:var(--soft)}
+.switch[aria-checked=false]{color:var(--soft)}.switch[aria-checked=false]::before{background:var(--edge)}
+.switch:disabled{border-style:dashed;cursor:default}
+.act,.key{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--raised);font-weight:500}
+.key:hover{border-color:var(--soft)}
+.act{border-color:var(--green);background:var(--green);color:var(--ground);font-weight:600}
+.act:hover{filter:brightness(1.08)}
+.key[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--ground)}
+.key.danger{color:var(--red)}
+.pill{min-height:36px;border-radius:999px}
+[aria-disabled=true]{opacity:.6;cursor:default}
+.act[aria-disabled=true]{opacity:1;border-color:var(--line);background:var(--line);color:var(--soft);filter:none}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{rotate:1turn}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.icon{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--soft)}
+.icon:hover{border-color:var(--line);color:var(--text)}
+.link{padding:0;border:0;background:none;color:var(--blue);text-align:left;text-decoration:underline;text-underline-offset:3px}
+kbd{font:11px var(--mono);padding:1px 6px;border:1px solid var(--line);border-radius:4px;color:var(--soft)}
+#said{position:fixed;z-index:3;left:50%;bottom:20px;translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow)}
+#said:empty{display:none}
+
+/* The three parts under it: the menu, the main part with its trail, and the side. */
+.shell{display:grid;grid-template-columns:200px minmax(0,1fr) clamp(260px,25vw,330px);gap:20px;align-items:start;max-width:1560px;margin:0 auto;padding:20px 20px 48px}
+.center,main,aside{display:flex;flex-direction:column;gap:16px;min-width:0}
+.center>:empty{display:none}
+#menu{display:flex;flex-direction:column;gap:2px;min-width:0}
+.place{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:8px;color:var(--soft);font-weight:500}
+.place:hover,.place[aria-current]{background:var(--raised)}
+.place[aria-current],.place.night{color:var(--text)}
+.place .amber,.place .green{padding:0 6px;border-radius:999px;background:color-mix(in srgb,currentColor 8%,var(--panel))}
+.recent{display:flex;flex-direction:column;gap:2px}
+.recent h2{margin:20px 10px 6px;font-size:12px;color:var(--soft)}
+.night{flex-wrap:wrap;gap:0 10px}.night .under{flex-basis:100%;font-size:12px;font-weight:400}
+.place.night{padding:6px 10px}.line.night{min-height:0;padding:8px 16px}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;font-size:13px;color:var(--soft)}
+.trail a{display:inline-flex;align-items:center;min-height:32px}.trail a:hover{color:var(--text)}
+.trail [aria-current]{color:var(--text);font-weight:500}
+.trail svg{width:14px;height:14px}
+.trail .close{margin-left:auto;gap:8px}
+#notices{display:flex;flex-direction:column;gap:8px}#notices:empty{display:none}
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.notice::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--amber)}
+.notice.bad::before{background:var(--red)}
+.notice .grow{flex-basis:220px}
+
+/* A panel, its head and its rows. */
+.panel{min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:44px;padding:8px 16px;font-size:13px}
+.head h2{font-size:13px;scroll-margin-top:20px}
+.alert .head h2{color:var(--amber)}
+.head a{color:var(--soft);font-weight:500}.head a:hover{color:var(--text)}
+.head .push{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}
+.head a+a::before{content:"\b7";margin-right:10px;color:var(--soft)}
+.count{font:12px var(--mono);color:var(--soft)}
+.label{display:block;font-size:12px;font-weight:600;color:var(--soft)}
+.label.amber{color:var(--amber)}.label.blue{color:var(--blue)}
+.body{padding:14px 16px 16px}
+.head+.body{padding-top:2px}
+.lead,.running{padding:18px 20px}
+.running{display:flex;flex-direction:column;gap:14px}
+.running .named{flex:1 1 200px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
+.lines>.running{padding:0;gap:0}.running .held{padding-right:16px}.lines>.running>.facts{margin:0 16px 14px 44px}.lines>.running>.refusal{padding:0 16px 12px 44px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:12px;padding-top:14px;border-top:1px solid var(--line)}
+.facts span{display:block}.facts .mono{font-size:13px}
+.lines>li{border-top:1px solid var(--line)}
+.lines:first-child>li:first-child{border-top:0}
+.line{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px}
+a.line:hover,button.line:hover,.place:focus-visible{background:var(--raised)}
+.line:focus-visible,.fold:focus-visible{outline-offset:-2px}
+.line>svg{color:var(--soft)}
+.line[aria-current]{background:var(--raised);box-shadow:inset 2px 0 var(--green)}
+.line[aria-current] .grow{font-weight:600}
+.panel>.lines:last-child>li:last-child,.panel>.lines:last-child>li:last-child>.line{border-radius:0 0 9px 9px}
+aside .line{min-height:40px;gap:10px}
+.quick label{cursor:pointer}.quick label:has(:disabled){cursor:default}
+.quick select{min-height:32px;padding:4px 8px}
+.quick :disabled,.marks :disabled{opacity:.6}
+.under{display:block}
+.one-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.name{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.n{flex:none;min-width:18px;font:12px var(--mono);color:var(--soft)}
+.meta{flex:none;display:flex;align-items:center;gap:12px;color:var(--soft)}
+.meta .last{width:140px;text-align:right}.meta .last:empty{display:none}
+.short .last{width:84px}
+.movable{background:var(--panel)}
+/* A row that unfolds: its handle, the row itself, and what stays beside it. Under them what it holds. */
+.held{display:flex;align-items:center}
+button.line{flex:1;width:100%;min-width:0;border:0;border-radius:inherit;background:none;text-align:left}
+.movable button.line{padding-left:4px}
+[aria-expanded=true]>.turn{rotate:90deg}
+.front{padding:4px 16px 16px 44px}
+.front .text,.front>p{max-width:74ch}
+.front .clamp{-webkit-line-clamp:8}
+.held .clamp{-webkit-line-clamp:2}.held [aria-expanded=true] .clamp{-webkit-line-clamp:none}
+.mini{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;max-width:50%}.mini i{width:12px;height:6px;border-radius:2px;background:var(--line)}
+.blank i{height:12px;border-radius:3px;background:var(--line)}
+.refusal{flex-basis:100%}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px}
+dt{color:var(--soft)}dd small,li small{display:block;font-size:12px;color:var(--soft)}
+
+/* What the worker does now, and how to open its session. */
+.doing{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}.doing .big{font-size:18px}
+.code{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--ground);font:12px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.now-panel .head,.step,.secrets{border-top:1px solid var(--line)}.now-panel>.head{border-top:0}
+.step{display:flex;align-items:baseline;gap:4px 12px;padding:9px 16px}
+.step .who{display:flex;flex-wrap:wrap;gap:0 10px;flex:0 1 190px;min-width:0}
+.step .took{white-space:nowrap}
+.secrets{padding:12px 16px}
+
+/* How a task is: a word in the state's colour. And what type it is, in the type's own colour. */
+.chip,.kind,.tag{flex:none;display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:var(--raised);font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;overflow-wrap:normal}
+.live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.kind{width:92px}
+aside .kind{width:82px}
+.ran .kind{width:auto;min-width:92px;justify-content:center}
+/* The tint is mixed with the panel, so that it is the same on a row that is hovered. */
+.tag{color:var(--soft);background:color-mix(in srgb,currentColor 8%,var(--panel))}
+.tag svg{width:13px;height:13px}
+.build{color:var(--build)}.spec{color:var(--spec)}.review{color:var(--review)}
+.type-mark{flex:none;display:inline-flex;color:var(--soft)}
+.type-mark.build{color:var(--build)}.type-mark.spec{color:var(--spec)}.type-mark.review{color:var(--review)}
+
+/* How much of a limit is used, with the marks where tasks stop starting and pause. */
+.meter{position:relative;height:6px;border-radius:3px;background:var(--line)}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--blue)}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--amber)}.meter .pause{background:var(--red)}
+.meter.thick{height:10px;border-radius:5px}.meter.thick i{border-radius:5px}
+.pair{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
+.percent{font:500 30px/1 var(--mono)}
+.dot{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor}
+.mark-of{display:inline-block;width:2px;height:14px;margin-right:8px;vertical-align:-2px;background:var(--amber)}.mark-of.pause{background:var(--red)}
+
+.marks{gap:10px 24px;padding-top:12px;border-top:1px solid var(--line)}
+.mark-field{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:400}.mark-field .mark-of{margin:0}
+.mark-field input{width:60px;min-height:36px;padding:0 8px;font-size:13px;text-align:right}
+
+/* The shape of a night. A text that doesn't fit whole wraps to a second line, which is out of sight. */
+.about{display:grid}.about>*{grid-area:1/1;min-width:0}.about.on>:first-child{visibility:hidden}
+.about .one{display:flex}.about .one>:last-child{flex:none;white-space:pre}
+.bars{position:relative;isolation:isolate;height:34px;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+.bar,.gap{position:absolute;top:0;bottom:0;display:flex;flex-wrap:wrap;justify-content:center;overflow:hidden;font-size:13px;line-height:32px;white-space:nowrap}
+.bar::before,.gap::before{content:"";height:100%}
+.bar>*,.gap>*{flex:none;padding:0 6px}
+.bar{min-width:4px;border-right:1px solid var(--ground);color:light-dark(#fff,#070b16);font-weight:700;cursor:pointer}
+.ring{display:none;position:absolute;z-index:1000;top:0;bottom:0;min-width:4px;outline:2px solid var(--text);outline-offset:1px;pointer-events:none}.bar.on+.ring{display:block}
+.gap{color:var(--soft)}
+.axis{position:relative;height:20px;margin:5px 1px 0;font-size:12px}
+.axis span{position:absolute;padding-left:5px;border-left:1px solid var(--edge);line-height:16px}
+.ran.on{background:var(--raised)}
+
+/* A worker's report: a tab for each part. */
+.tabs{display:flex;flex-wrap:wrap;gap:0 4px;padding:0 10px;border-bottom:1px solid var(--line)}
+.tabs button{display:inline-flex;align-items:center;gap:8px;min-height:48px;margin-bottom:-1px;padding:0 10px;border:0;border-bottom:2px solid transparent;background:none;color:var(--soft);font-weight:500}
+.tabs button:hover{color:var(--text)}
+.tabs [aria-selected=true]{border-color:var(--green);color:var(--text)}
+.tabs :focus-visible{outline-offset:-4px}
+.pane{display:flex;flex-direction:column;gap:12px;padding:16px 20px 20px}
+.pane>*{max-width:82ch}
+.pane:has(>.part){gap:0;padding:0}.pane>.part{max-width:none}
+/* Lines that unfold: a task of a group, and one of several runs. */
+.part+.part{border-top:1px solid var(--line)}
+.fold{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px}
+.fold>svg{color:var(--soft)}
+summary.fold{cursor:pointer;list-style:none}summary.fold:hover{background:var(--raised)}
+summary::-webkit-details-marker{display:none}
+.fold h2{flex:1 1 auto;font-size:14px;font-weight:500}
+.fold small{font:12px var(--mono);color:var(--soft);text-align:right}
+[open]>.fold .turn{rotate:90deg}
+.part ul,.part dl{max-width:82ch;padding:0 16px 16px 44px}
+.part>p{max-width:82ch;margin:0;padding:0 16px 12px 44px}
+.report li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:10px;padding:4px 0}
+.report li>svg{margin-top:2px}
+.report em{font-style:normal;font-weight:600}
+.pane>.part:last-child:not([open])>.fold{border-radius:0 0 9px 9px}
+
+/* The decisions of a finished task: how far you are, a card for each, and what you want changed. */
+.strip{display:flex;gap:4px}
+.strip a{flex:1;padding:19px 0;margin:-10px 0}
+.strip i{display:block;height:4px;border-radius:2px;background:var(--line)}
+.strip [aria-current] i{outline:2px solid var(--text);outline-offset:2px}
+.strip .kept{background:var(--green)}.strip .change{background:var(--amber)}.strip .task,.strip .changed{background:var(--blue)}.strip .changed{box-shadow:none}.strip .not{background:var(--red)}
+.card{padding:18px 20px 20px;gap:14px}
+.card h1{font-size:22px;max-width:34ch}
+.card .why{max-width:70ch}
+.way{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised);max-width:74ch}
+.way .label{margin-bottom:4px}
+.way .row,.way .small{margin-top:6px}
+.way .link{min-height:32px}
+.key.on,.key.on.change{background:var(--raised);border-color:var(--green);color:var(--green);font-weight:600}
+.key.on.change{border-color:var(--amber);color:var(--amber)}
+.talk,.ends{border-top:1px solid var(--line)}
+.talk>div:empty{display:none}
+.talk ol{display:flex;flex-direction:column;gap:14px;max-width:74ch}.talk li>b{display:block;font-size:13px;color:var(--soft)}
+.talk>div:empty{display:none}.talk .sug{margin-top:8px}.talk .link{min-height:32px}
+.waits{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.ends{display:flex;justify-content:space-between;gap:12px;padding:10px 16px}
+.send li{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:12px 16px}
+.send li .grow{flex-basis:260px}
+aside .mark{flex:none;width:16px}aside .mark svg{display:block}
+
+/* What comes after merged research or a spec: its decisions, its phases and the button. */
+.decided-line{align-items:flex-start;padding-block:10px}
+.decided-line .mark{flex:none;margin-top:2px}.decided-line .mark svg,.decided-line>svg{display:block}
+.decided-line>svg,.decided-line .word{margin-top:2px}
+.decided-line .word{flex:none;font-size:13px;font-weight:500}
+.next>.lines{border-bottom:1px solid var(--line)}
+.phases .choice{padding:6px 0}
+
+/* The ideas that are put off, built or left. */
+.hidden-ideas .row{min-height:36px}.hidden-ideas .key{min-height:36px}
+
+/* A mockup, which gets all the room there is. */
+.full{display:flex;flex-direction:column;height:100dvh}
+.full .shell{flex:1;display:flex;align-items:stretch;min-height:0;max-width:none;margin:0;padding:0}
+.full #menu,.full aside{display:none}
+.full .center{flex:1;gap:0}
+.full .trail,.full #notices{padding:4px 20px}
+.full main{flex:1;min-height:0;gap:0}
+/* Its frame takes the keys once it is clicked, so Escape does nothing then. */
+[data-keys=mockup] .full .trail kbd{display:none}
+.shown{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 20px}
+.shown .key{flex:none;margin-bottom:8px}.shown [aria-current]{border-color:var(--green);color:var(--green)}
+iframe{flex:1;display:block;width:100%;min-height:0;border:0;border-top:1px solid var(--line)}
+
+/* Fields, for a task and for the settings. */
+label,legend{font-weight:500}
+input,select,textarea{min-height:40px;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--ground)}
+input::placeholder{color:var(--soft);opacity:1}
+textarea{width:100%;line-height:1.5;resize:vertical}
+textarea.mono{font-size:13px}
+.find input{flex:0 1 240px;min-width:0}
+.fields{gap:18px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}.field input,.field select{width:100%}
+.some{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:16px}
+fieldset{min-width:0;margin:0;padding:0;border:0}legend{padding:0;margin-bottom:8px}
+fieldset p{margin-top:8px}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.type{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-weight:400;cursor:pointer}
+.type:hover{border-color:var(--soft)}
+.type:has(:checked){border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.type:has(:focus-visible){outline:2px solid var(--green);outline-offset:2px}
+.type input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0;padding:0}
+.type b{font-weight:600}
+/* A tick is drawn as a switch. */
+.tick,.field .tick{appearance:none;flex:none;position:relative;width:36px;height:20px;min-height:0;margin:0;padding:0;border:0;border-radius:10px;background:var(--edge);cursor:pointer}
+.tick::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:translate .15s}
+.tick:checked{background:var(--green)}.tick:checked::after{translate:16px}
+@media(prefers-reduced-motion:reduce){.tick::after{transition:none}}
+.choice{display:flex;align-items:flex-start;gap:12px;font-weight:400;cursor:pointer}.choice .small{display:block}.choice>span{font-weight:500}.choice .small{font-weight:400}
+details.when>.fold{font-weight:600}
+details.when>.fold .said{color:var(--soft);font-weight:400;text-align:right}
+.when .inside{display:flex;flex-direction:column;gap:18px;padding:4px 20px 20px 44px}
+.setting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:60px;padding:10px 16px;border-top:1px solid var(--line)}
+.setting>div:first-child{flex:1 1 240px;min-width:0}
+.setting .small{font-size:12px}
+.setting .value{display:flex;align-items:center;gap:8px;min-width:170px}
+.setting input[type=number]{width:80px;font:13px var(--mono);text-align:right}
+.setting select{width:150px}
+.setting .link{display:block;min-height:28px}
+.changed{box-shadow:inset 2px 0 var(--amber)}
+.foot{position:sticky;z-index:1;bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow)}
+.foot .grow{flex-basis:180px;font-weight:500}
+
+/* Groups: a box for each task while they are ticked, the bar that makes the group, and its tasks. */
+.head .key{min-height:36px;padding:0 10px}
+.box{appearance:none;flex:none;display:grid;place-items:center;width:20px;height:20px;min-height:0;margin:0;padding:0;border:2px solid var(--edge);border-radius:5px;background:none;cursor:pointer}
+.box:checked{border-color:var(--green);background:var(--green)}
+.box:checked::after{content:"";width:10px;height:5px;margin-top:-3px;border:solid var(--ground);border-width:0 0 2.5px 2.5px;rotate:-45deg}
+.box:disabled{border-color:var(--line);cursor:default}
+label.line{font-weight:400;cursor:pointer}label.line:hover{background:var(--raised)}
+.ticked{background:color-mix(in srgb,var(--green) 9%,transparent);box-shadow:inset 2px 0 var(--green)}
+.barred label.line{cursor:default}.barred b,.barred .meta{color:var(--soft)}
+.grouping{border-color:var(--green);background:var(--panel)}
+.grouping .mind,.grouping .refusal{flex-basis:100%}
+.mind{display:flex;align-items:baseline;gap:10px}.mind .tag{color:var(--amber)}
+.boxed{border:1px solid var(--line);border-radius:8px}.boxed .line{min-height:40px}
+.boxed>li:first-child{border-top:0}
+#members .key{min-height:36px;margin-right:16px;padding:0 10px}#members .refusal{padding:0 16px 10px 44px}
+.ends-list{padding:12px 16px;border-top:1px solid var(--line)}.ends-list .grow{flex-basis:220px}
+
+/* Putting the tasks that are next in another order. */
+.grip{flex:none;width:32px;height:auto;min-height:40px;margin-left:6px;cursor:grab;touch-action:none}
+.dragged{position:relative;z-index:1;box-shadow:0 6px 24px 8px var(--shadow);user-select:none}
+.dragged .grip{cursor:grabbing}
+.drop-before,.drop-after{position:relative}
+.drop-before::before,.drop-after::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:4px;border-radius:2px;background:var(--blue)}
+.drop-after::before{top:auto;bottom:-2px}
+
+/* Where the main part is narrow, the repo and the time go under the name. */
+@media(max-width:1100px){
+  main .line{flex-wrap:wrap;row-gap:0}
+  main .decided-line{flex-wrap:nowrap}
+  .meta{order:1;flex-basis:100%;flex-wrap:wrap;gap:0 12px;padding-bottom:4px}
+  .meta .last,.short .last{width:auto;text-align:left}
+  button.line .meta{padding-left:28px}
+}
+/* Under about 900 px the menu is a row under the top. Under about 700 px the side goes below the main part. */
+@media(max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr) clamp(230px,32vw,300px);gap:16px}
+  #menu{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:4px}
+  .recent{display:none}
+}
+@media(max-width:700px){
+  .shell{grid-template-columns:minmax(0,1fr);padding:14px 14px 40px}
+  .top{padding:8px 14px;gap:4px 10px}
+  .now{order:1;flex-basis:100%}
+  .top .act{margin-left:auto}
+  .place{padding:0 8px;gap:6px}.place>svg{display:none}
+  .brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .full .top{display:none}.full .trail,.shown{padding-left:14px;padding-right:14px}
+  h1{font-size:22px}
+  .lead,.running{padding:14px}
+  .running .held{flex-wrap:wrap;padding-right:0}.running button.line{flex-basis:100%}.running .held>.key{margin:0 16px 12px 44px}
+  .step:has(.who){flex-wrap:wrap}.step .who{flex-basis:100%}
+  .card{padding:14px 14px 16px}.card h1{font-size:20px}
+  #members .held{flex-wrap:wrap}#members .line{flex-basis:calc(100% - 44px)}#members .line>.grow{flex-basis:170px}#members .key{margin:0 0 10px 68px}
+  .ran{flex-wrap:wrap}.ran .when{order:1;flex-basis:100%}
+  .setting .value{min-width:0}
+  .when .inside{padding-left:16px}
+}
+
+/* New for ready-made tasks. */
+.rm-for{display:flex;align-items:center;gap:8px;font-weight:400;color:var(--soft)}
+.rm-for select{min-height:32px;max-width:180px;padding:4px 8px;color:var(--text)}
+.head .rm-change{display:inline-flex;align-items:center;min-height:32px}
+.rm-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:8px;padding:2px 16px 16px}
+.rm-pick{display:flex;align-items:center;gap:10px;width:100%;height:100%;min-height:56px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--raised);text-align:left}
+.rm-pick:hover{border-color:var(--soft)}
+.rm-pick b,.rm-pick .grow>span{display:block}.rm-pick>svg{color:var(--soft)}
+.rm-after{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;min-height:48px;padding:6px 16px;border-top:1px solid var(--line)}
+.rm-after .grow{flex-basis:220px}.rm-after .link{display:inline-flex;align-items:center;min-height:36px}
+.rm-own{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
+.rm-own>.grow{flex-basis:230px}.rm-own>.row{gap:8px}
+.rm-keep{display:inline-flex;align-items:center;min-height:40px}
+@media(max-width:700px){
+  .rm-picks{grid-template-columns:repeat(2,minmax(0,1fr));padding:2px 12px 12px}
+  .rm-pick{align-items:flex-start;padding:8px 10px}.rm-pick>svg{display:none}
+  .rm-own .key{padding:0 12px}
+  .rm-after .grow{flex-basis:100%}
+}
+
+/* Only for this mockup. */
+.mock{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 20px;background:#ffd23f;color:#14181f;font-size:13px}
+.mock select,.mock button{min-height:32px;max-width:100%;padding:4px 10px;border:1px solid #14181f;border-radius:6px;background:#fff;color:#14181f}
+.mock :focus-visible{outline-color:#14181f}
+.mock p{flex-basis:100%}
+.rm-box{position:fixed;z-index:4;left:50%;top:120px;translate:-50%;width:min(420px,calc(100vw - 32px));padding:16px;border:1px solid var(--edge);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow);white-space:pre-line}
+</style>
+</head>
+<body>
+<div class="mock" id="mock"></div>
+<header class="top"><a class="brand" href="#home"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:28px;height:28px;color:var(--green)"><path d="M3 14c3-5 6-5 9 0s6 5 9 0"/></svg><span>Autopilot</span></a>
+  <button class="switch" id="auto" role="switch" aria-checked="true" aria-label="Autopilot">On</button><p class="now" id="now"></p>
+  <a class="act" id="add-task" href="#add"></a><button class="icon" id="theme"></button></header>
+<div class="shell">
+  <nav id="menu" aria-label="Sections"></nav>
+  <div class="center"><nav class="trail" id="trail" aria-label="Where you are" hidden></nav><main id="main"></main></div>
+  <aside id="side" aria-label="What belongs to what is open"></aside>
+</div>
+<div id="box"></div>
+<p id="said" role="status"></p>
+<script type="module">
+// A mockup: nothing here talks to a server. The spec next to it decides the behaviour.
+const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+const P = {go: '<path d="M9 5l7 7-7 7"/>', add: '<path d="M12 5v14M5 12h14"/>', dot: '<path d="M12 12h.01" stroke-width="7"/>',
+  overview: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  queue: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', ideas: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  nights: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>', room: '<path d="M12 21a9 9 0 1 1 9-9M12 12l4-3"/>', settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.7"/><circle cx="8" cy="17" r="2.7"/>',
+  light: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  run: '<path d="M7 4.5v15l12-7.5z"/>', pause: '<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>', edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.9zM14.5 6l3.5 3.5"/>', remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  research: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', spec: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M9 12.5h6M9 16.5h6"/>', build: '<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5"/>',
+  review: '<circle cx="7" cy="5.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="8" r="2.5"/><path d="M7 8v8M17 10.5c0 3.5-5 3-9.5 5.8"/>', custom: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/>'}
+const icon = (w, c = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${c}">${P[w]}</svg>`
+const TYPES = {research: ['Research', 'Find out about an idea. You get one file with what was found and where.'], spec: ['Spec', 'Turn a clear idea into a spec. You get a spec file, with mockups if it has a screen.'],
+  build: ['Build', 'Build a spec you approved. You get a PR with the working change.'], review: ['PR review', 'Check an open PR, or change something in it. The fixes go to its own branch.'], custom: ['Custom', 'Anything else, such as a small change with no spec. You say what you want back.']}
+const tag = t => `<span class="tag ${t}">${icon(t)}${TYPES[t][0]}</span>`
+const TEXT = {
+  deps: `Check what this repo depends on, and open one PR with the updates that are safe.
+
+Look at known security problems, at packages that are out of date, and at the versions its workflows and images use. For security problems use GitHub's Dependabot alerts if gh can read them, else the package manager's own audit. Say which one you used.
+Put in the PR: each security fix, and the minor and patch updates, as long as no check fails that passed before. Leave out a version that is less than 3 days old, unless it fixes a security problem. Leave major updates out too, also when one is the only fix for a security problem. Name each in \`noticed\` with what it would break here, those fixes first.
+Leave Dependabot's own PRs as they are. Name the ones that this PR makes unnecessary.
+If there is nothing to update, open no PR and say what you checked.`,
+  docs: `Compare this repo's docs with its code, and correct the docs that are wrong, in one PR.
+
+Docs are the README, the guides for people and agents, and help texts. Look for statements that the code contradicts, facts that are written in more than one place and disagree, and paths, links and commands that no longer work. Check a command by reading the code. Don't run it to test it, unless it only reads.
+Leave dated records alone, such as specs, decisions, research and changelogs: they say what was true then. A list that leaves something out is wrong only if it claims to be complete.
+Change docs only, and only what the code proves. Don't restyle, and add no new docs. A mistake in the code goes in \`noticed\`, and so does a case where you can't tell which side is right.
+If nothing is wrong, open no PR and say what you compared.`,
+  branches: `Find the branches of this repo that can go, on this Mac and on GitHub. Delete nothing, change nothing and open no PR: the answer is your report.
+
+Ask GitHub itself which branches and PRs it has. What this Mac remembers of them may be old.
+A branch can go when its PR was merged into main and it has no commit that came after, or when it has no commit that isn't on main. Git doesn't see a squashed branch as merged, so compare it with the last commit of its PR.
+A branch stays when it has work that is nowhere else, when its worktree has files that aren't committed or a session at work in it, or when it has no PR and is less than 7 days old. Files that git ignores count too, unless they are caches.
+Leave out main, the branch you work on, protected branches, any branch that an open PR comes from or goes into, and any that a workflow, a deployment or the docs name, such as production.
+Say in \`built\` how many can go and how many stay. Name in \`noticed\` each one that stays, with what is on it. Give in \`left\` one command for this Mac and one for GitHub that remove the ones that can go, worktrees first. Leave out a command that has nothing to remove.`,
+  access: 'Check every screen of this app with a keyboard and a screen reader in mind, and fix what is wrong, in one PR.\n\nIf nothing is wrong, open no PR and say what you checked.'}
+const START = [
+  {key: 'access', name: 'Accessibility check', gives: 'One PR with the fixes', type: 'custom', model: 'Opus', effort: 'High'},
+  {key: 'deps', name: 'Dependency check', gives: 'One PR with the safe updates', type: 'custom', model: 'Your default', effort: 'Medium'},
+  {key: 'docs', name: 'Doc survey', gives: 'One PR that corrects the docs', type: 'custom', model: 'Your default', effort: 'Medium'},
+  {key: 'branches', name: 'Stale branches', gives: 'A list. Deletes nothing', type: 'custom', model: 'Sonnet', effort: 'Medium'}]
+const MORE = ['Broken links', 'Changelog', 'Dead code', 'Flaky tests', 'Slow pages', 'Slow tests', 'Test gaps', 'Translations with a name that is long']
+const REPOS = ['my-app', 'my-site'], LINE = ['Faster images', 'Shortcut keys'], today = '31 dec'
+const TONE = {Running: 'green', Question: 'amber', Review: 'blue', 'To read': 'blue', Failed: 'red'}
+let made, repo, how, added, note, problem, state = '', draft = null, edited = 'docs', asks = null
+function reset() {
+  made = START.map(m => ({...m})); repo = 'my-app'; added = []; note = null; problem = ''; draft = null; asks = null
+  how = {'my-app': {deps: {last: 'Last ran 3 Dec'}, access: {at: 'Review'}, branches: {at: 'To read'}}, 'my-site': {}}
+}
+reset()
+const where = k => repo ? how[repo][k] : null
+const byName = list => list.sort((a, b) => a.name.localeCompare(b.name))
+const model = m => m.model === 'Your default' ? 'Your default model' : m.model
+const effort = m => m.effort === 'Your default' ? 'your default effort' : `${m.effort.toLowerCase()} effort`
+const options = (list, on) => list.map(o => `<option ${o === on ? 'selected' : ''}>${esc(o)}</option>`).join('')
+const forRepo = () => `<label class="rm-for">For <select id="repo">${repo ? '' : '<option value="" selected>Choose a repo</option>'}${options(REPOS, repo)}</select></label>`
+const after = () => (note ? `<div class="rm-after" role="status"><span class="grow">${note.text}</span>${note.undo ? '<button class="link" id="undo">Undo</button>' : ''}<a class="link" id="open-it" href="#task">Open it</a></div>` : '')
+  + (problem ? `<div class="rm-after" role="alert"><span class="grow red">${problem}</span></div>` : '')
+const head = (name, ...kids) => `<div class="head"><h2>${name}</h2>${kids.join('')}</div>`
+
+// The panel on the overview.
+function pick(m) {
+  const now = where(m.key)
+  if (now?.at) return `<li><a class="rm-pick" id="p-${m.key}" href="#task"><span class="grow"><b>${esc(m.name)}</b><span class="small ${TONE[now.at] || 'soft'}">${now.at}</span></span>${icon('go')}</a></li>`
+  return `<li><button class="rm-pick" id="p-${m.key}" data-queue="${m.key}"><span class="grow"><b>${esc(m.name)}</b><span class="small soft">${esc(now?.last || m.gives)}</span></span>${icon('add')}</button></li>`
+}
+const madePanel = () => `<section class="panel">${head('Ready-made', forRepo(), '<span class="push"><a class="rm-change" id="change" href="#ready">Change them</a></span>')}
+  ${made.length ? `<ul class="rm-picks">${made.map(pick).join('')}</ul>` : '<p class="body soft">You removed them all. “Change them” has the examples and makes new ones.</p>'}${after()}
+  ${state === 'broken' ? '<div class="rm-after"><a class="link" id="broken" href="#ready">1 more can’t be used</a></div>' : ''}</section>`
+
+// The rest of the overview, as the page has it today.
+const row = (first, name, type, repo, last, id) => `<li><a class="line" id="${id}" href="#home">${icon('go')}${first}<span class="grow"><span class="name"><b>${name}</b>${type ? tag(type) : ''}</span></span><span class="meta"><span class="mono">${repo}</span><span class="mono last">${last}</span></span></a></li>`
+function home() {
+  const runs = state === 'runs' ? ['Doc survey 31 dec', 'custom', 'Your default model'] : ['Offline mode', 'build', 'Fable, high effort']
+  const needs = [...(state === 'waits' ? [['Review', 'Share links', 'build'], ['Review', 'Accessibility check 28 dec', 'custom']] : [['Review', 'Accessibility check 28 dec', 'custom'], ['To read', 'Stale branches 30 dec', 'custom']])]
+  const next = [...LINE, ...added.filter(a => !a.waits).map(a => a.name)]
+  return {main: `<h1 class="sr" id="title" tabindex="-1">Overview</h1>
+    <section class="panel running"><div class="row"><span class="chip green live">Running</span><span class="named"><h2 class="big">${runs[0]}</h2>${tag(runs[1])}</span><button class="key" id="pause">${icon('pause')}Pause</button><a class="key" id="open-run" href="#home">Open${icon('go')}</a></div>
+      <div class="facts"><div><span class="small soft">Repo</span><span class="mono">my-app</span></div><div><span class="small soft">Started</span><span class="mono">14:10 · ${state === 'runs' ? '0' : '24'} min</span></div><div><span class="small soft">Led by</span><span class="mono">${state === 'runs' ? 'Opus, medium effort' : runs[2]}</span></div></div></section>
+    <section class="panel alert">${head('Needs you', `<span class="count">${needs.length}</span>`, '<span class="push"><a href="#home" id="all-needs">In the queue</a></span>')}<ul class="lines short">${needs.map(([k, n, t], i) => row(`<span class="kind ${TONE[k]}">${k}</span>`, n, t, 'my-app', '2 d ago', `n${i}`)).join('')}</ul></section>
+    <section class="panel">${head('Next', `<span class="count">${next.length}</span>`, '<span class="push"><a href="#home" id="all-next">In the queue</a></span>')}<ol class="lines short">${next.slice(0, 3).map((n, i) => row(`<span class="n">${i + 1}</span>`, esc(n), i < 2 ? 'build' : 'custom', i < 2 || !added.length ? 'my-app' : added[i - 2].repo, i ? `after ${i}` : 'starts in 36 min', `x${i}`)).join('')}</ol></section>
+    ${madePanel()}`, side: quick() + room() + done()}
+}
+const QUICK = [['Wait until I’m away', true], ['Pause when I’m back', true], ['Start before the earlier task is merged', false]]
+const quick = () => `<section class="panel quick">${head('Quick controls', '<a class="push" id="all-settings" href="#home">All settings</a>')}<ul class="lines">${QUICK.map(([n, on], i) => `<li><label class="line"><span class="grow">${n}</span><input type="checkbox" class="tick" role="switch" id="q${i}" ${on ? 'checked' : ''}></label></li>`).join('')}
+  ${[['Model', ['Opus', 'Sonnet']], ['Effort', ['High', 'Medium']]].map(([n, o]) => `<li><label class="line"><span class="grow">${n}</span><select id="q-${n}">${options(o)}</select></label></li>`).join('')}</ul></section>`
+const meter = (name, used, stop, pause) => `<div><p class="pair"><span>${name}</span><span class="mono">${used}%</span></p><div class="meter" aria-hidden="true"><i style="width:${used}%"></i><b style="left:${stop}%"></b><b class="pause" style="left:${pause}%"></b></div></div>`
+const room = () => `<section class="panel">${head('Room to run', '<a class="push" id="room-open" href="#home" aria-label="Open room to run">' + icon('go') + '</a>')}<div class="body stack">${meter('5-hour limit', 31, 70, 85)}${meter('Weekly limit', 48, 80, 90)}</div></section>`
+const done = () => `<section class="panel">${head('Recently done', '<span class="count">2</span>')}<ul class="lines">${[['Print view', '30 Dec'], ['Saved searches', '29 Dec']].map(([n, d], i) => `<li><a class="line" id="d${i}" href="#home"><span class="grow">${n}</span><span class="mono soft">${d}</span></a></li>`).join('')}</ul></section>`
+
+// The screen "Ready-made tasks".
+function own(m) {
+  const now = where(m.key)
+  return `<li class="rm-own"><div class="grow"><span class="name"><b>${esc(m.name)}</b>${tag(m.type)}</span><span class="under small soft">${esc(m.gives)}</span><span class="under small soft">${model(m)} · ${effort(m)}${now?.last ? ` · ${now.last} in ${repo}` : ''}</span></div>
+    <div class="row">${now?.at ? `<a class="key" id="go-${m.key}" href="#task" aria-label="${now.at}: ${esc(m.name)}"><span class="${TONE[now.at] || 'soft'}">${now.at}</span>${icon('go')}</a>` : `<button class="key" id="queue-${m.key}" data-queue="${m.key}" aria-label="Queue ${esc(m.name)}">${icon('add')}Queue</button>`}<button class="key" id="adjust-${m.key}" data-form="${m.key}" aria-label="Adjust ${esc(m.name)} first">Adjust first</button><button class="icon" id="edit-${m.key}" data-edit="${m.key}" title="Edit" aria-label="Edit ${esc(m.name)}">${icon('edit')}</button><button class="icon" id="drop-${m.key}" data-drop="${m.key}" title="Remove" aria-label="Remove ${esc(m.name)}">${icon('remove')}</button></div></li>`
+}
+function ready() {
+  const gone = START.filter(s => s.key !== 'access' && !made.some(m => m.key === s.key)).length
+  return {trail: [['Ready-made tasks', 'ready']], side: quick() + room(), main: `<div class="stack"><h1 id="title" tabindex="-1">Ready-made tasks</h1><p class="soft">Each one queues a task for the repo you choose, with the text kept here. A task that is queued already keeps the text it got.</p></div>
+    <section class="panel">${head(made.length === 1 ? '1 ready-made task' : `${made.length} ready-made tasks`, `<span class="push">${forRepo()}</span>`)}
+    ${made.length || state === 'broken' ? `<ul class="lines">${made.map(own).join('')}${state === 'broken' ? `<li class="rm-own"><div class="grow"><span class="name"><b>release-notes</b></span><span class="under small red">Can’t be used: a build needs a spec that differs each time, so it can’t be ready-made. Use “Add a task”.</span></div><div class="row"><button class="key" id="open-file">Open the file</button></div></li>` : ''}</ul>` : '<p class="body soft">You removed them all. Put the examples back, or make a new one.</p>'}${after()}</section>
+    <div class="row"><a class="act" id="new" href="#new">${icon('add')}New ready-made task</a>${gone ? `<button class="key" id="back">Put back ${gone === 1 ? '1 example' : `${gone} examples`} you removed</button>` : ''}</div>`}
+}
+
+// Its two forms: a new one, and an edit.
+const field = (id, label, input, hint = '') => `<div class="field"><label for="${id}">${label}</label>${input}${hint ? `<span class="small soft" id="h-${id}">${hint}</span>` : ''}</div>`
+const area = (id, rows, text, cls = '') => `<textarea id="${id}" rows="${rows}" class="${cls}" aria-describedby="h-${id}">${esc(text)}</textarea>`
+const types = (keys, on) => `<fieldset><legend class="sr">What kind of task</legend><div class="types">${keys.map(k => `<label class="type"><input type="radio" name="type" id="t-${k}" value="${k}" ${k === on ? 'checked' : ''}><span class="tag ${k}">${icon(k)}${TYPES[k][0]}</span><span class="small soft">${TYPES[k][1]}</span></label>`).join('')}</div>`
+const led = (m, first = 'Your default') => `<div class="some">${field('model', 'Model', `<select id="model">${options([...(first ? [first] : []), 'Fable', 'Opus', 'Sonnet', 'Haiku'], m.model)}</select>`)}${field('effort', 'Effort', `<select id="effort">${options([...(first ? [first] : []), 'Low', 'Medium', 'High'], m.effort)}</select>`)}</div>`
+const ownList = open => `<section class="panel">${head('Ready-made tasks', `<a class="push" id="side-all" href="#ready">All ${made.length}</a>`)}<ul class="lines">${made.map(m => `<li><button class="line" style="width:100%;border:0;background:${m.key === open ? 'var(--raised)' : 'none'};text-align:left" id="side-${m.key}" data-edit="${m.key}" ${m.key === open ? 'aria-current="true"' : ''}><span class="grow">${esc(m.name)}</span><span class="type-mark">${icon(m.type)}</span></button></li>`).join('')}
+  ${open ? '' : '<li><span class="line" aria-current="true"><span class="grow">The new one</span><span class="chip green">New</span></span></li>'}</ul></section>`
+function make(m) {
+  const fresh = !m.key, name = fresh ? 'New ready-made task' : esc(m.name)
+  return {trail: [['Ready-made tasks', 'ready'], [name, fresh ? 'new' : 'edit']], side: ownList(m.key),
+    main: `<h1 id="title" tabindex="-1">${fresh ? 'New ready-made task' : `Edit “${name}”`}</h1><form class="stack" style="gap:16px" id="make" novalidate>
+    ${types(['research', 'spec', 'custom'], m.type)}<p class="small soft">A build needs a spec and a PR review needs a PR. Those differ each time, so they can’t be ready-made.</p></fieldset>
+    <div class="panel body stack fields"><div class="some">${field('name', 'Name', `<input id="name" maxlength="40" autocomplete="off" value="${esc(m.name || '')}" aria-describedby="h-name">`, 'Its button says this, and each task gets it with the day after it.')}
+    ${field('gives', 'What you get', `<input id="gives" maxlength="60" autocomplete="off" value="${esc(m.gives || '')}" aria-describedby="h-gives">`, 'Optional. A few words under the name, such as “One PR with the safe updates”.')}</div>
+    ${field('task', 'What to do, and what you want back', area('task', fresh ? 6 : 12, m.text ?? TEXT[m.key] ?? ''), 'It has to make sense in each of your repos. Say also what to do when there is nothing to change.')}
+    ${field('src', 'Sources', area('src', 2, '', 'mono'), 'Optional, one per line: a link, or a path that exists in each repo you use this for.')}
+    ${led(m)}</div>
+    ${state === 'changed' ? '<p class="notice bad" role="alert"><span class="grow">Not saved: this file was changed elsewhere since you began. What you typed is still here.</span></p>' : ''}
+    <div class="row"><button class="act" id="save">${fresh ? 'Keep it' : 'Save'}</button><a class="key" id="discard" href="#ready">Discard</a>${fresh ? '' : '<span class="soft">Tasks that are queued already don’t change.</span>'}</div></form>`}
+}
+
+// "Add a task": with one link more, and filled in by "Adjust first".
+function add() {
+  if (state === 'busy') return {trail: [['Add a task', 'add']], side: nextList(''), main: `<div class="stack"><h1 id="title" tabindex="-1">This can’t be shown</h1><p>You are writing another task, which isn’t added yet. The page keeps one at a time.</p>
+    <div class="row"><button class="act" id="keep-old">Go to that task</button><button class="key danger" id="drop-old">Discard it and fill this one in</button></div></div>`}
+  const m = draft ? {...draft, model: draft.model === 'Your default' ? 'Opus' : draft.model, effort: draft.effort === 'Your default' ? 'High' : draft.effort} : {type: '', model: 'Opus', effort: 'High', name: ''}, name = draft ? `${m.name} ${today}` : ''
+  return {trail: [['Add a task', 'add']], side: nextList(name),
+    main: `<div class="stack"><h1 id="title" tabindex="-1">Add a task</h1>${draft ? `<p class="soft">Filled in from “${esc(m.name)}”. Nothing is queued until you add it.</p>` : ''}</div><form class="stack" style="gap:16px" id="adding" novalidate>
+    ${types(Object.keys(TYPES), m.type)}</fieldset>
+    <div class="panel body stack fields"><div class="some">${field('n', 'Name', `<input id="n" autocomplete="off" value="${esc(name)}">`)}${field('r', 'Repo', `<select id="r">${options(REPOS, repo)}</select>`)}</div>
+    ${field('task', 'What to do, and what you want back', area('task', draft ? 12 : 5, draft ? TEXT[m.key] ?? m.text : ''), draft ? '' : 'Say what the result should be. Without that, the worker decides and tells you.')}
+    ${field('src', 'Sources', area('src', 2, '', 'mono'), 'Optional, one per line: a path from the repo’s root, or a link.')}</div>
+    <details class="panel when"><summary class="fold" id="when">${icon('go', 'turn')}<span class="grow">When and how it runs</span><span class="said">When it’s next · ${`${m.model}, ${m.effort.toLowerCase()}`}</span></summary><div class="inside">${led(m, '')}</div></details>
+    <div class="row"><button class="act" id="add-it">Add to the queue</button><button type="button" class="key" id="drop">Discard</button><span class="soft">It would be about number ${LINE.length + added.length + 1} in line.</span></div>
+    <div><button type="button" class="link rm-keep" id="keep">Keep this as a ready-made task</button></div></form>`}
+}
+const nextList = name => `<section class="panel">${head('Where it lands in Next', `<span class="count">${LINE.length + 1}</span>`)}<ul class="lines">${LINE.map((n, i) => `<li><a class="line" id="s${i}" href="#home"><span class="n">${i + 1}</span><span class="grow">${n}</span></a></li>`).join('')}
+  <li><span class="line" aria-current="true"><span class="n">${LINE.length + 1}</span><span class="grow">${esc(name || 'The new task')}</span><span class="chip green">New</span></span></li></ul></section>`
+
+// The screen of a task that a press queued.
+function task() {
+  const a = added.at(-1) || {name: `Dependency check ${today}`, key: 'deps', repo: 'my-app'}, m = made.find(s => s.key === a.key) || START.find(s => s.key === a.key)
+  const led = m && !a.text ? `${m.model === 'Your default' ? 'Opus' : m.model}, ${m.effort.toLowerCase()} effort` : `${a.model}, ${a.effort?.toLowerCase()} effort`, place = LINE.length + Math.max(1, added.length)
+  return {trail: [['Queue', 'task'], [esc(a.name), 'task']], side: '',
+    main: `<section class="panel lead stack"><div class="row"><span class="chip soft">${a.waits ? 'Waiting' : `Next · number ${place}`}</span>${tag(a.type || m.type)}<span class="mono soft">${a.repo} · ${led}</span></div><h1 id="title" tabindex="-1">${esc(a.name)}</h1><p class="text">${esc(a.text ?? TEXT[m.key] ?? m.text ?? '')}</p>
+      <div class="row"><button class="act" id="run">${icon('run')}Run now</button><button class="key" id="edit-task">${icon('edit')}Edit</button><button class="key danger" id="remove-task">${icon('remove')}Remove</button></div></section>
+    <section class="panel body"><dl><dt>State</dt><dd>${a.waits ? '2 results in my-app wait for your review' : `Number ${place} in line`}</dd><dt>Repo</dt><dd>${a.repo}</dd><dt>Led by</dt><dd>${led}</dd>${a.key ? `<dt>Made from</dt><dd>${esc(m.name)}</dd>` : ''}</dl></section>`}
+}
+
+const SCREENS = {
+  home: ['The overview', home, {'': 'Repo chosen: press one', none: 'No repo chosen yet', states: 'Buttons in every state', waits: 'It has to wait', runs: 'It started at once', refused: 'Refused', broken: 'One can’t be used', many: 'Twelve of them', empty: 'All removed'}],
+  ready: ['Ready-made tasks', ready, {'': 'As it starts', broken: 'One can’t be used', drop: 'Remove: it asks', two: 'Two examples removed', empty: 'All removed'}],
+  new: ['A new one', () => make(draft?.fresh ? draft : {type: 'custom', model: 'Your default', effort: 'Your default'}), {'': 'Empty'}],
+  edit: ['Edit one', () => make(made.find(m => m.key === edited) || made[0] || START[2]), {'': 'As it is', changed: 'Changed elsewhere: refused'}],
+  add: ['Add a task', add, {'': 'With the new link', adjust: 'After “Adjust first”', busy: 'Another one is half written'}],
+  task: ['The task it queued', task, {'': 'In line'}]}
+const PLACES = [['overview', 'Overview'], ['queue', 'Queue'], ['ideas', 'Ideas'], ['nights', 'Nights'], ['room', 'Room to run'], ['settings', 'Settings']]
+let at = '', trail = []
+const screen = () => location.hash.slice(1) in SCREENS ? location.hash.slice(1) : 'home'
+function draw() {
+  const now = screen(), focused = document.activeElement?.id
+  if (now !== at) { if (!['home', 'ready'].includes(now) || !['home', 'ready'].includes(at)) { note = null; problem = '' } if (at && !(state in SCREENS[now][2])) state = ''; at = now }
+  const [, build, states] = SCREENS[now], s = build()
+  trail = s.trail || []
+  $('main').innerHTML = s.main; $('side').innerHTML = s.side
+  $('now').textContent = state === 'runs' ? 'Working on Doc survey 31 dec, for 0 min' : 'Working on Offline mode, for 24 min'
+  const on = now === 'add' || now === 'task' ? 'queue' : 'overview'
+  $('menu').innerHTML = PLACES.map(([k, n]) => `<a class="place" id="m-${k}" href="#home" ${k === on ? 'aria-current="page"' : ''}>${icon(k)}<span class="grow">${n}</span>${k === 'queue' ? `<span class="mono amber">2</span><span class="mono">${5 + added.length}</span>` : k === 'room' ? '<span class="mono">48%</span>' : ''}</a>`).join('')
+  $('trail').hidden = !trail.length
+  $('trail').innerHTML = trail.length ? `<a id="tr-home" href="#home">Overview</a>${trail.map(([n, h], i) => icon('go') + (i < trail.length - 1 ? `<a id="tr-${i}" href="#${h}">${n}</a>` : `<span aria-current="page">${n}</span>`)).join('')}<a class="close" id="close" href="#${trail.at(-2)?.[1] || 'home'}">Close <kbd>Esc</kbd></a>` : ''
+  $('mock').innerHTML = `<b>Mockup</b><select id="screen" aria-label="Screen">${Object.entries(SCREENS).map(([k, x]) => `<option value="${k}" ${k === now ? 'selected' : ''}>${x[0]}</option>`).join('')}</select><select id="state" aria-label="State">${Object.entries(states).map(([k, x]) => `<option value="${k}" ${k === state ? 'selected' : ''}>${x}</option>`).join('')}</select><button id="flip">Dark or light</button><button id="again">Start over</button>`
+  $('box').innerHTML = asks ? `<div class="rm-box" role="alertdialog" aria-label="The browser’s question"><p class="small soft">The browser’s own box, drawn here:</p><p>Remove “${esc(asks.name)}”?\n\nTasks that are queued already stay.</p><p class="row" style="justify-content:flex-end;margin-top:12px"><button class="key" id="no">Cancel</button><button class="act" id="yes">OK</button></p></div>` : ''
+  if (focused && document.activeElement?.id !== focused) $(focused)?.focus({preventScroll: true})
+}
+let quiet
+const say = text => { $('said').textContent = text; clearTimeout(quiet); quiet = setTimeout(() => { $('said').textContent = '' }, 4000) }
+const go = to => { if (screen() === to) draw(); else location.hash = to }
+function setState(s) {
+  const now = screen()
+  reset(); state = s
+  if (s === 'none') repo = ''
+  if (s === 'runs') { how['my-app'].docs = {at: 'Running'}; note = {text: '“Doc survey” runs in my-app now, so it can’t be taken back. You can pause it there.'} }
+  if (s === 'waits') { how['my-app'] = {deps: {last: 'Last ran 3 Dec'}, access: {at: 'Review'}, docs: {at: 'Waiting'}}; note = {text: 'Queued “Doc survey” for my-app. It waits: 2 results in my-app wait for your review.', undo: 'docs', repo: 'my-app'}; added.push({name: `Doc survey ${today}`, key: 'docs', repo: 'my-app', waits: true}) }
+  if (s === 'refused') { repo = 'my-site'; problem = '“Accessibility check” wasn’t queued: my-site’s guide does not let opus implement. Choose another model with “Change them”.' }
+  if (s === 'many') made = byName([...made, ...MORE.map((name, i) => ({key: `m${i}`, name, gives: 'One PR', type: 'custom', model: 'Your default', effort: 'Medium'}))])
+  if (s === 'states') {
+    const all = [['Never ran', null], ['Ran and merged', {last: 'Last ran 3 Dec'}], ['In line', {at: 'Next, number 3'}], ['Held back', {at: 'Waiting'}], ['Paused one', {at: 'Paused'}], ['Running one', {at: 'Running'}], ['To review', {at: 'Review'}], ['To read', {at: 'To read'}], ['It asks', {at: 'Question'}], ['Out of attempts', {at: 'Failed'}]]
+    made = all.map(([name], i) => ({key: `s${i}`, name, gives: 'One PR with the fixes', type: 'custom', model: 'Your default', effort: 'Medium'}))
+    how['my-app'] = Object.fromEntries(all.flatMap(([, x], i) => x ? [[`s${i}`, x]] : []))
+  }
+  if (s === 'empty') made = []
+  if (s === 'two') made = made.filter(m => !['deps', 'docs'].includes(m.key))
+  if (s === 'drop') asks = made.find(m => m.key === 'docs')
+  if (s === 'adjust') draft = made.find(m => m.key === 'docs')
+  if (s === 'changed') edited = 'docs'
+  if (now === 'task') state = ''
+}
+function queue(key) {
+  if (!repo) { say('Choose a repo first.'); return $('repo').focus() }
+  const m = made.find(m => m.key === key), n = LINE.length + added.length + 1
+  added.push({name: `${m.name} ${today}`, key, repo}); problem = ''
+  note = {text: `Queued “${esc(m.name)}” for ${repo}. It is number ${n} in line.`, undo: key, before: how[repo][key], repo}
+  how[repo][key] = {at: `Next, number ${n}`}; draw(); $('undo').focus()
+}
+addEventListener('hashchange', () => { draw(); scrollTo(0, 0); $('title')?.focus({preventScroll: true}) })
+addEventListener('submit', e => { e.preventDefault()
+  const type = document.querySelector('[name=type]:checked')?.value || 'custom'
+  if (e.target.id === 'adding') { added.push({name: $('n').value || 'New task', repo: $('r').value, text: $('task').value, type, model: $('model').value === 'Your default' ? 'Opus' : $('model').value, effort: $('effort').value}); draft = null; go('task'); return say('Added to the queue.') }
+  const name = $('name').value.trim()
+  if (!name) { say('It needs a name.'); return $('name').focus() }
+  const now = {name, gives: $('gives').value, type, model: $('model').value, effort: $('effort').value}, old = screen() === 'edit' && made.find(m => m.key === edited)
+  if (old) { Object.assign(old, now); TEXT[old.key] = $('task').value } else { const key = `own${Date.now()}`; made.push({key, ...now}); TEXT[key] = $('task').value; draft = null }
+  byName(made); state = ''; go('ready'); say('Saved.') })
+addEventListener('change', e => {
+  if (e.target.id === 'screen') { state = ''; reset(); location.hash = e.target.value }
+  if (e.target.id === 'state') { setState(e.target.value); draw(); $('state').focus() }
+  if (e.target.id === 'repo') { repo = e.target.value; note = null; problem = ''; draw(); $('repo').focus() }
+})
+addEventListener('click', e => {
+  const b = e.target.closest('button'), d = b?.dataset
+  if (!b) return
+  if (b.id === 'theme' || b.id === 'flip') { const r = document.documentElement; r.dataset.theme = (r.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark' }
+  if (b.id === 'again') { setState(''); draw() }
+  if (d.queue) queue(d.queue)
+  if (b.id === 'undo') { const key = note.undo; if (note.before) how[note.repo][key] = note.before; else delete how[note.repo][key]; added.pop(); note = null; draw(); say('Taken back. Nothing is queued.'); ($(`p-${key}`) || $(`queue-${key}`))?.focus() }
+  if (d.form) { draft = made.find(m => m.key === d.form); state = 'adjust'; location.hash = 'add' }
+  if (d.edit) { edited = d.edit; state = ''; go('edit') }
+  if (d.drop) { asks = made.find(m => m.key === d.drop); draw(); $('no').focus() }
+  if (b.id === 'no') { const key = asks.key; asks = null; state = ''; draw(); $(`drop-${key}`)?.focus() }
+  if (b.id === 'yes') { made = made.filter(x => x !== asks); asks = null; state = ''; draw(); say('Removed.'); $('title').focus() }
+  if (b.id === 'back') { made = byName([...made, ...START.filter(s => s.key !== 'access' && !made.some(m => m.key === s.key)).map(s => ({...s}))]); state = ''; draw(); say('The examples are back.'); $('title').focus() }
+  if (b.id === 'keep') { const type = document.querySelector('[name=type]:checked')?.value; draft = {fresh: true, text: $('task').value, name: $('n').value.replace(` ${today}`, ''), type: ['research', 'spec'].includes(type) ? type : 'custom', model: 'Your default', effort: 'Your default'}; state = ''; location.hash = 'new' }
+  if (b.id === 'keep-old' || b.id === 'drop-old') { draft = b.id === 'drop-old' ? made.find(m => m.key === 'docs') : null; state = draft ? 'adjust' : ''; draw() }
+  if (b.id === 'drop') { draft = null; state = ''; location.hash = 'home' }
+})
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.target.closest('input, textarea, select')) return
+  if (asks) return $('no').click()
+  if (trail.length) location.hash = trail.at(-2)?.[1] || 'home'
+})
+$('add-task').innerHTML = `${icon('add')}Add a task`
+$('theme').innerHTML = icon('light'); $('theme').setAttribute('aria-label', 'Dark or light')
+draw()
+</script>
+</body>
+</html>
