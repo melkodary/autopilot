@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+import auto_merge
 import decisions
 import follow_up
 import history
@@ -35,6 +36,7 @@ def nights():
     config, latest = store.load_config(), history.last_results()
     claims, ends = store.events("claim"), {e["run"]: e for e in store.events("end")}  # the old nightly runs left a closing note
     runs, saved, now = history.runs(), store.spent(), {c["session"] for c in history.running(config)}
+    switched = auto_merge.lines()
     out = []
     for day_id in sorted({day(c["run"]) for c in claims} | set(ends), reverse=True)[:14]:
         tasks, last = [], {}  # a task that was paused and went on has a row for each part, and counts once
@@ -69,7 +71,7 @@ def nights():
             if grouped and part["cost"]:
                 part["cost"] += f" for {len(grouped)} tasks"
             tasks.append({
-                "task": c["task"], **basics(c["task"], c["repo"], follows, title(c)), "type": c.get("task_type", ""), "from": ms(when(c)), "to": ms(to),
+                "task": c["task"], **basics(c["task"], c["repo"], follows, title(c)), "type": c.get("task_type", ""), "auto_merge": auto_merge.stays(c, switched), "from": ms(when(c)), "to": ms(to),
                 **({"tasks_of": grouped, "each": {m: say.label(each[m]) if m in each else "" for m in grouped},
                     "sections": group_sections(c, shown or r)} if grouped else {}),
                 "round": c.get("round"), "changed": told_of(follows, r) if follows else "",

@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import auto_merge
 import climbs
 import mockups
 import peaks
@@ -27,7 +28,6 @@ import peer
 import restart
 import session
 import store
-import together
 from actions import ACTIONS
 from data import answers, check, marks
 from queued import would_be
@@ -95,7 +95,7 @@ class Page(BaseHTTPRequestHandler):
             elif self.path in answers:
                 self.reply(200, json.dumps(answers[self.path].get()))
             elif (asked := urlsplit(self.path)).path == "/pr":
-                self.reply(200, json.dumps(together.answer(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
+                self.reply(200, json.dumps(auto_merge.about(store.load_config(), parse_qs(asked.query).get("task", [""])[0])))
             elif asked.path == "/decisions":  # of one session, while a question is open
                 self.reply(200, json.dumps(marks(parse_qs(asked.query).get("session", [""])[0])))
             elif asked.path == "/would-be":  # a group of these

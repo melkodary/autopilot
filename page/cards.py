@@ -1,6 +1,7 @@
 """What the page shows of finished and stuck tasks: what needs the owner, what was done lately, and the changes that were sent."""
 from pathlib import Path
 
+import auto_merge
 import decisions
 import follow_up
 import github
@@ -58,6 +59,7 @@ def cards(config, queued):
     refs = steps.refs
     became, sent, follow_ups = {}, {}, history.follow_ups()
     states_of = {t["id"]: t for t in queued}
+    switched, by_itself = auto_merge.lines(), {e["pr"].lower(): e for e in store.events("merge") if e.get("auto")}
     left = {e["session"] for e in store.events("leave")}  # the reports the owner has read and put away
     stuck = {t["id"]: {"task": t["id"], "task_type": t.get("type", ""), "repo": t["repo"], "status": "failed", "error": "It stopped without leaving a result."}
              | ({"group": {m["id"]: "" for m in t["members"]}} if "members" in t else {})
@@ -65,7 +67,7 @@ def cards(config, queued):
     for r in (stuck | steps.last).values():
         report = sections(r)
         told = {"reported": bool(r.get("report")), **{k: report[k] for k in PARTS}, "branch": r.get("branch"), "type": r.get("task_type", ""),
-                "only_report": bool(r.get("only_report"))}
+                "only_report": bool(r.get("only_report")), "auto_merge": bool(states_of.get(r["task"], {}).get("auto_merge")) if r["task"] in stuck else auto_merge.stays(r, switched)}
         if "group" in r:
             told |= {"group": True, "sections": group_sections(r, r), "changes": []}  # each task has its own
         called_it = title(r)
@@ -91,12 +93,13 @@ def cards(config, queued):
                 continue
         unread = only_report and r["session"] not in left
         if ended in ("merged", "closed") and not unread:
-            left_work = r.get("pr") or r.get("branch")
+            left_work, auto = r.get("pr") or r.get("branch"), by_itself.get((r.get("pr") or "").lower())
             nothing = only_report or onward.came_to_nothing(r)
             if at := steps.moved(r):
                 later[r["task"]] = ms(at)
             (offered if steps.offers(r) else recent).append({"id": r["task"], "built": report["built"], "name": called_it, "repo": r["repo"], "pr": r.get("pr"), "at": ms(when(r)), **told,
-                           "how": "done" if nothing else "merged" if ended == "merged" else "closed without a merge" if left_work else "done"})
+                           "how": "done" if nothing else "merged" if ended == "merged" else "closed without a merge" if left_work else "done"}
+                | ({"by_itself": True, "not_pulled": auto.get("not_pulled", "")} if auto else {}))
         elif ended or r["task"] in stuck:
             # `at` is when it ended, which is when it began to need the owner. A stuck task without a result has none.
             card = {"task": r["task"], "repo": r["repo"], "name": called_it, "title": called_it, "pr": r.get("pr"), "at": ms(when(r)) if r.get("at") else None, **told}

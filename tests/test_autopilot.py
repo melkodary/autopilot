@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Every check: python3 tests/test_autopilot.py. Or some of them: python3 tests/test_autopilot.py Queue Page.test_reset_times_are_read
+Or the second of four parts, as CI runs them on a machine each: python3 tests/test_autopilot.py --part 2/4
 
 Everything runs in temporary folders, with stand-ins for `claude` and `gh`.
 """
@@ -21,12 +22,25 @@ def last(kind):
     return not any(kind in other.__mro__[1:] for other in kinds.values())
 
 
+def dealt(part, parts):
+    """{group: its tests in this part}. They are dealt one by one, as some groups take many times longer than others."""
+    found = {}
+    for name, test in [(name, test) for name, c in kinds.items() if last(c) for test in unittest.defaultTestLoader.getTestCaseNames(c)][part - 1::parts]:
+        found.setdefault(name, []).append(f"{name}.{test}")
+    return found
+
+
 if __name__ == "__main__":
     globals().update(kinds)  # so that they can be asked for by name
-    if len(sys.argv) > 1:
+    part, parts = 1, 1
+    if sys.argv[1:2] == ["--part"]:
+        part, parts = map(int, sys.argv[2].split("/"))
+        if not 1 <= part <= parts:
+            sys.exit(f"there is no part {sys.argv[2]}")
+    elif len(sys.argv) > 1:
         unittest.main()
     # Every group at the same time: they share nothing.
-    groups = [subprocess.Popen([sys.executable, __file__, name], stderr=subprocess.PIPE, text=True) for name, c in kinds.items() if last(c)]
-    for group in groups:
-        print(group.args[-1], group.communicate()[1], sep="\n")
-    sys.exit(any(g.returncode for g in groups))
+    groups = {name: subprocess.Popen([sys.executable, __file__, *tests], stderr=subprocess.PIPE, text=True) for name, tests in dealt(part, parts).items()}
+    for name, group in groups.items():
+        print(name, group.communicate()[1], sep="\n")
+    sys.exit(any(g.returncode for g in groups.values()))

@@ -239,16 +239,17 @@ def pushing(patience):
             lock.close()
 
 
-def merge(config, task, head, failed, how=None):
-    """Merges the PR of a task that isn't in a stack here. Returns what done() does."""
-    with merging.one_at_a_time:
-        return alone(config, task, head, failed, how, pushing(PATIENCE))
+def merge(config, task, head, failed, how=None, against=None):
+    """Merges the PR of a task that isn't in a stack here. `against` is given if it merges by itself, as for merging.check().
+    Returns what done() does."""
+    with merging.one_at_a_time():
+        return alone(config, task, head, failed, how, pushing(PATIENCE), against)
 
 
 def merge_stack(config, task, heads, failed, how):
     """Merges the PR of this task and the open ones below it. `heads` is {task: the commit the page showed}, for just those, `failed`
     {task: whether it showed a failed check}, and `how` the way it named. Returns what done() does. Raises Refused if nothing was merged."""
-    with merging.one_at_a_time, pushing(PATIENCE) as free:
+    with merging.one_at_a_time(), pushing(PATIENCE) as free:
         if not free:
             raise store.Refused("Nothing was merged: autopilot is bringing a PR up to date now. Try it again in a moment.")
         seen = about_stack(config, task)
@@ -313,9 +314,9 @@ def clear(repo, hub, prs):
     return theirs
 
 
-def alone(config, task, head, failed, how, lock):
+def alone(config, task, head, failed, how, lock, against=None):
     """One PR. GitHub's usual way doesn't work for one that is in a stack there, and that takes `lock`, as pushing() gives it."""
-    pr = merging.check(config, task, head, failed, how)
+    pr = merging.check(config, task, head, failed, how, against)
     result = history.last_results()[task]
     repo = Path(config["root"]) / result["repo"]
     shown = {"task": task, "pr": result["pr"], "number": pr["number"], "head": head, "name": name(result)}
@@ -324,8 +325,10 @@ def alone(config, task, head, failed, how, lock):
     except stacks.Unclear:
         theirs = []  # if it is in one, GitHub refuses it
     if not theirs:
-        left = merging.land(config, task, pr)
+        left = merging.land(config, task, pr, bool(against))
         return done({"merged": [task], "rest": [], "left": left, "text": ""})
+    if against:
+        raise store.Refused("Not merged: you made a stack with it on GitHub, so this is left to you.")
     line, numbers = theirs[0]["pull_requests"], stacks.numbers(theirs[0])
     under = [p["number"] for p in line[:numbers.index(pr["number"])] if stacks.is_open(p)] if pr["number"] in numbers else ["?"]
     if under:  # GitHub would merge those too
@@ -462,13 +465,10 @@ def go_on(config, task=None):
         results = history.last_results()
         near = {r["pr"] for r in stacking.family(results, results.get(task, {}).get("of") or task).values() if r.get("pr")}
         pending = [m for m in pending if near & {p["pr"] for p in m["prs"]}]
-    if not pending or not merging.one_at_a_time.acquire(blocking=False):  # it is being merged right here
+    if not pending:
         return ""
-    try:
-        with pushing(0) as free:
-            return " ".join(filter(None, (resume(config, m) for m in pending))) if free else ""
-    finally:
-        merging.one_at_a_time.release()
+    with merging.one_at_a_time(wait=False) as free, pushing(0) as unpushed:  # not free while it is being merged right now
+        return " ".join(filter(None, (resume(config, m) for m in pending))) if free and unpushed else ""
 
 
 def resume(config, entry):

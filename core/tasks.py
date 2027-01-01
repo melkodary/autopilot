@@ -7,6 +7,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+import auto_merge
 import decisions
 import github
 import groups
@@ -60,7 +61,7 @@ def pick(run, skip=(), only=None):
         return {"next": {k: task[k] for k in ("id", "type", "repo", "instruction", "sources", "model", "effort", "version",
                                               "attempt", "earlier")}
                 | {k: task.get(k) for k in ("paused", "base", "round", "committed", "shared")} | {"group": group}
-                | {"own": {b: list(names) for b, names in (task.get("own") or {}).items() if b in task["earlier"]}}, "held": held}
+                | {"own": {b: list(names) for b, names in (task.get("own") or {}).items() if b in task["earlier"]}, "auto_merge": auto_merge.is_on(task)}, "held": held}
 
     if only:
         task = next((t for t in look.look(config) if t["id"] == only), None)
@@ -148,7 +149,8 @@ def tidy(source):
     return source if taskfile.LINK.fullmatch(source) else os.path.normpath(source)
 
 
-def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=None, effort=None):
+def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=None, effort=None, by_itself=False):
+    """`by_itself` is the switch to merge by itself, which only the page gives."""
     if not type:
         gives = "".join(f"\n  {name:9} {what}" for name, what in taskfile.TYPES.items())
         raise store.Refused(f"say what type of task it is, with --type. What each gives:{gives}")
@@ -183,14 +185,16 @@ def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=No
             stack = config["features"]["stack_by_default"] and repo in {repos.get(a) for a in after}
         if stack:
             data["stack"] = True
+    auto_merge.turn(name, data, by_itself)
     taskfile.write_task(name, data | {"orchestrator": {"model": model, "effort": effort}})
     return {"queued": name, "file": str(store.QUEUE / f"{name}.toml"), "model": model, "effort": effort,
             "stack": data.get("stack", False), "waits_for_main": waits}
 
 
 @store.alone
-def edit(name, type=None, task=None, sources=None, after=None, stack=None, model=None, effort=None):
-    """Changes what is given and leaves the rest. Its repo and name stay: its history hangs on them."""
+def edit(name, type=None, task=None, sources=None, after=None, stack=None, model=None, effort=None, by_itself=None):
+    """Changes what is given and leaves the rest. Its repo and name stay: its history hangs on them. `by_itself` is the switch
+    to merge by itself, which only the page gives. Without it, a new type, text or source turns that off."""
     config = store.load_config()
     queued = {t["id"]: t for t in taskfile.load_tasks(config)}
     old = queued.get(name)
@@ -275,10 +279,13 @@ def edit(name, type=None, task=None, sources=None, after=None, stack=None, model
         raise store.Refused(problem)
     if chosen:
         data["orchestrator"] = chosen
+    off = by_itself is None and auto_merge.is_on(old) and auto_merge.lines()[name]["of"] != auto_merge.of_file(data)
+    if by_itself is not None or off:  # also so that it stays off when the old text comes back
+        auto_merge.turn(name, data, bool(by_itself))
     if json.dumps(data, default=str) == before:
         return {"edited": None, "reason": "nothing changed"}
     taskfile.write_task(name, data)
-    return {"edited": name}
+    return {"edited": name} | ({"auto_merge": "It doesn't merge by itself any more, as it says something else now. The page can switch that on again"} if off else {})
 
 
 def paused(queued, name):

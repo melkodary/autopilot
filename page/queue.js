@@ -5,6 +5,7 @@ import {taskAt} from './address.js'
 import {draw} from './deck.js'
 import {$, HOW_TO_ADD, ago, chip, clock, count, date, el, icon, label, link, panel, put, reading, several, since, title, upper, wrong} from './dom.js'
 import {aboutGroups, choosing, groupBar, groupButton, tickRow} from './group.js'
+import {became} from './merge.js'
 import {grip} from './move.js'
 import {under, word} from './onward.js'
 import {quickPanel} from './quick.js'
@@ -91,7 +92,7 @@ const CELLS = {  // what stands before a task's name, under it and after it
   needs: n => [label(n.kind), underNeed(n), n.at ? ago(n.at) : ''],
   next: t => [el('span', {className: 'n'}, queue.tonight.indexOf(/** @type {Item} */ (t)) + 1), t.note || t.group?.map(m => m.name).join(' \u00b7 '), turn(t)], paused: t => [null, countdown() && upNext()?.id === t.id ? `${t.note}. Goes on ${countdown()}` : t.note], waiting: t => [null, t.note],
   ready: t => [el('span', {className: 'kind soft'}, word(t)), under(t), `merged, ${date(t.at)}`],
-  done: t => [null, '', `${upper(t.how)}, ${date(t.at)}`]}
+  done: t => [null, '', `${became(t)}, ${date(t.at)}`]}
 
 function group(kind, name, list) {
   if (!list.length) return null

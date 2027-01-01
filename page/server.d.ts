@@ -17,7 +17,7 @@ export interface Section extends Named {  // one task of a group
 interface Report {
   reported: boolean, conflicts: Conflict[], changes: string[], checks: Check[], decisions: Decision[], left: string[], noticed: string[]
   stacked?: string[], on?: string  // the tasks whose PRs are built on each other, and what the one below is called while it is open
-  branch: string | null, type: string, sections?: Section[], cards?: string | null, forgotten?: boolean
+  branch: string | null, type: string, sections?: Section[], cards?: string | null, forgotten?: boolean, auto_merge: boolean  // whether it merges by itself
 }
 
 // The step after research or a spec.
@@ -38,7 +38,7 @@ export interface Phase { number: number | null, name: string, agents: {work: str
 export interface Plan { phases: Phase[], says: string }
 
 // A task as it was written. Nothing of this is there if its file can't be read.
-interface Written { type?: string, led?: string, task?: string, sources?: string[], after?: string[], stack?: boolean, plan?: Plan | null }
+interface Written { type?: string, led?: string, task?: string, sources?: string[], after?: string[], stack?: boolean, auto_merge?: boolean, plan?: Plan | null }
 export interface Member extends Named, Written {}
 interface OfGroup { own_lead?: boolean, queued?: string, group?: Member[], warnings?: string[] }
 interface Basics { repo: string, name: string, changes: number, conflict: boolean }
@@ -51,11 +51,13 @@ export interface Need extends Finished, Omit<OfGroup, 'group'> {
   group?: true | Member[], task: string, repo: string, name: string, title: string, pr: string | null, at: number | null, kind: string, text: string
   hint?: string, misfit?: string, recommend?: string, stuck?: boolean, session?: string, hindered?: Hindered | null, next?: Step[], led?: string, task_text?: string
 }
-export interface Done extends Finished { id: string, name: string, repo: string, pr: string | null, at: number, built: string, how: string, next: Step[] }
+export interface Done extends Finished { id: string, name: string, repo: string, pr: string | null, at: number, built: string, how: string, next: Step[]
+  by_itself?: true, not_pulled?: string }  // of one that merged by itself. `not_pulled` is why main was not pulled after it
 export interface Sent extends Finished { id: string, name: string, repo: string, pr: string | null, built: string, hindered: Hindered | null }
 
-interface EditGroup extends Choice { name: string, group: true, type?: never, task: string, best: Choice | null, stamp: string, repo: string }
-interface EditTask extends Choice { group?: never, best?: never, name: string, type: string, task: string, sources: string, after: string, stamp: string, repo: string, stack: boolean }
+interface EditGroup extends Choice { name: string, group: true, type?: never, auto_merge?: never, task: string, best: Choice | null, stamp: string, repo: string }
+interface EditTask extends Choice { group?: never, best?: never, name: string, type: string, task: string, sources: string, after: string, stamp: string, repo: string, stack: boolean
+  auto_merge: boolean | null }  // null for one in a group, which has no such switch
 
 export interface Queue {
   form: {repos: string[], efforts: string[], chosen: Choice, models: string[], stack: boolean, earlier: (Named & {repo: string})[]}
@@ -146,6 +148,7 @@ export interface StepHeld { parts: {name: string, text: string, lines: number, m
 export interface Pr {
   can: boolean, text: string, tone: string, again?: boolean, conflict?: boolean
   failed?: boolean, number?: number, head?: string, how?: 'squash' | 'merge' | 'rebase', repo?: string, way?: {text: string, tone: string}
+  checks?: 'passed' | 'running' | 'failed' | 'none', auto?: 'failed' | 'ci' | 'now', why?: string  // what one that merges by itself waits for, and why if that is the owner
   stack?: Stack
 }
 // And of each in the stack that a PR is in, the one that is merged first at the front.

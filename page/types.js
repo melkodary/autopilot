@@ -14,7 +14,9 @@ export const NO_TYPE = {ask: 'What to do', hint: '', sources: 'Sources', from: S
 export const typeName = type => TYPES[type]?.name
 // Build, spec and review have a colour of their own in page.css. A task without a type, or with one this page doesn't know, shows nothing.
 export const tag = type => TYPES[type] ? el('span', {className: `tag ${type}`}, icon(type), TYPES[type].name) : null
-// What stands right of a name: the type, or of how many tasks a group is.
+/** @param {{auto_merge?: boolean}} t */
+export const autoTag = t => t.auto_merge ? el('span', {className: 'tag auto'}, 'Auto-merge') : null
+// What stands right of a name: the type, or of how many tasks a group is, and whether it merges by itself.
 /** @param {Task} t */
-export const kindTag = t => Array.isArray(t.group) ? el('span', {className: 'tag'}, icon('group'), `Group of ${t.group.length}`) : tag(t.type)
+export const kindTag = t => [Array.isArray(t.group) ? el('span', {className: 'tag'}, icon('group'), `Group of ${t.group.length}`) : tag(t.type), autoTag(t)]
 export const typeMark = type => TYPES[type] ? el('span', {className: `type-mark ${type}`, title: TYPES[type].name}, icon(type), el('span', {className: 'sr'}, TYPES[type].name)) : null

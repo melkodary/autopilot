@@ -375,6 +375,51 @@ stacks.look = look""")
         self.assertEqual(self.merged(), [])
 
 
+class StackByItself(Together):
+    """`a`, the lowest, has the switch to merge by itself."""
+    BUILT = "ab"
+
+    def setUp(self):
+        super().setUp()
+        file = self.home / "ledger.jsonl"
+        lines = [json.loads(line) for line in file.read_text().splitlines()]
+        file.write_text("".join(json.dumps(e | ({"at": "2026-01-01T00:00:00+00:00"} if e["type"] == "result" else {}) | ({"auto_merge": True} if e.get("task") == "a" else {})) + "\n" for e in lines))
+        self.ui("store.append({'type': 'auto_merge', 'task': 'a', 'on': True, 'of': 'x'})")
+
+    def look(self):
+        return self.ui("[said := [], auto_merge.look(store.load_config(), lambda *a: said.append(a[0]))][0]", "import auto_merge")
+
+    def shown(self):
+        return self.ui("auto_merge.about(store.load_config(), 'a')", "import auto_merge")
+
+    def test_only_the_lowest_goes_and_the_next_follows(self):
+        found = self.shown()
+        self.assertEqual((found["auto"], found["stack"]["can"]), ("ci", ["a", "b"]))
+        self.assertEqual(self.look(), ["a was merged by itself"])
+        self.assertEqual([(e["task"], e["auto"]) for e in self.ledger("merge")], [("a", True)])
+        self.assertEqual(self.calls(), [])
+        self.catch_up()
+        self.assertEqual((self.goes_into("b"), self.about("b")["can"]), ("main", ["b"]))
+
+    def test_it_waits_while_github_merges_the_stack(self):
+        self.github(slow=True)
+        self.merge("ab")
+        self.assertEqual((self.look(), self.merged(), self.shown()["auto"]), ([], [], "now"))
+        self.github()
+        self.assertIn("Both are merged", self.shown()["stack"]["finished"])
+        self.assertEqual((self.look(), self.merged()), ([], ["a", "b"]))
+
+    def test_it_is_not_merged_in_a_stack_of_the_owner(self):
+        (self.home / "stacks.json").write_text('{"9": [1, 2]}')
+        self.assertEqual((self.look(), self.merged(), self.calls()), ([], [], []))
+
+    def test_one_left_in_a_stack_of_autopilot_is_taken_out_first(self):
+        self.github(**{"stop-after": 0, "undo-fails": True})
+        self.assertIn("one by one", self.merge("ab")[0])
+        self.github()
+        self.assertEqual((self.look(), self.merged(), self.there()), (["a was merged by itself"], ["a"], {}))
+
+
 class StackRewritten(Together):
     BUILT = "ab"
 

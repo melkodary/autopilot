@@ -1,11 +1,13 @@
-"""Merges a finished task's PR when the owner presses "Merge" on the page, and then pulls main in their checkout. together.py calls
-this for one PR, and does the same for a stack of them.
+"""Merges a finished task's PR, and then pulls main in the owner's checkout. together.py calls this for one PR, and does the same
+for a stack of them.
 
-Only the page calls this. There is no command for it, because a worker could run that.
+That is for the page when the owner presses "Merge", and for auto_merge.py with a task that merges by itself. There is no command for
+it, because a worker could run that.
 """
+import fcntl
 import json
-import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import github
@@ -19,7 +21,20 @@ PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 ORIGIN = "refs/remotes/origin/main"
 SAME = "Nothing in your checkout changed."
 WAYS = {"merge": "mergeCommitAllowed", "rebase": "rebaseMergeAllowed", "squash": "squashMergeAllowed"}  # the first two keep the commits
-one_at_a_time = threading.Lock()  # two in the same checkout would get in each other's way
+
+
+@contextmanager
+def one_at_a_time(wait=True):
+    """Two in the same checkout would get in each other's way, also when one is of the page and the other of `watch`. Without `wait`
+    it gives whether nobody is at it."""
+    with (store.LOCAL / "merge.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            free = False
+        else:
+            free = True
+        yield free
 
 
 def ask(repo, *args):
@@ -31,7 +46,7 @@ def ask(repo, *args):
 
 
 def checks(rollup):
-    """(passed, running or failed, what to say about them)"""
+    """(passed, running, failed or none, what to say about them)"""
     latest = {}  # a check that ran again is listed twice
     for c in sorted(rollup or [], key=lambda c: c.get("startedAt") or ""):
         latest[c.get("workflowName"), c.get("name") or c.get("context")] = c
@@ -142,20 +157,22 @@ def fit(pr):
     if state == "BEHIND":
         return no("A rule of the repo wants it brought up to date with main first. Do that on GitHub.")
     if state == "BLOCKED":
-        return no(f"A rule of the repo on GitHub blocks it. {text}", again=True)
+        return no(f"A rule of the repo on GitHub blocks it. {text}", again=True, checks=how)
     if state == "UNSTABLE" and how in ("none", "passed"):  # two runs with one name look like one that ran again
         how, text = "failed", "GitHub says that a check failed or is still running."
+    ended = how
     if pr["isCrossRepository"]:  # the worker only said that this is its PR
         text += " It comes from a fork, so somebody else wrote it. Read it before you merge."
         how = "running" if how in ("none", "passed") else how  # not in green
-    return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed"}
+    return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed", "checks": ended}
 
 
 def about(config, task):
     """What the page shows of this task's PR: {can, text, tone}, and `again` if it may be different in a moment.
     If it can be merged, also its number and head, how it is merged, and whether a check failed. Of a group, `way` says what
     that does to its commits. `conflict` is there if it
-    has conflicts that its session can be asked to solve. together.py has the same for a stack."""
+    has conflicts that its session can be asked to solve. `checks` is how those on GitHub ended, as checks() says, if it got that far.
+    together.py has the same for a stack."""
     result = history.last_results().get(task)
     if not result or result["status"] != "done" or not github.PR_URL.fullmatch(result.get("pr") or ""):
         return no("This task has no finished PR to merge.")
@@ -206,9 +223,10 @@ def clash(repo, result):
         return None
 
 
-def check(config, task, head, failed, how=None):
+def check(config, task, head, failed, how=None, against=None):
     """What about() says, if it can be merged as the page showed it: this commit, `failed` whether it showed a failed check
-    too, and `how` the way it named. Else it raises Refused."""
+    too, and `how` the way it named. `against` is given if it merges by itself: it gets what about() says now, and returns why
+    not, or None. Else it raises Refused."""
     pr = about(config, task)
     if not pr["can"]:
         raise store.Refused(f"Not merged. {pr['text'] or 'It goes into another PR, so merge that one first.'}")
@@ -220,11 +238,13 @@ def check(config, task, head, failed, how=None):
         raise store.Refused("Not merged: reload the page first. It now says how the tasks\u2019 commits get to main.")
     if how and pr["how"] != how:
         raise store.Refused("Not merged: GitHub would now merge it in another way than this page said. Look at it again first.")
+    if against and (why := against(pr)):
+        raise store.Refused(f"Not merged. {why}")
     return pr
 
 
-def land(config, task, pr):
-    """Merges the PR that check() gave. Returns why main could not be pulled after it, or "". Raises Refused if it wasn't merged."""
+def land(config, task, pr, auto=False):
+    """Merges the PR that check() gave. `auto` is whether it merges by itself. Returns why main could not be pulled after it, or "". Raises Refused if it wasn't merged."""
     result = history.last_results()[task]
     repo = Path(config["root"]) / result["repo"]
     _, out = shell.gh(repo, "api", "-X", "PUT", f"repos/{pr['repo']}/pulls/{pr['number']}/merge", "-f", f"merge_method={pr['how']}", "-f", f"sha={pr['head']}")
@@ -248,13 +268,18 @@ def land(config, task, pr):
     view = github.pr_view(repo, result["pr"]) or {}
     if view.get("state") != "merged":  # GitHub can't be read now, or is behind
         view = {"state": "merged", "branch": result["branch"], "commit": commit, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fork": False}
+    if auto:  # nobody waits for the answer, so the line says whether main was pulled
+        github.remember(result["pr"], view | {"into": "main"})
+        left = pulled(repo, commit)
+        write_down(result, view, auto=True, **({"not_pulled": left} if left else {}))
+        return left
     write_down(result, view)
     return pulled(repo, commit)
 
 
-def write_down(result, view):
+def write_down(result, view, **more):
     """That this PR is merged into main, with what GitHub says of it."""
-    store.append({"type": "merge", **{k: result[k] for k in ("task", "repo", "session", "pr")}})
+    store.append({"type": "merge", **{k: result[k] for k in ("task", "repo", "session", "pr")}, **more})
     github.remember(result["pr"], view | {"into": "main"})
 
 

@@ -8,7 +8,7 @@ import {roomPanel} from './room.js'
 import {mockupButton} from './mockups.js'
 import {isLit, shape, summary} from './shape.js'
 import {nightsList, ranList} from './side.js'
-import {tag} from './types.js'
+import {autoTag, tag} from './types.js'
 /** @import {Night} from './server.js' */
 
 /** @param {Night} night */
@@ -36,7 +36,7 @@ export function nightScreen(id) {
       summary(night, night.tasks.length ? `${night.summary} ${sums(night)}.` : night.summary)),
     shape(night),
     night.tasks.length ? panel('', head('What ran', count(night.tasks.length)), el('ol', {className: 'lines'}, night.tasks.map((t, i) => el('li', {}, link(`ran-${i + 1}`, nightAt(night, i + 1), {className: `line ran${isLit(night, i) ? ' on' : ''}`, 'data-ran': nightAt(night, i + 1)},
-      el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, el('span', {className: 'name'}, el('b', {}, t.name), tag(t.type)), el('span', {className: 'one-line small soft'}, t.question.ask || t.built)),
+      el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, el('span', {className: 'name'}, el('b', {}, t.name), tag(t.type), autoTag(t)), el('span', {className: 'one-line small soft'}, t.question.ask || t.built)),
       el('span', {className: 'mono soft when'}, `${clock(t.from)} \u00b7 ${length(t.to - t.from)}`), label(t.status), icon('go')))))) : null]}
 }
 
@@ -46,7 +46,7 @@ export function ranScreen(id, n) {
   const at = /^[1-9]\d*$/.test(n) ? n - 1 : -1, t = night.tasks[at], up = [night.label, nightAt(night)], side = [runPanels(night.tasks[at]), sessionPanel(night.tasks.slice(at < 0 ? night.tasks.length : at, at + 1)), night.tasks.length ? ranList(night, at) : null]
   if (!t) return {trail: [up, ['Not found']], side, main: wrong(`That night has no task ${n}.`)}
   return {trail: [up, [`Task ${n} of ${night.tasks.length}`]], side, lines: {all: night.tasks.map((_, i) => nightAt(night, i + 1)), at}, main: [
-    panel('lead stack', el('div', {className: 'row'}, chip(t.status), tag(t.type), el('span', {className: 'mono soft'}, `${t.repo} \u00b7 ${clock(t.from)} to ${ends(t)} \u00b7 ${length(t.to - t.from)}${t.by_hand ? ' \u00b7 started by hand' : ''}`)),
+    panel('lead stack', el('div', {className: 'row'}, chip(t.status), tag(t.type), autoTag(t), el('span', {className: 'mono soft'}, `${t.repo} \u00b7 ${clock(t.from)} to ${ends(t)} \u00b7 ${length(t.to - t.from)}${t.by_hand ? ' \u00b7 started by hand' : ''}`)),
       title(t.name), el('p', {}, t.built), t.pr ? el('div', {className: 'row'}, prLink(t), mockupButton(t)) : null),
     report(t, question(t), reported(t), details([runFacts(t, ['Changes', t.changed])]))]}
 }
