@@ -117,6 +117,8 @@ def needs_you(config, result, pr):
         return "This is not the PR of this task\u2019s own branch."
     if not result.get("head") or pr["head"] != result["head"]:
         return "The PR is not at the commit that the task ended on."
+    if together.in_owners_stack(Path(config["root"]) / result["repo"], pr):
+        return "You made a stack with it on GitHub."
     return None
 
 

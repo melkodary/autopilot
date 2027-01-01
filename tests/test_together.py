@@ -412,6 +412,15 @@ class StackByItself(Together):
     def test_it_is_not_merged_in_a_stack_of_the_owner(self):
         (self.home / "stacks.json").write_text('{"9": [1, 2]}')
         self.assertEqual((self.look(), self.merged(), self.calls()), ([], [], []))
+        found = self.shown()
+        self.assertEqual((found["auto"], found["why"]), ("now", "You made a stack with it on GitHub."))
+
+    def test_switching_it_off_while_github_is_asked_about_stacks_counts(self):
+        off = """import auto_merge
+real = together.clear
+together.clear = lambda *a: (auto_merge.turn_off("a"), real(*a))[1]"""
+        self.assertEqual(self.ui("[said := [], auto_merge.look(store.load_config(), lambda *a: said.append(a[0]))][0]", off), [])
+        self.assertEqual(self.merged(), [])
 
     def test_one_left_in_a_stack_of_autopilot_is_taken_out_first(self):
         self.github(**{"stop-after": 0, "undo-fails": True})

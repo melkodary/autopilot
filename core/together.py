@@ -314,6 +314,15 @@ def clear(repo, hub, prs):
     return theirs
 
 
+def in_owners_stack(repo, pr):
+    """Whether this PR, as merging.about() gives it, is in a stack that the owner made on GitHub, as far as that can be told."""
+    try:
+        found = stacks.find(repo, pr["repo"], pr["number"])
+    except stacks.Unclear:
+        return False
+    return bool(found and not is_ours(found, pr["repo"]))
+
+
 def alone(config, task, head, failed, how, lock, against=None):
     """One PR. GitHub's usual way doesn't work for one that is in a stack there, and that takes `lock`, as pushing() gives it."""
     pr = merging.check(config, task, head, failed, how, against)
@@ -325,6 +334,8 @@ def alone(config, task, head, failed, how, lock, against=None):
     except stacks.Unclear:
         theirs = []  # if it is in one, GitHub refuses it
     if not theirs:
+        if against:  # asking about stacks took a while, and the owner may have switched it off
+            pr = merging.check(config, task, head, failed, how, against)
         left = merging.land(config, task, pr, bool(against))
         return done({"merged": [task], "rest": [], "left": left, "text": ""})
     if against:
