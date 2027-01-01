@@ -247,6 +247,39 @@ class Groups(Base):
         name = self.group("b", "c")["grouped"]
         self.assertIn("PR of its group", self.states()[name])
 
+    def test_opening_a_group_asks_about_what_its_tasks_wait_for(self):
+        self.remote("one")
+        url = "https://github.com/o/one/pull/3"
+        first = self.group("a", "b")["grouped"]
+        self.says(a=section(), b=section("partial"))
+        result = self.call("run", first, PR=url)
+        self.git("one", "push", "-q", "origin", result["branch"])
+        self.prs({url: [result["branch"], "OPEN", "main"]})
+        self.call("retry", "b")
+        name = self.group("b", "c")["grouped"]
+        self.prs({url: [result["branch"], "CLOSED", "main"]})
+
+        def notes(opened):
+            queue = self.ui(f"[data.check({opened!r}), data.queue()][1]")
+            return [t["note"] for t in queue["tonight"] + queue["waiting"] if t["id"] == name]
+        self.assertNotIn("PR of its group", notes("b")[0])  # by the address of one of its tasks
+
+    def test_commits_that_leave_nothing_changed_are_still_judged(self):
+        self.git("one", "checkout", "-q", "-b", "work")
+        draft = self.root / "one/docs/research/draft.md"
+        draft.parent.mkdir(parents=True, exist_ok=True)
+        draft.write_text("x")
+        self.git("one", "add", "docs")
+        self.git("one", "commit", "-qm", "w\n\nAutopilot-Task: r")
+        self.git("one", "rm", "-q", "docs/research/draft.md")
+        self.git("one", "commit", "-qm", "w\n\nAutopilot-Task: r")
+        self.git("one", "checkout", "-q", "main")
+        result = {"pr": None, "branch": "work", "base": None,
+                  "report": {"tasks": {"r": section(file="docs/research/draft.md")}}}
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import fits; print(json.dumps(fits.look({str(self.root / 'one')!r}, {{'group': [{{'id': 'r', 'type': 'research'}}]}}, {result!r})))"
+        said = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        self.assertIn("In r: ", said["misfit"])
+
     def test_no_circle_through_taking_out_or_two_groups(self):
         self.add("later", "--after", "a")
         self.add("last", "--after", "later")

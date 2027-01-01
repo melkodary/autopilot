@@ -35,8 +35,14 @@ def check(id):
     """Asks GitHub about this task: its PR, those it builds on and those it waits for. What it says is kept, and the queue
     goes by that. Returns whether all of it could be read."""
     config, results = store.load_config(), history.last_results()
-    root, task = Path(config["root"]), next((t for t in taskfile.load_tasks(config) if t["id"] == id and not t["problem"]), None)
-    found = [results[i] for i in [id, *(task.get("after", []) if task else [])] if i in results]  # a group that changes were sent to has none
+    root, queued = Path(config["root"]), {t["id"]: t for t in taskfile.load_tasks(config) if not t["problem"]}
+    # A task that is in a group, or was done in one, is opened on its group's screen.
+    done = results.get(id, {})
+    id = queued.get(id, {}).get("in_group") or done.get("status") == "done" and done.get("of") or id
+    task = queued.get(id)
+    # A group's tasks may have left work of their own, such as a partly done one, which the group waits for.
+    of = [id, *(m["id"] for m in task.get("members", [])), *task.get("after", [])] if task else [id]
+    found = [results[i] for i in of if i in results]
     # Main tells whether the files a task needs are there, and whether work without a PR of its own is.
     mains = {root / r["repo"] for r in found if not r.get("pr") or r.get("base")} | ({root / task["repo"]} if task else set())
     read = True
