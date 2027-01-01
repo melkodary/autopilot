@@ -8,15 +8,19 @@ import {headId, itsNext, mine, offered} from './onward.js'
 import {prLink} from './report.js'
 import {rows} from './side.js'
 import {alongside, beside, goOn, nextTo, pauseButton, question, refusal, sentButtons, starting} from './task.js'
+/** @import {Mark, Question, Task} from './server.js' */
 
 export const MARKS = {kept: ['Kept', 'green', 'passed'], change: ['To change', 'amber', 'edit'], changed: ['Changed', 'blue', 'passed'], task: ['In a new task', 'blue', 'go'], open: ['Open', 'soft', 'undecided'], not: ['Not changed', 'red', 'failed']}
 const OPEN = ['open', 'not']  // what wasn't changed is still to be looked at
 export const markOf = (session, n) => marks?.[session]?.[n] || {mark: 'open'}
 // The decisions with one of these marks, each with its number.
+/** @param {Task} t */
 export const those = (t, ...which) => t.decisions.map((d, i) => ({d, n: i + 1, ...markOf(t.cards, i + 1)})).filter(x => which.includes(x.mark))
 
 // What was asked about a decision, and what came of it.
+/** @param {Question} q */
 const waits = q => q.a === undefined && !q.failed
+/** @param {Mark} m */
 const answers = m => (m.thread || []).filter(q => q.a !== undefined)
 const talks = session => Object.values(marks?.[session] || {}).flatMap(m => m.thread || [])
 const everyone = () => Object.keys(marks || {}).flatMap(talks)
@@ -29,11 +33,15 @@ function finished(id) {
 }
 
 // While changes are sent, their cards can only be read. After a run that failed they can be marked again.
+/** @param {Task} t */
 const held = t => !!t.sent && !t.sent.failed
+/** @param {Task} t */
 const undone = t => !!t.sent?.failed && !t.sent.conflict  // whether changes were sent and not made
+/** @param {Task} t */
 export const failed = t => t.sent?.failed && t.sent.conflict ? `The conflicts were not resolved. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}` : undone(t) ? `Your ${several(t.sent.n, 'change')} ${t.sent.n === 1 ? 'was' : 'were'} not made. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}${t.pr ? ' The PR may have a part of them.' : ''}` : ''
 
 // How far the owner is with them, and where to go on. With `numbers`, only with these.
+/** @param {Task} t @param {number[]} [numbers] */
 export function progress(t, numbers) {
   if (!marks) return null
   const these = (...which) => those(t, ...which).filter(c => !numbers || numbers.includes(c.n))
@@ -45,6 +53,7 @@ export function progress(t, numbers) {
 }
 
 // What to ask before this PR is merged: another task may have worked on it too, and has decisions of its own.
+/** @param {Task} t */
 export function notMade(t) {
   if (!marks) return 'What you said of its decisions can\u2019t be read now. Merge anyway?'
   const all = queue.needs.filter(n => n.cards && n.pr?.toLowerCase() === t.pr.toLowerCase()), left = all.reduce((sum, n) => sum + those(n, 'change').length, 0)
@@ -58,10 +67,13 @@ export function notMade(t) {
 }
 
 // Whether only a new task can make the changes: the session can't go on. Else what stands in the way is for the owner to solve.
+/** @param {Task} t */
 const anew = t => !!t.hindered && t.hindered.kind !== 'switch'
+/** @param {Task} t */
 const canSend = t => queue?.became?.[t.id] === 'open' && !anew(t)
 
 // Where the changes can still go: what the overview says of it, and how the new task begins.
+/** @param {Task} t */
 function place(t) {
   const became = {merged: 'merged', closed: 'closed'}[t.hindered?.kind] || queue?.became?.[t.id]
   if (!became) return ['Reading the queue\u2026', '']
@@ -76,6 +88,7 @@ function place(t) {
 
 // The changes as a task's text has them, each with what was asked about it.
 export const asText = (list, before = '') => list.map((c, i) => [`${i + 1}. ${before}${c.late && c.d.was || c.d.what}`, `I want: ${c.want}`, ...answers(c).flatMap(q => [`I asked: ${q.q}`, `The session said: ${q.a}`])].join('\n   ')).join('\n\n')
+/** @param {Task} t */
 const goesOn = t => { const numbers = offered(t).flatMap(s => s.numbers); return c => numbers.includes(c.n) }  // whether a change is to something that has a next step
 
 // What the form of a new task is filled in with, or nothing if there is nothing to change. Of a group, `part` tells the changes that
@@ -120,6 +133,7 @@ async function decide(c, mark, want = '', suggested = false) {
   return true
 }
 
+/** @param {Task} t */
 async function keep(c, t) {
   const kept = markOf(c.session, c.n).mark === 'kept', at = here
   if (!await decide(c, kept ? 'open' : 'kept') || kept || here !== at) return
@@ -160,6 +174,7 @@ async function stopAsking(c, place) {
 }
 
 // The owner has the card in front of them, so its answers are no news any more.
+/** @param {Mark} m */
 async function saw(c, m) {
   if (c.seeing || document.hidden || !answers(m).some(q => !q.seen)) return
   c.seeing = true
@@ -213,6 +228,7 @@ const way = (tone, name, ...inside) => el('div', {className: `way ${tone}`}, el(
 const soft = (...text) => el('p', {className: 'small soft'}, text)
 
 // A question that isn't answered yet. It is made once, or pressing "Stop" could miss.
+/** @param {Task} t @param {Question} q */
 function waitsFor(c, t, q) {
   const w = c.waits[q.place ?? 'new'] ??= (() => {
     const clock = el('span')
@@ -226,12 +242,14 @@ function waitsFor(c, t, q) {
 }
 
 // Whether the next question reads the whole session again: Claude keeps it for an hour, and a follow-up needs a new copy.
+/** @param {Task} t */
 function first(t) {
   const last = Math.max(0, ...talks(t.cards).map(q => q.answered || 0)) * 1000
   return Date.now() - last > 36e5 || t.came?.at > last
 }
 
 // What was said about this decision: the questions, and what a follow-up couldn't change.
+/** @param {Mark} m @param {Task} t */
 function thread(c, m, t, locked) {
   const you = text => el('li', {}, el('b', {}, 'You'), el('span', {className: 'text', dir: 'auto'}, text)), it = (...inside) => el('li', {}, el('b', {}, 'The session'), inside)
   const again = c.sending?.again, all = (m.thread || []).map(q => q.place === again ? {...q, failed: '', began: 0, at: c.sending.at} : q)
@@ -240,10 +258,11 @@ function thread(c, m, t, locked) {
     : it(el('span', {className: 'text', dir: 'auto'}, q.a), q.change ? el('div', {className: 'way sug'}, el('span', {className: 'label'}, 'It suggests'), el('span', {className: 'text', dir: 'auto'}, q.change),
       locked || m.mark === 'change' && m.want === q.change ? null : el('p', {className: 'row'}, el('button', {className: 'key', id: `suggested-${q.place}`, onclick: () => decide(c, 'change', q.change, true)}, 'Do what it suggests'))) : null)]])
   if (c.d.tried) lines.push([Date.parse(c.d.tried.at) || 0, [you(c.d.tried.want), it(`Not changed. ${c.d.tried.why}`)]])
-  return lines.sort((a, b) => a[0] - b[0]).flatMap(l => l[1])
+  return lines.sort((a, b) => +a[0] - +b[0]).flatMap(l => l[1])
 }
 
 // The thread, and the field under it while something can be said.
+/** @param {Mark} m @param {Task} t */
 function talk(c, m, t, locked) {
   const asks = !locked && !t.forgotten, said = thread(c, m, t, locked)
   if (locked && !said.length) return null
@@ -263,6 +282,7 @@ function talk(c, m, t, locked) {
   return c.talk
 }
 
+/** @param {Mark} m @param {Task} t */
 function answer(c, m, t) {  // what else it could be, or what will be
   const d = c.d
   if (m.mark === 'task') return way('is', 'In a new task', el('p', {className: 'text', dir: 'auto'}, m.want), el('p', {className: 'small'}, link('new-task', taskAt(m.task.id), {className: 'link'}, m.task.name)))
@@ -274,6 +294,7 @@ function answer(c, m, t) {  // what else it could be, or what will be
   return way('', 'If you disagree', el('p', {}, d.if_you_disagree), soft(`This report doesn\u2019t say what else it could be. Write how you want it${t.forgotten || held(t) ? '' : ', or ask'}.`))
 }
 
+/** @param {Mark} m @param {Task} t */
 function buttons(c, m, t) {
   if (m.mark === 'task') return soft(m.task.done ? 'That task is done.' : 'The new task makes this change. To change your mind, edit or remove that task.')
   if (held(t) && t.sent.conflict) return soft('Its session was asked to resolve the conflicts of the PR, so this can only be read until that is done.')
@@ -291,13 +312,16 @@ function chosen(id) {
   return other(wrong(t ? 'Only a finished task that reported decisions has cards for them.' : 'That task isn\u2019t here any more, or isn\u2019t finished.', t ? link('back', taskAt(id), {className: 'key'}, 'See the task') : null))
 }
 
+/** @param {Task} t */
 const fresh = (t, n) => t.decisions[n - 1].new && markOf(t.cards, n).mark === 'open'
+/** @param {Task} t */
 function news(t, n) {  // what stands beside a decision at the side
   const m = markOf(t.cards, n)
   if (cards[`${t.cards}/${n}`]?.sending || m.thread?.some(waits)) return el('span', {className: 'small soft'}, 'Asking')
   return answers(m).some(q => !q.seen) ? el('span', {className: 'small blue'}, 'Answer') : fresh(t, n) ? el('span', {className: 'small blue'}, 'New') : null
 }
 
+/** @param {Task} t @param {number} [at] */
 function list(t, at) {
   const change = those(t, 'change').length, current = on => on ? 'true' : null
   return [panel('', el('div', {className: 'head'}, el('h2', {}, 'Decisions'), el('span', {className: 'soft push'}, `${those(t, ...OPEN).length} open`)), el('ul', {className: 'lines'},
@@ -327,14 +351,17 @@ export function cardScreen(id, number) {
     })), c.article]}
 }
 
+/** @param {Task} t */
 const change = (t, c) => el('li', {}, el('span', {className: 'mono small soft'}, c.n), el('span', {className: 'grow'}, el('b', {className: 'text', dir: 'auto'}, c.want), el('span', {className: 'under small soft'}, `Instead of: ${c.d.what}`),
   answers(c).length ? el('span', {className: 'under small soft'}, answers(c).length > 1 ? 'With your questions and their answers' : 'With your question and its answer') : null),
   link(`change-${c.n}`, decisionsAt(t.id, c.n), {className: 'link', ariaLabel: `Open decision ${c.n}`}, 'Open'))
+/** @param {Task} t */
 const changes = (t, name, tone, list, ...foot) => panel('', el('div', {className: 'head'}, el('h2', {}, name), el('span', {className: `count ${tone}`}, list.length)),
   el('ul', {className: 'lines send'}, list.map(c => change(t, c))), el('div', {className: 'body stack'}, foot))
 
 const sending = new Set()  // the tasks whose changes are being sent, until the queue shows them
 
+/** @param {Task} t */
 async function send(t, now) {
   if (sending.has(t.id)) return
   const list = those(t, 'change'), asked = Object.fromEntries(list.map(c => [c.n, c.want]))
@@ -354,6 +381,7 @@ async function send(t, now) {
 const unsent = {}  // why the changes of a task weren't sent
 
 // What the owner can do with changes that aren't sent.
+/** @param {Task} t */
 function sendParts(t) {
   const busy = sending.has(t.id), list = running(), away = 'once autopilot may start a task', cost = t.reading ? ` It reads the session again, about $${t.reading.toFixed(2)} at API prices, and then does the work.` : ' It reads the session again, and then does the work.'
   const off = busy || t.hindered
@@ -366,6 +394,7 @@ function sendParts(t) {
 }
 
 // When changes that wait are made, or the conflicts solved.
+/** @param {Task} t */
 function starts(t) {
   const it = t?.sent.conflict, now = it ? 'Resolve them now' : 'Make them now', [they, wait, go, start] = it ? ['It', 'waits', 'goes', 'starts'] : ['They', 'wait', 'go', 'start']
   if (!program?.on) return `${they} ${wait} until you press \u201c${now}\u201d: autopilot isn\u2019t set up to start tasks by itself.`
@@ -375,6 +404,7 @@ function starts(t) {
 }
 
 // Changes that wait, are being made or are paused, and the same for solving conflicts: what is said of them, and their buttons.
+/** @param {Task} t */
 export function sentParts(t) {
   const q = queue, run = running().find(r => r.id === t.id), paused = q.paused.find(p => p.id === t.id), it = t.sent.conflict
   if (run) return {state: run.pausing ? 'Pausing' : 'Running', name: it ? 'Its conflicts are being resolved' : 'Your changes are being made', text: `Started at ${clock(run.from)}, ${since(run.from)} ago. The same session${t.pr ? ', in the same PR' : ''}.`, tools: [pauseButton(run), refusal(t.id)],
@@ -389,6 +419,7 @@ export function sentParts(t) {
 }
 
 // The same while the next step is offered: what goes into that, and in a group also the rest.
+/** @param {Task} t */
 function beforeNext(t, steps, left, still) {
   const goes = goesOn(t), into = left.filter(goes), rest = left.filter(c => !goes(c)), sent = those(t, 'task'), next = itsNext(t, steps), at = headId(steps[0]), waits = steps.flatMap(s => s.waits.map(w => w.id))
   const news = [...new Set(sent.map(c => c.task.id))].map(id => sent.filter(c => c.task.id === id))

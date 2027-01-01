@@ -4,15 +4,31 @@ import {STOPPED, length, read} from './dom.js'
 import {dragging, moves} from './move.js'
 import './unsent.js'
 
-export let program = null, queue = null, usage = null, nights = null, settings = null
+/** @import {Ideas, Marks, Night, Program, Queue, Run, Sessions, Setting, Usage} from './server.js' */
+
+/** @type {Program} */
+export let program = null
+/** @type {Queue} */
+export let queue = null
+/** @type {Usage} */
+export let usage = null
+/** @type {Night[]} */
+export let nights = null
+/** @type {Setting[]} */
+export let settings = null
+/** @type {Marks} */
 export let marks = null  // what the owner thinks of each decision: {session: {number: its mark}}
-export let ideas = null, noIdeas = ''  // the specs and research on main, or why they can't be read
+/** @type {Ideas} */
+export let ideas = null  // the specs and research on main
+export let noIdeas = ''  // why they can't be read
+/** @type {Sessions} */
 export let sessions = null  // those that are open in the repos, as autopilot last saw them
 export let trouble = '', unread = ''  // why the queue, or the settings, can't be read
 export let updated = false  // the server is newer than the page that is open here
 let version = null, stale = true, loading = false, loads = 0, pressed = 0, latest = null
 
 // Every task that runs, the longest-running first. An answer from before an update has only one of them.
+/** @returns {Run[]} */
 export const running = (q = queue) => q?.runs || (q?.running ? [q.running] : [])
 const ids = list => list.map(t => t.id).sort().join(' ')
 

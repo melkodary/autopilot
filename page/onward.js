@@ -4,6 +4,7 @@ import {asking, changed, check, checking, load, marks, queue} from './data.js'
 import {MARKS, asText, progress, those} from './decisions.js'
 import {draw} from './deck.js'
 import {el, icon, link, panel, post, say, several, upper} from './dom.js'
+/** @import {Step, Task} from './server.js' */
 
 const words = {}, off = {}  // {task: what was typed for the next one} and {task: the phases that aren't ticked}, until it is queued
 const busy = new Set(), refused = {}
@@ -12,18 +13,27 @@ export const forgetNext = () => { for (const id of Object.keys(refused)) delete 
 // What was typed while it was on its way to the queue stays.
 const over = (s, sent = words[s.task]) => { if (words[s.task] === sent) delete words[s.task]; delete off[s.task]; delete refused[s.task] }
 
+/** @param {Task} t */
 export const offered = t => (t.next || []).filter(s => s.state === 'offered')
+/** @param {Task} t */
 const waiting = t => offered(t).filter(s => !s.left)  // for the owner
+/** @param {Task} t @param {Step} s */
 export const mine = (t, s, ...which) => those(t, ...which).filter(c => s.numbers.includes(c.n))
+/** @param {Step} s */
 const picked = s => s.phases.map((_, i) => i + 1).filter(n => !off[s.task]?.has(n))
+/** @param {Step} s */
 const unread = s => s.unread || !!s.numbers.length && !marks  // what the owner said of its decisions
+/** @param {Step} s */
 const verb = s => s.type === 'build' ? 'Build this' : 'Spec this'
 // What the next task is called from a place that may have several of them.
+/** @param {Task} t */
 export const itsNext = (t, steps) => t.group || steps.length > 1 ? 'what comes next' : `its ${steps[0].type}`
 const and = list => list.flatMap((x, i) => [i ? i < list.length - 1 ? ', ' : ' and ' : '', x])
 
 // Before the name of a row in the queue, and under it.
+/** @param {Task} t */
 export const word = t => waiting(t)[0]?.type === 'build' ? 'Build it' : 'Spec it'
+/** @param {Task} t */
 export function under(t) {
   const all = waiting(t), [s] = all
   if (t.group) return all.map(s => s.name).join(' \u00b7 ')
@@ -31,12 +41,14 @@ export function under(t) {
 }
 
 // The text of the new task, which the owner can still edit.
+/** @param {Task} t @param {Step} s */
 function text(t, s, phase) {
   const spec = s.from === 'spec', list = mine(t, s, 'change'), more = (words[s.task] || '').trim(), part = phase ? s.phases[phase - 1] : ''
   return [part ? `Build this spec. ${part}${/[.!?]$/.test(part) ? '' : '.'} I approved the spec by merging it.` : `${spec ? 'Build this spec' : 'Write a spec for the idea in this research'}. I approved it by merging it.`,
     list.length ? `I want some of what it decided changed. My words win over the file${spec ? '. Where the file still says otherwise, change it too' : ''}:\n\n${asText(list, 'It says: ')}` : '',
     more ? `Also: ${more}` : ''].filter(Boolean).join('\n\n')
 }
+/** @param {Task} t @param {Step} s */
 const asked = (t, s) => Object.fromEntries(mine(t, s, 'change').map(c => [c.n, c.want]))
 
 const holder = id => [...queue?.onward || [], ...queue?.recent || []].find(t => t.next?.some(s => s.task === id))
@@ -52,6 +64,7 @@ export function inForm(id) {
 export const addedInForm = id => over({task: id})
 
 // `idea` is there when it is queued from the ideas: what the task says `also`, and what else can be done with the file. Then that screen stays.
+/** @param {Task} t @param {Step} s */
 async function add(t, s, idea) {
   if (busy.has(s.task)) return
   const at = here, typed = words[s.task], phases = s.phases.length ? picked(s) : [0]
@@ -77,6 +90,7 @@ async function add(t, s, idea) {
   draw()
 }
 
+/** @param {Task} t @param {Step} s */
 async function leave(t, s, idea) {
   if (busy.has(s.task)) return
   const at = here, last = waiting(holder(s.task) || t).length < 2  // `t` may be from before the last one was left
@@ -96,12 +110,14 @@ const mono = file => el('span', {className: 'mono'}, file)
 const taskLink = (s, t) => link(`next-${s.task}-${t.id}`, taskAt(t.id), {className: 'link'}, t.name)
 export const headId = s => `next-${s.task}`
 
+/** @param {Task} t @param {Step} s */
 function decision(t, s, c) {
   const [name, tone, what] = MARKS[c.mark], wants = c.mark === 'change' || c.mark === 'task'
   return el('li', {}, link(`d-${s.task}-${c.n}`, decisionsAt(t.id, c.n), {className: 'line decided-line'}, el('span', {className: `mark ${tone}`}, icon(what)),
     el('span', {className: 'grow'}, el('b', {}, c.d.what), el('span', {className: `under small ${c.mark === 'change' ? 'amber' : 'soft'}`, dir: 'auto'}, wants ? `${c.late && c.mark === 'change' ? 'Its session made this after the merge, so it isn\u2019t on main. ' : ''}You want: ${c.want}` : c.d.why)), el('span', {className: `word ${tone}`}, name), icon('go')))
 }
 
+/** @param {Step} s */
 function phases(s) {
   return el('fieldset', {className: 'phases'}, el('legend', {}, 'Its phases'), s.phases.map((p, i) => el('label', {className: 'choice'},
     el('input', {type: 'checkbox', className: 'tick', id: `phase-${s.task}-${i + 1}`, checked: !off[s.task]?.has(i + 1), onchange: e => {
@@ -113,9 +129,11 @@ function phases(s) {
 }
 
 // What a later review did to the file, as far as it is known.
+/** @param {Step} s */
 const changedLater = s => s.later ? el('p', {className: 'small amber'}, '\u201c', taskLink(s, s.later), '\u201d changed this PR later, so the file may say something else by now.') : null
 
 // The button with what belongs to it. Only the panel has a way to the form.
+/** @param {Task} t @param {Step} s */
 function acting(t, s, form = true, idea = null) {
   const n = mine(t, s, 'change').length, far = progress(t, s.numbers), chosen = queue.form.chosen, count = s.phases.length ? picked(s).length : 1, many = count > 1
   const blind = unread(s), stuck = busy.has(s.task), cant = !count || blind || stuck, held = s.waits.reduce((sum, w) => sum + w.n, 0)
@@ -131,6 +149,7 @@ function acting(t, s, form = true, idea = null) {
 }
 
 // The offer itself.
+/** @param {Task} t @param {Step} s */
 function offer(t, s, heading) {
   const far = progress(t, s.numbers)
   return panel('next', el('div', {className: 'head'}, heading, s.numbers.length && far ? el('span', {className: 'push'}, link(`far-${s.task}`, far.to, {}, far.label)) : null),
@@ -144,12 +163,14 @@ function offer(t, s, heading) {
 }
 
 // What the unfolded row of the queue shows of each offer: the same in short. The decisions are on their cards, and the rest on the screen.
+/** @param {Task} t @param {Step} s @param {any} [idea] */
 const inBrief = (t, s, idea) => {
   const n = mine(t, s, 'change').length, more = (words[s.task] || '').trim()
   return el('div', {className: 'stack'}, t.group ? el('p', {className: 'label'}, s.name) : null, changedLater(s), s.phases.length ? phases(s) : null,
     n ? el('p', {className: 'small'}, link(`changes-${s.task}`, decisionsAt(t.id), {className: 'link'}, several(n, 'change')), ` ${n === 1 ? 'goes' : 'go'} into ${t.group ? 'it' : `its ${s.type}`}.`) : null,
     more ? el('p', {className: 'small soft', dir: 'auto'}, `Also: ${more}`) : null, acting(t, s, false, idea))
 }
+/** @param {Task} t */
 export const nextFront = t => waiting(t).map(s => inBrief(t, s))
 // The same for a file among the ideas. Nothing until the queue has its task.
 export function forIdea(id, idea) {
@@ -157,6 +178,7 @@ export function forIdea(id, idea) {
   return s ? {phases: s.phases.length, front: inBrief(t, s, idea)} : null
 }
 
+/** @param {Task} t @param {Step} s */
 function one(t, s) {
   const heading = el('h2', {id: headId(s), tabIndex: -1}, `Next: ${s.type === 'build' ? 'build it' : 'a spec'}${t.group ? ` \u00b7 ${s.name}` : ''}`)
   const only = (...inside) => panel('', el('div', {className: 'head'}, heading), el('div', {className: 'body stack'}, inside))
@@ -172,4 +194,5 @@ function one(t, s) {
   return s.state !== 'reading' ? null : only(el('p', {}, 'Main wasn\u2019t fetched since the merge, so it can\u2019t be told whether ', mono(s.file), ' is there.'),
     el('div', {className: 'row'}, el('button', {className: 'key', id: `read-${s.task}`, onclick: () => check(t.id)}, 'Check again')))
 }
+/** @param {Task} t */
 export const nextPanels = t => t.how === 'merged' ? (t.next || []).map(s => one(t, s)) : null

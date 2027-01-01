@@ -103,6 +103,7 @@ class Now {
 
 let shown = null
 // The panel of this session: always the same one, so that drawing the page again leaves it as it is.
+/** @param {{session?: string}} run */
 export function livePanel({session}) {
   if (!session) return null  // the server from before an update doesn't say it
   if (shown?.session !== session) shown = new Now(session)

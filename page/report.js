@@ -5,6 +5,7 @@ import {draw} from './deck.js'
 import {clock, count, date, el, head, icon, keep, outside, panel, link, say, several} from './dom.js'
 import {offered} from './onward.js'
 import {typeName} from './types.js'
+/** @import {Task} from './server.js' */
 
 export const facts = list => el('dl', {}, list.filter(f => f[1]).map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
 
@@ -24,6 +25,7 @@ export const point = (what, colour, text, more, word) => el('li', {}, icon(what,
 
 const RESULTS = {failed: ['red', 'Failed'], 'not run': ['amber', 'Not run'], passed: ['green', ''], '': ['soft', '']}
 
+/** @param {Task} t */
 function checks(t) {
   const list = t.checks, order = Object.keys(RESULTS), counts = order.slice(0, 3).map(r => [list.filter(c => c.result === r).length, r]).filter(c => c[0])
   const bad = counts.filter(([, r]) => r !== 'passed')
@@ -36,6 +38,7 @@ function checks(t) {
 }
 
 // A finished task has a card for each decision, and the way to them is above the list.
+/** @param {Task} t */
 function decisions(t) {
   const list = t.decisions.map(d => point('dot', 'soft', d.what, [d.why, el('span', {style: 'display:block'}, `If you disagree${d.size ? `, a ${d.size} change` : ''}: ${d.if_you_disagree}`)])), far = t.cards && progress(t)
   return part('decisions', 'Decisions', list.length, !list.length ? [] : [el('p', {className: 'soft'}, 'What it decided without you.'),
@@ -44,7 +47,9 @@ function decisions(t) {
 
 // A section for each task of a group, which unfolds.
 const WORDS = {Done: 'green', Question: 'amber', 'Partly done': 'soft', 'Back in line': 'soft'}
+/** @param {Task} t */
 const commit = (t, sha) => t.pr ? outside(`commit-${sha}`, `${t.pr}/commits/${sha}`, 'link mono', sha.slice(0, 7)) : el('span', {className: 'mono'}, sha.slice(0, 7))
+/** @param {Task} t */
 function tasks(t) {
   const list = t.sections || []
   return part('tasks', 'Tasks', list.length, list.map(s => fold({...t, id: `${t.id ?? t.from}-${s.id}`, name: s.name}, 'dot', s.name, [typeName(s.type) ? el('span', {className: 'soft'}, `${typeName(s.type)} \u00b7 `) : null, el('span', {className: WORDS[s.word] || 'red'}, s.word)], [
@@ -57,6 +62,7 @@ function tasks(t) {
 }
 
 // The conflicts that a follow-up solved, or left to the owner. Then none of them is merged yet.
+/** @param {Task} t */
 function conflicts(t) {
   const list = t.conflicts || [], yours = list.filter(c => c.yours).length
   return part('conflicts', 'Conflicts', yours ? el('span', {className: 'amber'}, `${yours} for you to decide`) : list.length ? `${list.length} resolved` : '',
@@ -65,6 +71,7 @@ function conflicts(t) {
 }
 
 // What the worker reported, the same for a night and for the queue.
+/** @param {Task} t */
 export const reported = t => [
   conflicts(t),
   part('left', 'Left for you', t.left.length, t.left.map(l => point('todo', 'soft', l))),
@@ -74,10 +81,12 @@ export const reported = t => [
   checks(t),
   part('noticed', 'Noticed', t.noticed.length, t.noticed.map(n => point('noticed', 'amber', n)))]
 
+/** @param {Task} t */
 export const prLink = (t, className = 'act') => t.pr ? outside(t.id ? `pr-${t.id}` : 'pr', t.pr, className, 'Open the PR') : null
 
 // The report: a tab for each part. The first is open until another one is chosen, which stays so.
 const chosen = keep('tabs') || {}
+/** @param {Task} t */
 export function report(t, ...parts) {
   parts = parts.flat().filter(Boolean)
   if (!parts.length) return null
@@ -89,9 +98,11 @@ export function report(t, ...parts) {
   }}, p.name, p.count ? el('span', {className: 'count'}, p.count) : null))), el('div', {id: 'tab-panel', className: 'pane', role: 'tabpanel', 'aria-labelledby': `tab-${open.what}`}, open.inside))
 }
 
+/** @param {Task} t */
 export const ends = t => t.status === 'Running' ? 'now' : clock(t.to)
 
 // The side of a task: the run it is about, and the subagents that run started. `day` is whether to say which day it was.
+/** @param {Task} t @param {boolean} [day] */
 export const runPanels = (t, day) => !t ? [] : [
   panel('', head('This run'), el('div', {className: 'body'}, facts([['Ran', el('span', {className: 'mono'}, `${day ? `${date(t.from)}, ` : ''}${clock(t.from)} to ${ends(t)}`)], ['Cost', t.cost],
     ['Led by', t.lead], ['Branch', t.branch && el('span', {className: 'mono'}, t.branch)], ['Changes', t.changed]]))),
@@ -99,6 +110,7 @@ export const runPanels = (t, day) => !t ? [] : [
 
 // The sessions of these runs, each one once: the way to all of it, how to open a copy, and until when it is there. The first is open, the others are folded.
 export const copied = text => navigator.clipboard.writeText(text).then(() => say('Copied. Paste it in a terminal.'), () => say('It couldn\u2019t be copied. Select the command and copy it yourself.'))
+/** @param {Task} t */
 const opening = t => el('div', {className: 'body stack'}, el('p', {className: 'mono'}, t.session),
   t.command ? link(`whole-${t.session}`, sessionAt(t.session), {className: 'key'}, 'Everything it wrote and ran', icon('go')) : null,
   !t.command ? el('p', {className: 'small soft'}, 'Claude Code has deleted it. What it reported and its work are still there.') : [
@@ -111,8 +123,10 @@ export function sessionPanel(runs) {
   return first ? panel('', head('Session'), opening(first), others.map(t => fold({...t, id: t.session}, 'clock', `Run of ${date(t.from)}, ${clock(t.from)}`, '', opening(t)))) : null
 }
 
+/** @param {Task} t */
 export const spent = t => [t.changed, t.cost, t.lead.split(',')[0], t.agents?.length ? several(t.agents.length, 'subagent') : ''].filter(Boolean).join(' \u00b7 ')
 // How it split the work, and which agents it really started.
+/** @param {Task} t */
 export const runFacts = (t, ...more) => facts([...more, ['Repo', t.repo], ['Type', typeName(t.type)], ['Ran', `${date(t.from)}, ${clock(t.from)} to ${ends(t)}${t.by_hand ? ', started by hand' : ''}`], ['Cost', t.cost], ['Led by', t.lead], ['Models', t.models], ['Branch', t.branch],
     ['Why this split', t.split === '' ? 'It gave no reason' : t.split && [t.split, t.resumed ? el('small', {}, 'About the whole run, also before the pause') : null]],
     ['Subagents', t.agents && (t.agents.length ? t.agents.map(a => el('div', {}, a.role, a.on ? el('small', {}, a.on) : null)) : 'None')]])
