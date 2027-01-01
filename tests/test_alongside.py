@@ -4,8 +4,12 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
+import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
 
 from base import PATHS
 from test_always import Watching
@@ -345,19 +349,37 @@ class AnUpdate(Alongside):
         self.assertEqual(self.runs(), ["t", "u"])
 
 
-class InARow(Alongside):
-    """Each row of the table in the spec. A ledger is written as letters: a task that starts, and how it ends."""
+class InARow(unittest.TestCase):
+    """Each row of the table in the spec. A ledger is written as letters: a task that starts, and how it ends. Nothing runs, so this
+    asks the functions themselves: a Python for each question took most of the time."""
+
+    def setUp(self):
+        sys.path[:0] = PATHS
+        import always
+        import history
+        import store
+        import usage
+        self.always, self.history, self.store, self.usage = always, history, store, usage
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        for module, name, file in ((store, "LOCAL", ""), (store, "LEDGER", "ledger.jsonl"), (always, "STATUS", "watch.json")):
+            patch = mock.patch.object(module, name, self.home / file)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def log(self, *steps):
         at, log = "2026-01-01T00:00:00+00:00", [{"type": "on"}]
         for task, what in (step.split(" ", 1) for step in steps):
             log.append({"type": what, "task": task, "session": task} if what in ("claim", "go_on") else {"type": "result", "status": what, "task": task, "session": task})
-        (self.home / "ledger.jsonl").write_text("".join(json.dumps(e | {"at": at}) + "\n" for e in log))  # all in the same second
-        return self.ui("history.stopped_itself()")
+        self.store.LEDGER.write_text("".join(json.dumps(e | {"at": at}) + "\n" for e in log))  # all in the same second
+        return self.history.stopped_itself()
 
     def waits(self):
         """Whether it waits for a reset."""
-        return self.ui("(lambda w: [setattr(w, 'read_usage', lambda wait: {}), w.after_a_limit(store.load_config())][1])(__import__('always').Watch())") > 0
+        watch = self.always.Watch()
+        watch.read_usage = lambda wait: {}
+        return watch.after_a_limit(None) > 0
 
     def test_three_at_a_limit_together_are_one(self):
         together = ("a claim", "b claim", "c claim", "a limited", "b limited", "c limited")
@@ -365,17 +387,6 @@ class InARow(Alongside):
         self.assertTrue(self.waits())
         self.assertIsNone(self.log(*together, "d claim", "d limited"))
         self.assertIn("three tasks in a row hit a usage limit", self.log(*together, "d claim", "d limited", "e claim", "e limited"))
-
-    def test_three_at_a_limit_together_while_it_runs(self):
-        for name in "tuv":
-            self.go(name, fake="held:error:You've hit your session limit")
-        self.watch()
-        (self.home / "finish").touch()
-        self.until(lambda: len(self.ledger()) == 3, "all three")
-        self.assertEqual({r["status"] for r in self.ledger()}, {"limited"})
-        self.says("a task hit a usage limit. Starts again on")
-        self.stays(3)
-        self.assertIsNone(self.ui("history.stopped_itself()"))
 
     def test_one_that_ends_well_first_hides_no_failure_after_it(self):
         beside = ("a claim", "b claim", "a done", "b failed")
@@ -416,6 +427,30 @@ class InARow(Alongside):
         self.log("a claim", "a limited", "b claim", "b done")
         self.assertFalse(self.waits())
 
+    def test_an_older_reading_that_comes_later_is_passed_over(self):
+        now = datetime.now().astimezone()
+
+        def save(five, began):
+            return [used for _, used in self.usage.save({"five_hour": (five, None), "weekly": (5, None)}, began)]
+        self.assertEqual(save(50, now), [50])
+        self.assertEqual(save(60, datetime.now().astimezone()), [50, 60])
+        self.assertEqual(save(59, now - timedelta(seconds=5)), [50, 60])
+        self.assertEqual(json.loads((self.home / "usage.json").read_text())["usage"]["five_hour"], 60)
+        self.assertEqual(save(4, datetime.now().astimezone()), [4])  # a reset
+
+
+class InARowWhileItRuns(Alongside):
+    def test_three_at_a_limit_together_while_it_runs(self):
+        for name in "tuv":
+            self.go(name, fake="held:error:You've hit your session limit")
+        self.watch()
+        (self.home / "finish").touch()
+        self.until(lambda: len(self.ledger()) == 3, "all three")
+        self.assertEqual({r["status"] for r in self.ledger()}, {"limited"})
+        self.says("a task hit a usage limit. Starts again on")
+        self.stays(3)
+        self.assertIsNone(self.ui("history.stopped_itself()"))
+
     def test_it_stays_off_when_one_beside_two_failures_ends_well(self):
         self.go("v")
         for name in "tu":
@@ -425,21 +460,6 @@ class InARow(Alongside):
         self.ends("v")
         self.says("two tasks in a row failed")
         self.stays(3)
-
-    def test_an_older_reading_that_comes_later_is_passed_over(self):
-        sys.path[:0] = PATHS
-        import usage
-        kept, usage.store.LOCAL = usage.store.LOCAL, self.home
-        self.addCleanup(setattr, usage.store, "LOCAL", kept)
-        now = datetime.now().astimezone()
-
-        def save(five, began):
-            return [used for _, used in usage.save({"five_hour": (five, None), "weekly": (5, None)}, began)]
-        self.assertEqual(save(50, now), [50])
-        self.assertEqual(save(60, datetime.now().astimezone()), [50, 60])
-        self.assertEqual(save(59, now - timedelta(seconds=5)), [50, 60])
-        self.assertEqual(json.loads((self.home / "usage.json").read_text())["usage"]["five_hour"], 60)
-        self.assertEqual(save(4, datetime.now().astimezone()), [4])  # a reset
 
 
 class OnOnePr(Several, Stacking):
