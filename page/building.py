@@ -6,7 +6,6 @@ An older version imports this during an update, so it needs nothing beyond core/
   PYTHONPATH=core python3 page/building.py      build it now, if these files have no build yet
 """
 import contextlib
-import fcntl
 import hashlib
 import json
 import os

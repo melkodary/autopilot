@@ -90,11 +90,11 @@ class Building(Watching):
         return said
 
     def test_the_first_one_is_waited_for(self):
-        self.takes(npm=1, vite=1)
+        self.takes(npm=2, vite=1)
         p, get = self.page()
         self.assertIn("Building the page", get()[0])
+        self.until(lambda: json.loads(get("/api/program")[0])["page"] == {"building": True, "failed": ""}, "it is being built")
         self.assertIn("needs", json.loads(get("/api/queue")[0]))
-        self.assertEqual(json.loads(get("/api/program")[0])["page"], {"building": True, "failed": ""})
         self.comes(get, "<title>Autopilot</title>", lambda said: self.assertIn("Building the page", said[0]))
         self.assertEqual(self.steps(), ["npm begins", "npm ends", "vite begins", "vite ends"])
         self.until(lambda: json.loads(get("/api/program")[0])["page"] == {"building": False, "failed": ""}, "done building")
