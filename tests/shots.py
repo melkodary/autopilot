@@ -34,7 +34,7 @@ from pathlib import Path
 
 from base import Base, PATHS
 
-SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#session/one-dark", "#session/two-search", "#session/two-search/2", "#decisions/one-dark/1", "#ideas", "#nights", "#room", "#settings", "#add")
+SCREENS = ("#", "#queue", "#queue/one-dark", "#queue/one-keys", "#queue/two-search", "#queue/two-group-blog", "#queue/two-empty", "#edit/two-group-blog", "#mockup/one-dark/1/1", "#session/one-dark", "#session/two-search", "#session/two-search/2", "#decisions/one-dark/1", "#ideas", "#nights", "#sessions", "#room", "#settings", "#add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 QUIET, PATIENCE = 0.4, 20  # seconds without a request until a screen counts as loaded, and until it is given up
 # Chrome gets its commands through 3 and sends its answers through 4.
@@ -102,6 +102,7 @@ class Demo(Base):
         self.addCleanup((self.home / "finish").touch)
         self.wait_for("working")
         self.remember()
+        self.open_sessions()
 
     def address(self, screen):
         """A session is asked for by its task, as its ID is another one each time."""
@@ -109,6 +110,22 @@ class Demo(Base):
         task, *more = rest.split("/")
         found = [c["session"] for c in self.ledger("claim") if c["task"] == task]
         return "/".join([place, found[-1], *more]) if place == "#session" and found else screen
+
+    def open_sessions(self):
+        """One in each state, as `watch` reads them. They count as read in an hour, so that they don't get old while this runs."""
+        now, one, two = time.time() * 1000, str(self.root / "one"), str(self.root / "two")
+        claims = {c["task"]: c["session"] for c in self.ledger("claim")}
+
+        def session(n, cwd, hours, **more):
+            return {"sessionId": f"{n}c3a75c8-d9cd-43fe-a95a-57d2037a2510", "cwd": cwd, "startedAt": now - hours * 36e5, **more}
+        (self.home / "agents.json").write_text(json.dumps([
+            session(1, one, 5, name="Export the orders as CSV", status="idle"), session(2, one, 2, name="Fix the rounding of prices", status="waiting"),
+            session(3, f"{one}/.claude/worktrees/x", 1, name="Look at the dark mode <img src=x onerror=alert(1)>", state="blocked", status="idle"), session(4, two, 50, status="idle"),
+            session(5, two, 49, name="blog-3f", status="napping"), {"sessionId": claims["two-search"], "cwd": two, "startedAt": now - 15e5, "name": "autopilot: two-search", "status": "busy"},
+            {"sessionId": claims["one-dark"], "cwd": one, "startedAt": now - 12e5, "name": "autopilot: one-dark", "state": "done"},
+            *(session(n, str(self.dir), n, name=f"Elsewhere {n}", status="busy") for n in (6, 7, 8, 9))]))
+        code = f"import sys; sys.path[:0] = {PATHS}; import json, sessions, store; sessions.look(); store.write_whole(sessions.KEPT, json.dumps(sessions.kept() | {{'at': {time.time() + 3600}}}))"
+        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
 
     def remember(self):
         """What Claude Code keeps of the sessions. The running one waits for its tests, with two subagents at work."""

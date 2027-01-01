@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import say
+import sessions
 import shell
 import store
 
@@ -54,7 +55,8 @@ def parse(text, now):
 def read(now):
     """(what `parse` found, None), or (None, why not)."""
     try:
-        p = subprocess.run([*shell.claude(), "/usage", "--strict-mcp-config", "--no-session-persistence"], env=shell.clean_env(),
+        p = subprocess.run([*shell.claude(), "/usage", "--strict-mcp-config", "--no-session-persistence",
+                            "--name", sessions.USAGE], env=shell.clean_env(),
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
     except (OSError, ValueError, subprocess.TimeoutExpired) as err:  # ValueError: output that isn't text
         return None, repr(err)

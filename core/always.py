@@ -27,6 +27,7 @@ import look
 import owner
 import restart
 import say
+import sessions
 import stacking
 import usage
 
@@ -196,6 +197,7 @@ def watch():
     program, changes = Watch(), restart.Changes()
     program.write(program.said)
     threading.Thread(target=brake.keep_looking, args=(notify,), daemon=True).start()
+    threading.Thread(target=sessions.keep_looking, daemon=True).start()
     while not changes.ready() or program.busy():
         program.step()
         time.sleep(TICK)

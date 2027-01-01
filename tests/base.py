@@ -17,7 +17,16 @@ import json, os, signal, subprocess, sys, time
 a, home, mode = sys.argv, os.environ["AUTOPILOT_HOME"], os.environ.get("FAKE", "done")
 if os.path.exists(home + "/fake"):
     mode = open(home + "/fake").read()
+if a[1:] == ["agents", "--json"]:  # the open sessions. Each of these files is there if a test wants it
+    if os.path.exists(home + "/agents-hang"):
+        open(home + "/agents-hang", "w").write(str(os.getpid()))
+        time.sleep(60)
+    if os.path.exists(home + "/agents-error"):
+        sys.exit(open(home + "/agents-error").read())
+    print(open(home + "/agents.json").read() if os.path.exists(home + "/agents.json") else "[]")
+    sys.exit()
 if "/usage" in a:
+    open(home + "/usage-args", "w").write(json.dumps(a))
     print(json.dumps({"result": open(home + "/usage").read()}))
     sys.exit()
 said = sys.stdin.read()

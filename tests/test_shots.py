@@ -11,7 +11,7 @@ from shots import SCREENS, find_browser
 
 # For each screen: the menu's entry that is marked, and the headings of the side's panels. A run and what was done are only there if there are any.
 PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run(|Recently done)?'], queue: ['menu-queue', 'Quick controls|Room to run'],
-  'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run'],
+  'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run'], sessions: ['menu-sessions', 'Room to run'],
   'session/': ['menu-queue', 'Who worked in it|Open a copy in Claude Code|This task’s other sessions'],
   room: ['menu-room', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
 const at = location.hash.slice(1)
@@ -23,7 +23,7 @@ if (at.startsWith('mockup/')) {  // it gets all the room there is
 }
 const [marked, side] = SIDES[at] || SIDES[at.split('/')[0] + '/']
 const places = [...document.querySelectorAll('#menu > a')].map(a => a.textContent.replace(/[\\d%].*/, '').trim())
-need(places.join('|') === 'Overview|Queue|Ideas|Nights|Room to run|Settings', `the menu has ${places}`)
+need(places.join('|') === 'Overview|Queue|Ideas|Nights|Sessions|Room to run|Settings', `the menu has ${places}`)
 const open = [...document.querySelectorAll('#menu [aria-current=page]')].map(a => a.id)
 need(open.join() === marked, `the menu marks ${open}`)
 const heads = [...document.querySelectorAll('#side .head h2')].map(h => h.textContent).join('|')
@@ -524,6 +524,45 @@ $('queue-next-one-menu').click()
 await until(() => $(`way-${menu}`), 'it is queued')
 need(/^Build this spec\\. I approved it by merging it\\.\\n\\nThe owner approved this draft on \\d+ \\w+ \\d{4}/.test((await tasks())['one-menu-build'].task), (await tasks())['one-menu-build'].task)"""
 
+# The open sessions, and what it says when the list is old, can't be read or isn't there. What the server says is changed here.
+SESSIONS = TOOLS + """const rows = () => [...document.querySelectorAll('.open-session')].map(r => [...r.children].map(c => c.textContent).join('|')), places = text('#menu-sessions')
+const data = await import('/data.js'), real = window.fetch, said = await (await real('/sessions')).json(), at = new Date(2026, 0, 5, 14, 5).getTime()
+let now = {}
+window.fetch = async (path, ...rest) => path === '/sessions' ? new Response(JSON.stringify({...said, watching: true, ...now})) : real(path, ...rest)
+const says = async change => { now = change; await data.readSessions(); return text('#main .notice') }
+await until(() => rows().length === 7 && $(`task-of-${said.sessions.find(s => s.task === 'one-dark').id}`), 'the rows')
+need(places.endsWith('7'), `the menu says ${places}`)
+need(rows().join('\\n') === ['Waits for you|Look at the dark mode <img src=x onerror=alert(1)>|oneopen 1 h|Yours', 'Waits for you|Fix the rounding of prices|oneopen 2 h|Yours', 'Working|Search|twoopen 25 min|Autopilot task',
+  'Idle|Dark|oneopen 20 min|Autopilot task', 'Idle|Export the orders as CSV|oneopen 5 h|Yours', 'Open|blog-3f|twoopen 2 d|Yours', 'Idle|4c3a75c8-d9cd-43fe-a95a-57d2037a2510|twoopen 2 d|Yours'].join('\\n'), rows().join('\\n'))
+need(!document.querySelector('#main img') && text('.foot-note').startsWith('4 others are open outside your repos. Only open'), text('.foot-note'))
+need([...document.querySelectorAll('.open-session a')].map(a => a.getAttribute('href')).join() === '#queue/two-search,#queue/one-dark', 'the tasks are not linked')
+// The focus and the place stay when it is read again.
+document.body.style.minHeight = '3000px'
+const link = document.querySelector('.open-session a'), id = link.id
+link.focus()
+scrollTo(0, 100)
+await says({others: 1, unread: 1, sessions: said.sessions.slice(1)})
+need(document.activeElement.id === id && document.activeElement !== link && scrollY === 100, 'the focus or the place is gone')
+need(text('.foot-note').startsWith('1 other is open outside your repos. 1 session couldn\u2019t be read. Only') && text('#menu-sessions').endsWith('6'), text('.foot-note'))
+// One that is gone from the queue leads to its run in the nights, and without that it is no link.
+await says({sessions: [{...said.sessions[0], task: 'two-gone'}, {...said.sessions[1], task: 'two-past'}]})
+data.nights.push({id: '2026-01-05', label: 'x', headline: '', summary: '', tasks: [{task: 'two-past'}, {task: 'one-other'}, {task: 'two-past'}]})
+;(await import('/deck.js')).draw()
+need([...document.querySelectorAll('.whose')].map(w => w.firstChild.getAttribute('href')).join() === ',#nights/2026-01-05/3', 'the one in the nights')
+data.nights.pop()
+// A failure shows only once the list is old.
+need(await says({failed: 'error: unknown option'}) === '' && await says({watching: false}) === '', 'a notice while the list is new')
+const was = 'This is how it was on Mon 5 Jan at 14:05.', off = 'Autopilot isn\u2019t running, so this list isn\u2019t kept up to date.', broken = 'Claude Code\u2019s list of sessions can\u2019t be read now: \u201cerror: unknown option\u201d.', never = 'The sessions haven\u2019t been read yet.'
+for (const [change, notice] of [[{at}, was], [{at, failed: 'error: unknown option'}, `${broken} ${was}`], [{at, failed: 'error: unknown option', watching: false}, `${off} ${was}`],
+  [{at: null, sessions: []}, never], [{at: null, sessions: [], failed: 'error: unknown option'}, `${never} ${broken}`], [{at: null, sessions: [], watching: false}, `${never} ${off}`]]) {
+  need(await says(change) === notice, text('#main .notice'))
+  need(!document.querySelector('.open-session .kind') && !text('.open-session .last') && text('#menu-sessions') === 'Sessions', 'the states, the times or the number are still there')
+  need(rows().length === (change.at ? 7 : 0), 'the rows')
+}
+await says({at: Date.now() - 18e5})
+need(/^This is how it was (on .* )?at \\d\\d:\\d\\d\\.$/.test(text('#main .notice')), text('#main .notice'))
+need(await says({sessions: [], others: 0}) === '' && text('#main .panel .body') === 'No session is open in your repos.' && text('.foot-note').startsWith('Only open') && text('#menu-sessions').endsWith('0'), 'none open')"""
+
 
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
@@ -604,6 +643,9 @@ class Shots(unittest.TestCase):
 
     def test_an_idea_that_a_task_wrote_has_its_phases(self):
         self.onward("#ideas", IDEA_OF_A_TASK)
+
+    def test_the_open_sessions(self):
+        self.try_out("#sessions", SESSIONS)
 
     def test_it_says_what_is_wrong(self):
         with tempfile.TemporaryDirectory() as folder:
