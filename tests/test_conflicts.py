@@ -43,7 +43,7 @@ class Solving(Conflicting):
         before = self.git("one", "rev-parse", f"origin/{self.branch}")
         self.assertEqual((self.merge_text()["conflict"], self.merge_text()["can"]), (True, False))
         self.assertIsNone(self.solve())
-        self.assertIn("asked to solve the conflicts", self.merge_text()["text"])
+        self.assertIn("asked to resolve the conflicts", self.merge_text()["text"])
         queue = self.ui("data.queue()")
         self.assertEqual([(t["name"], t["changes"], t["conflict"]) for t in queue["tonight"]], [("T: conflicts", 1, True)])
         self.assertEqual((queue["sent"]["t"]["sent"]["conflict"], queue["needs"]), (True, []))
@@ -63,12 +63,12 @@ class Solving(Conflicting):
             self.git("one", "merge-base", "--is-ancestor", commit, head)
         self.assertEqual(self.git("one", "show", f"{head}:docs/a.md"), "ours and theirs")
         need = self.need()
-        self.assertEqual((need["came"]["text"], need["conflicts"], need["text"]), ("1 conflict solved", [SOLVED], "All of it"))
+        self.assertEqual((need["came"]["text"], need["conflicts"], need["text"]), ("1 conflict resolved", [SOLVED], "All of it"))
         self.assertEqual([d["what"] for d in need["decisions"]], ["What 1", "What 2", "What 3"])
         self.assertEqual(self.marks(), {"2": "change"})  # not sent, and not lost
         self.assertTrue(self.finished())
         ran = self.ui("data.nights()[0]['tasks']")[-1]
-        self.assertEqual((ran["name"], ran["status"], ran["changed"], ran["conflicts"]), ("T: conflicts", "Done", "1 conflict solved", [SOLVED]))
+        self.assertEqual((ran["name"], ran["status"], ran["changed"], ran["conflicts"]), ("T: conflicts", "Done", "1 conflict resolved", [SOLVED]))
 
     def test_one_that_is_left_to_the_owner_can_be_answered(self):
         self.report(conflicts=[SOLVED, YOURS])
@@ -137,7 +137,7 @@ class SolvingAlongside(Several, Conflicting):
         self.assertEqual([(r["id"], r["name"], r["conflict"]) for r in self.ui("data.queue()['runs']")], [("u", "U", False), ("t", "T: conflicts", True)])
         self.finish("t")
         self.until(lambda: len(self.ledger()) == 2, "the conflicts are solved")  # its first result is from before
-        self.assertEqual((self.runs(), self.need()["came"]["text"]), (["u"], "1 conflict solved"))
+        self.assertEqual((self.runs(), self.need()["came"]["text"]), (["u"], "1 conflict resolved"))
 
     def test_they_are_refused_next_to_a_review_of_the_same_pr(self):
         self.add("review", source=PR)
@@ -156,7 +156,7 @@ class Unsolvable(Conflicting):
         self.assertIn("another report", self.ui(solve("t", "older")))
         self.assertIsNone(self.solve())
         self.assertIn("take it back first", self.solve())
-        self.assertIn("asked to solve the conflicts", self.send({"1": "Mine"}))
+        self.assertIn("asked to resolve the conflicts", self.send({"1": "Mine"}))
         self.assertIn("nothing can be marked", self.ui(f"actions.decide({ {'task': 't', 'session': self.session, 'number': 2, 'mark': 'kept'}!r})"))
         self.assertIsNone(self.back())
         self.assertTrue(self.finished())
@@ -174,7 +174,7 @@ class Unsolvable(Conflicting):
         self.assertEqual((need["cards"], need["session"], need["hindered"], need["forgotten"]), (None, self.session, None, False))
         self.assertIsNone(self.solve())
         self.follow()
-        self.assertEqual(self.need()["came"]["text"], "1 conflict solved")
+        self.assertEqual(self.need()["came"]["text"], "1 conflict resolved")
 
     def test_one_that_fails_or_is_cut_off(self):
         self.solve()

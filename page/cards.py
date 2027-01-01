@@ -46,8 +46,8 @@ def stacked(repo, result):
     if pr["into"] != target and pr["into"] in stacking.chain(result["base"]):
         text = f"Don't merge it yet: it still goes into the branch of a PR that is merged already. Autopilot points it at {'main' if target == 'main' else title} within minutes, unless it is off."
     how = said and said["how"]
-    if how == "conflict":  # on a finished one, "Solve conflicts" is beside it
-        text += " It conflicts with what changed there since." + " Queue a task that links this PR to solve it." * (result["status"] != "done")
+    if how == "conflict":  # on a finished one, "Resolve conflicts" is beside it
+        text += " It conflicts with what changed there since." + " Queue a task that links this PR to resolve it." * (result["status"] != "done")
     elif how == "failed":
         text += f" Autopilot could not update it: {said['onto']}."
     elif how == "updated" and when(said) >= when(result):  # a follow-up reports on what it found

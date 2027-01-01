@@ -66,7 +66,7 @@ export function question(t, what, alone = 'It starts a worker, which uses your C
 
 async function runNow(t) {
   if (starting.has(t.id) || busy.has(t.id)) return
-  if (!ask(question(t, t.sent?.conflict ? 'Solve the conflicts of' : t.sent ? `Make ${several(t.sent.n, 'change')} to` : 'Run'))) return
+  if (!ask(question(t, t.sent?.conflict ? 'Resolve the conflicts of' : t.sent ? `Make ${several(t.sent.n, 'change')} to` : 'Run'))) return
   say('Starting it\u2026')
   starting.set(t.id, t)
   await act('/run', t.id)
@@ -134,7 +134,7 @@ const SCREENS = {
   // Changes to it were sent: it is done, and its report is the one from before.
   sent: t => {
     const s = sentParts(t)
-    return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `${t.sent.conflict ? 'Its session was asked to solve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key'), mockupButton(t)), note(s.foot)), report(reported(t), ran(t.id))]
+    return [lead(t, s.state, s.state === 'Running' ? 'green' : 'soft', el('p', {}, `${t.sent.conflict ? 'Its session was asked to resolve the conflicts of its PR' : `Making ${several(t.sent.n, 'change')} ${t.pr ? 'to its PR' : 'on its branch'}`}. ${s.text}`), el('div', {className: 'row'}, s.tools, prLink(t, 'key'), mockupButton(t)), note(s.foot)), report(reported(t), ran(t.id))]
   },
   needs: n => [lead(n, n.kind), panel('alert body stack', n.ask ? [el('h2', {className: 'label amber'}, 'It asks'), el('p', {className: 'mid'}, n.ask)] : null, n.text ? el('p', {className: n.ask ? 'soft' : ''}, n.text) : null,
     n.came ? el('p', {className: 'small'}, el('b', {className: 'blue'}, n.came.text), el('span', {className: 'soft'}, ` \u00b7 ${since(n.came.at)} ago`)) : null, failed(n) ? el('div', {className: 'row'}, el('p', {className: 'small red'}, failed(n)), n.sent.conflict ? sentButtons.back(n) : null) : null,

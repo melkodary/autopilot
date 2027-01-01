@@ -63,7 +63,7 @@ def about(config, task):
     last = history.last_results()
     for other, sent in history.sent().items():
         if (last.get(other, {}).get("pr") or "").lower() == result["pr"].lower():
-            what = f"The session of {other} was asked to solve the conflicts of this PR" if sent.get("conflict") else \
+            what = f"The session of {other} was asked to resolve the conflicts of this PR" if sent.get("conflict") else \
                 f"What you want changed was sent to the session of {other}, and goes into this PR"
             return no(f"{what}. Wait until that is done, or take it back first.")
     repo = Path(config["root"]) / result["repo"]
@@ -94,7 +94,7 @@ def about(config, task):
     if conflicts:  # also of a draft
         if stacked and clash(repo, result) is False:
             return no("GitHub sees a conflict with main, but autopilot can merge this by itself. It does so within minutes, unless it is off.", again=True)
-        return no("It conflicts with main." + (" It comes from a fork, so solve that there." if not solvable else ""), **solvable)
+        return no("It conflicts with main." + (" It comes from a fork, so resolve that there." if not solvable else ""), **solvable)
     how, text = checks(pr["statusCheckRollup"])
     state = pr["mergeStateStatus"]
     if pr["isDraft"] or state == "DRAFT":

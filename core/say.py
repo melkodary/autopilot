@@ -67,4 +67,4 @@ def conflicts(counts):
     n, yours = counts["solved"], counts["yours"]
     if yours:
         return f"{yours} conflict{'s' * (yours != 1)} for you to decide"
-    return f"{n} conflict{'s' * (n != 1)} solved" if n else "No conflict found"
+    return f"{n} conflict{'s' * (n != 1)} resolved" if n else "No conflict found"

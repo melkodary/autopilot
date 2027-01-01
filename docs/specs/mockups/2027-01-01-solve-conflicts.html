@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mockups: solve conflicts</title>
+<title>Mockups: resolve conflicts</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 :root{color-scheme:light dark;--ground:light-dark(#f1f3f6,#0b0d10);--panel:light-dark(#fff,#12151a);--raised:light-dark(#eef0f4,#1a1f27);--line:light-dark(#d5dae2,#272e39);
@@ -26,35 +26,35 @@ textarea{width:100%;min-height:60px;padding:8px 12px;border:1px solid var(--edge
 </style>
 </head>
 <body>
-<div class="row"><h1>Solve conflicts</h1><button class="key" id="theme">Dark or light</button></div>
+<div class="row"><h1>Resolve conflicts</h1><button class="key" id="theme">Dark or light</button></div>
 <p class="soft">The top of a finished task’s screen in the console look, in each state, and the new section of its report. The menu, the side and the rest of the screen stay as they are.</p>
 <div class="all" id="all"></div>
 <script>
 const key = text => `<button class="key">${text}</button>`, act = text => `<button class="act">${text}</button>`, open = key('Open the PR')
 const line = (tone, text) => `<p class="small ${tone}">${text}</p>`, row = (...all) => `<div class="row">${all.join('')}</div>`
-const cost = line('soft', 'The session that made this PR solves that, and adds a merge commit to it. First it reads the whole session again, about $1.32 at API prices.')
-const solve = row(act('Solve conflicts'), key('Queue it'), open), main = line('amber', 'It conflicts with main.')
+const cost = line('soft', 'The session that made this PR resolves that, and adds a merge commit to it. First it reads the whole session again, about $1.32 at API prices.')
+const solve = row(act('Resolve conflicts'), key('Queue it'), open), main = line('amber', 'It conflicts with main.')
 const conflicts = (tone, note, list) => `<div class="panel"><h3>Conflicts <span class="mono ${tone}">${note}</span></h3>${list.map(([word, what, how]) => `<div>${word ? `<b class="amber">${word}: </b>` : ''}${what}${how ? `<p class="small soft">${how}</p>` : ''}</div>`).join('')}</div>`
 const CASES = [
   ['It conflicts with main', 'blue', 'Review', solve + main + cost],
   ['It conflicts with the PR below it', 'blue', 'Review', solve + cost + line('soft', 'Built on Settings page, so merge that one first. It conflicts with what changed there since.')],
-  ['Another task is running', 'blue', 'Review', row(act('Solve conflicts'), key('Queue it'), open) + main + cost + line('soft', '“Search” runs now. You can solve these conflicts next to it. “Search” is in my-app too. Queued, this goes after “Search”, once autopilot may start a task.')],
-  ['Queued', '', 'Next', `<p>Its session was asked to solve the conflicts of its PR. It starts in 12 min, before new tasks.</p>` + row(act('Solve them now'), key('Take it back'), open) + line('soft', 'Until then the PR can’t be merged here.')],
-  ['Running', 'green', 'Running', `<p>Its session was asked to solve the conflicts of its PR. Started at 02:14, 6 min ago. The same session, in the same PR.</p>` + row(key('Pause'), open)],
-  ['Running next to another task', 'green', 'Running', `<p>Its session was asked to solve the conflicts of its PR. Started at 02:14, 6 min ago. The same session, in the same PR.</p>` + row(key('Pause'), open) + line('soft', 'Runs next to <span class="link">Search</span>. The other task goes on.')],
-  ['Solved', 'blue', 'Review', '<p class="small"><b class="blue">2 conflicts solved</b> <span class="soft">· 10 min ago</span></p>' + row(act('Merge'), open) + line('green', 'All 6 checks passed.'),
-    conflicts('soft', '2 solved', [['', 'The order of the list', 'Main sorts it by date now. Your button to switch sits on top of that.'], ['', 'The colours of the header', 'Main renamed them. The dark ones have the new names too.']])],
+  ['Another task is running', 'blue', 'Review', row(act('Resolve conflicts'), key('Queue it'), open) + main + cost + line('soft', '“Search” runs now. You can resolve these conflicts next to it. “Search” is in my-app too. Queued, this goes after “Search”, once autopilot may start a task.')],
+  ['Queued', '', 'Next', `<p>Its session was asked to resolve the conflicts of its PR. It starts in 12 min, before new tasks.</p>` + row(act('Resolve them now'), key('Take it back'), open) + line('soft', 'Until then the PR can’t be merged here.')],
+  ['Running', 'green', 'Running', `<p>Its session was asked to resolve the conflicts of its PR. Started at 02:14, 6 min ago. The same session, in the same PR.</p>` + row(key('Pause'), open)],
+  ['Running next to another task', 'green', 'Running', `<p>Its session was asked to resolve the conflicts of its PR. Started at 02:14, 6 min ago. The same session, in the same PR.</p>` + row(key('Pause'), open) + line('soft', 'Runs next to <span class="link">Search</span>. The other task goes on.')],
+  ['Resolved', 'blue', 'Review', '<p class="small"><b class="blue">2 conflicts resolved</b> <span class="soft">· 10 min ago</span></p>' + row(act('Merge'), open) + line('green', 'All 6 checks passed.'),
+    conflicts('soft', '2 resolved', [['', 'The order of the list', 'Main sorts it by date now. Your button to switch sits on top of that.'], ['', 'The colours of the header', 'Main renamed them. The dark ones have the new names too.']])],
   ['One is for you to decide', 'blue', 'Review', '<p class="small"><b class="blue">1 conflict for you to decide</b> <span class="soft">· 10 min ago</span></p><p class="label amber">Which way do you want it?</p><textarea aria-label="Which way you want it">By date, and keep my button.</textarea>' + solve + main + cost,
     conflicts('amber', '1 for you to decide', [['For you', 'The order of the list', 'This PR sorts it by name. Main now sorts it by date, for the new feed. I recommend by date, with the button to switch.'], ['', 'The colours of the header', 'Both can be kept.'], ['', 'Nothing was merged or pushed yet. That waits for what you decide.', '']])],
-  ['It failed', 'blue', 'Review', row(line('red', 'The conflicts were not solved. Stopped after 4 hours.'), key('Take it back')) + solve + main + cost],
-  ['Its session can’t go on', 'blue', 'Review', row(open) + line('amber', 'It conflicts with main. Claude Code deleted the session that made this. Queue a task that links this PR to solve it.')],
-  ['Its branch is open in your checkout', 'blue', 'Review', row('<button class="act off">Solve conflicts</button>', key('Queue it'), open) + main + line('amber', 'Switch your checkout to another branch first.') + cost]]
+  ['It failed', 'blue', 'Review', row(line('red', 'The conflicts were not resolved. Stopped after 4 hours.'), key('Take it back')) + solve + main + cost],
+  ['Its session can’t go on', 'blue', 'Review', row(open) + line('amber', 'It conflicts with main. Claude Code deleted the session that made this. Queue a task that links this PR to resolve it.')],
+  ['Its branch is open in your checkout', 'blue', 'Review', row('<button class="act off">Resolve conflicts</button>', key('Queue it'), open) + main + line('amber', 'Switch your checkout to another branch first.') + cost]]
 document.getElementById('all').innerHTML = CASES.map(([name, tone, chip, inside, report = '']) => `<div class="case"><p class="soft small">${name}</p><div class="panel">
   <div class="row"><span class="chip ${tone}">${chip}</span><span class="chip build">Build</span><span class="mono soft">my-app</span></div><h2>Dark mode</h2>${chip === 'Review' ? `</div><div class="panel"><p>Every screen has a dark mode, and a button to switch it.</p>` : ''}${inside}</div>${report}</div>`).join('')
-  + `<div class="case"><p class="soft small">The browser’s own confirmation</p><pre>Solve the conflicts of “Dark mode” now?
+  + `<div class="case"><p class="soft small">The browser’s own confirmation</p><pre>Resolve the conflicts of “Dark mode” now?
 
 It goes on in the session that made this PR, which uses your Claude usage. You can pause it from this page.</pre></div>
-  <div class="case"><p class="soft small">The same, while another task runs</p><pre>Solve the conflicts of “Dark mode” now, next to “Search”?
+  <div class="case"><p class="soft small">The same, while another task runs</p><pre>Resolve the conflicts of “Dark mode” now, next to “Search”?
 
 That makes 2 tasks at once, so your Claude usage goes up faster. The 5-hour limit is 38% used now, and tasks pause at 85%.
 

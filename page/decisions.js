@@ -30,12 +30,12 @@ function finished(id) {
 // While changes are sent, their cards can only be read. After a run that failed they can be marked again.
 const held = t => !!t.sent && !t.sent.failed
 const undone = t => !!t.sent?.failed && !t.sent.conflict  // whether changes were sent and not made
-export const failed = t => t.sent?.failed && t.sent.conflict ? `The conflicts were not solved. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}` : undone(t) ? `Your ${several(t.sent.n, 'change')} ${t.sent.n === 1 ? 'was' : 'were'} not made. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}${t.pr ? ' The PR may have a part of them.' : ''}` : ''
+export const failed = t => t.sent?.failed && t.sent.conflict ? `The conflicts were not resolved. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}` : undone(t) ? `Your ${several(t.sent.n, 'change')} ${t.sent.n === 1 ? 'was' : 'were'} not made. ${t.sent.error}${/[.!?]$/.test(t.sent.error) ? '' : '.'}${t.pr ? ' The PR may have a part of them.' : ''}` : ''
 
 // How far the owner is with them, and where to go on.
 export function progress(t) {
   if (!marks) return null
-  if (held(t) && t.sent.conflict) return {text: 'Only to read while its conflicts are being solved', to: decisionsAt(t.id ?? t.task), label: 'Look at them'}
+  if (held(t) && t.sent.conflict) return {text: 'Only to read while its conflicts are being resolved', to: decisionsAt(t.id ?? t.task), label: 'Look at them'}
   if (held(t) || undone(t)) return {text: `${several(t.sent.n, 'change')} ${t.sent.failed ? 'not made' : 'sent'}`, to: decisionsAt(t.id ?? t.task), label: t.sent.failed ? 'See what went wrong' : 'Look at them'}
   const counts = Object.keys(MARKS).filter(k => k !== 'not').map(k => [those(t, ...k === 'open' ? OPEN : [k]).length, k]).filter(c => c[0]), [next] = those(t, ...OPEN)
   return {text: counts.map(([n, k]) => `${n} ${MARKS[k][0].toLowerCase()}`).join(', '), to: decisionsAt(t.id ?? t.task, next?.n),
@@ -265,7 +265,7 @@ function answer(c, m, t) {  // what else it could be, or what will be
 
 function buttons(c, m, t) {
   if (m.mark === 'task') return soft(m.task.done ? 'That task is done.' : 'The new task makes this change. To change your mind, edit or remove that task.')
-  if (held(t) && t.sent.conflict) return soft('Its session was asked to solve the conflicts of the PR, so this can only be read until that is done.')
+  if (held(t) && t.sent.conflict) return soft('Its session was asked to resolve the conflicts of the PR, so this can only be read until that is done.')
   if (held(t)) return soft(running().some(r => r.id === t.id) ? 'Your changes are being made now, so this can only be read. It can be marked and asked about again after that.' : 'Your changes are sent, so this can only be read. Take them back to change your mind.')
   const kept = m.mark === 'kept', change = m.mark === 'change'
   return el('div', {className: 'row'}, el('button', {className: `key ${kept ? 'on' : ''}`, id: 'keep', ariaPressed: String(kept), onclick: () => keep(c, t)}, icon('passed'), kept ? 'Kept' : 'Keep it'),
@@ -356,7 +356,7 @@ function sendParts(t) {
 
 // When changes that wait are made, or the conflicts solved.
 function starts(t) {
-  const it = t?.sent.conflict, now = it ? 'Solve them now' : 'Make them now', [they, wait, go, start] = it ? ['It', 'waits', 'goes', 'starts'] : ['They', 'wait', 'go', 'start']
+  const it = t?.sent.conflict, now = it ? 'Resolve them now' : 'Make them now', [they, wait, go, start] = it ? ['It', 'waits', 'goes', 'starts'] : ['They', 'wait', 'go', 'start']
   if (!program?.on) return `${they} ${wait} until you press \u201c${now}\u201d: autopilot isn\u2019t set up to start tasks by itself.`
   if (!program.auto) return `Autopilot is switched off, so ${they.toLowerCase()} ${wait} until you switch it on or press \u201c${now}\u201d.`
   if (running().length) return `${they} ${go} once ${running().length > 1 ? 'the running tasks have' : `\u201c${running()[0].name}\u201d has`} ended, before new tasks.`
@@ -366,12 +366,12 @@ function starts(t) {
 // Changes that wait, are being made or are paused, and the same for solving conflicts: what is said of them, and their buttons.
 export function sentParts(t) {
   const q = queue, run = running().find(r => r.id === t.id), paused = q.paused.find(p => p.id === t.id), it = t.sent.conflict
-  if (run) return {state: run.pausing ? 'Pausing' : 'Running', name: it ? 'Its conflicts are being solved' : 'Your changes are being made', text: `Started at ${clock(run.from)}, ${since(run.from)} ago. The same session${t.pr ? ', in the same PR' : ''}.`, tools: [pauseButton(run), refusal(t.id)],
+  if (run) return {state: run.pausing ? 'Pausing' : 'Running', name: it ? 'Its conflicts are being resolved' : 'Your changes are being made', text: `Started at ${clock(run.from)}, ${since(run.from)} ago. The same session${t.pr ? ', in the same PR' : ''}.`, tools: [pauseButton(run), refusal(t.id)],
     foot: nextTo(t).length ? ['Runs next to ', nextTo(t), `.${goOn(t)}`] : ''}
   if (t.hindered) return {state: 'Waiting', name: it ? 'Its conflicts wait' : 'Your changes wait', text: anew(t) ? it ? `${t.hindered.text}. Take it back.${['merged', 'closed'].includes(t.hindered.kind) ? '' : ' Then queue a task that links this PR.'}` : place(t)[0] : `${t.hindered.text}. Then ${it ? 'it goes on by itself' : 'they go on by themselves'}.`,
     tools: [anew(t) && !it ? link('queue-changes', changesAt(t.id), {className: 'act'}, 'Queue as a new task') : null, sentButtons.back(t), refusal(t.id)]}
-  const back = sentButtons.back(t), now = sentButtons.now(t, paused ? 'Run now' : it ? 'Solve them now' : 'Make them now')
-  if (paused) return {state: 'Paused', name: it ? 'Solving its conflicts is paused' : 'Your changes are paused', text: `${paused.note}. ${it ? 'It goes' : 'They go'} on ${paused.by_owner ? 'when you press \u201cRun now\u201d' : it ? 'by itself' : 'by themselves'}, in the same session.`, tools: [now, back, refusal(t.id)],
+  const back = sentButtons.back(t), now = sentButtons.now(t, paused ? 'Run now' : it ? 'Resolve them now' : 'Make them now')
+  if (paused) return {state: 'Paused', name: it ? 'Resolving its conflicts is paused' : 'Your changes are paused', text: `${paused.note}. ${it ? 'It goes' : 'They go'} on ${paused.by_owner ? 'when you press \u201cRun now\u201d' : it ? 'by itself' : 'by themselves'}, in the same session.`, tools: [now, back, refusal(t.id)],
     foot: it ? 'What it has pushed already stays in the PR.' : t.pr ? 'Taking them back keeps your words. What it has pushed already stays in the PR.' : 'Taking them back keeps your words. What it has committed already stays.'}
   const waiting = q.waiting.find(p => p.id === t.id)
   return {state: 'Next', name: it ? 'Its conflicts go next' : 'Your changes go next', text: waiting ? `${waiting.note}.` : starts(t), tools: [now, back, refusal(t.id)], foot: t.pr ? 'Until then the PR can\u2019t be merged here.' : ''}

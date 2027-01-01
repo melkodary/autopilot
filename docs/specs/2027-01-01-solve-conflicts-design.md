@@ -1,4 +1,4 @@
-# Solve conflicts, in the session that made the PR
+# Resolve conflicts, in the session that made the PR
 
 **Status:** a draft, written and built in the same PR on 1 January 2027. You haven't approved the answers below yet. Open the
 [mockup](mockups/2027-01-01-solve-conflicts.html) in a browser for the texts and what goes where. It has
@@ -10,10 +10,10 @@ These were open. Riskiest first.
 
 | # | Assumed | Why | If you disagree |
 |---|---|---|---|
-| 1 | If one conflict is left to you, nothing is merged or pushed, also not the others | A merge commit can't hold half a merge, and a PR with a guess in it looks solved | It pushes its best guess, and the report marks it. The prompt and one text on the page change |
-| 2 | You answer such a conflict in a field above the button, and press it again | Without an answer the session would come to the same question, and cost the same again | No field: you solve it by hand or queue a task |
-| 3 | After a squash below, the worker gets a command that compares from the last commit both sides share | A plain merge shows each change of the lower PR as a conflict. It was tried: only the real one is left | It works that out by itself, and may solve conflicts that aren't any |
-| 4 | "Solve conflicts" starts at once, also [next to a running task](2026-12-31-run-alongside-design.md), and "Queue it" waits | The same two ways as for changes to decisions | One button |
+| 1 | If one conflict is left to you, nothing is merged or pushed, also not the others | A merge commit can't hold half a merge, and a PR with a guess in it looks resolved | It pushes its best guess, and the report marks it. The prompt and one text on the page change |
+| 2 | You answer such a conflict in a field above the button, and press it again | Without an answer the session would come to the same question, and cost the same again | No field: you resolve it by hand or queue a task |
+| 3 | After a squash below, the worker gets a command that compares from the last commit both sides share | A plain merge shows each change of the lower PR as a conflict. It was tried: only the real one is left | It works that out by itself, and may resolve conflicts that aren't any |
+| 4 | "Resolve conflicts" starts at once, also [next to a running task](2026-12-31-run-alongside-design.md), and "Queue it" waits | The same two ways as for changes to decisions | One button |
 | 5 | Changes to decisions that you didn't send don't go along | You press this to get the PR merged. What you marked may still be half thought out | Both go in one run |
 | 6 | A run that fails is not tried again by itself | The same as for changes | It gets a second attempt |
 | 7 | Only a finished task has the button, not a partly done one | A partly done task has no "Merge" either, and its session has no way to go on | Following up on partly done tasks has to be built first |
@@ -44,13 +44,13 @@ paused and taken back. Its prompt is [conflicts.md](../../agents/conflicts.md), 
 out when the run starts, because the other side may have changed while it waited.
 
 - It only merges and adds commits.
-- It reads the commits and the PRs of the other side before it solves anything.
+- It reads the commits and the PRs of the other side before it resolves anything.
 - It runs the tests of what the merge touched, and then pushes.
 
 **While it waits or runs**, the PR can't be merged here, and the decisions can only be read.
 
-**After it**, the report is on the whole PR, with a section "Conflicts": what each one was about and how it was solved. The task
-says "2 conflicts solved". A stacked PR, and those built on it, are brought up to date at once.
+**After it**, the report is on the whole PR, with a section "Conflicts": what each one was about and how it was resolved. The task
+says "2 conflicts resolved". A stacked PR, and those built on it, are brought up to date at once.
 
 **Where the two sides want opposite things**, the worker doesn't pick. It undoes the merge, pushes nothing and says what each
 side wants and what it recommends. The task says "1 conflict for you to decide", with a field for your answer. Both stay when you send changes
@@ -92,7 +92,7 @@ With the tests' stand-ins for `claude` and `gh`, and real throwaway git repos:
 
 ## Out of scope
 
-Solving conflicts without a press, doing it from the command line, a PR that no task made, partly done tasks, and filling in the
+Resolving conflicts without a press, doing it from the command line, a PR that no task made, partly done tasks, and filling in the
 form of the new task when the session can't go on.
 
 ## Decided already

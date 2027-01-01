@@ -57,7 +57,7 @@ function tasks(t) {
 // The conflicts that a follow-up solved, or left to the owner. Then none of them is merged yet.
 function conflicts(t) {
   const list = t.conflicts || [], yours = list.filter(c => c.yours).length
-  return section(t, 'conflicts', 'Conflicts', yours ? el('span', {className: 'amber'}, `${yours} for you to decide`) : list.length ? `${list.length} solved` : '',
+  return section(t, 'conflicts', 'Conflicts', yours ? el('span', {className: 'amber'}, `${yours} for you to decide`) : list.length ? `${list.length} resolved` : '',
     [...list.filter(c => c.yours), ...list.filter(c => !c.yours)].map(c => c.yours ? point('question', 'amber', c.where, c.how, 'For you') : point(yours ? 'dot' : 'passed', yours ? 'soft' : 'green', c.where, c.how))
       .concat(yours ? point('dot', 'soft', 'Nothing was merged or pushed yet. That waits for what you decide.') : []), yours > 0)
 }

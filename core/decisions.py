@@ -149,7 +149,7 @@ def let_go(task):
 def refuse_sent(task, what):
     """Refuses to have something "marked" or "asked" while the session has something to do."""
     if sent := history.sent().get(task):
-        raise store.Refused(f"its session was asked to solve the conflicts of its PR, so nothing can be {what} now. Take that back first, or wait until it is done"
+        raise store.Refused(f"its session was asked to resolve the conflicts of its PR, so nothing can be {what} now. Take that back first, or wait until it is done"
                             if sent.get("conflict") else f"the changes are sent, so nothing can be {what} now. Take them back first, or wait until they are made")
 
 

@@ -68,7 +68,7 @@ function works() {
   const at = running().filter(t => !t.pausing), ending = running().filter(t => t.pausing), its = ending.length > 1 ? 'their' : 'its'
   const all = list => link('now-tasks', '#queue', {'data-aim': 'running'}, several(list.length, 'task'))
   if (running().length > 2) return !at.length ? ['Pausing ', all(ending), ` at ${its} next step`] : ['Working on ', all(at), ending.length ? `, pausing ${ending.length}` : '']
-  const verb = t => t?.conflict ? 'solving the conflicts of ' : t?.changes ? 'making ' : 'working on '
+  const verb = t => t?.conflict ? 'resolving the conflicts of ' : t?.changes ? 'making ' : 'working on '
   return [at.map((t, i) => [i ? ', and ' : '', i && verb(at[0]) === verb(t) ? '' : i ? verb(t) : upper(verb(t)), t.changes && !t.conflict ? `${several(t.changes, 'change')} to ` : '', task(t, t.changes ? t.of : t.name), `, for ${since(t.from)}`]),
     at.length && ending.length ? '. ' : '', ending.length ? ['Pausing ', ending.map((t, i) => [i ? ' and ' : '', task(t)]), ` at ${its} next step`] : '']
 }

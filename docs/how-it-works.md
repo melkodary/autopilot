@@ -69,7 +69,7 @@ With the switch on, the next task starts once nothing else runs, also none that 
 The page says what it waits for, and counts down the minutes until you count as away. Switching autopilot off lets the
 running tasks finish.
 
-**Order.** Paused tasks go on first, then [changes you sent](#changing-a-decision) and [conflicts to solve](#solving-conflicts). Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
+**Order.** Paused tasks go on first, then [changes you sent](#changing-a-decision) and [conflicts to resolve](#resolving-conflicts). Then come the tasks you put in order, which `local/queue/order.json` keeps. For the rest,
 it finishes the repos it began that day, then goes to the one left longest.
 
 **"Run now"** ignores the switch, whether you are away, the marks for starting and the results that wait for your review. It doesn't ignore
@@ -137,7 +137,7 @@ counts as one result waiting for your review, and is at most three PRs high.
 
 Merge from the bottom up. When the lower PR changes or is merged, autopilot merges that into the ones above it and
 points them at `main`: every five minutes while its switch is on, else when you run a task yourself. The
-page says when to wait before merging the next one. [Conflicts are left to you](#solving-conflicts). To change what a worker decided, [send the change to its session](#changing-a-decision). For
+page says when to wait before merging the next one. [Conflicts are left to you](#resolving-conflicts). To change what a worker decided, [send the change to its session](#changing-a-decision). For
 anything else in a PR, queue a new task that links it.
 
 ## Changing a decision
@@ -169,16 +169,16 @@ within an hour cost a few cents, because the same copy answers them. After chang
 - What you asked about a change goes along with it, to the session or into the new task.
 - Once Claude Code has deleted the session, after 30 days by default, it can't be asked any more. What was said stays.
 
-## Solving conflicts
+## Resolving conflicts
 
-When a finished task's PR conflicts with `main`, or with the PR it is built on, "Solve conflicts" is there instead of "Merge".
-Nothing solves one until you press it. The session that made the PR then goes on, in the same worktree, branch and PR:
+When a finished task's PR conflicts with `main`, or with the PR it is built on, "Resolve conflicts" is there instead of "Merge".
+Nothing resolves one until you press it. The session that made the PR then goes on, in the same worktree, branch and PR:
 
 - **It merges the other side into its branch.** It never rebases, and only adds commits. Before that it reads what changed there, and why.
-- **The report says how each conflict was solved**, under "Conflicts".
+- **The report says how each conflict was resolved**, under "Conflicts".
 - **Where the two sides want opposite things, it asks you.** Then nothing is merged or pushed. Say which way you want it above
-  "Solve conflicts", and press that again.
-- **"Solve conflicts" is like "Run now"**, and "Queue it" waits its turn like changes you sent. Until it is done the PR can't be merged here,
+  "Resolve conflicts", and press that again.
+- **"Resolve conflicts" is like "Run now"**, and "Queue it" waits its turn like changes you sent. Until it is done the PR can't be merged here,
   and the decisions can only be read. Changes you marked but didn't send stay as they are.
 - **It reads the whole session again first.** The page says about how much that costs at API prices. A new task may cost less, but doesn't
   know why the first one did what it did.
@@ -238,7 +238,7 @@ can't be done, the page says why. A PR you merge on GitHub itself is not pulled.
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back)
 - **PRs**: `stacking.py`, `merging.py`
-- **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to solve), `follow_up.py` (going on in the same session),
+- **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)
 - **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
