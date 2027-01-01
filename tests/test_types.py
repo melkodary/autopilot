@@ -169,8 +169,10 @@ class Types(Base):
         self.prs({PR: ["feat", "OPEN"], OTHER: ["new", "OPEN"]})
         (self.home / "github.json").write_text(json.dumps({"forks": [OTHER]}))
         self.limit(unreviewed_per_repo=9)
-        for id, source, foreign in (("own", PR, False), ("fork", OTHER, True), ("gone", PR + "9", True), ("file", "docs/a.md", False)):
-            self.add(id, source=source)
+        for id, source, task, foreign in (("own", PR, "x", False), ("fork", OTHER, "x", True), ("gone", PR + "9", "x", True), ("file", "docs/a.md", "x", False),
+                                          ("elsewhere", "https://www.github.com/o/two/pull/1", "x", True), ("said", "docs/a.md", f"Look at {OTHER}.", True)):
+            self.prs({PR: ["feat", "OPEN"], OTHER: ["new", "OPEN"], "https://github.com/o/two/pull/1": ["x", "OPEN"]})
+            self.add(id, source=source, task=task)
             self.work()
             self.assertEqual("--setting-sources user" in (self.home / "args").read_text(), foreign, id)
             self.assertEqual("don't check it out" in (self.home / "brief").read_text(), foreign, id)

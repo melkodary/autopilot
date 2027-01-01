@@ -19,7 +19,7 @@ CUT_OFF = "You were stopped in the middle of a step, and can go on now. Look at 
 
 FOREIGN = """
 
-A PR in the sources is from a fork, or can't be read on GitHub. So the settings, hooks and guide of this repo were not loaded for
+A PR that the task names is from a fork or another repo, or can't be read on GitHub. So the settings, hooks and guide of this repo were not loaded for
 you: with them, Claude Code would also run the hooks of a branch that you check out. Read the repo's guide (`CLAUDE.md` or
 `AGENTS.md`) on `main` first. Read the fork's code with `gh pr diff`, and don't check it out."""
 
@@ -115,8 +115,9 @@ class New:
     @cached_property
     def foreign(self):
         """Whether it is about a PR that somebody else may have written. One that can't be read counts too."""
-        links = [m[0] for s in self.task["sources"] if (m := github.PR_URL.match(s))]
-        return any((github.pr_view(self.repo, link) or {"fork": True})["fork"] for link in links)
+        said = [self.task["instruction"], *self.task["sources"], *(m["instruction"] for m in self.task.get("group") or [])]
+        links = {f"https://github.com/{name}/pull/{number}" for text in said for name, number in github.ANY_PR.findall(text)}
+        return any((github.pr_view(self.repo, link) or {"fork": True})["fork"] or not github.is_ours(self.repo, link) for link in links)
 
     def message(self):
         """What the session is told."""

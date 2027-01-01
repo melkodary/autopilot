@@ -9,6 +9,7 @@ import shell
 import store
 
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+ANY_PR = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)", re.I)  # also in a text, and as somebody may write it
 AT_ONCE = 8  # questions to GitHub at the same time
 # {the link of a merged PR: what GitHub said of it}. That stays as it is, so nobody has to ask again. It is kept on disk
 # because a PR that can't be read counts as open: after a restart, a bad connection would bring all of them back.
@@ -110,6 +111,16 @@ def find_pr(repo, branch):
         return next((pr["url"] for pr in json.loads(out) if not pr["isCrossRepository"]), None) if code == 0 else None
     except (ValueError, KeyError):
         return None
+
+
+def is_ours(repo, pr):
+    """Whether the PR is in the GitHub repo of this checkout. Not if that can't be told."""
+    code, name = shell.gh(repo, "repo", "view", "--json", "nameWithOwner")
+    try:
+        ours = json.loads(name)["nameWithOwner"] if code == 0 else None
+    except (ValueError, KeyError):
+        return False
+    return bool(ours) and ours.lower() == ANY_PR.search(pr)[1].lower()
 
 
 def unnamed_pr(repo, branch):

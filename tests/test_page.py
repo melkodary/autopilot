@@ -488,8 +488,10 @@ print(got, len(made), slow.get())"""
         code = f"""import os, sys; sys.path[:0] = {PATHS}; import socket, peer
 with socket.create_server(("127.0.0.1", 0)) as s, socket.create_connection(s.getsockname()) as c:
     ours, theirs = s.getsockname()[1], c.getsockname()[1]
-    print(peer.is_mine(theirs, ours), peer.is_mine(theirs, ours, os.getuid() + 1), peer.is_mine(theirs, ours + 1))"""
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split(), ["True", "False", "False"])
+    print(peer.is_mine(theirs, ours), peer.is_mine(theirs, ours, os.getuid() + 1), peer.is_mine(theirs, ours + 1))
+    peer.HERE = socket.inet_aton("127.0.0.2")  # the same ports, but not on this address
+    print(peer.is_mine(theirs, ours))"""
+        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split(), ["True", "False", "False", "False"])
         code = f"""import sys; sys.path[:0] = {PATHS}; import io, peer, ui
 class Asked(ui.Page):
     def __init__(self):
@@ -500,8 +502,11 @@ class Asked(ui.Page):
 def unknown(*args):
     raise OSError
 for peer.is_mine in (lambda *a: True, lambda *a: False, unknown):
-    print(Asked().local())"""
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split(), ["True", "False", "False"])
+    print(Asked().local())
+peer.is_mine, asked = lambda *a: True, Asked()
+asked.client_address = ("192.0.2.1", 1)
+print(asked.local())"""
+        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split(), ["True", "False", "False", "False"])
 
     def test_other_users_of_this_mac_cannot_read_its_files(self):
         self.home.chmod(0o755)

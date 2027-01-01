@@ -59,7 +59,8 @@ class Page(BaseHTTPRequestHandler):
         if self.path != "/" and self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
             return False
         try:
-            return peer.is_mine(self.client_address[1], port)
+            address, theirs = self.client_address
+            return address == "127.0.0.1" and peer.is_mine(theirs, port)
         except (OSError, AttributeError) as err:
             self.log_error("can't tell who is asking: %r", err)
             return False
