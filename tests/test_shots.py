@@ -600,6 +600,25 @@ location.hash = '#brake'
 await until(() => text('#main').includes('This can\u2019t be read now. It is tried again by itself.'), 'the screen says so')"""
 
 
+# The dots of Statistics, by keyboard alone, and the way there and back from the Brake screen.
+DOTS = TOOLS + """await until(() => document.querySelector('#past circle'), 'the dots are there')
+const plot = $('past'), tip = () => document.querySelector('.graph .tip:not([hidden])')?.textContent || ''
+const press = key => plot.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
+plot.focus()
+press('ArrowRight')
+const first = tip()
+need(/\\$\\d/.test(first), `the right arrow picks no dot: ${first}`)
+press('ArrowRight')
+need(tip() && tip() !== first, 'it does not go on to the next')
+await fresh()
+need(document.activeElement === $('past') && tip(), 'the focus or what is pointed at is lost when the page reads again')
+press('Escape')
+need(!tip() && location.hash === '#stats', 'Escape does not end the pointing first')
+need(text('#main .lines').includes('You let it go on') && text('#main .lines').includes('Waits for you'), text('#main .lines'))
+$('stats-live').click()
+await until(() => $('stats-open'), 'the Brake screen, with the way back')"""
+
+
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
     def shoot(self, *args):
@@ -619,6 +638,10 @@ class Shots(unittest.TestCase):
 
     def test_the_graph_of_the_brake_keeps_what_is_pointed_at(self):
         code, said, count = self.shoot("#brake", "--brake", "close", "--look", "dark", "--js", GRAPH)
+        self.assertEqual((code, count), (0, 1), said)
+
+    def test_the_dots_of_the_statistics_are_reached_by_keyboard(self):
+        code, said, count = self.shoot("#stats", "--brake", "stopped", "--look", "dark", "--js", DOTS)
         self.assertEqual((code, count), (0, 1), said)
 
     def test_the_brake_follows_and_the_rest_works_without_it(self):
