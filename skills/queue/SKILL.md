@@ -1,56 +1,67 @@
 ---
 name: queue
-description: Queue a task for autopilot, the user's unattended worker that does work while they are away and hands back a PR. A task can build an approved spec, turn a rough idea into a researched spec with mockups, or review and fix a PR. Use when the user says "queue it", "queue this idea", "queue this spec", "queue a review of this PR", "send it to autopilot" or types /queue. Also use, to ask once whether to queue, right after the user approves a finished spec in a repo listed by `cat ~/.claude/skills/queue/../../local/config.json`. Not for work to be done now in this session.
+description: Queue a task for autopilot, the user's unattended worker that does work while they are away and hands back a PR. A task can research a question, turn an idea into a spec with mockups, build an approved spec, review and fix a PR, or do something else you describe. Use when the user says "queue it", "queue this idea", "look into this overnight", "queue this spec", "queue a review of this PR", "send it to autopilot" or types /queue. Also use, to ask once whether to queue, right after the user approves a finished spec in a repo listed by `cat ~/.claude/skills/queue/../../local/config.json`. Not for work to be done now in this session.
 ---
 
 # Queue a task for autopilot
 
-A task is an instruction, plus the sources that describe the work. Its result is one PR the user
-reviews, new or existing. This skill's folder is a link into the autopilot folder, two levels up.
+A task is a type, an instruction and the sources that describe the work. Its result is one PR the user
+reviews, new or existing, or for some custom tasks only a report. This skill's folder is a link into the autopilot folder, two levels up.
 
 Only the user decides to queue. If they approved a spec without saying so, ask once "Queue this
-for autopilot?" and stop until they answer. If they pass over the question, don't ask again.
+for autopilot?" and stop until they answer. That is a `build`. If they pass over the question, don't ask
+again.
 
-1. **Find where the work is described.** Those are the sources: a file in the repo, such as a
+1. **Choose the type.** Never ask which it is. Tell the user the type with the task's name, so a wrong one
+   is quickly said.
+
+   | `--type` | What it gives | Use it when |
+   |---|---|---|
+   | `research` | One file in `docs/research/`: what was found, and where | The user asks for research, or what they want is still a question |
+   | `spec` | A spec file, with mockups if it has a screen | They have an idea that is clear |
+   | `build` | The working change | They approved a spec |
+   | `review` | Fixes pushed to the branch of an open PR | It is about a PR |
+   | `custom` | What the task says | Anything else, also a change with no spec |
+
+2. **Find where the work is described.** Those are the sources: a file in the repo, such as a
    spec or its list of ideas, or a link, such as a PR, an issue or a web page. The worker can open
    public pages and what `gh` can reach, not Google Drive or anything else behind a login. An idea
    said only in chat goes in the instruction, in the user's own words.
-2. **Check that it can be done without them.** Nobody answers questions while it runs.
+3. **Check that it can be done without them.** Nobody answers questions while it runs.
    - To build: if the spec leaves open something critical, or has no way to check the result,
      settle that with the user first. The worker decides small gaps and logs them. If the
      spec's header or the code says it is already built, say so instead of queueing it.
    - A PR to review must be open on GitHub by now.
    - An idea needs nothing settled: the worker assumes the answers and lists them. Don't
      interview the user.
-3. **Decide the tasks.** One task is one PR. For a spec with several phases, make one task per
+4. **Decide the tasks.** One task is one PR. For a spec with several phases, make one task per
    phase, with `--after` naming the task before it. It then waits for the user to merge that one, or
    starts from its open PR if they set that as the default on the page. Add `--stack` or `--no-stack` only
    if they ask for one of them. `stack` in the answer says which it is. Specs that only make sense together go in one
-   task. An idea's task ends at the spec. Building it is a new task, once the user has approved it.
-4. **Write the instruction**: which part of the sources, what the PR should hold, and any limit
-   the user named. For example "Build phase 1 only.", "Research the 'saved searches' idea and
-   write a spec with mockups. Don't build it.", or "Review this PR and fix the real problems." How
-   to work is in the worker's own brief.
-5. **Choose who leads.** The worker plans, decides and hands the work to agents it picks. Use
+   task. A spec task ends at the spec. Building it is a new task, once the user has approved it.
+5. **Write the instruction**: only what the type doesn't say already, such as which part of the sources, any
+   limit the user named, or their idea in their own words. A build, a review and a spec with sources can do
+   without `--task`. A `custom` task says what the result should be.
+6. **Choose who leads.** The worker plans, decides and hands the work to agents it picks. Use
    `--effort medium` for a detailed spec, and `--effort high` for an idea or a spec that leaves real
    design open. Leave out `--model` for the default, use `--model fable` when the design is hard or
    the work is large, and a smaller model when it is mechanical.
-6. **Queue it.** File paths are from the repo's root; run it from the checkout you are in. Start the
+7. **Queue it.** File paths are from the repo's root; run it from the checkout you are in. Start the
    id with the repo's name.
 
    ```
    python3 ~/.claude/skills/queue/../../autopilot.py add \
-     --repo <repo> --id <repo>-<short-name> [--source <path or link>]... \
-     [--after <task> [--stack | --no-stack]] [--model <m>] [--effort <e>] --task "$(cat <<'TASK'
+     --repo <repo> --id <repo>-<short-name> --type <type> [--source <path or link>]... \
+     [--after <task> [--stack | --no-stack]] [--model <m>] [--effort <e>] [--task "$(cat <<'TASK'
    <instruction>
    TASK
-   )"
+   )"]
    ```
 
    Keep the quotes around `'TASK'`: without them the shell changes any `$` or backtick in it.
 
    If it refuses, tell the user why. Don't write the task file by hand to get past it.
-7. **Tell the user** in a line or two: each task's name, its model and effort, and anything
+8. **Tell the user** in a line or two: each task's name, its type, model and effort, and anything
    it waits for. `waits_for_main` means it starts only once that file is on `main` on GitHub.
 
 Don't commit, push or merge a file just to get it queued, unless the user asks or that is
