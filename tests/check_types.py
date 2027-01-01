@@ -46,7 +46,7 @@ def answers(demo):
         while found["/stats"][1]["reading"]:  # a thread reads, and the first answer doesn't wait for it
             time.sleep(.2)
             found["/stats"] = "Stats", read("/stats")
-        asked = asked_for(found["/nights"][1]) | {f"/pr?task={quote(t['id'])}&number={p['number']}": "Pr" for t in found["/queue"][1]["adopted"] for p in t["prs"]}
+        asked = asked_for(found["/nights"][1]) | {f"/pr?task={quote(t['id'])}&pr={quote(p['pr'])}": "Pr" for t in found["/queue"][1]["adopted"] for p in t["prs"]}
         found |= {path: (kind, read(path)) for path, kind in asked.items()}
         return [(path, kind, said) for path, (kind, said) in found.items()]
     finally:

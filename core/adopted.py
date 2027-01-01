@@ -38,6 +38,7 @@ class Told(NamedTuple):
     agents: int | None = None
     prs: tuple = ()  # the links of those that Claude Code noted as made by it
     branch: str | None = None  # the last one in its file, "" if it was on none
+    used: float = 0  # when its file last changed
 
 
 class Sessions(meter.Meter):
@@ -89,7 +90,7 @@ class Files:
         if not file:
             return Told(False if owner.TRANSCRIPTS.is_dir() else None)
         dollars, agents = self.sums.used(session)
-        return Told(True, round(dollars, 4), agents, tuple(self.sums.links.get(session, {}).values()), self.sums.branch(session))
+        return Told(True, round(dollars, 4), agents, tuple(self.sums.links.get(session, {}).values()), self.sums.branch(session), file.stat().st_mtime)
 
 
 files = Files()
@@ -168,15 +169,15 @@ def check(config, task):
         return Look(config).of(claim)[1]
 
 
-def as_result(config, task, number):
-    """One of the PRs of this session, as merging.py takes it in place of a task's result. Raises Refused if it isn't one of them."""
+def as_result(config, task, link):
+    """The PR of this session with this link, as merging.py takes it in place of a task's result. Raises Refused if it isn't one of them."""
     claim = history.adopted().get(task)
     if not claim:
         raise store.Refused("that session isn't a task any more. Reload the page")
     if not is_configured(config, claim["repo"]):
         raise store.Refused(f"the repo {claim['repo']} isn\u2019t in config.json any more")
     with github.reading(shown=True, part=True):
-        pr = next((p for p in Look(config).of(claim)[2] if p["number"] == number), None)
+        pr = next((p for p in Look(config).of(claim)[2] if p["pr"] == link), None)
     if not pr:
         raise store.Refused("that PR isn't one of this session's any more")
     return {"task": task, "repo": claim["repo"], "session": claim["session"], "origin": "adopted", "status": "done", "pr": pr["pr"], "branch": pr["branch"] or ""}
@@ -279,7 +280,8 @@ def ending(now, claim, since):
     told = now.told(claim)
     if told.there is False:
         return "gone", {}
-    if not told.prs or time.time() - since < DAY:
+    # Opened and closed again while `watch` was off, only its file tells.
+    if not told.prs or time.time() - max(since, told.used) < DAY:
         return None
     _, known, prs = now.of(claim)
     if not known or any(p["state"] == "open" for p in prs):

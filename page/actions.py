@@ -189,11 +189,11 @@ def follow_up(sent, how, **what):
 
 
 def merge(sent):
-    """Merges the task's PR, or with a `number` that one of an adopted session. Its answer is why main was not pulled after it, or nothing."""
+    """Merges the task's PR, or with a `pr` that one of an adopted session. Its answer is why main was not pulled after it, or nothing."""
     try:
         config = store.load_config()
         try:
-            given = adopted.as_result(config, sent["task"], sent["number"]) if "number" in sent else None
+            given = adopted.as_result(config, sent["task"], sent["pr"]) if "pr" in sent else None
         except store.Refused as err:
             return f"Not merged: {err}."
         made = together.merge(config, sent["task"], sent["head"], bool(sent["failed"]), sent.get("how"), given=given)

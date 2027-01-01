@@ -813,21 +813,40 @@ need($('row-two-blog-3f').ariaExpanded === 'true' && text('[id="row-two-blog-3f"
 need(!$('front-two-blog-3f').querySelector('[id^=merge-]'), 'there is something to merge')
 // What is unfolded, the focus and the place stay.
 $(`row-${prices}`).click()
-await until(() => $(`merge-${prices}/38`) && $(`merge-${prices}/37`), 'two to merge')
-need(!$(`merge-${prices}/36`) && !$('front-two-blog-3f'), 'the merged one, or another row is still open')
+await until(() => $(`merge-${prices}/o/one/pull/38`) && $(`merge-${prices}/o/one/pull/37`), 'two to merge')
+need(!$(`merge-${prices}/o/one/pull/36`) && !$('front-two-blog-3f'), 'the merged one, or another row is still open')
 document.body.style.minHeight = '3000px'
-$(`merge-${prices}/37`).focus()
+$(`merge-${prices}/o/one/pull/37`).focus()
 scrollTo(0, 120)
 await fresh()
-need(document.activeElement.id === `merge-${prices}/37` && scrollY === 120 && $(`front-${prices}`), 'the focus, the place or the row is gone')
+need(document.activeElement.id === `merge-${prices}/o/one/pull/37` && scrollY === 120 && $(`front-${prices}`), 'the focus, the place or the row is gone')
 let asked = ''
 window.confirm = said => (asked = said, true)
-$(`merge-${prices}/37`).click()
+$(`merge-${prices}/o/one/pull/37`).click()
 await until(() => facts(prices).endsWith('3 PRs, 1 open'), 'one is merged')
-need(asked.startsWith('Merge PR 37 of') && $(`merge-${prices}/38`), asked)
+need(asked.startsWith('Merge PR 37 of') && $(`merge-${prices}/o/one/pull/38`), asked)
 await until(() => $(`front-${prices}`).textContent.includes('main is up to date'), 'it says so')
+// While it works, the question says so. Without its repo in the config, the button is grey.
+let lost = false
+window.fetch = async (path, ...rest) => {
+  const got = await real(path, ...rest)
+  if (path === '/api/sessions') { const all = await got.json(); return new Response(JSON.stringify({...all, sessions: all.sessions.map(s => s.adopted === prices ? {...s, state: 'Working'} : s)})) }
+  if (!lost || path !== '/api/queue') return got
+  const q = await got.json()
+  return new Response(JSON.stringify({...q, adopted: q.adopted.map(t => ({...t, can: t.can.map(c => c.what === 'merge' ? {...c, can: 'lost', why: 'The repo one is not there.'} : c)}))}))
+}
+await fresh()
+await until(() => text(`[id="row-${prices}"] .kind`) === 'Working', 'it works')
+window.confirm = said => (asked = said, false)
+$(`merge-${prices}/o/one/pull/38`).click()
+need(asked.startsWith('Its session is still working.'), asked)
+lost = true
+await fresh()
+await until(() => text(`[id="front-${prices}"]`).includes('The repo one is not there.') && $(`merge-${prices}/o/one/pull/38`)?.ariaDisabled === 'true', 'the grey button')
+window.fetch = real
+await fresh()
 visit(`/queue/${prices}`)
-await until(() => text('#title') === 'Fix the rounding of prices' && $(`merge-${prices}/38`), 'its own screen')
+await until(() => text('#title') === 'Fix the rounding of prices' && $(`merge-${prices}/o/one/pull/38`), 'its own screen')
 need(!document.querySelector('#main [id^=conflict], #main [id^=go-]'), 'something that it can not do')
 const number = text('#menu-queue')
 visit('/queue')
@@ -838,7 +857,10 @@ await until(() => $(`out-${csv}`), 'its buttons')
 $(`out-${csv}`).click()
 await until(() => !$(`row-${csv}`), 'it is put away')
 visit(`/queue/${csv}`)
-await until(() => text('#main').includes('isn\u2019t in the queue any more'), 'it is gone')"""
+await until(() => text('#main').includes('isn\u2019t in the queue any more'), 'it is gone')
+visit('/nights')
+await until(() => text('.own-night').includes('MergedTidy the print styles'), 'it is in the night')
+need(text('.own-night .facts-line') === 'no subagentsabout $6.30PR 29', text('.own-night'))"""
 
 
 # The graph of the brake: what is pointed at, the focus and the open table stay when new numbers come.

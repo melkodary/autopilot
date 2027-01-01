@@ -37,19 +37,19 @@ export function AdoptedState({session}: {session: string}) {
 
 const PrLine = ({p, says, children}: {p: OwnPr, says?: React.ReactNode, children?: React.ReactNode}) => <li><div className="line">
   {p.state ? <span className={`kind ${PR_TONE[p.state] ?? 'soft'}`}>{upper(p.state)}</span> : null}
-  <span className="grow"><Outside id={`own-pr-${p.number}`} to={p.pr} className="link">PR {p.number}</Outside> <span className="mono soft">{p.branch}</span>{says}</span>{children}</div></li>
+  <span className="grow"><Outside id={`own-${p.pr}`} to={p.pr} className="link">PR {p.number}</Outside> <span className="mono soft">{p.branch}</span>{says}</span>{children}</div></li>
 
 /** An open one, with what GitHub says of it now. */
 function OpenPr({t, p}: {t: Adopted, p: OwnPr}) {
-  const id = ownPrId(t.id, p.number), busy = !!doing.use('merging')[id], pr = useOwnPr(t.id, p.number, busy), refused = doing.use('notMerged')[id], working = useStateOf(t.session) === 'Working'
+  const id = ownPrId(t.id, p.pr), busy = !!doing.use('merging')[id], pr = useOwnPr(t.id, p.pr, busy), refused = doing.use('notMerged')[id], working = useStateOf(t.session) === 'Working'
   return <PrLine p={p} says={<><span className={`under small ${busy || !pr ? 'soft' : pr.tone}`}>{busy ? 'Merging it, then pulling main.' : pr ? pr.text : 'Checking the PR…'}</span><Refusal text={refused} /></>}>
     {busy || pr?.can ? <Button className="act" id={`merge-${id}`} off={busy} aria-label={`Merge PR ${p.number}`} onClick={() => mergeOwn(t, p, working)}>{busy ? 'Merging…' : 'Merge'}</Button>
       : pr?.again ? <button className="key" id={`check-${id}`} aria-label={`Check PR ${p.number} again`} onClick={() => forgetPr(id)}>Check again</button> : null}</PrLine>
 }
 function OnePr({t, p, merges}: {t: Adopted, p: OwnPr, merges: Ability | undefined}) {
-  const merged = doing.use('merged')[ownPrId(t.id, p.number)], asking = known.use('asking') === t.id
+  const merged = doing.use('merged')[ownPrId(t.id, p.pr)], asking = known.use('asking') === t.id
   if (p.state === 'merged' || p.state === 'closed') return <PrLine p={p} says={merged ? <span className={`under small ${merged[0]}`} role="status">{merged[1]}</span> : null} />
-  if (merges?.can === 'lost') return <PrLine p={p} says={<span className="under small soft">{merges.why}</span>}><Button className="key" id={`merge-${ownPrId(t.id, p.number)}`} off aria-label={`Merge PR ${p.number}`}>Merge</Button></PrLine>
+  if (merges?.can === 'lost') return <PrLine p={p} says={<span className="under small soft">{merges.why}</span>}><Button className="key" id={`merge-${ownPrId(t.id, p.pr)}`} off aria-label={`Merge PR ${p.number}`}>Merge</Button></PrLine>
   return p.state ? <OpenPr t={t} p={p} /> : <PrLine p={p} says={<span className="under small soft">{asking ? 'Checking GitHub…' : 'GitHub can’t be read now, so nobody knows how it is.'}</span>} />
 }
 
@@ -89,6 +89,6 @@ const END_TONE: Record<string, string> = {Merged: 'purple'}
 export const OwnEnded = ({list}: {list: Ended[]}) => !list.length ? null : <Panel className="own-night"><Head name="Your own sessions"><Count>{list.length}</Count></Head><ul className="lines">{list.map((t, i) => <li key={i} className="line">
   <span className={`kind ${END_TONE[t.how] ?? 'soft'}`}>{t.how}</span><span className="grow"><b dir="auto">{t.name}</b>
     <span className="under facts-line">{t.agents === null ? null : <span>{helpers(t.agents)}</span>}{t.cost === null ? null : <span>{dollars(t.cost)}</span>}
-      {t.prs.map(pr => <Outside key={pr} id={`ended-${i + 1}-${pr.split('/').pop()}`} to={pr} className="link">PR {pr.split('/').pop()}</Outside>)}</span>
+      {t.prs.map(pr => <Outside key={pr} id={`ended-${i + 1}-${pr}`} to={pr} className="link">PR {pr.split('/').pop()}</Outside>)}</span>
     {t.lost ? <span className="under small soft">{t.lost}</span> : null}</span>
   <span className="meta"><span className="mono repo">{t.repo}</span><span className="mono last">{clock(t.at)}</span></span><span className="chip blue">Adopted</span></li>)}</ul></Panel>

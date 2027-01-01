@@ -45,7 +45,7 @@ def going_on(repo, event):
 
 def of_adopted(config, event, prs, branch):
     gone = event.get("why") == "gone"
-    return {"history": Ability(LOST, "Claude Code deleted its session, so its cost and its PRs aren\u2019t known.") if gone else
+    return {"history": Ability(LOST, "Claude Code has no file of its session, so its cost and its PRs aren\u2019t known.") if gone else
             Ability(YES, "It is in the nights once it is over. Its cost is counted apart from the workers\u2019."),
             "merge": merging(config, event["repo"], prs, branch),
             "report": Ability(NO, "A session that autopilot didn\u2019t start was never asked for a report."), "follow_up": Ability(NO, OUTSIDE)}

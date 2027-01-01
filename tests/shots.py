@@ -349,6 +349,8 @@ class Adopted(Demo):
                 "id": os.urandom(4).hex(), "model": "claude-fable-5-2", "content": [], "usage": {"output_tokens": round(dollars * 25000)}}}) + "\n")
         with (folder / f"{session}.jsonl").open("a") as f:
             f.writelines(json.dumps({"type": "pr-link", "prNumber": n, "prUrl": self.pr(n), "sessionId": session}) + "\n" for n in made)
+        long_ago = time.time() - 30 * 3600
+        os.utime(folder / f"{session}.jsonl", (long_ago, long_ago))
 
 
 class Merged(Demo):

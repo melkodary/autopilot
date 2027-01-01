@@ -337,7 +337,7 @@ It changes nothing in the session, nor in when a task starts or what the brake s
 - **Its cost** is counted from its requests at API prices, from before you adopted it too.
 - **It has no report, decisions or follow-up**, because autopilot didn't start it. If a PR has conflicts, ask the session itself, or queue a review of the PR.
 - **A session in the folder of an autopilot task** can't be adopted: its branch and PR are that task's.
-- **It is over** once the session has been closed for a day and the PRs it made are merged or closed, when Claude Code deleted the session, or when you press "Put away". It is then in the
+- **It is over** once the session has been closed for a day and the PRs it made are merged or closed, when Claude Code has no file of the session (it deletes them after a while), or when you press "Put away". It is then in the
   night of that day, under "Your own sessions", unless you put it away without a PR. While the list of sessions or GitHub can't be read, nothing ends.
 - **Closing it ends nothing**: resumed, it is the same task. After `/clear` it is another session, which you can adopt too.
 

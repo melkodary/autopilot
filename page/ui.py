@@ -64,11 +64,11 @@ def counted(text, otherwise=0):
     return int(text) if text.isascii() and text.isdigit() and len(text) < 16 else otherwise
 
 
-def adopted_pr(task, number):
+def adopted_pr(task, link):
     """What merging.about() says of this PR of an adopted session."""
     config = store.load_config()
     try:
-        return merging.about(config, task, adopted.as_result(config, task, number))
+        return merging.about(config, task, adopted.as_result(config, task, link))
     except store.Refused as err:
         return merging.no(f"{say.upper(str(err))}.")
 
@@ -124,8 +124,8 @@ class Page(BaseHTTPRequestHandler):
             elif path in answers:
                 self.reply(200, json.dumps(answers[path].get()))
             elif (asked := urlsplit(path)).path == "/pr":
-                task, number = (parse_qs(asked.query).get(k, [""])[0] for k in ("task", "number"))  # with a number it is that one of an adopted session
-                self.reply(200, json.dumps(adopted_pr(task, counted(number)) if number else auto_merge.about(store.load_config(), task)))
+                task, link = (parse_qs(asked.query).get(k, [""])[0] for k in ("task", "pr"))  # with a link it is that one of an adopted session
+                self.reply(200, json.dumps(adopted_pr(task, link) if link else auto_merge.about(store.load_config(), task)))
             elif asked.path == "/decisions":  # of one session, while a question is open
                 self.reply(200, json.dumps(marks(parse_qs(asked.query).get("session", [""])[0])))
             elif asked.path == "/would-be":  # a group of these

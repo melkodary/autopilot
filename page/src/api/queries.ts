@@ -210,9 +210,9 @@ const usePrOf = (id: string, asked: Record<string, string>, merging: boolean) =>
 }).data ?? null
 /** Nothing while it is read for the first time. It is read for as long as it is on the screen, and not while `merging`. */
 export const usePr = (id: string, merging = false) => usePrOf(id, {task: id}, merging)
-/** An adopted session can have several PRs, so what is known of each goes by this. */
-export const ownPrId = (task: string, number: number) => `${task}/${number}`
-export const useOwnPr = (task: string, number: number, merging: boolean) => usePrOf(ownPrId(task, number), {task, number: String(number)}, merging)
+/** An adopted session can have several PRs, also in two repos with the same number, so what is known of each goes by its link. */
+export const ownPrId = (task: string, link: string) => `${task}/${link.replace('https://github.com/', '')}`
+export const useOwnPr = (task: string, link: string, merging: boolean) => usePrOf(ownPrId(task, link), {task, pr: link}, merging)
 export const prNow = (id: string) => client.getQueryData<Looked>([...prKey(id), location.pathname]) ?? null
 export const showPr = (id: string, change: (pr: Looked) => Looked) => client.setQueriesData<Looked>({queryKey: prKey(id)}, pr => pr && change(pr))
 /** It is looked at anew. */

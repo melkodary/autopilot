@@ -182,12 +182,12 @@ export async function adopt(s: OpenSession) {
 
 /** Merges one PR of an adopted session. `working` is whether that is at work now. */
 export async function mergeOwn(t: Adopted, {number, pr: link}: OwnPr, working: boolean) {
-  const id = ownPrId(t.id, number), pr = prNow(id)
+  const id = ownPrId(t.id, link), pr = prNow(id)
   if (!pr?.can || doing.get('merging')[id]) return
   if (!ask(`${working ? 'Its session is still working.\n\n' : ''}Merge PR ${number} of “${t.name}” into main?\n\n${pr.text}\n\n${HOW[pr.how!]} Then main is pulled in your ${t.repo} checkout.`)) return
   doing.put('merging', id, true)
   doing.put('notMerged', id)
-  const {problem, said: left} = await post('/merge', {task: t.id, number, head: pr.head, failed: pr.failed, how: pr.how}), open = here() === taskAt(t.id) || unfoldedHere(t.id)
+  const {problem, said: left} = await post('/merge', {task: t.id, pr: link, head: pr.head, failed: pr.failed, how: pr.how}), open = here() === taskAt(t.id) || unfoldedHere(t.id)
   const text = problem || (left ? `Merged, but main was not pulled: ${left}` : 'Merged, and main is up to date in your checkout.')
   if (open && problem) doing.put('notMerged', id, problem)
   else if (open) doing.put('merged', id, [left ? 'amber' : 'green', text, t.name])
