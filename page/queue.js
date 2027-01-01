@@ -21,6 +21,8 @@ const match = t => (!repo || t.repo === repo) && t.name.toLowerCase().includes(w
 const inLine = groups => [...groups.running, ...groups.paused, ...groups.next, ...groups.waiting]
 const cut = (kind, list) => !choosing() && LIMIT[kind] && !all[kind] && list.length > LIMIT[kind] + 2  // never hides just one or two
 
+export const unfilter = () => { repo = words.value = '' }
+
 // Makes sure that a group, or the task at this address, isn't hidden.
 export function reveal(kind, address) {
   if (!queue) return

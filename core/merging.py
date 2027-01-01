@@ -180,6 +180,8 @@ def merge(config, task, head, failed, how=None):
             raise store.Refused("Not merged: something was pushed to it since this page read it. Look at it again first.")
         if pr["failed"] and not failed:
             raise store.Refused(f"Not merged, because of what changed since this page read it: {pr['text']}")
+        if not how and "way" in pr:  # a tab from before the page said how a group is merged
+            raise store.Refused("Not merged: reload the page first. It now says how the tasks\u2019 commits get to main.")
         if how and pr["how"] != how:
             raise store.Refused("Not merged: GitHub would now merge it in another way than this page said. Look at it again first.")
         result = history.last_results()[task]

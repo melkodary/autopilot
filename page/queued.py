@@ -110,7 +110,7 @@ def editable(config, queued):
 
     def of_group(t):
         """A group has only these of its own. An empty model or effort is the strongest of its tasks, which is `best`."""
-        usable = [m for m in t["members"] if "model" in m]
+        usable = [m for m in t["members"] if not m["problem"]]
         return {"name": t["title"], "group": True, "task": t["instruction"], "model": t["chosen"].get("model", ""), "effort": t["chosen"].get("effort", ""),
                 "best": taskfile.strongest(usable) if usable else None, "stamp": stamp(t["text"]), "repo": t["repo"]}
     return {t["id"]: of_group(t) if "members" in t else {"name": name(t["id"], t["repo"]), "type": t["type"], "task": t["instruction"], "sources": "\n".join(t["sources"]),

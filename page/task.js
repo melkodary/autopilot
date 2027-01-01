@@ -114,7 +114,7 @@ export const nextTo = t => and(running().filter(o => o.id !== t.id).map(o => lin
 export const goOn = t => nextTo(t).length ? ` The other ${running().length > 2 ? 'tasks go' : 'task goes'} on.` : ''
 const note = text => text ? el('p', {className: 'small soft'}, text) : null
 // What a group's screen has under its head. `fixed` is while it can't be changed.
-const inside = (t, fixed) => t.group ? [itsTasks(t, fixed, !fixed), comesBack(t)] : null
+const inside = (t, fixed) => t.group ? [itsTasks(t, fixed, !fixed && !t.unfit), comesBack(t)] : null
 const apart = t => t.group ? note(`Breaking up puts the ${t.group.length} tasks back in line, where the group is. Nothing is removed.`) : null
 
 const about = (t, state, next, by) => panel('body', facts([['State', state], ['Goes on', next], ['Runs next to', by?.length ? by : null], ...(t.group ? [] : [['Repo', t.repo], ['Led by', t.led]]),
@@ -127,7 +127,7 @@ const opened = (asked, t) => asked === id(t) || !!asked && queue.inside?.[asked]
 const lead = (t, word, tone, ...more) => panel('lead stack',
   el('div', {className: 'row'}, chip(word, tone), kindTag(t), el('span', {className: 'mono soft'}, [t.repo, t.group ? '' : t.led].filter(Boolean).join(' \u00b7 ')), opened(asking, t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : opened(unasked, t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
   title(t.name), ...more)
-const said = t => t.task_text || t.task ? el('p', {className: 'text', dir: 'auto'}, t.task_text || t.task) : null
+const said = (t, text = t.task) => text ? el('p', {className: 'text', dir: 'auto'}, text) : null
 // The runs of this task that the nights still hold, the latest first.
 const runs = id => (nights || []).flatMap(n => n.tasks).filter(t => t.task === id || t.tasks_of?.includes(id)).sort((a, b) => b.from - a.from)
 function ran(id) {
@@ -170,7 +170,7 @@ const SCREENS = {
     const {state} = sentParts(t)
     return [lead(t, state, state === 'Running' ? 'green' : 'soft', sentOn(t, false)), report(t, reported(t), ran(t.id))]
   },
-  needs: n => [lead(n, n.kind, undefined, Array.isArray(n.group) ? said(n) : null), panel('alert body stack', needed(n)), Array.isArray(n.group) ? [itsTasks(n), comesBack(n)] : null, report(n, reported(n), ran(n.id))],
+  needs: n => [lead(n, n.kind, undefined, Array.isArray(n.group) ? said(n, n.task_text) : null), panel('alert body stack', needed(n)), Array.isArray(n.group) ? [itsTasks(n, false, false, true), comesBack(n)] : null, report(n, reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), refusal(t.id)),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.' + goOn(t))),
   inside(t, true), about(t, `Started at ${clock(t.from)}, ${since(t.from)} ago`, null, nextTo(t)), report(t, ran(t.id))],

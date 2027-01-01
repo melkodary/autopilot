@@ -4,7 +4,9 @@ import {changed, queue} from './data.js'
 import {draw} from './deck.js'
 import {$, clock, count, date, el, head, icon, link, panel, post, say, several} from './dom.js'
 import {gripIn} from './move.js'
+import {unfilter} from './queue.js'
 import {facts} from './report.js'
+import {find} from './side.js'
 import {act, button, refusal} from './task.js'
 import {tag} from './types.js'
 import {face} from './unfold.js'
@@ -19,6 +21,7 @@ const chosen = () => offered().filter(t => ticked.includes(t.id))
 
 export function startTicking(ids = []) {
   [ticking, ticked, refused] = [true, ids, '']
+  if (ids.length) unfilter()  // or what is ticked may be out of sight
   if (here !== '#queue') return go('#queue', `tick-${ids[0]}`)
   draw()
   document.querySelector('#main .box:enabled')?.focus()
@@ -99,6 +102,7 @@ export function groupBar() {
   const gone = ticked.filter(id => !offered().some(t => t.id === id && !t.unfit))
   if (gone.length) {  // one started or was changed meanwhile
     ticked = ticked.filter(id => !gone.includes(id))
+    refused = ''
     say(`${several(gone.length, 'ticked task')} can\u2019t be in a group any more.`)
   }
   // A group that others join stays as it is, and they come after its tasks.
@@ -121,18 +125,20 @@ panel('', head('It warns, and still lets you'), el('p', {className: 'body small 
 
 // Takes a task out. With one left there is no group any more.
 export async function takeOut(m, group) {
-  const last = group.group.length < 3, done = await act('/ungroup', m.id, undefined, last ? `${m.name} is out. One task is left, so the group is gone.` : `${m.name} is out of the group.`)
-  if (done && last && here === taskAt(group.id)) go('#queue')
+  if (!await act('/ungroup', m.id, undefined, `${m.name} is out of the group.`) || find(group.id)) return
+  say(`${m.name} is out. One task is left, so the group is gone.`)
+  if (here === taskAt(group.id)) go('#queue')
 }
 
-// A group's tasks in order, and what can be done with them. `fixed` is while it runs or is paused.
-export const itsTasks = (t, fixed, joins) => panel('', head('Its tasks', count(t.group.length), el('span', {className: 'soft push'}, `Done in this order${fixed ? '' : ' \u00b7 drag to change it'}`)),
+// A group's tasks in order, and what can be done with them. `fixed` is while it runs or is paused, `joins` whether
+// others can join it, and `stuck` whether it waits for the owner.
+export const itsTasks = (t, fixed, joins, stuck) => panel('', head('Its tasks', count(t.group.length), el('span', {className: 'soft push'}, `Done in this order${fixed ? '' : ' \u00b7 drag to change it'}`)),
   el('ol', {className: 'lines', id: 'members'}, t.group.map((m, i) => el('li', {className: fixed ? '' : 'movable'}, el('div', {className: 'held'}, fixed ? null : gripIn(t.id, m),
     link(`member-${m.id}`, taskAt(m.id), {className: 'line grow'}, el('span', {className: 'n'}, i + 1), el('span', {className: 'grow'}, el('b', {}, m.name), el('span', {className: 'one-line small soft', dir: 'auto'}, m.task)),
       m.led && m.led !== t.led ? el('span', {className: 'mono soft'}, m.led) : null, tag(m.type)),
     fixed ? null : button('out', m, 'Take out', () => takeOut(m, t), 'key', `Take ${m.name} out`)), refusal(m.id)))),
   fixed ? null : el('div', {className: 'row ends-list'}, joins ? el('button', {className: 'key', id: 'join', onclick: () => startTicking([t.id])}, icon('add'), 'Add another task') : null,
-    el('span', {className: 'small soft grow'}, 'A task that is taken out goes back in line, right after the group.')))
+    el('span', {className: 'small soft grow'}, `A task that is taken out goes back in line, right after the group.${stuck ? ' Any change here gives the group a fresh start, so it can run again.' : ''}`)))
 
 const all = t => t.group.length === 2 ? 'both' : `all ${t.group.length}`
 export const comesBack = t => panel('', head('What comes back'), el('ul', {className: 'lines'},

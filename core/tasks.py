@@ -184,6 +184,7 @@ def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=No
             "stack": data.get("stack", False), "waits_for_main": waits}
 
 
+@store.alone
 def edit(name, type=None, task=None, sources=None, after=None, stack=None, model=None, effort=None):
     """Changes what is given and leaves the rest. Its repo and name stay: its history hangs on them."""
     config = store.load_config()
@@ -261,7 +262,7 @@ def edit(name, type=None, task=None, sources=None, after=None, stack=None, model
     given = {k: v for k, v in (("model", model), ("effort", effort)) if v is not None}
     if "group" in old:  # an empty one is worked out from its tasks again
         chosen = {k: v for k, v in (data.pop("orchestrator", {}) | given).items() if v}
-        usable = [m for m in old["members"] if "model" in m]
+        usable = [m for m in old["members"] if not m["problem"]]
         leads = (taskfile.strongest(usable) if usable else config["orchestrator"]) | chosen
     else:
         leads = {k: given.get(k) or old[k] for k in ("model", "effort")}
@@ -282,6 +283,7 @@ def paused(queued, name):
     return bool(held and task and held["version"] == taskfile.version(task.get("whole", task.get("text")), history.retries(name)))
 
 
+@store.alone
 def order(names):
     here = {p.stem for p in store.QUEUE.glob("*.toml")}
     if unknown := [n for n in names if n not in here]:
@@ -305,6 +307,7 @@ def retry(name):
     return {"retried": name}
 
 
+@store.alone
 def remove(name):
     config = store.load_config()
     file = store.QUEUE / f"{name}.toml"
@@ -419,6 +422,7 @@ def would_be(names):
     return made | {"held_by": found.held_by(made)}
 
 
+@store.alone
 def group(names, task=None, model=None, effort=None):
     """Makes one group of these tasks, in this order. Where one of the names is a group, the others join it."""
     config = store.load_config()
@@ -455,6 +459,7 @@ def group(names, task=None, model=None, effort=None):
             "state": made["state"].text, "warnings": groups.warnings(made, str)}
 
 
+@store.alone
 def arrange(name, names):
     """Puts the tasks of a group in this order. What one of them needs still goes first, so the answer has the order it got."""
     config = store.load_config()
@@ -474,6 +479,7 @@ def arrange(name, names):
     return {"order": ids}
 
 
+@store.alone
 def ungroup(name):
     """A group is broken up, and its tasks are back in line where it was. A task is taken out, and stands right after it."""
     config = store.load_config()

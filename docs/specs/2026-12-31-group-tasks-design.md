@@ -511,7 +511,9 @@ Riskiest first. The last sentence of each is what changes if you disagree.
 7. **Ticks stay while you look at another screen**, and when the page refreshes. "Cancel" and Escape end it. They are gone when
    the page is loaded again.
 8. **A group that is stuck has no "Add another task"**, as a stuck one can't be joined. Try it again or edit it first.
-9. **On a group's screen the warnings are in the side**, as in the second mockup. On a phone that is below its tasks.
+9. **Any change to a stuck group gives it a fresh start**, also dragging a task or taking one out, as its file is then another.
+   Its screen says so under the tasks. The other way is no handles and no "Take out" there.
+10. **On a group's screen the warnings are in the side**, as in the second mockup. On a phone that is below its tasks.
 
 ## What was looked at
 

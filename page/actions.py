@@ -80,7 +80,7 @@ def edit_task(form):
     file = next((p for p in store.QUEUE.glob("*.toml") if p.stem == form["id"]), None)
     if file and stamp(file.read_text()) != form["stamp"]:
         return "The task file has changed since this page read it. What you typed is still in the form."
-    grouped = file and "group" in next((t for t in taskfile.load_tasks(store.load_config()) if t["id"] == form["id"]), {})
+    grouped = file and "group" in next((t for t in taskfile.load_tasks(store.load_config()) if t["id"] == form["id"]), {}) or "sources" not in form  # a group's form has none
     problem = change(tasks.edit, name=form["id"], task=form["task"].strip(), model=form["model"], effort=form["effort"]) if grouped else \
         change(tasks.edit, name=form["id"], type=form.get("type") or None, task=form["task"].strip(), model=form["model"], effort=form["effort"],
                      sources=[s.strip() for s in form["sources"].splitlines() if s.strip()], after=form["after"].splitlines(),

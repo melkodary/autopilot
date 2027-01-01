@@ -248,7 +248,9 @@ class Groups(Base):
             (self.home / "github.json").write_text(json.dumps({"allowed": allowed}))
             head = self.git("one", "rev-parse", result["branch"])
             how = "merge" if "mergeCommit" in allowed else "rebase"
-            sent = {"task": name, "head": head, "failed": False, "how": "squash"}
+            sent = {"task": name, "head": head, "failed": False}
+            self.assertIn("reload the page", self.ui(f"actions.merge({sent!r})"))
+            sent["how"] = "squash"
             self.assertIn("in another way", self.ui(f"actions.merge({sent!r})"))
             self.assertIsNone(self.ui(f"actions.merge({sent | {'how': how}!r})"))
             log = self.git("one", "log", "--format=%B", "origin/main")
@@ -313,6 +315,23 @@ class Groups(Base):
         self.assertIn("is running", self.ui(f"actions.arrange({{'task': {name!r}, 'tasks': ['b', 'a']}})"))
         (self.home / "finish").touch()
         worker.communicate()
+
+    def test_two_changes_at_once_are_both_kept(self):
+        self.add("d")
+        name = self.group("a", "b", "c", "d")["grouped"]
+        both = [self.start("ungroup", id) for id in "ab"]
+        self.assertEqual([p.communicate()[1] for p in both], ["", ""])
+        self.assertEqual(self.ui(f"[m['id'] for t in data.queue()['tonight'] if t['id'] == {name!r} for m in t['group']]"), ["c", "d"])
+
+    def test_a_mistake_in_one_of_its_files_leaves_the_page(self):
+        name = self.group("a", "b")["grouped"]
+        file = self.home / "queue/a.toml"
+        file.write_text(file.read_text().replace('effort = "low"', 'effort = "extreme"'))
+        waiting = self.ui("data.queue()['waiting']")
+        self.assertIn("unknown effort extreme", next(t["note"] for t in waiting if t["id"] == name))
+        self.assertEqual(self.ui(f"data.queue()['edit'][{name!r}]['best']"), {"model": "opus", "effort": "low"})
+        gone = {"id": "one-group-gone", "task": "", "model": "", "effort": "", "stamp": ""}
+        self.assertIn("No task called", self.ui(f"actions.edit_task({gone!r})"))
 
     def test_changes_can_be_sent_to_a_group_with_a_task_left_out(self):
         decided = [{"what": "Newest first", "why": "w", "other_way": "Oldest first", "size": "small", "if_you_disagree": "i"}]
