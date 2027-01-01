@@ -258,6 +258,19 @@ def left_behind():
     return [r.claim for n, r in enumerate(all) if not r.result and latest[r.claim["task"]] == n]
 
 
+def stack_merges():
+    """{id: what is known of each merge that autopilot began through a stack on GitHub}. together.py writes their lines."""
+    found = {}
+    for e in store.events("stack_merge"):
+        found[e["id"]] = {"began": e["at"]} | found.get(e["id"], {}) | e
+    return found
+
+
+def being_merged():
+    """{the link of a PR, in small letters: the merge it is in}, for those that GitHub may be merging now. Nobody else touches them."""
+    return {p["pr"].lower(): m for m in stack_merges().values() if m.get("asked") and not m.get("over") for p in m["prs"]}
+
+
 def crashed():
     """Those whose script is gone, so that nobody writes their result. Of one without a lock of its own this holds only for
     who has the ledger's, if only shared: its script would have that for itself alone."""

@@ -1,6 +1,7 @@
-"""Merges a finished task's PR, and then pulls main in the owner's checkout.
+"""Merges a finished task's PR, and then pulls main in the owner's checkout. together.py calls this for one PR, and does the same
+for a stack of them.
 
-The page calls this when the owner presses "Merge", and auto_merge.py for a task that merges by itself. There is no command for
+That is for the page when the owner presses "Merge", and for auto_merge.py with a task that merges by itself. There is no command for
 it, because a worker could run that.
 """
 import fcntl
@@ -15,7 +16,7 @@ import stacking
 import history
 import store
 
-SEEN = "number,url,state,isDraft,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,isCrossRepository"
+SEEN = "number,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,isCrossRepository"
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 ORIGIN = "refs/remotes/origin/main"
 SAME = "Nothing in your checkout changed."
@@ -23,11 +24,17 @@ WAYS = {"merge": "mergeCommitAllowed", "rebase": "rebaseMergeAllowed", "squash":
 
 
 @contextmanager
-def one_at_a_time():
-    """Two in the same checkout would get in each other's way, also when one is of the page and the other of `watch`."""
+def one_at_a_time(wait=True):
+    """Two in the same checkout would get in each other's way, also when one is of the page and the other of `watch`. Without `wait`
+    it gives whether nobody is at it."""
     with (store.LOCAL / "merge.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            free = False
+        else:
+            free = True
+        yield free
 
 
 def ask(repo, *args):
@@ -97,53 +104,50 @@ def way_of_group(repo, home, number):
     return None, "GitHub can\u2019t rebase this PR, and the repo allows no other way to merge it." if "rebase" in ways else "The repo\u2019s rules on GitHub allow no way to merge it.", "amber"
 
 
-def about(config, task):
-    """What the page shows of this task's PR: {can, text, tone}, and `again` if it may be different in a moment.
-    If it can be merged, also its number and head, how it is merged, and whether a check failed. Of a group, `way` says what
-    that does to its commits. `conflict` is there if it
-    has conflicts that its session can be asked to solve. `checks` is how those on GitHub ended, as checks() says, if it got that far."""
-    def no(text, tone="amber", **more):
-        return {"can": False, "text": text, "tone": tone, **more}
-    result = history.last_results().get(task)
-    if not result or result["status"] != "done" or not github.PR_URL.fullmatch(result.get("pr") or ""):
-        return no("This task has no finished PR to merge.")
-    if now := next((c for c, prs in stacking.at_work(config) if c["task"] == task or result["pr"].lower() in prs), None):
-        return no(f"The task {now['task']} is working on this PR now. Wait until it has ended.")
+def no(text, tone="amber", **more):
+    return {"can": False, "text": text, "tone": tone, **more}
+
+
+def worked_on(config, result):
+    """Why this PR has to wait for a worker, or for GitHub, or None."""
+    link = result["pr"].lower()
+    if link in history.being_merged():
+        return "GitHub is still merging this PR."
+    if now := next((c for c, prs in stacking.at_work(config) if c["task"] == result["task"] or link in prs), None):
+        return f"The task {now['task']} is working on this PR now. Wait until it has ended."
     last = history.last_results()
     for other, sent in history.sent().items():
-        if (last.get(other, {}).get("pr") or "").lower() == result["pr"].lower():
+        if (last.get(other, {}).get("pr") or "").lower() == link:
             what = f"The session of {other} was asked to resolve the conflicts of this PR" if sent.get("conflict") else \
                 f"What you want changed was sent to the session of {other}, and goes into this PR"
-            return no(f"{what}. Wait until that is done, or take it back first.")
-    repo = Path(config["root"]) / result["repo"]
-    home = ask(repo, "repo", "view", "--json", ",".join(("nameWithOwner", "viewerDefaultMergeMethod", *WAYS.values())))
+            return f"{what}. Wait until that is done, or take it back first."
+    return None
+
+
+def read_home(repo):
+    return ask(repo, "repo", "view", "--json", ",".join(("nameWithOwner", "viewerDefaultMergeMethod", *WAYS.values())))
+
+
+def read_pr(repo, link):
+    """What GitHub says of this PR, or None."""
     for wait in (1, 1, 2, 0):
-        pr = home and ask(repo, "pr", "view", result["pr"], "--json", SEEN)
+        pr = ask(repo, "pr", "view", link, "--json", SEEN)
         if not pr or pr["state"] != "OPEN" or "UNKNOWN" not in (pr["mergeable"], pr["mergeStateStatus"]):
             break
         time.sleep(wait)  # GitHub works it out only once somebody asks
-    if not pr:
-        return no("GitHub can\u2019t be read now.", again=True)
-    if not pr["url"].lower().startswith(f"https://github.com/{home['nameWithOwner']}/pull/".lower()):
-        return no("This PR isn\u2019t in the GitHub repo of your checkout, so it can\u2019t be merged here.")
-    if pr["state"] != "OPEN":
-        github.pr_view(repo, result["pr"])  # for the queue, which shows it as it was last seen
-        return no(f"It is {pr['state'].lower()} already.", "soft")
-    solvable = {} if pr["isCrossRepository"] else {"conflict": True}  # nothing is pushed to a fork
-    conflicts = pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "DIRTY"
-    stacked = bool(stacking.built_on(result))
-    if pr["baseRefName"] != "main":  # of a stacked one, the page already says which to merge first
-        told = stacked and (stacking.latest(result) or {}).get("how") == "conflict"  # and whether it conflicts with that
-        found = stacked and (conflicts or told) and clash(repo, result)
-        if found:
-            return no("" if told else "It conflicts with the PR it is built on.", **solvable)
-        if found is None:
-            return no("It can\u2019t be told now whether it conflicts with the PR it is built on.", again=True)
-        return no("" if result.get("base") else f"It goes into {pr['baseRefName']}, not into main.", "soft")
-    if conflicts:  # also of a draft
-        if stacked and clash(repo, result) is False:
-            return no("GitHub sees a conflict with main, but autopilot can merge this by itself. It does so within minutes, unless it is off.", again=True)
-        return no("It conflicts with main." + (" It comes from a fork, so resolve that there." if not solvable else ""), **solvable)
+    return pr
+
+
+def elsewhere(home, pr):
+    return not pr["url"].lower().startswith(f"https://github.com/{home['nameWithOwner']}/pull/".lower())
+
+
+def conflicting(pr):
+    return pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "DIRTY"
+
+
+def fit(pr):
+    """What its checks and the repo's rules say of merging a PR without a conflict: {can, text, tone}, and if it can be, whether a check failed."""
     how, text = checks(pr["statusCheckRollup"])
     state = pr["mergeStateStatus"]
     if pr["isDraft"] or state == "DRAFT":
@@ -160,14 +164,54 @@ def about(config, task):
     if pr["isCrossRepository"]:  # the worker only said that this is its PR
         text += " It comes from a fork, so somebody else wrote it. Read it before you merge."
         how = "running" if how in ("none", "passed") else how  # not in green
+    return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed", "checks": ended}
+
+
+def about(config, task):
+    """What the page shows of this task's PR: {can, text, tone}, and `again` if it may be different in a moment.
+    If it can be merged, also its number and head, how it is merged, and whether a check failed. Of a group, `way` says what
+    that does to its commits. `conflict` is there if it
+    has conflicts that its session can be asked to solve. `checks` is how those on GitHub ended, as checks() says, if it got that far.
+    together.py has the same for a stack."""
+    result = history.last_results().get(task)
+    if not result or result["status"] != "done" or not github.PR_URL.fullmatch(result.get("pr") or ""):
+        return no("This task has no finished PR to merge.")
+    if why := worked_on(config, result):
+        return no(why, again=result["pr"].lower() in history.being_merged())
+    repo = Path(config["root"]) / result["repo"]
+    home = read_home(repo)
+    pr = home and read_pr(repo, result["pr"])
+    if not pr:
+        return no("GitHub can\u2019t be read now.", again=True)
+    if elsewhere(home, pr):
+        return no("This PR isn\u2019t in the GitHub repo of your checkout, so it can\u2019t be merged here.")
+    if pr["state"] != "OPEN":
+        github.pr_view(repo, result["pr"])  # for the queue, which shows it as it was last seen
+        return no(f"It is {pr['state'].lower()} already.", "soft")
+    solvable = {} if pr["isCrossRepository"] else {"conflict": True}  # nothing is pushed to a fork
+    stacked = bool(stacking.built_on(result))
+    if pr["baseRefName"] != "main":  # of a stacked one, the page already says which to merge first
+        told = stacked and (stacking.latest(result) or {}).get("how") == "conflict"  # and whether it conflicts with that
+        found = stacked and (conflicting(pr) or told) and clash(repo, result)
+        if found:
+            return no("" if told else "It conflicts with the PR it is built on.", **solvable)
+        if found is None:
+            return no("It can\u2019t be told now whether it conflicts with the PR it is built on.", again=True)
+        return no("" if result.get("base") else f"It goes into {pr['baseRefName']}, not into main.", "soft")
+    if conflicting(pr):  # also of a draft
+        if stacked and clash(repo, result) is False:
+            return no("GitHub sees a conflict with main, but autopilot can merge this by itself. It does so within minutes, unless it is off.", again=True)
+        return no("It conflicts with main." + (" It comes from a fork, so resolve that there." if not solvable else ""), **solvable)
+    found = fit(pr)
+    if not found["can"]:
+        return found
     merged_by, way = home["viewerDefaultMergeMethod"].lower(), {}
     if "group" in result:
         merged_by, said, colour = way_of_group(repo, home, pr["number"])
         if not merged_by:
             return no(said, again=True)
         way = {"way": {"text": said, "tone": colour}}
-    return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed",
-            "number": pr["number"], "head": pr["headRefOid"], "how": merged_by, "repo": home["nameWithOwner"], "checks": ended, **way}
+    return {**found, "number": pr["number"], "head": pr["headRefOid"], "how": merged_by, "repo": home["nameWithOwner"], **way}
 
 
 def clash(repo, result):
@@ -179,57 +223,71 @@ def clash(repo, result):
         return None
 
 
-def merge(config, task, head, failed, how=None, against=None):
-    """Merges the commit that the page showed. `failed` is whether it showed a failed check too, and `how` the way it named.
-    `against` is given if it merges by itself: it gets what about() says just before the merge, and returns why not, or None.
-    Returns why main could not be pulled after it, or "". Raises Refused if it wasn't merged."""
-    with one_at_a_time():
-        pr = about(config, task)
-        if not pr["can"]:
-            raise store.Refused(f"Not merged. {pr['text'] or 'It goes into another PR, so merge that one first.'}")
-        if pr["head"] != head:
-            raise store.Refused("Not merged: something was pushed to it since this page read it. Look at it again first.")
-        if pr["failed"] and not failed:
-            raise store.Refused(f"Not merged, because of what changed since this page read it: {pr['text']}")
-        if not how and "way" in pr:  # a tab from before the page said how a group is merged
-            raise store.Refused("Not merged: reload the page first. It now says how the tasks\u2019 commits get to main.")
-        if how and pr["how"] != how:
-            raise store.Refused("Not merged: GitHub would now merge it in another way than this page said. Look at it again first.")
-        if against and (why := against(pr)):
-            raise store.Refused(f"Not merged. {why}")
-        result = history.last_results()[task]
-        repo = Path(config["root"]) / result["repo"]
-        _, out = shell.gh(repo, "api", "-X", "PUT", f"repos/{pr['repo']}/pulls/{pr['number']}/merge", "-f", f"merge_method={pr['how']}", "-f", f"sha={head}")
-        try:
-            said = json.loads(out)
-        except ValueError:
-            said = {}
-        commit = said.get("sha") if said.get("merged") else None
-        if not commit:  # the answer may have been lost on the way
-            refused = str(said.get("status", "")).startswith("4")
-            for wait in (0,) if refused else (0, 2, 3):
-                time.sleep(wait)
-                now = github.pr_view(repo, result["pr"])
-                if now and now["state"] == "merged":
-                    break
-            else:
-                raise store.Refused(f"Not merged. GitHub says: {said['message']}" if refused and said.get("message") else
-                                    "GitHub didn\u2019t answer clearly, so it may be merged or not. Open the PR to see.")
-            commit = now["commit"]
-        line = {"type": "merge", "task": task, "repo": result["repo"], "session": result["session"], "pr": result["pr"]}
-        if not against:
-            store.append(line)
-        # So that it is known to be merged at once, also by what is shown without asking.
-        if (github.pr_view(repo, result["pr"]) or {}).get("state") != "merged":  # GitHub can't be read now, or is behind
-            github.remember(result["pr"], {"state": "merged", "branch": result["branch"], "into": "main", "commit": commit,
-                                           "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fork": False})
-        try:
-            left = pull(repo, commit)
-        except Exception as err:  # it is merged, whatever goes wrong here
-            left = f"{type(err).__name__}: {err}."
-        if against:  # nobody waits for the answer, so the line says it
-            store.append(line | {"auto": True} | ({"not_pulled": left} if left else {}))
+def check(config, task, head, failed, how=None, against=None):
+    """What about() says, if it can be merged as the page showed it: this commit, `failed` whether it showed a failed check
+    too, and `how` the way it named. `against` is given if it merges by itself: it gets what about() says now, and returns why
+    not, or None. Else it raises Refused."""
+    pr = about(config, task)
+    if not pr["can"]:
+        raise store.Refused(f"Not merged. {pr['text'] or 'It goes into another PR, so merge that one first.'}")
+    if pr["head"] != head:
+        raise store.Refused("Not merged: something was pushed to it since this page read it. Look at it again first.")
+    if pr["failed"] and not failed:
+        raise store.Refused(f"Not merged, because of what changed since this page read it: {pr['text']}")
+    if not how and "way" in pr:  # a tab from before the page said how a group is merged
+        raise store.Refused("Not merged: reload the page first. It now says how the tasks\u2019 commits get to main.")
+    if how and pr["how"] != how:
+        raise store.Refused("Not merged: GitHub would now merge it in another way than this page said. Look at it again first.")
+    if against and (why := against(pr)):
+        raise store.Refused(f"Not merged. {why}")
+    return pr
+
+
+def land(config, task, pr, auto=False):
+    """Merges the PR that check() gave. `auto` is whether it merges by itself. Returns why main could not be pulled after it, or "". Raises Refused if it wasn't merged."""
+    result = history.last_results()[task]
+    repo = Path(config["root"]) / result["repo"]
+    _, out = shell.gh(repo, "api", "-X", "PUT", f"repos/{pr['repo']}/pulls/{pr['number']}/merge", "-f", f"merge_method={pr['how']}", "-f", f"sha={pr['head']}")
+    try:
+        said = json.loads(out)
+    except ValueError:
+        said = {}
+    commit = said.get("sha") if said.get("merged") else None
+    if not commit:  # the answer may have been lost on the way
+        refused = str(said.get("status", "")).startswith("4")
+        for wait in (0,) if refused else (0, 2, 3):
+            time.sleep(wait)
+            now = github.pr_view(repo, result["pr"])
+            if now and now["state"] == "merged":
+                break
+        else:
+            raise store.Refused(f"Not merged. GitHub says: {said['message']}" if refused and said.get("message") else
+                                "GitHub didn\u2019t answer clearly, so it may be merged or not. Open the PR to see.")
+        commit = now["commit"]
+    # So that it is known to be merged at once, also by what is shown without asking.
+    view = github.pr_view(repo, result["pr"]) or {}
+    if view.get("state") != "merged":  # GitHub can't be read now, or is behind
+        view = {"state": "merged", "branch": result["branch"], "commit": commit, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fork": False}
+    if auto:  # nobody waits for the answer, so the line says whether main was pulled
+        github.remember(result["pr"], view | {"into": "main"})
+        left = pulled(repo, commit)
+        write_down(result, view, auto=True, **({"not_pulled": left} if left else {}))
         return left
+    write_down(result, view)
+    return pulled(repo, commit)
+
+
+def write_down(result, view, **more):
+    """That this PR is merged into main, with what GitHub says of it."""
+    store.append({"type": "merge", **{k: result[k] for k in ("task", "repo", "session", "pr")}, **more})
+    github.remember(result["pr"], view | {"into": "main"})
+
+
+def pulled(repo, commit):
+    try:
+        return pull(repo, commit)
+    except Exception as err:  # it is merged, whatever goes wrong here
+        return f"{type(err).__name__}: {err}."
 
 
 def pull(repo, commit):

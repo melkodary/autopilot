@@ -13,6 +13,7 @@ import {mockupButton} from './mockups.js'
 import {move, sentFirst} from './move.js'
 import {forgetNext, nextFront, nextPanels} from './onward.js'
 import {details, facts, fold, liveReport, part, prLink, report, reported, runFacts, runList, runPanels, sessionPanel, spent} from './report.js'
+import {stackPanel, stackTag} from './stack.js'
 import {find, member, taskLines, tasksList} from './side.js'
 import {turn} from './queue.js'
 import {kindTag} from './types.js'
@@ -172,7 +173,7 @@ const id = t => t.id ?? t.task
 const opened = (asked, t) => asked === id(t) || !!asked && queue.inside?.[asked] === id(t)
 /** @param {Task} t */
 const lead = (t, word, tone, ...more) => panel('lead stack',
-  el('div', {className: 'row'}, chip(word, tone), kindTag(t), el('span', {className: 'mono soft'}, [t.repo, t.group ? '' : t.led].filter(Boolean).join(' \u00b7 ')), opened(asking, t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : opened(unasked, t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
+  el('div', {className: 'row'}, chip(word, tone), kindTag(t), stackTag(t), el('span', {className: 'mono soft'}, [t.repo, t.group ? '' : t.led].filter(Boolean).join(' \u00b7 ')), opened(asking, t) ? el('span', {className: 'small soft'}, 'Checking GitHub\u2026') : opened(unasked, t) ? el('span', {className: 'small amber'}, 'GitHub can\u2019t be read now, so this is how it was last seen') : null),
   title(t.name), ...more)
 /** @param {Task} t */
 const said = (t, text = t.task) => text ? el('p', {className: 'text', dir: 'auto'}, text) : null
@@ -238,9 +239,9 @@ const SCREENS = {
   // Changes to it were sent: it is done, and its report is the one from before.
   sent: t => {
     const {state} = sentParts(t)
-    return [lead(t, state, state === 'Running' ? 'green' : 'soft', sentOn(t, false), brakeMeter(running().find(r => r.id === id(t)))), report(t, reported(t), ran(t.id))]
+    return [lead(t, state, state === 'Running' ? 'green' : 'soft', sentOn(t, false), brakeMeter(running().find(r => r.id === id(t)))), stackPanel(t), report(t, reported(t), ran(t.id))]
   },
-  needs: n => [lead(n, n.kind, undefined, Array.isArray(n.group) ? said(n, n.task_text) : null), panel('alert body stack', needed(n)), Array.isArray(n.group) ? [itsTasks(n, false, false, true), comesBack(n)] : null, report(n, reported(n), ran(n.id))],
+  needs: n => [lead(n, n.kind, undefined, Array.isArray(n.group) ? said(n, n.task_text) : null), panel('alert body stack', needed(n)), stackPanel(n), Array.isArray(n.group) ? [itsTasks(n, false, false, true), comesBack(n)] : null, report(n, reported(n), ran(n.id))],
   running: t => [lead(t, t.pausing ? 'Pausing' : 'Running', 'green', said(t), el('div', {className: 'row'}, t.pausing ? null : spinning(t, 'Running'), pauseButton(t), byHand(t), refusal(t.id)), brakeMeter(t),
     note(t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}` : 'It can\u2019t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.' + goOn(t))),
   tabs(t), inside(t, true), phases(t)],
@@ -250,7 +251,7 @@ const SCREENS = {
     return [lead(t, starting.has(t.id) ? 'Starting' : `Next \u00b7 number ${n}`, 'soft', said(t), tools(t), note(beside(t)), apart(t)), inside(t), phases(t), about(t, starting.has(t.id) ? 'Starting' : `Number ${n} in line${t.group && turn(t) ? `, ${turn(t)}` : ''}`), report(t, ran(t.id))]
   },
   waiting: t => [lead(t, 'Waiting', 'soft', said(t), tools(t), note(t.able ? beside(t) : ''), apart(t)), inside(t), phases(t), about(t, t.note), report(t, ran(t.id))],
-  done: t => [lead(t, became(t), {merged: 'purple', done: 'green'}[t.how] || 'soft', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t, t.next?.length ? 'key' : 'act'), mockupButton(t)) : null, mergedNote(t)), nextPanels(t),
+  done: t => [lead(t, became(t), {merged: 'purple', done: 'green'}[t.how] || 'soft', t.built ? el('p', {}, t.built) : null, t.pr ? el('div', {className: 'row'}, prLink(t, t.next?.length ? 'key' : 'act'), mockupButton(t)) : null, mergedNote(t)), stackPanel(t), nextPanels(t),
     panel('body', facts([['Repo', t.repo], ['Finished', `${date(t.at)}, ${t.by_itself ? 'merged by itself' : t.how}`]])), report(t, reported(t), ran(t.id))]}
 SCREENS.ready = SCREENS.done
 

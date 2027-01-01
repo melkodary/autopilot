@@ -5,9 +5,10 @@ import {HOW_TO_ADD, ago, count, el, head, icon, label, link, panel, several, tit
 import {lateOnes} from './ideas.js'
 import {grip} from './move.js'
 import {quickPanel} from './quick.js'
-import {blank, runningPanel, turn} from './queue.js'
+import {blank, runningPanel, turn, underNeed} from './queue.js'
 import {roomPanel} from './room.js'
 import {donePanel, rows} from './side.js'
+import {needRows} from './stack.js'
 import {row} from './unfold.js'
 
 export const MOST = 3
@@ -24,7 +25,7 @@ function needs(list) {
   const ideas = old()
   if (!list.length) return ideas && panel('', ideas)
   return panel('alert', head('Needs you', count(list.length), el('span', {className: 'push'}, all('needs', list.length))),
-    el('ul', {className: 'lines short'}, list.slice(0, MOST).map(n => row('needs', n, {first: label(n.kind), last: n.at ? ago(n.at) : ''})), ideas ? el('li', {}, ideas) : null))
+    el('ul', {className: 'lines short'}, needRows(list, n => row('needs', n, {first: label(n.kind), under: n.on ? underNeed(n) : null, last: n.at ? ago(n.at) : ''}), {most: MOST}), ideas ? el('li', {}, ideas) : null))
 }
 
 function next({next: list, paused, waiting, ready, ...rest}) {

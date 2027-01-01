@@ -328,6 +328,8 @@ class Shell:
         method = (given.get("-X", []) + given.get("--method", []) or ["POST" if given.keys() & set(API_FIELDS) else "GET"])[-1].upper()
         if method == "GET":
             return
+        if re.search(r"(^|/)repos/[^/]+/[^/]+/stacks(/|$)", where):
+            refuse("no making, changing or undoing of stacks.", "Autopilot does that when the owner merges.")
         if re.search(r"/git/refs/heads/(main|master)$", where):
             refuse(ON_MAIN)
         if re.search(r"/contents(/|$)", where):  # which goes to the default branch if none is named

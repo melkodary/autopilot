@@ -164,7 +164,7 @@ class Look:
         t["version"] = taskfile.version(t.get("whole", t["text"]), self.retries[t["id"]])
         held, sent, last = self.paused.get(t["id"]), self.sent.get(t["id"]), self.last.get(t["id"])
         if sent and last:  # it goes on where its last report left it
-            t |= {"round": sent | {"branch": last["branch"], "pr": last.get("pr")}, "attempt": 1, "earlier": [], "base": last.get("base"),
+            t |= {"round": sent | {"branch": last["branch"], "pr": last.get("pr"), "head": last.get("head")}, "attempt": 1, "earlier": [], "base": last.get("base"),
                   "model": last.get("model") or t["model"], "effort": last.get("effort") or t["effort"]} | ({"paused": held} if held else {})
         elif held and held["version"] == t["version"]:  # else its file was changed by hand, which gives the session up
             t |= {"paused": held, "model": held["model"], "effort": held["effort"], "base": held.get("base")}

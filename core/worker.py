@@ -23,6 +23,7 @@ import stacking
 import store
 import taskfile
 import tasks
+import together
 import usage
 
 GRACE = 10  # seconds a worker gets to clean up before it is killed
@@ -320,6 +321,7 @@ def work(run, skip=(), only=None):
     config, by_hand, read = store.load_config(), run.endswith(store.BY_HAND), None
     end_on_signals()
     if by_hand:  # before the locks: these two can take a minute, and another start would have to wait for them
+        together.go_on(config)
         stacking.catch_up(config)  # `watch` does this itself, all the time, but it may be off
         read = usage.reading()
     start = store.take_lock(IN_TURN, store.START)  # until the claim is written

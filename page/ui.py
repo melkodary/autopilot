@@ -3,7 +3,7 @@
 
 It reads the ledger, the queue, GitHub, your Claude usage and what Claude Code
 keeps of the workers' sessions: how fast each uses tokens, what one does now and everything it wrote and ran, while you look at that. Of your own sessions it shows which are open. It can add, edit, reorder, run, open, retry and
-remove a task, group tasks, merge its PR, keep what you think of its decisions, ask its session about them, send the changes to its session, queue what comes after research or a spec, list those on main that nobody built and queue or hide one, put away a report you read or that next step, pause one that runs,
+remove a task, group tasks, merge its PR or a stack of them, keep what you think of its decisions, ask its session about them, send the changes to its session, queue what comes after research or a spec, list those on main that nobody built and queue or hide one, put away a report you read or that next step, pause one that runs,
 switch the program that starts them, and change its settings, nothing else.
 
 data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py and inside.py what a worker does and did, climbs.py how close each session is to the brake,

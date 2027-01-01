@@ -33,7 +33,7 @@ def stacked(repo, result):
         text = f"Built on {title}, " + ("which you closed without merging" if below["state"] == "closed" else "which never got to main") + ", so its changes are in here too."
         return text + (" Point it at main on GitHub before you merge it, or it won't get there." if pr["into"] in stacking.chain(result["base"]) else "")
     target = "main" if below["state"] == "merged" else below["branch"]
-    text = f"Built on {title}, " + ("which is merged." if target == "main" else "so merge that one first.")
+    text = f"Built on {title}, " + ("which is merged." if target == "main" else "which goes to main first.")
     if pr["into"] != target and pr["into"] in stacking.chain(result["base"]):
         text = f"Don't merge it yet: it still goes into the branch of a PR that is merged already. Autopilot points it at {'main' if target == 'main' else title} within minutes, unless it is off."
     how = said and said["how"]
@@ -126,7 +126,20 @@ def cards(config, queued):
     for t in [*needs, *recent, *offered, *sent.values()]:
         if session := t.get("cards") or t.get("session"):  # whether it can be asked, and what reading it again costs
             t |= {"forgotten": not follow_up.remembered(session), "reading": follow_up.reading(session)}
+    lines = stacking.stacks(steps.last, lambda r: stacking.standing(root / r["repo"], r))
+    for t in [*needs, *recent, *offered, *sent.values()]:
+        t |= in_stack(root, lines, steps.last, t.get("task") or t["id"])
     return needs, recent, offered, became, sent
+
+
+def in_stack(root, lines, results, task):
+    """What a card says of the PRs that this one is built on or under: `stacked` has their tasks, the one that is merged first at the
+    front, and `on` is the name of the one below as long as that isn't merged."""
+    found = {"stacked": lines[task]} if task in lines else {}
+    below = stacking.parent(results, results[task]) if task in results and stacking.own_pr(results[task]) else None
+    if below and (github.pr_view(root / below["repo"], below["pr"]) or {"state": "open"})["state"] == "open":
+        found["on"] = title(below)
+    return found
 
 
 def about_sent(follows):

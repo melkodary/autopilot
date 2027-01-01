@@ -16,6 +16,7 @@ export interface Section extends Named {  // one task of a group
 }
 interface Report {
   reported: boolean, conflicts: Conflict[], changes: string[], checks: Check[], decisions: Decision[], left: string[], noticed: string[]
+  stacked?: string[], on?: string  // the tasks whose PRs are built on each other, and what the one below is called while it is open
   branch: string | null, type: string, sections?: Section[], cards?: string | null, forgotten?: boolean, auto_merge: boolean  // whether it merges by itself
 }
 
@@ -148,7 +149,17 @@ export interface Pr {
   can: boolean, text: string, tone: string, again?: boolean, conflict?: boolean
   failed?: boolean, number?: number, head?: string, how?: 'squash' | 'merge' | 'rebase', repo?: string, way?: {text: string, tone: string}
   checks?: 'passed' | 'running' | 'failed' | 'none', auto?: 'failed' | 'ci' | 'now', why?: string  // what one that merges by itself waits for, and why if that is the owner
+  stack?: Stack
 }
+// And of each in the stack that a PR is in, the one that is merged first at the front.
+export interface StackPr {
+  task: string, name: string, pr: string, number: number, state: string, word: string, colour: string, text: string, tone: string, failed: boolean, head: string | null
+}
+export interface Stack {
+  prs: StackPr[], can: string[], says: {text: string, tone: string} | null, how?: Pr['how'], way?: Pr['way'], pending?: boolean, stopped?: boolean, finished?: string
+}
+// What became of a merge of several.
+export interface Merged { merged: string[], rest: string[], left: string, text: string, pending?: boolean }
 export interface WouldBe { led?: string, own_lead?: boolean, warnings?: string[], refused?: string }
 
 // A task on the page, wherever it is: it has what any of the above may have. So a field that none of them has is a mistake.

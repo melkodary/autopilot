@@ -18,6 +18,7 @@ import github
 import history
 import merging
 import store
+import together
 
 TYPES = ("build", "custom")  # a review works on the PR of somebody else, and merging research or a spec approves it
 SOON = timedelta(minutes=5)  # since the run ended, so that CI had time to begin
@@ -116,6 +117,8 @@ def needs_you(config, result, pr):
         return "This is not the PR of this task\u2019s own branch."
     if not result.get("head") or pr["head"] != result["head"]:
         return "The PR is not at the commit that the task ended on."
+    if together.in_owners_stack(Path(config["root"]) / result["repo"], pr):
+        return "You made a stack with it on GitHub."
     return None
 
 
@@ -137,9 +140,9 @@ def is_off():
 
 
 def about(config, task):
-    """What the page shows of this task's PR: what merging.about() says, and in `auto` what one with the switch waits for. That is
+    """What the page shows of this task's PR: what together.answer() says, and in `auto` what one with the switch waits for. That is
     "ci" too when the next look merges it. `why` is there if it waits for the owner."""
-    pr, result = merging.about(config, task), history.last_results().get(task)
+    pr, result = together.answer(config, task), history.last_results().get(task)
     if not has_it(result):
         return pr
     why = needs_you(config, result, pr)
@@ -174,5 +177,5 @@ def one(config, task, result, tell):
         if not has_it(latest):
             return "Its switch was turned off, or it ran again."
         return "It has to wait again." if holds(config, latest, now) else None
-    left = merging.merge(config, task, pr["head"], False, against=against)
+    left = together.merge(config, task, pr["head"], False, against=against)["left"]
     tell(f"{task} was merged by itself", f"But main was not pulled: {left}" if left else (result.get("report") or {}).get("built") or "")

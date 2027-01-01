@@ -24,7 +24,7 @@ class AutoMerge(Merging):
         self.github(pr={"statusCheckRollup": [GREEN]})
 
     def ui(self, code):
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, auto_merge, data, history, merging, store, tasks; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, auto_merge, data, history, merging, store, tasks, together; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def rewrite(self, change):
@@ -168,7 +168,7 @@ class MergesByItself(AutoMerge):
     def test_a_push_between_the_looks_is_not_merged(self):
         old = self.head
         self.push("more.txt", "x\n")
-        self.assertEqual(self.look(f"(lambda real: setattr(merging, 'merge', lambda c, t, head, *a, **k: real(c, t, {old!r}, *a, **k)))(merging.merge)"), [])
+        self.assertEqual(self.look(f"(lambda real: setattr(together, 'merge', lambda c, t, head, *a, **k: real(c, t, {old!r}, *a, **k)))(together.merge)"), [])
         self.assertEqual(self.ledger("merge"), [])
 
     def test_a_merge_waits_for_one_of_another_process(self):
@@ -251,7 +251,7 @@ class MergesByItself(AutoMerge):
         new, branch = self.head, f"{self.branch}:refs/heads/{self.branch}"
         self.git("one", "push", "-qf", "origin", f"{old}:refs/heads/{self.branch}")
         push = f"__import__('subprocess').check_call(['git', '-C', {str(self.root / 'one')!r}, 'push', '-q', 'origin', {branch!r}])"
-        between = f"(lambda real: setattr(merging, 'merge', lambda c, t, head, *a, **k: ({push}, real(c, t, {new!r}, *a, **k))[1]))(merging.merge)"
+        between = f"(lambda real: setattr(together, 'merge', lambda c, t, head, *a, **k: ({push}, real(c, t, {new!r}, *a, **k))[1]))(together.merge)"
         self.assertEqual(self.look(between), [])
         self.assertEqual(self.ledger("merge"), [])
 

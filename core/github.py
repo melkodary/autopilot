@@ -193,6 +193,8 @@ def seen():
 
 def remember(pr, view):
     with writing:  # two programs at the same time may lose one, which is then as it was until it is asked about again
+        if (kept := known().get(pr)) and kept["into"] == "main":
+            view = kept  # GitHub may still name the branch below of one that was merged in a stack
         if view["state"] == "merged" and view["commit"]:
             keep(MERGED, known() | {pr: view})
         keep(SEEN, seen() | {pr: view})
