@@ -1,11 +1,11 @@
 // The "Merge" button of a task whose PR waits for review, and what became of it. Or "Resolve conflicts", if it has any.
 import {ask, decisionsAt, here, taskAt} from './address.js'
-import {changed, queue, running} from './data.js'
+import {changed, program, queue, running} from './data.js'
 import {notMade} from './decisions.js'
 import {itsNext} from './onward.js'
 import {draw} from './deck.js'
-import {el, icon, post, say} from './dom.js'
-import {alongside, beside, question, starting} from './task.js'
+import {el, icon, post, say, upper} from './dom.js'
+import {act, alongside, beside, question, refusal, starting} from './task.js'
 import {unfoldedHere} from './unfold.js'
 /** @import {Pr, Task} from './server.js' */
 
@@ -76,6 +76,17 @@ const then = t => { const next = (t.next || []).filter(s => s.state === 'open');
 export const typeLines = t => t.kind !== 'Review' ? [] : [line('amber', t.misfit ? `${t.misfit} Look at that before you merge.` : ''),
   line('soft', [t, ...(t.sections || []).filter(s => s.word === 'Done' || s.word === 'Partly done')].some(x => x.type === 'research' || x.type === 'spec') ? `Merging it means that you approve it.${then(t)}` : '')]
 
+// What one that merges by itself waits for. Why it can't be merged now stands here, and not under the button too.
+/** @param {Pr} pr */
+const byItself = pr => pr.auto === 'failed' ? el('p', {}, el('b', {className: 'amber'}, 'Didn\u2019t merge by itself: '), pr.text)
+  : pr.auto === 'now' ? el('p', {}, el('b', {className: 'amber'}, 'Doesn\u2019t merge by itself now: '), pr.text || 'It goes into another PR.')
+    : pr.auto ? el('p', {}, program?.auto ? 'Merges by itself once CI passes.' : 'It would merge by itself, but autopilot is switched off.') : null
+/** @param {Task} t @param {Pr} pr */
+const notByItself = (t, pr) => pr?.auto ? el('button', {className: 'key', id: `dont-${t.id}`, onclick: async () => {
+  if (await act('/dont-merge', t.id)) delete prs[t.id]?.auto
+  draw()
+}}, 'Don\u2019t merge by itself') : null
+
 const solving = new Set()  // the tasks whose conflicts are being sent to their sessions, until the queue shows them
 const words = {}  // {task: what the owner typed about a conflict that was left to them}
 export const typedAnswers = () => Object.values(words).some(w => w.trim())
@@ -120,13 +131,17 @@ function solveParts(t, pr, links) {
 export function mergeParts(t, ...links) {
   const pr = prs[t.id], busy = merging.has(t.id)
   if (!busy && (!pr || Date.now() - pr.at > AGAIN)) read(t.id)
-  if (pr?.conflict && !busy) return [...solveParts(t, pr, links), ...typeLines(t)]
-  return [el('div', {className: 'row'},
+  if (pr?.conflict && !busy) return [byItself(pr), ...solveParts(t, pr.auto ? {...pr, text: ''} : pr, [notByItself(t, pr), links]), refusal(t.id), ...typeLines(t)]
+  return [pr && !busy ? byItself(pr) : null, el('div', {className: 'row'},
     busy || pr?.can ? el('button', {className: 'act', id: `merge-${t.id}`, ariaDisabled: busy ? 'true' : null, onclick: () => merge(t)}, busy ? 'Merging\u2026' : 'Merge')
-      : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, links),
-  line('red', refused[t.id], 'alert'),
-  busy ? line('soft', 'Merging it, then pulling main.') : pr ? [line(pr.tone, pr.text), pr.way ? line(pr.way.tone, pr.way.text) : null] : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
+      : pr?.again ? el('button', {className: 'key', id: `check-${t.id}`, onclick: () => { delete prs[t.id]; delete seen[t.id]; draw() }}, 'Check again') : null, busy ? null : notByItself(t, pr), links),
+  line('red', refused[t.id], 'alert'), refusal(t.id),
+  busy ? line('soft', 'Merging it, then pulling main.') : pr ? [pr.auto === 'failed' || pr.auto === 'now' ? null : line(pr.tone, pr.text), pr.way ? line(pr.way.tone, pr.way.text) : null] : line('soft', 'Checking the PR\u2026'), ...typeLines(t)]
 }
 // The ones merged from the overview whose main was not pulled: their rows are gone from there.
 export const notPulled = () => here === '#' ? Object.values(merged).filter(m => m[0] === 'amber').map(([, text, name]) => `${name}: ${text}`) : []
-export const mergedNote = id => merged[id] ? line(merged[id][0], merged[id][1], 'status') : null
+/** @param {Task} t */
+export const mergedNote = t => merged[t.id] ? line(merged[t.id][0], merged[t.id][1], 'status') : line('amber', t.not_pulled ? `Merged by itself, but main was not pulled: ${t.not_pulled}` : '')
+// What became of a task that is over.
+/** @param {Task} t */
+export const became = t => t.by_itself ? 'Merged by itself' : upper(t.how)

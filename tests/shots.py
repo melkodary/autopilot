@@ -100,6 +100,7 @@ class Demo(Base):
         self.write("two", {"docs/research/engines.md": "# Which search engine for the blog\n\nIt compared three, and recommends the one that needs no server. More follows.\n"}, 3)
         (self.home / "files").write_text(json.dumps({f"docs/mockups/{name}.html": MOCKUP.replace("NAME", name) for name in ("dark-list", "dark-menu")}))
         self.add("one-dark", task="Add a dark mode that follows the system.", type="build")
+        self.by_itself("one-dark")
         self.finish("one-dark", 1, built="Every screen has a dark mode, and a button to switch it.",
                     changes=["The colours follow the system's setting.", "A button in the header switches them."],
                     checks=[{"what": "Unit tests", "result": "passed", "note": ""}, {"what": "On a real phone", "result": "not run", "note": "There is none here."},
@@ -117,6 +118,7 @@ class Demo(Base):
         self.add("two-flaky", repo="two", task="Find out why the tests fail now and then.", type="research")
         self.call("run", "two-flaky", FAKE="empty")
         self.add("one-keys", "--model", "sonnet", "--effort", "medium", task="Add shortcut keys for search and for going back.", type="build", source="docs/specs/keys.md")
+        self.by_itself("one-keys")
         self.add("two-offline", "--after", "one-dark", repo="two", task="Show the last data without a connection.", type="spec")
         for id, task in (("two-blog", "Write a page for the blog."), ("two-empty", "Say something useful on empty screens.")):
             self.add(id, repo="two", task=task)
@@ -241,6 +243,11 @@ class Demo(Base):
 
     def report(self, **said):
         (self.home / "report.json").write_text(json.dumps(said))
+
+    def by_itself(self, task):
+        """Switches on that it merges by itself, which only the page can."""
+        code = f"import sys; sys.path[:0] = {PATHS}; import tasks; tasks.edit({task!r}, by_itself=True)"
+        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
 
     def finish(self, task, number, **said):
         """Has it done, with an open PR."""

@@ -1,0 +1,282 @@
+"""A task that merges by itself: its switch, what it waits for, and the merge."""
+import fcntl
+import json
+import signal
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
+from base import PATHS
+from test_follow_up import decision
+from test_merging import PR, Merging
+
+GREEN = {"name": "Tests", "status": "COMPLETED", "conclusion": "SUCCESS"}
+BUSY = {"name": "Tests", "status": "IN_PROGRESS", "conclusion": ""}
+
+
+class AutoMerge(Merging):
+    """`t` is done with an open PR and has the switch. Its result is six minutes old."""
+    def setUp(self):
+        super().setUp()
+        self.ages(6)
+        self.switch("t")
+        self.github(pr={"statusCheckRollup": [GREEN]})
+
+    def ui(self, code):
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, auto_merge, data, history, merging, store, tasks; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
+        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+
+    def rewrite(self, change):
+        file = self.home / "ledger.jsonl"
+        file.write_text("".join(json.dumps(change(json.loads(line))) + "\n" for line in file.read_text().splitlines()))
+
+    def ages(self, minutes):
+        at = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+        self.rewrite(lambda e: e | {"at": at} if e["type"] == "result" else e)
+
+    def switch(self, task):
+        """As if it had the switch when its run began."""
+        self.rewrite(lambda e: e | {"auto_merge": True} if e["type"] in ("claim", "result") and e["task"] == task else e)
+        self.ui(f"store.append({ {'type': 'auto_merge', 'task': task, 'on': True, 'of': 'x'}!r})")
+
+    def look(self, before="None"):
+        """What the owner is told after one look."""
+        return self.ui(f"[said := [], {before}, auto_merge.look(store.load_config(), lambda *a: said.append(a))][0]")
+
+    def state(self):
+        said = self.ui("auto_merge.about(store.load_config(), 't')")
+        return said.get("auto"), said["text"]
+
+    def waits(self):
+        self.assertEqual((self.look(), self.ledger("merge")), ([], []))
+
+    def form(self, **fields):
+        return {"repo": "one", "name": "New", "task": "Do it.", "type": "custom", "sources": "", "after": "", "model": "opus", "effort": "low"} | fields
+
+    def added(self, **fields):
+        self.assertIsNone(self.ui(f"actions.add_task({self.form(**fields)!r})"))
+
+    def on(self, task="one-new"):
+        return self.ui("{i: t['auto_merge'] for i, t in data.queue()['edit'].items()}")[task]
+
+
+class MergesByItself(AutoMerge):
+    def test_one_look_merges_it_and_says_so(self):
+        self.assertEqual(self.state()[0], "ci")
+        self.assertEqual(self.look(), [["t was merged by itself", "x"]])
+        [line] = self.ledger("merge")
+        self.assertEqual((line["task"], line["pr"], line["auto"], "not_pulled" in line), ("t", PR, True, False))
+        self.assertEqual(self.git("one", "rev-parse", "HEAD"), self.on_github())
+        [row] = self.ui("data.queue()['recent']")
+        self.assertEqual((row["how"], row["by_itself"], row["auto_merge"]), ("merged", True, True))
+        self.assertEqual((self.look(), len(self.ledger("merge"))), ([], 1))
+
+    def test_watch_looks_by_itself_and_notifies(self):
+        watch = self.start("watch", AUTOPILOT_TICK="0.1")
+        self.addCleanup(watch.communicate)
+        self.addCleanup(watch.terminate)
+        end = time.time() + 30
+        while not (self.home / "osascript").exists():
+            self.assertLess(time.time(), end, "nothing was said")
+            time.sleep(0.1)
+        self.assertIn("t was merged by itself", (self.home / "osascript").read_text())
+        self.assertTrue(self.ledger("merge")[0]["auto"])
+
+    def test_what_the_worker_reports_does_not_hold_it_back(self):
+        more = {"left": ["Look"], "checks": [{"what": "x", "result": "failed", "note": ""}], "noticed": ["y"], "decisions": [{"what": "z", "size": "large"}]}
+        self.rewrite(lambda e: e | {"misfit": "Odd.", "report": e["report"] | more} if e["type"] == "result" else e)
+        self.assertEqual(len(self.look()), 1)
+
+    def test_no_checks_or_only_skipped_ones_are_enough(self):
+        self.github(pr={"statusCheckRollup": [GREEN | {"conclusion": "SKIPPED"}]})
+        self.assertEqual(self.state()[0], "ci")
+        self.github()
+        self.assertEqual(self.state()[0], "ci")
+        self.assertEqual(len(self.look()), 1)
+
+    def test_it_waits_for_ci(self):
+        self.github(pr={"statusCheckRollup": [BUSY], "mergeStateStatus": "UNSTABLE"})
+        self.waits()
+        self.assertEqual(self.state()[0], "ci")
+        self.github(pr={"statusCheckRollup": [GREEN]})
+        self.ages(4)
+        self.waits()
+        self.assertEqual(self.state()[0], "ci")
+        self.ages(6)
+        self.assertEqual(len(self.look()), 1)
+
+    def test_a_failed_check_holds_it(self):
+        for state in ("UNSTABLE", "BLOCKED"):
+            self.github(pr={"statusCheckRollup": [GREEN | {"conclusion": "FAILURE"}], "mergeStateStatus": state})
+            self.waits()
+            how, text = self.state()
+            self.assertEqual(how, "failed")
+            self.assertIn("Tests", text)
+        self.github(pr={"statusCheckRollup": [GREEN], "mergeStateStatus": "UNSTABLE"})  # only GitHub knows of it
+        self.waits()
+
+    def test_what_the_merge_button_refuses_holds_it(self):
+        for pr, text in (({"mergeable": "CONFLICTING"}, "conflicts with main"), ({"isDraft": True}, "still a draft"), ({"mergeStateStatus": "BLOCKED"}, "A rule of the repo"),
+                         ({"mergeStateStatus": "BEHIND"}, "brought up to date"), ({"baseRefName": "other"}, "not into main"), ({"mergeable": "UNKNOWN"}, "still working out")):
+            with self.subTest(text):
+                self.github(pr={"statusCheckRollup": [GREEN]} | pr)
+                self.waits()
+                how, said = self.state()
+                self.assertEqual(how, "now")
+                self.assertIn(text, said)
+
+    def test_only_a_task_that_is_done_merges(self):
+        self.rewrite(lambda e: e | {"status": "partial"} if e["type"] == "result" else e)
+        self.waits()
+        self.assertIsNone(self.state()[0])
+
+    def test_nothing_merges_while_autopilot_is_off_or_stopped_itself(self):
+        self.assertIsNone(self.ui("store.CONTROLS.write_text('{\"held\": true}') and None"))
+        self.waits()
+        self.ui("store.CONTROLS.unlink()")
+        self.assertEqual(self.look("setattr(history, 'stopped_itself', lambda: 'two failed')"), [])
+        self.assertEqual(self.ledger("merge"), [])
+        self.assertEqual(len(self.look()), 1)
+
+    def test_a_task_without_the_switch_stays(self):
+        self.rewrite(lambda e: {k: v for k, v in e.items() if k != "auto_merge"})
+        self.waits()
+        self.assertIsNone(self.state()[0])
+
+    def test_the_owner_can_take_it_back(self):
+        off = "actions.ACTIONS['/dont-merge']({'task': 't'})"
+        self.assertIsNone(self.ui(off))
+        self.waits()
+        self.assertIsNone(self.state()[0])
+        self.assertFalse(self.ui("data.queue()['needs'][0]['auto_merge']"))
+        self.assertIn("doesn't merge by itself", self.ui(off))
+
+    def test_it_looks_again_inside_the_lock(self):
+        """What changes after the first look: each is done by the second time that the PR is read."""
+        again = "(lambda real, calls: setattr(merging, 'about', lambda *a: (calls.append(1), len(calls) == 2 and {}, real(*a))[2]))(merging.about, [])"
+        for change in ("auto_merge.turn_off('t')", "store.CONTROLS.write_text('{\"held\": true}')"):
+            with self.subTest(change):
+                self.assertEqual(self.look(again.format(change)), [])
+                self.assertEqual(self.ledger("merge"), [])
+                self.ui("store.CONTROLS.unlink(missing_ok=True)")
+                self.switch("t")
+        busy = json.dumps({"pr": {"statusCheckRollup": [BUSY]}})
+        self.assertEqual(self.look(again.format(f"(store.LOCAL / 'github.json').write_text({busy!r})")), [])
+        self.assertEqual(self.ledger("merge"), [])
+
+    def test_a_push_between_the_looks_is_not_merged(self):
+        old = self.head
+        self.push("more.txt", "x\n")
+        self.assertEqual(self.look(f"(lambda real: setattr(merging, 'merge', lambda c, t, head, *a, **k: real(c, t, {old!r}, *a, **k)))(merging.merge)"), [])
+        self.assertEqual(self.ledger("merge"), [])
+
+    def test_a_merge_waits_for_one_of_another_process(self):
+        with (self.home / "merge.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            code = f"import sys; sys.path[:0] = {PATHS}; import auto_merge, store; auto_merge.look(store.load_config(), print)"
+            other = subprocess.Popen([sys.executable, "-c", code], env=self.env, stdout=subprocess.DEVNULL)
+            self.addCleanup(other.kill)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                other.wait(4)
+            self.assertEqual(self.ledger("merge"), [])
+        self.assertEqual((other.wait(30), len(self.ledger("merge"))), (0, 1))
+
+    def test_it_says_that_main_was_not_pulled(self):
+        self.git("one", "commit", "-q", "--allow-empty", "-m", "mine")
+        [[_, text]] = self.look()
+        self.assertIn("main was not pulled", text)
+        self.assertTrue(self.ledger("merge")[0]["not_pulled"])
+        self.assertTrue(self.ui("data.queue()['recent'][0]['not_pulled']"))
+
+    def test_an_error_of_one_does_not_stop_the_others(self):
+        self.ui("store.append({'type': 'result', 'task': 'a', 'repo': 'gone', 'session': 's', 'status': 'done', 'auto_merge': True, 'pr': 'x', 'report': None, 'branch': ''})")
+        self.ui("store.append({'type': 'auto_merge', 'task': 'a', 'on': True, 'of': ''})")
+        file = self.home / "ledger.jsonl"  # the broken one comes first
+        lines = file.read_text().splitlines()
+        file.write_text("\n".join([*lines[-2:], *lines[:-2]]) + "\n")
+        self.ages(6)
+        self.assertEqual(len(self.look()), 1)
+
+    def test_what_was_just_brought_into_a_stacked_one_gets_time_for_ci(self):
+        session = self.ledger()[0]["session"]
+        self.ui(f"store.append({ {'type': 'stack', 'task': 't', 'session': session, 'how': 'merged', 'onto': 'x'}!r})")
+        self.waits()
+        self.assertEqual(self.state()[0], "ci")
+
+
+class Switch(AutoMerge):
+    def test_the_form_switches_it_on_and_off(self):
+        self.added(auto_merge=True)
+        self.added(name="Other", auto_merge=False)
+        self.assertEqual((self.on(), self.on("one-other")), (True, False))
+        self.assertEqual([t["auto_merge"] for t in self.ui("data.queue()['tonight']")], [True, False])
+        old = self.ui("data.queue()['edit']['one-new']")
+        sent = {k: old[k] for k in ("task", "type", "sources", "after", "model", "effort", "stamp")} | {"id": "one-new"}
+        self.assertIsNone(self.ui(f"actions.edit_task({sent | {'auto_merge': False}!r})"))  # nothing else changed
+        self.assertFalse(self.on())
+        self.assertIn("has changed since", self.ui(f"actions.edit_task({sent | {'auto_merge': True}!r})"))  # from an older tab
+        self.assertFalse(self.on())
+
+    def test_research_and_specs_have_none(self):
+        for kind in ("research", "spec"):
+            self.added(name=kind, type=kind, auto_merge=True)
+        self.assertEqual([e["task"] for e in self.ledger("auto_merge")], ["t"])
+
+    def test_a_new_text_turns_it_off_and_a_new_model_does_not(self):
+        self.added(auto_merge=True)
+        self.assertNotIn("auto_merge", self.call("edit", "one-new", "--model", "sonnet"))
+        self.assertTrue(self.on())
+        self.assertIn("auto_merge", self.call("edit", "one-new", "--task", "Something else."))
+        self.assertFalse(self.on())
+
+    def test_a_group_has_none_and_its_tasks_keep_theirs(self):
+        self.added(auto_merge=True)
+        self.added(name="Other")
+        group = self.call("group", "one-new", "one-other")
+        rows = self.ui("data.queue()")
+        self.assertIsNone(rows["edit"]["one-new"]["auto_merge"])
+        self.assertEqual([t["auto_merge"] for t in rows["tonight"]], [False], group)
+        self.call("ungroup", rows["tonight"][0]["id"])
+        self.assertTrue(self.on())
+
+    def test_the_run_and_its_result_have_it(self):
+        self.added(auto_merge=True)
+        self.work()
+        self.assertEqual([e.get("auto_merge") for e in (self.ledger("claim")[-1], self.ledger()[-1])], [True, True])
+        self.assertTrue(self.ui("data.nights()[0]['tasks']")[-1]["auto_merge"])
+
+    def test_a_worker_cannot_give_it_to_its_own_task(self):
+        self.added()
+        file = self.home / "queue" / "one-new.toml"
+        file.write_text("auto_merge = true\n" + file.read_text())
+        self.work()
+        self.assertFalse(any(e.get("auto_merge") for e in self.ledger("claim") if e["task"] == "one-new"))
+        self.assertEqual(self.ledger("auto_merge")[-1]["task"], "t")
+
+    def test_a_run_that_was_killed_and_goes_on_keeps_it(self):
+        self.added(auto_merge=True)
+        ran = self.start("run", "one-new", FAKE="wait")
+        self.wait_for("working")
+        self.assertIsNone(self.ui("actions.ACTIONS['/pause']({'task': 'one-new', 'on': True})"))
+        ran.send_signal(signal.SIGKILL)
+        ran.communicate()
+        self.assertEqual(self.call("run", "one-new", FAKE="done")["status"], "done")
+        ends = [(e["status"], e.get("auto_merge")) for e in self.ledger() if e["task"] == "one-new"]
+        self.assertEqual(ends, [("paused", True), ("done", True)])
+        self.assertEqual([e.get("auto_merge") for e in self.ledger("claim") if e["task"] == "one-new"], [True, True])
+
+    def test_a_follow_up_keeps_it(self):
+        self.rewrite(lambda e: e | {"report": e["report"] | {"decisions": [decision("A")]}} if e["type"] == "result" else e)
+        session = self.ledger()[0]["session"]
+        transcript = self.dir / "transcripts" / "p" / f"{session}.jsonl"
+        transcript.parent.mkdir(parents=True, exist_ok=True)
+        transcript.touch()
+        self.assertIsNone(self.ui(f"actions.decide({ {'task': 't', 'session': session, 'number': 1, 'mark': 'change', 'want': 'B'}!r})"))
+        self.assertIsNone(self.ui(f"actions.send({ {'task': 't', 'session': session, 'asked': {'1': 'B'}, 'now': False}!r})"))
+        self.waits()  # while the changes are sent
+        (self.home / "report.json").write_text(json.dumps({"asked": [{"decision": 1, "done": True, "now": "B", "why": ""}]}))
+        self.work(PR=PR)
+        self.assertTrue(self.ledger()[-1].get("round"))
+        self.assertEqual((self.ledger("claim")[-1]["auto_merge"], self.ledger()[-1]["auto_merge"]), (True, True))
+        self.assertTrue(self.ui("history.last_results()['t']['auto_merge']"))

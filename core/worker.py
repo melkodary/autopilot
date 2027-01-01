@@ -120,7 +120,7 @@ def tidy(config):
             file.unlink(missing_ok=True)
         cwd = Path(config["root"]) / claim["repo"]
         branch = github.own_branch(cwd, claim["branch"])
-        result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types") if k in claim},
+        result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types", "auto_merge") if k in claim},
                 **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
                    else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
                 "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
@@ -383,6 +383,8 @@ def run_task(config, run, task, read, start, own):
     if task["group"]:
         same["group"] = {m["id"]: m["version"] for m in task["group"]}
         same["types"] = {m["id"]: m.get("type") or "" for m in task["group"]}
+    if kind.auto_merge:
+        same["auto_merge"] = True
     broke, begun = None, time.monotonic()
     kind.begin({"type": "claim", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
     start.close()  # the next one can be chosen now

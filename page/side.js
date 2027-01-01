@@ -5,7 +5,7 @@ import {TONE, count, date, el, head, icon, link, panel, several} from './dom.js'
 import {fields} from './form.js'
 import {word} from './onward.js'
 import {starting} from './task.js'
-import {typeMark} from './types.js'
+import {autoTag, typeMark} from './types.js'
 /** @import {Item, Night, Task} from './server.js' */
 
 const KINDS = ['needs', 'running', 'paused', 'next', 'waiting', 'ready', 'done']  // those that are ready are merged, and their next step is offered
@@ -33,7 +33,7 @@ export const list = (name, more, ...lines) => panel('', head(name, more), el('ul
 export function donePanel() {
   const done = queue?.recent || []
   return done.length ? list('Recently done', [count(done.length), link('open-done', '#queue', {className: 'push', 'data-aim': 'done'}, 'In the queue')],
-    done.slice(0, 3).map(t => line(`side-done-${t.id}`, taskAt(t.id), false, el('span', {className: 'grow'}, t.name), el('span', {className: 'mono soft'}, date(t.at).split(' ').slice(1).join(' '))))) : null
+    done.slice(0, 3).map(t => line(`side-done-${t.id}`, taskAt(t.id), false, el('span', {className: 'grow'}, t.name), autoTag(t), el('span', {className: 'mono soft'}, date(t.at).split(' ').slice(1).join(' '))))) : null
 }
 
 const SAID = {Running: 'running', Question: 'question', Failed: 'failed', 'Too fast': 'too fast', 'Partly done': 'partly done', 'Hit a usage limit': 'over a limit', Stopped: 'stopped', Paused: 'paused', Done: 'done'}
@@ -82,7 +82,7 @@ export function tasksList(id) {
   const all = taskLines(), at = all.findIndex(l => l.t.id === id), [from, to] = around(all, at, 12)
   return !all.length ? null : list('Around it in the queue', link('side-queue', '#queue', {className: 'push'}, `All ${all.length}`), all.slice(from, to).map(({kind, t}) => {
     const [word, tone] = mark(kind, t)
-    return line(`side-${t.id}`, taskAt(t.id), t.id === id, el('span', {className: `kind ${tone}`}, word), el('span', {className: 'grow'}, t.name), typeMark(t.type))
+    return line(`side-${t.id}`, taskAt(t.id), t.id === id, el('span', {className: `kind ${tone}`}, word), el('span', {className: 'grow'}, t.name), autoTag(t), typeMark(t.type))
   }))
 }
 
@@ -90,9 +90,9 @@ export function tasksList(id) {
 export function nextList(editing) {
   if (!queue) return null
   editing = member(editing)?.t.id || editing
-  const all = queue.tonight, at = all.findIndex(t => t.id === editing), {name, after, type} = editing ? {} : fields()
+  const all = queue.tonight, at = all.findIndex(t => t.id === editing), {name, after, type, auto_merge} = editing ? {} : fields()
   const [from, to] = around(all, editing ? at : all.length, 7)
-  return list(editing ? 'Next' : 'Where it lands in Next', [count(all.length + (editing || after ? 0 : 1)), all.length > 7 ? link('side-queue', '#queue', {className: 'push', 'data-aim': 'next'}, `All ${all.length}`) : null], all.slice(from, to).map((t, i) => line(`side-${t.id}`, taskAt(t.id), t.id === editing, el('span', {className: 'n'}, from + i + 1), el('span', {className: 'grow'}, t.name), typeMark(t.type))),
+  return list(editing ? 'Next' : 'Where it lands in Next', [count(all.length + (editing || after ? 0 : 1)), all.length > 7 ? link('side-queue', '#queue', {className: 'push', 'data-aim': 'next'}, `All ${all.length}`) : null], all.slice(from, to).map((t, i) => line(`side-${t.id}`, taskAt(t.id), t.id === editing, el('span', {className: 'n'}, from + i + 1), el('span', {className: 'grow'}, t.name), autoTag(t), typeMark(t.type))),
     editing ? null : el('li', {}, el('span', {className: 'line', 'aria-current': 'true'}, el('span', {className: 'n'}, after ? '\u2013' : all.length + 1),
-      el('span', {className: 'grow'}, name || 'The new task'), typeMark(type), el('span', {className: 'chip green'}, after ? 'Waits' : 'New'))))
+      el('span', {className: 'grow'}, name || 'The new task'), autoTag({auto_merge}), typeMark(type), el('span', {className: 'chip green'}, after ? 'Waits' : 'New'))))
 }

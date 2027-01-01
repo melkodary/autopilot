@@ -428,7 +428,7 @@ function beforeNext(t, steps, left, still) {
     : steps[0].from === 'spec' ? 'These go into its build, which also puts them in the spec.' : 'These go into its spec. The research stays as it is.'
   return [el('div', {className: 'stack'}, title(left.length ? 'What you want changed' : sent.length ? `Your changes are in ${news.length === 1 ? 'a new task' : 'new tasks'}` : 'Nothing to change'),
     undone(t) && left.length ? el('p', {}, failed(t)) : null,
-    left.length ? el('p', {className: 'soft'}, says) : sent.length ? null : el('p', {className: 'soft'}, still || 'You have been through all decisions.'), mergedNote(t.id)),
+    left.length ? el('p', {className: 'soft'}, says) : sent.length ? null : el('p', {className: 'soft'}, still || 'You have been through all decisions.'), mergedNote(t)),
   into.length ? changes(t, t.group ? 'For what comes next' : 'Changes', 'amber', into, still ? soft(still) : null,
     el('div', {className: 'row'}, on, link('own-task', changesAt(t.id, t.group && 'next'), {className: 'link'}, 'Queue them as a task of their own')),
     soft(t.group ? 'Nothing is queued before you press the button there.' : `Nothing is queued before you press \u201c${steps[0].type === 'build' ? 'Build' : 'Spec'} this\u201d there.`)) : el('div', {className: 'row'}, on),
@@ -454,7 +454,7 @@ export function changesScreen(id) {
       changes(t, 'Changes', 'amber', left, el('div', {className: 'row'}, s.tools), s.foot ? soft(s.foot) : null))
   }
   if (offered(t).length) return screen(...beforeNext(t, offered(t), left, still))
-  if (!left.length && !sent.length) return screen(el('div', {className: 'stack'}, title('Nothing to change'), el('p', {className: 'soft'}, still || (t.decisions.length === 1 ? 'You kept its one decision.' : those(t, 'changed').length ? 'You have been through all decisions.' : `You kept all ${t.decisions.length} decisions.`)), mergedNote(id)),
+  if (!left.length && !sent.length) return screen(el('div', {className: 'stack'}, title('Nothing to change'), el('p', {className: 'soft'}, still || (t.decisions.length === 1 ? 'You kept its one decision.' : those(t, 'changed').length ? 'You have been through all decisions.' : `You kept all ${t.decisions.length} decisions.`)), mergedNote(t)),
     t.kind === 'Review' && t.pr ? panel('alert body stack', mergeParts(t, prLink(t, 'key')), t.hint ? soft(t.hint) : null) : t.pr ? el('div', {className: 'row'}, prLink(t, 'key')) : null)
   const news = [...new Set(sent.map(c => c.task.id))].map(id => sent.filter(c => c.task.id === id))
   return screen(

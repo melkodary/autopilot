@@ -8,5 +8,6 @@ aside .kind{width:82px}
 .tag{color:var(--soft);background:color-mix(in srgb,currentColor 8%,var(--panel))}
 .tag svg{width:13px;height:13px}
 .build{color:var(--build)}.spec{color:var(--spec)}.review{color:var(--review)}
+.auto{color:var(--purple)}
 .type-mark{flex:none;display:inline-flex;color:var(--soft)}
 .type-mark.build{color:var(--build)}.type-mark.spec{color:var(--spec)}.type-mark.review{color:var(--review)}

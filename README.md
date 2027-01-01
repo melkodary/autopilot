@@ -1,6 +1,6 @@
 # <img src="page/icon.svg" alt="" width="64" align="middle"> Autopilot
 
-Works through the tasks you queued while you are away. Each one ends in a PR, and you merge everything.
+Works through the tasks you queued while you are away. Each one ends in a PR, and you merge it, or let a task merge by itself.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.png">
@@ -29,7 +29,7 @@ flowchart LR
 - **Stops runaway sessions**: one that uses far too much too fast is stopped, also your own if you want.
 - **One PR for several tasks**: group them, and one worker does them all, with commits and a report for each.
 - **Stacked PRs**: a task can start from the open PR of the one before it, and autopilot keeps the stack up to date.
-- **You decide what lands**: workers are kept from merging or pushing to `main`. This catches mistakes, but is not a sandbox.
+- **You decide what lands**: you merge, except for a task that you switched to "Merge by itself" on the page. That one merges once CI passes. Workers are kept from merging or pushing to `main`. This catches mistakes, but is not a sandbox.
 - **No spec is forgotten**: one list of every spec and research file on `main` that nobody built yet, in all your repos.
 - **One page for it all**: reports, order, limits, and merging with one click. See what a worker does now and everything it wrote and ran, and open a copy of its session. Your own open sessions are listed there too.
 
@@ -37,7 +37,7 @@ flowchart LR
 
 ## A task file
 
-Each task is one file in `local/queue/`, such as `my-app-dark-mode.toml`. `/queue` and the page write it for you.
+Each task is one file in `local/queue/`, such as `my-app-dark-mode.toml`. `/queue` and the page write it for you. Whether it merges by itself is not in it: only the page switches that.
 
 ```toml
 type = "build"                          # research, spec, build, review or custom

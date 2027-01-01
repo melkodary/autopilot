@@ -21,7 +21,7 @@ input{accent-color:var(--green)}
 </head>
 <body>
 <h2>Adding or editing a task, under "When and how it runs"</h2>
-<div class="panel"><label class="row"><input type="checkbox" role="switch" checked><span class="grow"><b>Merge by itself when clean</b><br><span class="soft">Merged into main without your review, once CI passes and the worker left nothing for you. Otherwise it waits for you.</span></span></label>
+<div class="panel"><label class="row"><input type="checkbox" role="switch" checked><span class="grow"><b>Merge by itself</b><br><span class="soft">Merged into main without your review, once no CI check fails or still runs. What the worker reports doesn't hold it back.</span></span></label>
 <div class="row"><span class="soft">3</span><b class="grow">The new task</b><span class="tag auto">Auto-merge</span><span style="color:var(--green)">New</span></div></div>
 
 <h2>In the lists</h2>
@@ -32,7 +32,7 @@ input{accent-color:var(--green)}
 <div class="panel"><div class="row">Merges by itself once CI passes.</div><div class="row"><button class="act">Merge</button><button>Don't merge by itself</button></div></div>
 
 <h2>A task that didn't</h2>
-<div class="panel"><div class="row"><b class="amber">Didn't merge by itself</b></div><div class="row">1 of 3 checks failed: Unit tests. The worker left something for you.</div><div class="row"><button class="act">Merge</button><button>Open the PR</button></div></div>
+<div class="panel"><div class="row"><span><b class="amber">Didn't merge by itself:</b> 1 of 3 checks failed: Unit tests.</span></div><div class="row"><button class="act">Merge</button><button>Don't merge by itself</button><button>Open the PR</button></div></div>
 
 <h2>Merged lately</h2>
 <div class="panel"><div class="row"><b>Fix typo in the header</b><span class="tag auto">Auto-merge</span><span class="grow"></span><span class="soft">Merged by itself, today</span></div></div>

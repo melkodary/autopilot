@@ -5,6 +5,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+import auto_merge
 import github
 import groups
 import history
@@ -35,7 +36,7 @@ def saved_queue():
 def read_queue():
     config = store.load_config()
     specs = spec_reader(config)
-    queued, claims = look.look(config), history.running(config)
+    queued, claims, switched = auto_merge.mark(look.look(config)), history.running(config), auto_merge.lines()
     at_work = {c["task"] for c in claims} | {t["id"] for t in queued if t["state"].kind == look.Kind.RUNNING}  # one may have started or ended in between
     needs, recent, offered, became, sent = cards(config, queued)
     ready = [t for t in queued if t["state"].kind == look.Kind.READY and t["id"] not in at_work]
@@ -74,7 +75,7 @@ def read_queue():
         called_it = called_task(t) if t else title(claim)
         return {"id": claim["task"], **session.about(config, claim, True), **basics(claim["task"], claim["repo"], t and t.get("round"), called_it), "of": called_it,
                 "type": t.get("type", "") if t else claim.get("task_type", ""),  # the file's, or the claim's if the file is gone
-                **(about(config, t, specs) | of_group(t) if t else {}), "from": ms(when(claim)),
+                **(about(config, t, specs) | of_group(t) if t else {}), "from": ms(when(claim)), "auto_merge": auto_merge.stays(claim, switched),
                 "pausing": (store.PAUSES / claim["session"]).exists() or asked, "asked": asked}
 
     runs = [doing(c) for c in claims]
@@ -95,12 +96,12 @@ def read_queue():
 
 
 def about(config, t, specs):
-    """What the page shows of a task as it was written. `specs` is spec_reader()."""
+    """What the page shows of a task as it was written, once auto_merge.mark() was there. `specs` is spec_reader()."""
     if t["problem"]:
         return {}
     built = t["type"] == "build" and not t.get("in_group")
     return {"type": t["type"], "led": led(t), "task": t["instruction"], "sources": t["sources"],
-            "after": [called(config, id) for id in t["after"]], "stack": t["stack"], "plan": phases(specs, t) if built else None}
+            "after": [called(config, id) for id in t["after"]], "stack": t["stack"], "auto_merge": t["auto_merge"], "plan": phases(specs, t) if built else None}
 
 
 def spec_reader(config):
@@ -171,8 +172,8 @@ def editable(config, queued):
         return {"name": t["title"], "group": True, "task": t["instruction"], "model": t["chosen"].get("model", ""), "effort": t["chosen"].get("effort", ""),
                 "best": taskfile.strongest(usable) if usable else None, "stamp": stamp(t["text"]), "repo": t["repo"]}
     return {t["id"]: of_group(t) if "members" in t else {"name": name(t["id"], t["repo"]), "type": t["type"], "task": t["instruction"], "sources": "\n".join(t["sources"]),
-                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"]),
-                      "repo": t["repo"], "stack": t["stack"]}
+                      "after": "\n".join(t["after"]), "model": t["model"], "effort": t["effort"], "stamp": stamp(t["text"], t["auto_merge"]),
+                      "repo": t["repo"], "stack": t["stack"], "auto_merge": None if t.get("in_group") else t["auto_merge"]}
             for t in queued if t["repo"] in repos}
 
 
@@ -187,5 +188,6 @@ def would_be(names):
     return {"led": led(made), "own_lead": bool(made["chosen"]), "warnings": groups.warnings(made, lambda id: called(config, id))}
 
 
-def stamp(text):
-    return hashlib.sha1(text.encode()).hexdigest()
+def stamp(text, by_itself=False):
+    """What changes with what the form shows: the file, and the switch to merge by itself."""
+    return hashlib.sha1((text + "\nauto_merge" * by_itself).encode()).hexdigest()
