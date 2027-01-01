@@ -23,6 +23,12 @@ MARKS = (("five_hour", "5-hour limit", "pause_at_5_hour_percent", "stop_at_5_hou
          ("weekly", "weekly limit", "pause_at_weekly_percent", "stop_at_weekly_percent"))
 
 
+def over(limits, used):
+    """Why to pause at this usage, {limit: percent}, or None. Never under the mark for starting, or a task would start
+    and pause in turns."""
+    return next((f"the {name} is {used[key]:g}% used" for key, name, pause, start in MARKS if used[key] >= max(limits[pause], limits[start])), None)
+
+
 class Pause:
     def __init__(self, config, session, by_hand, since=0):
         self.limits, self.file, self.asked = config["limits"], store.PAUSES / session, store.asked(session)
@@ -71,10 +77,7 @@ class Pause:
             if self.unread > 2 and self.blind():  # one or two that fail may be chance
                 self.full = "your usage can't be read"
             return
-        # Never under the mark for starting, or it would start and pause in turns.
-        over = [f"the {name} is {found[key][0]:g}% used" for key, name, pause, start in MARKS
-                if found[key][0] >= max(self.limits[pause], self.limits[start])]
-        self.full = over[0] if over else None
+        self.full = over(self.limits, {key: used for key, (used, _) in found.items()})
         if usage.runs_out(found, usage.save(found, began)) and self.gives_way and self.owner_active():
             self.fast = "you're working, and at the last hour's rate the 5-hour limit would run out before it resets"
 

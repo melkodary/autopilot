@@ -190,6 +190,7 @@ class Others:
         found = {}
         for r in history.runs():
             found[r.claim["session"]] = datetime.fromisoformat(r.result["at"]).timestamp() + 1 if r.result else float("inf")
+        found |= {e["copy"]: float("inf") for e in store.events("copy")}  # as is one that answers a question
         for file in ALLOWED.glob("*"):
             at = file.stat().st_mtime
             if at < time.time() - WINDOW:

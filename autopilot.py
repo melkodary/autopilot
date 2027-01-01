@@ -17,6 +17,7 @@
   autopilot.py go-on                                        start tasks again after it stopped itself
   autopilot.py let-go [SESSION]                             let your own stopped sessions go on, or one of them
   autopilot.py hook on | off                                let it stop your own sessions too, or not
+  autopilot.py ask SESSION                                  what the page starts to have a question about a decision answered
   autopilot.py watch                                        what `on` keeps running: starts tasks by itself
 
 --run names the day (a date), which the page groups the tasks by. The ledger is append-only. In a repo this
@@ -42,6 +43,11 @@ def always(what):
         import always
         return getattr(always, what)()
     return command
+
+
+def ask(session):
+    import asking
+    return asking.answer(session)
 
 
 def go_on():
@@ -74,7 +80,7 @@ def page(port):
 
 
 COMMANDS = {"list": tasks.listing, "next": tasks.pick, "work": worker.work, "add": tasks.add, "edit": tasks.edit, "order": tasks.order,
-            "run": worker.run_now, "retry": tasks.retry, "group": tasks.group, "ungroup": tasks.ungroup, "remove": tasks.remove, "page": page, "go-on": go_on, "let-go": let_go,
+            "run": worker.run_now, "retry": tasks.retry, "group": tasks.group, "ungroup": tasks.ungroup, "remove": tasks.remove, "page": page, "ask": ask, "go-on": go_on, "let-go": let_go,
             "hook": hook, "on": always("on"), "off": always("off"), "watch": always("watch")}
 
 
@@ -89,6 +95,7 @@ def main():
     for name in ("on", "off", "watch", "go-on"):
         sub.add_parser(name)
     sub.add_parser("let-go").add_argument("session", nargs="?")
+    sub.add_parser("ask").add_argument("session")
     sub.add_parser("hook").add_argument("how", choices=("on", "off"))
     s = sub.add_parser("add")
     s.add_argument("--repo", required=True)
