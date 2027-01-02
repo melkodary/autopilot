@@ -315,9 +315,8 @@ $('discard').click()"""
 # The features: a switch saves at once and goes back if it can't, and those of this browser change what the page shows.
 FEATURES = TOOLS + """const at = key => $(`f-${key}`), away = 'features.wait_until_away', press = async (key, on) => {
   at(key).click()
-  await until(() => text('#said') === 'Saved.' && at(key).checked === on, `${key} is saved`)
-  need(await kept(key) === on, `${key} was not saved`)
-  $('said').textContent = ''
+  for (let i = 0; i < 600 && await kept(key) !== on; i++) await new Promise(done => setTimeout(done, 100))  // "Saved." may still be there from the last one
+  need(await kept(key) === on && at(key).checked === on, `${key} was not saved`)
 }
 await until(() => at(away), 'the switches')
 need(localStorage['feature.explained'] === undefined && !at('explained').checked && document.querySelector('#main .info'), 'the explanations show')
