@@ -30,10 +30,10 @@ Each task has a type, which says what you get back. The page shows it as a tag.
 ## Ready-made tasks
 
 A text that you queue again and again, such as a check of the dependencies, can be a file. The overview then has a button for it under "Ready-made",
-which queues it for the repo you chose there.
+which queues it for the repo you chose there. "Ready-made" in the menu has them all, to queue, adjust, edit, remove and make them.
 
 - **The files**: the examples are in [`ready-made/`](../ready-made), and yours go in `local/ready-made/`, one `.toml` file for each. Yours counts where both folders have
-  the same file name. You write and change them by hand:
+  the same file name. The page writes them, and you can also do it by hand:
 
   ```toml
   name = "Dependency check"               # at most 40 characters
@@ -47,6 +47,12 @@ which queues it for the repo you chose there.
   effort = "medium"
   ```
 
+- **Changing them**, at `/ready`. An example that you edit gets a file of yours, so a later version's text doesn't reach it. A new name doesn't rename the file. If the file was
+  changed elsewhere since you began, saving is refused and what you typed stays.
+- **"Adjust first"** opens "Add a task", filled in for this one time. What comes of it is an ordinary task without `ready_made`, so "Last ran" doesn't count it. The other way round,
+  "Keep this as a ready-made task" under "Add a task" makes a new one of what you typed there.
+- **Removing** keeps the file in `local/ready-made/removed/`, where an older one of that name gets the date in its name. An example with a file there isn't shown until you
+  press "Put back", or have one of your own by that file name. One of your own comes back when you move its file to the folder above.
 - **One at a time for each repo**: while the last one is in the queue, runs or waits for you, its button opens it. After a merge, a close or "Got it" it says when
   it last ran, and queues again. A PR that you merged on GitHub counts as open until you open its task.
 - **"Undo"** takes it back until it starts.
@@ -411,7 +417,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 
 - `local/` holds your config, queue and history. Git ignores it, so back it up yourself. Only your user can open it.
 - To add a repo, name it in `local/config.json`.
-- Your own [ready-made tasks](#ready-made-tasks) are in `local/ready-made/`.
+- Your own [ready-made tasks](#ready-made-tasks) are in `local/ready-made/`, and those you removed in `local/ready-made/removed/`.
 - `~/.claude/skills` holds a link to each skill, so moving autopilot's folder means making those links again.
 - Besides `/queue`, three [skills](../skills) work in any repo: `write-spec` for a spec that says who should build and review it, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.

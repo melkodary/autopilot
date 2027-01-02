@@ -58,8 +58,11 @@ interface EditGroup extends Choice { name: string, group: true, type?: never, ta
 interface EditTask extends Choice { group?: never, best?: never, name: string, type: string, task: string, sources: string, after: string, stamp: string, repo: string, stack: boolean }
 
 // The texts that are queued with one press, by the names of their files. `in` is where each is for each repo: the task that is there now, or when it last ran.
-export interface Made extends Named { gives: string, in: {[repo: string]: {task?: string, last?: number}} }
-export interface ReadyMade { all: Made[], broken: {id: string, problem: string}[] }
+// An empty model or effort is the owner's default.
+export interface MadeText extends Named, Choice { gives: string, type: string, task: string, sources: string, stamp: string }
+export interface Made extends MadeText { in: {[repo: string]: {task?: string, last?: number}} }
+export interface ReadyMade { all: Made[], broken: {id: string, problem: string}[]
+  removed?: number }  // how many examples were removed. Not from a server that can't change them yet, and then `all` has no texts
 
 export interface Queue {
   form: {repos: string[], efforts: string[], chosen: Choice, models: string[], stack: boolean, earlier: (Named & {repo: string})[]}

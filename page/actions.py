@@ -16,6 +16,7 @@ import github
 import look
 import merging
 import onward
+import readymade
 import say
 import history
 import ideas
@@ -24,7 +25,7 @@ import taskfile
 import tasks
 import together
 from data import answers, choices, marks
-from queued import about, editable, spec_reader, stamp
+from queued import about, editable, of_made, spec_reader, stamp
 
 
 def open_task(task_id):
@@ -116,6 +117,27 @@ def arrange(sent):
     def put():
         sent["answer"] = json.dumps(tasks.arrange(sent["task"], sent["tasks"])["order"])
     return change(put)
+
+
+def ready_made(sent):
+    """What the screen of the ready-made tasks does: `do` says which. The answer of a saved one is that as it is now."""
+    def save():
+        data = {"name": sent["name"].strip(), "gives": sent["gives"].strip(), "type": sent["type"], "task": sent["task"].strip(),
+                "sources": [s.strip() for s in sent["sources"].splitlines() if s.strip()],
+                "orchestrator": {key: sent[key] for key in ("model", "effort") if sent[key]}}
+        if id is None:
+            made = readymade.add(data, tasks.slug(data["name"]))
+        else:
+            made = id
+            readymade.edit(id, data, lambda text: stamp(text) == sent["stamp"])
+        sent["answer"] = json.dumps({"id": made, **of_made(readymade.one(made))})
+
+    def show():
+        if not (found := readymade.every().get(id)):
+            raise store.Refused(f"there is no ready-made task called {id}")
+        subprocess.run(["open", "-t", found["file"]], check=True)
+    id = sent.get("id")
+    return change({"save": save, "remove": lambda: readymade.remove(id), "put back": readymade.put_back, "open": show}[sent["do"]])
 
 
 def set_order(names):
@@ -288,7 +310,7 @@ def save_settings(changes):
 
 
 ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
-           "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/undo": lambda sent: change(tasks.undo, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
+           "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/undo": lambda sent: change(tasks.undo, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task, "/ready-made": ready_made,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
            "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: change(auto_merge.switch, name=sent["task"], on=bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/adopt": adopt, "/put-away": lambda sent: change(adopted.put_away, task=sent["task"]), "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

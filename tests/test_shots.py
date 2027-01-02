@@ -13,7 +13,7 @@ from shots import SCREENS, find_browser
 PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run|Brake(|Recently done)?'], queue: ['menu-queue', 'Quick controls|Room to run|Brake'],
   'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run|Brake'], sessions: ['menu-sessions', 'Room to run'],
   'session/': ['menu-queue', 'Who worked in it|Open a copy in Claude Code|This task’s other sessions'],
-  room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], stats: ['menu-stats', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
+  room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], stats: ['menu-stats', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next'], ready: ['menu-ready', 'Quick controls|Room to run'], 'ready/': ['menu-ready', 'Ready-made tasks']}
 const at = location.pathname.slice(1)
 const need = (ok, what) => { if (!ok) throw new Error(`${at || 'the overview'}: ${what}`) }
 if (at.startsWith('mockup/')) {  // it gets all the room there is
@@ -23,7 +23,7 @@ if (at.startsWith('mockup/')) {  // it gets all the room there is
 }
 const [marked, side] = SIDES[at] || SIDES[at.split('/')[0] + '/']
 const places = [...document.querySelectorAll('#menu > a')].map(a => a.textContent.replace(/[\\d%].*/, '').trim())
-need(places.join('|') === 'Overview|Queue|Ideas|Nights|Statistics|Sessions|Room to run|Settings', `the menu has ${places}`)
+need(places.join('|') === 'Overview|Queue|Ready-made|Ideas|Nights|Statistics|Sessions|Room to run|Settings', `the menu has ${places}`)
 const open = [...document.querySelectorAll('#menu [aria-current=page]')].map(a => a.id)
 need(open.join() === marked, `the menu marks ${open}`)
 const heads = [...document.querySelectorAll('#side .head h2')].map(h => h.textContent).join('|')
@@ -1027,6 +1027,143 @@ await until(() => text('#made-said') === '“Stale branches” runs in one now, 
 await until(() => text('#ready-stale-branches .small') === 'Running' && !$('made-undo'), 'the button says that it runs')"""
 
 
+# The screen of the ready-made tasks: its rows, an edit, and one that is adjusted for this one time.
+MADE_TOOLS = TOOLS + """const on = id => until(() => document.activeElement === $(id), `the focus is on ${id}, not on ${document.activeElement?.id}`)
+const made = async () => (await (await plain('/api/queue')).json()).ready_made
+const names = () => [...document.querySelectorAll('#main li b')].map(b => b.textContent).join()
+const press = async id => { $(id).focus(); $(id).click(); await soon() }
+"""
+MADE = MADE_TOOLS + """need(names() === 'Dependency check,Doc survey,Stale branches', `the list has ${names()}`)
+await press('ready-doc-survey')
+await on('made-repo')
+fill($('made-repo'), 'one')
+await soon()
+need($('ready-dependency-check').matches('a') && $('ready-dependency-check').textContent === 'Waiting' && /Last ran .* in one/.test(text('#main')), 'it does not say where each is')
+need([...document.querySelectorAll('#main a, #main button, #main select')].every(e => e.tabIndex === 0 && (e.textContent.trim() || e.ariaLabel)), 'one is not reached by keyboard, or has no name')
+await press('ready-stale-branches')
+await on('made-undo')
+need(/^Queued “Stale branches” for one./.test(text('#made-said')), 'the line after a press')
+await press('made-undo')
+await on('ready-stale-branches')
+// An edit stays until it is saved, and a refresh moves neither it nor the focus.
+await press('change-doc-survey')
+await until(() => text('h1') === 'Edit “Doc survey”', 'the edit')
+need(text('#side [aria-current]').startsWith('Doc survey') && $('f-model').value === '' && $('f-model').selectedOptions[0].textContent === 'Your default' && $('f-effort').value === 'medium', 'its values')
+fill($('f-name'), 'Survey of the docs')
+fill($('f-task'), 'Only the README.')
+$('f-task').focus()
+await fresh()
+need($('f-task').value === 'Only the README.' && document.activeElement === $('f-task'), 'a refresh took what was typed, or the focus')
+visit('/ready/stale-branches')
+await until(() => $('drop-other'), 'it asks which edit to keep')
+visit('/ready/doc-survey')
+await until(() => $('f-name')?.value === 'Survey of the docs', 'the edit is still there')
+// The file is another one meanwhile.
+const was = (await made()).all.find(m => m.id === 'doc-survey')
+const elsewhere = await plain('/api/ready-made', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({do: 'save', ...was, gives: 'Else'})})
+need((await elsewhere.text()).includes('Else'), 'it is changed elsewhere')
+await press('f-send')
+await until(() => text('#f-problem').startsWith('This file was changed elsewhere'), 'it is refused')
+need($('f-task').value === 'Only the README.' && (await made()).all.find(m => m.id === 'doc-survey').task === was.task, 'it was saved, or what was typed is gone')
+await until(() => $('f-mine'), 'a way on')
+await press('f-mine')
+need($('f-gives').value === 'Else' && $('f-name').value === 'Survey of the docs', 'the rest is not from the new one')
+await press('f-send')
+await on('change-doc-survey')
+need(names() === 'Dependency check,Stale branches,Survey of the docs', `after the edit the list has ${names()}`)
+await until(() => /Last ran/.test($('change-doc-survey').closest('li').textContent), 'when it last ran')
+// For this one time.
+await press('adjust-doc-survey')
+await until(() => text('h1') === 'Add a task' && $('f-task').value === 'Only the README.', 'it is filled in')
+need(/^Survey of the docs \\d+ \\w+$/.test($('f-name').value) && $('f-repo').value === 'one' && $('menu-queue').ariaCurrent === 'page', 'its name, its repo or the menu')
+fill($('f-task'), 'Only the guide.')
+await soon()
+visit('/adjust/stale-branches')
+await until(() => $('drop-other'), 'it asks which filled-in one to keep')
+visit('/ready')
+await until(() => $('made-repo'), 'the list')
+fill($('made-repo'), 'two')
+await soon()
+await press('adjust-doc-survey')
+await until(() => $('f-task')?.value === 'Only the guide.', 'what was typed')
+need($('f-repo').value === 'two' && !$('f-anew'), 'it is for another repo than the chosen one')
+await press('f-send')
+await until(() => text('h1').startsWith('Survey of the docs') && $('made-repo') === null, 'its task')
+const task = [...(await (await plain('/api/queue')).json()).tonight].find(t => t.task === 'Only the guide.')
+need(task && !task.made_from && task.repo === 'two', 'the task says where it came from, or is not as typed')
+need((await made()).all.find(m => m.id === 'doc-survey').task === 'Only the README.', 'the ready-made one changed')"""
+
+# All of them removed, and back again. Then one that can't be used, and a server from before this screen.
+MADE_GONE = MADE_TOOLS + """fill($('made-repo'), 'two')
+window.confirm = () => false
+await press('drop-doc-survey')
+need($('drop-doc-survey'), 'it is removed without an answer')
+window.confirm = () => true
+for (const id of ['dependency-check', 'doc-survey', 'stale-branches']) {
+  await press(`drop-${id}`)
+  await until(() => !$(`drop-${id}`), `${id} is removed`)
+  need(document.activeElement === $('title'), `the focus went to ${document.activeElement?.id}`)
+}
+await until(() => text('#put-back') === 'Put back 3 examples you removed', 'the way back')
+visit('/')
+await until(() => $('change-made') && text('#main').includes('You removed them all.'), 'the overview says so')
+need($('made-repo').value === 'two', 'the overview has another repo')
+await press('change-made')
+await until(() => $('put-back'), 'the list')
+need(text('#main').includes('You removed them all. Put the examples back'), 'the list says so')
+await press('put-back')
+await until(() => names() === 'Dependency check,Doc survey,Stale branches' && !$('put-back'), 'they are back')
+const answered = change => async (...what) => {
+  const answer = await plain(...what)
+  return String(what[0]).startsWith('/api/queue') ? new Response(JSON.stringify(change(await answer.json())), {headers: answer.headers}) : answer
+}
+window.fetch = answered(q => ({...q, ready_made: {...q.ready_made, broken: [{id: 'notes', problem: 'a build needs a spec'}]}}))
+document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
+await until(() => text('#main').includes('Can’t be used: a build needs a spec') && $('file-notes'), 'the broken one')
+await press('file-notes')
+await until(() => text('#main [role=alert]').includes('There is no ready-made task called notes'), 'why it is not opened')
+window.fetch = answered(({ready_made: {removed, ...rest}, ...q}) => ({...q, ready_made: rest}))
+document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
+await until(() => !$('menu-ready'), 'an older server has no entry')
+need(text('h1') === 'This can’t be shown', 'the list of an older server')"""
+
+# "Keep this as a ready-made task", and what is half written meanwhile.
+KEEPS = TOOLS + """const press = async id => { $(id).focus(); $(id).click(); await soon() }
+await press('f-type-build')
+fill($('f-task'), 'Build the \\ thing.\\nThen "that".')
+fill($('f-sources'), 'docs/specs/keys.md')
+await soon()
+await press('f-when')
+fill($('f-effort'), 'low')
+await soon()
+await press('f-keep')
+await until(() => text('h1') === 'New ready-made task', 'the form of a new one')
+need($('f-task').value === 'Build the \\ thing.\\nThen "that".' && $('f-sources').value === 'docs/specs/keys.md', 'its text')
+need($('f-type-custom').checked && !$('f-type-build') && $('f-model').value === '' && $('f-effort').value === 'low', 'its type, model or effort')
+need($('menu-ready').ariaCurrent === 'page' && text('#side').includes('New'), 'the menu or the side')
+fill($('f-name'), 'New')
+await soon()
+visit('/add')
+await until(() => $('f-keep'), 'the task')
+need($('f-type-build').checked && $('f-task').value.startsWith('Build the') && $('f-effort').value === 'low', 'what was typed there is gone')
+let asked = 0
+window.confirm = () => { asked++; return false }
+await press('f-keep')
+need(asked === 1 && location.pathname === '/add', 'it does not ask')
+visit('/ready/new')
+await until(() => $('f-name')?.value === 'New', 'the half-written one is as it was')
+await press('f-send')
+await until(() => $('change-new-2'), 'it is in the list')
+need(document.activeElement === $('new-made'), `the focus went to ${document.activeElement?.id}`)
+await press('change-new-2')
+await until(() => $('f-task')?.value === 'Build the \\ thing.\\nThen "that".', 'its text is as it was typed')
+await press('f-discard')
+await until(() => $('new-made'), 'the list')
+await press('new-made')
+await until(() => text('h1') === 'New ready-made task', 'another new one')
+need($('f-task').value === '' && $('f-name').value === '', 'the last one is still in the form')"""
+
+
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
     def shoot(self, *args):
@@ -1065,6 +1202,15 @@ class Shots(unittest.TestCase):
 
     def test_a_ready_made_task_that_started_is_not_taken_back(self):
         self.try_out("/", MADE_RUNS)
+
+    def test_ready_made_tasks_are_changed_on_their_screen(self):
+        self.try_out("/ready", MADE)
+
+    def test_ready_made_tasks_are_removed_and_put_back(self):
+        self.try_out("/ready", MADE_GONE)
+
+    def test_what_is_typed_is_kept_as_a_ready_made_task(self):
+        self.try_out("/add", KEEPS)
 
     def test_the_overview_fits_a_window(self):
         code, said, count = self.shoot("/", "--look", "dark", "--js", FITS)

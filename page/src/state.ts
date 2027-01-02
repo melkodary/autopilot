@@ -16,6 +16,7 @@ export const doing = new Store({
   saving: {} as Record<string, {value: unknown}>, notSaved: {} as Texts,  // what is on its way for each setting, and why a mark was refused
   making: {} as Flags,  // the ready-made tasks that are being queued
   made: null as {id: string, of: string, name: string, repo: string, runs?: true} | null, notMade: '',  // the one that was queued last, as the line under them says, and why one wasn't. `runs` is once it was too late to undo it
+  changing: {} as Flags,  // the ready-made tasks that are being removed or opened. `put back` is for all that were removed
   letting: {} as Flags,  // the sessions that are being let go on
   sending: {} as Flags, notSent: {} as Texts,  // the tasks whose changes are being sent, and why they weren't
   notDecided: {} as Texts, notAsked: {} as Texts,  // the same for one decision: the name is its session and number

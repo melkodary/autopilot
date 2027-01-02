@@ -1,0 +1,4 @@
+/* A ready-made task in the list, with its buttons beside it or, where that is too narrow, under it. */
+.own{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
+.own>:global(.grow){flex-basis:230px}.own>:global(.row){gap:8px}
+@media(max-width:700px){.own :global(.key){padding:0 12px}}
