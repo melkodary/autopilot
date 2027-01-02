@@ -295,15 +295,19 @@ def keep_copy(session, copy):
 
 def message(result, session, q, new, tree):
     """What the copy is told. A new one also gets what was said so far, by the one before it."""
-    decided, asked = decisions.decided(result), decisions.whole(session).get("asked", [])
+    decided, kept = decisions.decided(result), decisions.whole(session)
+    asked = kept.get("asked", [])
     lines = []
     if new:
         lines = [(store.ROOT / "agents" / "question.md").read_text().strip(), ""]
         before = [o for o in asked if "a" in o]
         if before:
             lines += ["# What was said before", "", "Another copy of you answered these."]
+            marks = kept.get("decisions", {})
             for o in sorted(before, key=lambda o: o["at"]):
-                lines += ["", f"About decision {o['number']}, the owner asked: {o['q']}", f"The answer: {o['a']}", *([f"{'Taken as their choice' if o.get('took') else 'It suggested'}: {o['change']}"] if o["change"] else [])]
+                stands = marks.get(str(o["number"]), {}).get("want") == o["change"]
+                told = ("Taken as their choice" if stands else "Taken as their choice, not marked now") if o.get("took") else "It suggested"
+                lines += ["", f"About decision {o['number']}, the owner asked: {o['q']}", f"The answer: {o['a']}", *([f"{told}: {o['change']}"] if o["change"] else [])]
             lines += [""]
     if not tree:
         lines += ["Your worktree and its branch can't be opened any more. You are in the owner's own checkout, where the files may not be as you left them. "

@@ -1,5 +1,5 @@
 // The card of one decision: what was decided and why, what else it could be, and what was asked about it.
-import {Fragment, useEffect, useReducer, useRef, type KeyboardEvent, type ReactNode} from 'react'
+import {Fragment, useEffect, useReducer, type KeyboardEvent, type ReactNode} from 'react'
 import {flushSync} from 'react-dom'
 import {useParams} from 'react-router'
 import {useMarks, useRunning} from '../../api/queries'
@@ -90,14 +90,17 @@ function Talk({c, m, d, locked}: {c: At, m: Mark, d: Decision, locked: boolean})
     {locked ? <Refusal text={refused} /> : null}</div>
 }
 
+const openedWith = new Map<string, string | undefined>()  // what each editor showed when it was opened
+
 /** What else it could be, or what will be. */
 function Answer({c, m, d}: {c: At, m: Mark, d: Decision}) {
-  const {t, key} = c, edited = drafts.use('edits')[key], before = useRef(m.want)
-  useEffect(() => {  // a choice may arrive while the editor is open: one that wasn't typed in shows it
-    if (before.current !== m.want && edited === before.current) drafts.put('edits', key, undefined)
-    before.current = m.want
+  const {t, key} = c, edited = drafts.use('edits')[key]
+  useEffect(() => {  // a choice may arrive while the editor is open: one that wasn't typed in gives way to it
+    const from = openedWith.get(key)
+    if (edited !== undefined && edited === from && m.want !== from) drafts.put('edits', key, undefined)
   })
   function edit(on: boolean) {
+    openedWith.set(key, m.want)
     flushSync(() => drafts.put('edits', key, on ? m.want : undefined))
     $(on ? 'editor' : 'edit-want')?.focus()
   }
