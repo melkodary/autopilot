@@ -19,6 +19,7 @@ export const doing = new Store({
   letting: {} as Flags,  // the sessions that are being let go on
   sending: {} as Flags, notSent: {} as Texts,  // the tasks whose changes are being sent, and why they weren't
   notDecided: {} as Texts, notAsked: {} as Texts,  // the same for one decision: the name is its session and number
+  telling: {} as Flags, notTold: {} as Texts,  // the sessions a note is being sent to or taken back from, and why it wasn't
   asked: {} as Record<string, {q: string, at: number, again?: number}>  // what is on its way to the session, for each decision
 })
 
@@ -26,7 +27,7 @@ export const doing = new Store({
 export function forget(leaving: boolean) {
   const there = (id: string) => !leaving && !!document.getElementById(`stack-${id}`)  // its head is still on the screen
   const left = Object.fromEntries(Object.entries(doing.get('notMerged')).filter(([id]) => there(id)))
-  doing.set({refused: {}, notMerged: left, notAdded: {}, notIdeas: {}, ...leaving ? {made: null, notMade: '', merged: {}, notSaved: {}, notDecided: {}, notAsked: {}, notSent: {}} : {}})
+  doing.set({refused: {}, notMerged: left, notAdded: {}, notIdeas: {}, ...leaving ? {made: null, notMade: '', merged: {}, notSaved: {}, notDecided: {}, notAsked: {}, notSent: {}, notTold: {}} : {}})
 }
 
 export const drafts = new Store({
@@ -34,6 +35,7 @@ export const drafts = new Store({
   told: {} as Texts,  // {task, when its last run ended, and whether its session goes on: what that or the new one is told}
   replies: {} as Texts,  // {task, and when it asked: what is typed as the answer to its question}
   next: {} as Texts, off: {} as Record<string, number[]>,  // {task: what was typed for the next one} and {task: the phases that aren't ticked}, until it is queued
+  notes: {} as Texts,  // {session of a running task: the note that is typed for it}
   marks: {} as Texts,  // {setting: what is typed in the field of a mark}
   settings: {} as Record<string, unknown>,  // {setting: what it was changed to}
   words: {} as Texts, back: {} as Texts,  // {decision: what is typed under it} and {decision: the words of theirs that were put back there}
@@ -46,7 +48,8 @@ export function forgetTold(id: string) {
 }
 
 /** What was unfolded, and the tab that was chosen for each task. They stay over a reload. */
-export const view = new Store({unfolded: kept<string>('unfolded'), tabs: kept<Texts>('tabs') ?? {}, folds: {} as Record<string, boolean>})
+export const view = new Store({unfolded: kept<string>('unfolded'), tabs: kept<Texts>('tabs') ?? {}, folds: {} as Record<string, boolean>,
+  live: null as string | null})  // the running task that the panel on the queue is about, once one was chosen
 export function unfold(id: string | null) {
   view.set({unfolded: id})
   keep('unfolded', id)

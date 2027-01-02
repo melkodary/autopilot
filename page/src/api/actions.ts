@@ -1,7 +1,7 @@
 // What the buttons do: each sends one change, says what came of it and reads the queue again.
-import {forgetPr, changed, load, inTurn, ownPrId, prNow, programNow, queueNow, running, settingsNow, showPr, showQueue, usageNow} from './queries'
+import {forgetPr, changed, load, inTurn, ownPrId, prNow, programNow, queueNow, readLive, running, settingsNow, showPr, showQueue, usageNow} from './queries'
 import {post} from './client'
-import type {Adopted, Done, Merged, Need, OpenSession, OwnPr, Queue, Sent, Stack, StackPr, Step, Task} from './server'
+import type {Adopted, Done, Merged, Need, OpenSession, OwnPr, Queue, Run, Sent, Stack, StackPr, Step, Task} from './server'
 import {asText, mine, notMade} from '../parts/decisions'
 import {approves, picked} from '../parts/steps'
 import {$, ask, decisionsAt, go, here, taskAt} from '../lib/place'
@@ -11,7 +11,7 @@ import {doing, drafts, forgetTold, unfold} from '../state'
 import {find, sentFirst, type NeedRow} from '../tasks'
 
 const DONE: Record<string, string> = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it’s next.',
-  '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under “Recently done” now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/put-away': 'Put away. The session and its PRs stay as they are.'}
+  '/stop': 'It is being stopped, and then waits for you. Its work is kept.', '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under “Recently done” now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/put-away': 'Put away. The session and its PRs stay as they are.'}
 
 const unfoldedHere = (id: string) => !!$(`front-${id}`)
 /** Whether its button is on the screen: on the task itself, in its unfolded row, or in the head of the stack that ends with it. */
@@ -43,6 +43,36 @@ export async function act(path: string, id: string, on?: boolean, said?: string)
     if (gone && here() === taskAt(id)) go('/queue')
   }
   return !problem
+}
+
+// A running task
+
+export async function stopNow(t: Run) {
+  if (await act('/stop', t.id)) void readLive(t.session)
+}
+
+/** Sends the note that is typed for it, or takes back the one that waits. Returns whether it was done. */
+async function note(t: Run, path: string, sent: object, done: string) {
+  if (doing.get('telling')[t.session]) return false
+  doing.put('telling', t.session, true)
+  doing.put('notTold', t.session)
+  const {problem} = await post(path, {task: t.id, ...sent})
+  if (problem) doing.put('notTold', t.session, problem)
+  else say(done)
+  await readLive(t.session)
+  doing.put('telling', t.session)
+  return !problem
+}
+export async function tell(t: Run, words: string, pause: boolean) {
+  const done = await note(t, '/tell', {words, pause}, pause ? 'Sent. It pauses at its next step, and reads it when you run it again.' : 'Sent. It reads it before its next step.')
+  if (done && drafts.get('notes')[t.session] === words) drafts.put('notes', t.session)
+  if (done && pause) void changed()
+  return done
+}
+export async function untell(t: Run, words: string) {
+  const done = await note(t, '/untell', {}, 'Taken back. Your words are in the field again.'), typed = drafts.get('notes')[t.session]
+  if (done) drafts.put('notes', t.session, typed?.trim() ? `${words}\n${typed}` : words)
+  return done
 }
 
 // Starting one

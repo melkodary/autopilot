@@ -251,6 +251,9 @@ export const useLive = (session: string, on: boolean) => useQuery({queryKey: ['l
   // After an update the old server says 404 for some seconds, and then nothing changes.
   queryFn: ({signal}) => read<Live>(query('/live', {session}), signal).catch((err): Live => { if (err instanceof Refused && err.status === 500) return {state: 'unread'}; throw err })}).data ?? null
 
+/** Done once what was just changed for it shows. */
+export const readLive = (session: string) => client.refetchQueries({queryKey: ['live', session]})
+
 // Reading all of it again
 
 const ALL = ['queue', 'usage', 'settings', 'marks', 'program', 'sessions', 'nights', 'ideas', 'bell']

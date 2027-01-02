@@ -194,6 +194,11 @@ if mode in ("steps", "report"):
 if mode in ("slow", "deaf"):
     mark("working")
     time.sleep(60)
+if mode == "late":  # its report comes as it is asked to end
+    mark("working")
+    signal.signal(signal.SIGTERM, lambda *_: None)
+    signal.pause()
+    mode = "done"
 if mode == "stubborn":  # with a command in a group of its own, as Claude Code's shells are
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     shell = subprocess.Popen(["sleep", "61"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

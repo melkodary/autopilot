@@ -250,6 +250,136 @@ class Pausing(Pauses):
         self.ended("done")
 
 
+class Stopping(Pauses):
+    """"Stop now", and the notes to a running task."""
+
+    def begin(self, fake):
+        """Starts the task, and returns its session."""
+        self.fake(fake)
+        self.ran = self.run_again()
+        self.wait_for("working")
+        return self.ledger("claim")[-1]["session"]
+
+    def press(self, path, **sent):
+        return self.ui(f"actions.ACTIONS[{path!r}]({ {'task': 't'} | sent!r})")
+
+    def left(self, folder="pause"):
+        return sorted(p.name for p in (self.home / folder).glob("*"))
+
+    def test_it_is_ended_at_once_with_what_it_started(self):
+        session = self.begin("stubborn")
+        began = time.monotonic()
+        self.assertIsNone(self.press("/stop"))
+        self.assertEqual(self.ui("[data.queue()['running'][k] for k in ('stopping', 'asked')]"), [True, True])
+        self.ran.communicate(timeout=50)
+        self.assertLess(time.monotonic() - began, 30)
+        self.assertFalse(self.alive())
+        shell = (self.home / "shell").read_text()
+        self.until(lambda: subprocess.run(["ps", "-p", shell], capture_output=True).returncode, "the end of its command")
+        last = self.ledger()[-1]
+        self.assertEqual((last["session"], last["status"], last["by_owner"], last["cut"], last["error"]), (session, "paused", True, True, "you paused it"))
+        self.assertEqual(self.left(), [])
+
+    def test_it_goes_on_in_its_session(self):
+        session = self.begin("wait")
+        self.assertIsNone(self.press("/stop"))
+        self.assertIsNone(self.press("/pause", on=False))  # before it is gone
+        self.ran.communicate(timeout=50)
+        last = self.ledger()[-1]
+        self.assertEqual((last["status"], last["by_owner"], last["cut"]), ("paused", True, True))
+        self.assertEqual(self.ui("data.queue()['paused'][0]['note']"), "Paused by you")
+        self.fake("done")
+        self.run_again().communicate(timeout=50)
+        last = self.calls()[-1]
+        self.assertEqual(last["args"][last["args"].index("--resume") + 1], session)
+        self.assertIn("You were stopped in the middle of a step", last["said"])
+        self.assertEqual(self.ledger()[-1]["status"], "done")
+
+    def test_a_report_that_was_just_written_counts(self):
+        self.begin("late")
+        self.assertIsNone(self.press("/stop"))
+        self.ran.communicate(timeout=50)
+        last = self.ledger()[-1]
+        self.assertEqual((last["status"], last["report"]["built"]), ("done", "x"))
+        self.assertEqual(self.left(), [])
+
+    def test_a_stop_that_was_asked_for_survives_the_end_of_autopilot(self):
+        self.begin("wait")
+        Surviving.kill_work(self)
+        self.ran.communicate(timeout=50)
+        session = self.ledger("claim")[-1]["session"]
+        (self.home / "pause").mkdir(exist_ok=True)
+        (self.home / f"pause/{session}.now").touch()
+        self.ui("__import__('worker').tidy_up(__import__('store').load_config()) and None")
+        self.assertEqual((self.ledger()[-1]["status"], self.ledger()[-1]["by_owner"], self.left()), ("paused", True, []))
+
+    def test_nothing_is_written_for_a_task_that_does_not_run(self):
+        for path in ("/stop", "/tell", "/untell"):
+            self.assertEqual(self.press(path, words="x"), "That task isn't running any more.")
+        self.assertEqual((self.left(), self.left("notes")), ([], []))
+
+    def test_a_note_is_read_at_its_next_step(self):
+        session = self.begin("wait")  # in a long step
+        self.assertIsNone(self.press("/tell", words="  Check the \u201ctitles\u201d too\n"))
+        self.assertIsNone(self.press("/tell", words="Only the titles", pause=False))  # in its place
+        note, = self.ui(f"__import__('session').notes({session!r})")
+        self.assertEqual((note["words"], note["read"]), ("Only the titles", None))
+        hook = self.ui(f"json.loads(__import__('worker').worker_settings({session!r}))")["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        said = subprocess.run(hook, shell=True, input='{"tool_name": "Read", "tool_input": {}}', capture_output=True, text=True, check=True).stdout
+        self.assertIn("Only the titles", json.loads(said)["hookSpecificOutput"]["additionalContext"])
+        note, = self.ui(f"__import__('session').notes({session!r})")
+        self.assertGreaterEqual(note["read"], note["at"])
+        self.assertEqual(self.press("/untell"), "It has read that already.")
+        self.finish()
+        self.ran.communicate(timeout=50)
+        self.assertEqual(self.left("notes"), [f"{session}.{note['read']}"])
+
+    def test_a_note_is_taken_back(self):
+        self.begin("wait")
+        self.assertIsNone(self.press("/tell", words="x"))
+        self.assertIsNone(self.press("/untell"))
+        self.assertEqual(self.left("notes"), [])
+
+    def test_notes_that_are_refused(self):
+        self.begin("wait")
+        self.assertIn("nothing to tell", self.press("/tell", words=" \n"))
+        self.assertIn("2,001", self.press("/tell", words="x" * 2001))
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text().replace(', "notes": true', ""))
+        self.assertEqual(self.press("/tell", words="x", pause=True), "This task started before notes could be sent.")
+        self.assertEqual((self.left("notes"), self.left()), ([], []))
+
+    def test_a_note_waits_over_a_pause(self):
+        session = self.begin("steps")
+        self.assertIsNone(self.press("/tell", words="x" * 2000, pause=True))
+        self.ran.communicate(timeout=50)
+        self.assertEqual((self.ledger()[-1]["status"], self.ledger()[-1]["by_owner"]), ("paused", True))
+        self.assertEqual(self.left("notes"), [session])
+        self.run_again()
+        self.until(lambda: self.left("notes") != [session], "it is read")
+        self.assertRegex(self.left("notes")[0], rf"^{session}\.\d+$")
+        self.finish()
+
+    def test_a_note_that_was_never_read_goes_with_the_run(self):
+        for ends in ("error:nothing works", "done"):
+            with self.subTest(ends):
+                (self.home / "working").unlink(missing_ok=True)
+                (self.home / "finish").unlink(missing_ok=True)
+                self.begin(f"held:{ends}")
+                self.assertIsNone(self.press("/tell", words="x"))
+                self.finish()
+                self.ran.communicate(timeout=50)
+                self.assertEqual(self.left("notes"), [])
+
+    def test_a_note_stays_when_a_usage_limit_ends_a_run_that_went_on(self):
+        session = self.begin("steps")
+        self.assertIsNone(self.press("/tell", words="x", pause=True))
+        self.ran.communicate(timeout=50)
+        self.fake("error:You've hit your session limit")
+        self.run_again().communicate(timeout=50)
+        self.assertEqual((self.ledger()[-1]["status"], self.left("notes")), ("limited", [session]))
+
+
 class PausingByHand(Pauses):
     def test_it_pauses_without_the_program_that_starts_tasks(self):
         by_hand = self.run_again()

@@ -28,6 +28,9 @@ export const Refusal = ({text, className = ''}: {text: string | undefined, class
 export const Facts = ({of}: {of: [name: string, value: ReactNode][]}) => <dl>{of.filter(f => f[1]).map(([name, value]) => <Fact key={name} name={name}>{value}</Fact>)}</dl>
 const Fact = ({name, children}: {name: string, children: ReactNode}) => <><dt>{name}</dt><dd>{children}</dd></>
 
+/** A fact with its name above it. Nothing without a value. */
+export const Figure = ({name, children}: {name: string, children: ReactNode}) => children ? <div><span className="small soft">{name}</span><span className="mono">{children}</span></div> : null
+
 /** A button that can't be pressed now stays where the keyboard finds it. */
 export const Button = ({off, onClick, ...props}: {off?: boolean} & ComponentProps<'button'>) => <button aria-disabled={off ? 'true' : undefined} onClick={off ? undefined : onClick} {...props} />
 /** An icon that turns while something is being done. */

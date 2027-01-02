@@ -12,6 +12,7 @@ import {AdoptedRow} from '../../parts/Adopted'
 import {BrakePanel} from '../../parts/Brake'
 import {Label} from '../../parts/Chip'
 import {Front} from '../../parts/Front'
+import {LivePanel} from '../../parts/Live'
 import {became} from '../../parts/Merge'
 import {QuickPanel} from '../../parts/Quick'
 import {RoomPanel} from '../../parts/Room'
@@ -126,6 +127,6 @@ export function Queue() {
     } else $('title')?.focus()
     if (group || !checking) setAim({key, kind: null})
   })
-  return <Screen trail={[['Queue', '/queue']]} side={<>{choosing ? <AboutGroups /> : <QuickPanel />}<RoomPanel /><BrakePanel /></>}>
+  return <Screen trail={[['Queue', '/queue']]} side={<><LivePanel />{choosing ? <AboutGroups /> : <QuickPanel />}<RoomPanel /><BrakePanel /></>}>
     {queue ? <Groups queue={queue} /> : checking ? <><Title>Queue</Title><Blank /></> : <Wrong>{trouble ? 'The queue can’t be read now.' : 'There is no queue.'}</Wrong>}</Screen>
 }

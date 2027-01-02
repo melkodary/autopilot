@@ -171,6 +171,19 @@ until you run it. Until then you can only run or remove it. A pause isn't a fail
 longest a task may work. One that hits a usage limit as it goes on stays paused, with its session. If the session is
 lost, the task starts again on its branch.
 
+**"Stop now"** ends a running task within seconds, and everything it started. A step in the middle and agents at work are lost, and so is a
+report it hasn't handed back yet. Its commits and files stay. It then waits for you as after "Pause", and is told that it was cut off when it goes on.
+
+## Telling a running task something
+
+"Tell it", in the panel of a running task, sends its worker a note of up to 2,000 characters.
+
+- **"At its next step"**: the worker reads it before its next step, and goes on without stopping. Its subagents don't get it.
+- **"Pause first"**: it pauses at its next step, and reads the note when you run it again.
+- **While it only waits for its agents it reads nothing.** The page says "not read yet" until it has, and you can take the note back until then. A new
+  note takes the place of one that waits.
+- **A note that was never read** is removed when the run ends, unless the task is paused.
+
 ## Stopping what uses too much too fast
 
 A session that uses $20 of tokens at API prices within 10 minutes is stopped, with its subagents. This is
@@ -405,7 +418,10 @@ starts in plan mode. Don't open the session of a paused task itself: autopilot c
 
 A running task has two tabs. "Details" has everything about it in one list, with its earlier runs folded under it.
 
-"Now", the other one, lags a few seconds behind. It can't tell thinking from writing, or how far a command is, and a long
+"Now", the other one, is also beside the queue, for the first running task or the one whose "Live" you pressed. It says how long the task has worked, how long
+it still may, and about what its session cost so far, which can be a little low while an answer is still coming. An agent with nothing new for 5 minutes is marked.
+
+It lags a few seconds behind. It can't tell thinking from writing, or how far a command is, and a long
 command is quiet. So it says how long nothing new has come, and leaves it to you what that means.
 
 "Everything it wrote and ran" has each text in full and a line for each step, which unfolds to what was asked and what came back: the
@@ -437,6 +453,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 - The history is `local/ledger.jsonl`: one line per start, per result, per run for what it cost, per merge on the page or by itself, each time "Merge by itself" is switched on or off, per "Try again" with what you told its session, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, each time you send changes or conflicts to a session, or take them back, and each time your own session was stopped or reported for using too much too fast, or let go on. A line with `"origin": "adopted"` is about a session of yours: that you adopted it, that it is over, or that one of its PRs was merged. Only what asks for those lines gets them.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
+- Your [notes to running tasks](#telling-a-running-task-something) are in `local/notes/`, and not in the history. Those that were read stay there.
 - The most that each session used in any 10 minutes of the last 30 days is in `local/peaks.json`, with its name, for [Statistics](#stopping-what-uses-too-much-too-fast).
   Without it, it is made again from what Claude Code still has.
 - The [open sessions](#sessions) in your repos are in `local/sessions.json`, with their names and folders, and since when an adopted one is closed. Of others only the number is there.

@@ -1,8 +1,8 @@
 // The buttons of a task, the same wherever it shows.
 import type {ComponentProps, ReactNode} from 'react'
-import {act, beside, mergeByItself, move, runNow} from '../api/actions'
+import {act, beside, mergeByItself, move, runNow, stopNow} from '../api/actions'
 import {useProgram, useQueue, useRunning} from '../api/queries'
-import type {Member, Task} from '../api/server'
+import type {Member, Run, Task} from '../api/server'
 import {ask, editAt, taskAt} from '../lib/place'
 import {doing} from '../state'
 import {sentFirst} from '../tasks'
@@ -18,10 +18,17 @@ export function TaskButton({what, t, className = 'key', children, ...props}: {wh
   const busy = !!doing.use('busy')[t.id]
   return <Button className={className} id={`${what}-${t.id}`} off={busy} {...props}><Icon what={what} />{children}</Button>
 }
-export function PauseButton({t}: {t: One & {asked: boolean, pausing: boolean}}) {
+/** `place` tells it apart where a task has two on one screen. */
+export function PauseButton({t, place = ''}: {t: One & Pick<Run, 'asked' | 'pausing' | 'stopping'>, place?: string}) {
+  if (t.stopping) return null
   const label = t.asked ? 'Don’t pause' : t.pausing ? 'Keep it paused' : 'Pause'
-  return <TaskButton what="pause" t={t} aria-label={`${label}: ${t.name}`} onClick={() => act('/pause', t.id, !t.asked)}>{label}</TaskButton>
+  return <TaskButton what="pause" t={t} id={`${place}pause-${t.id}`} aria-label={`${label}: ${t.name}`} onClick={() => act('/pause', t.id, !t.asked)}>{label}</TaskButton>
 }
+/** Ends it at once. */
+export const StopButton = ({t}: {t: Run}) => t.stopping ? <Button className="key" id={`stop-${t.id}`} off><Icon what="spin" className="spin" />Stopping…</Button>
+  : <TaskButton what="stop" t={t} className="key danger" aria-label={`Stop now: ${t.name}`} onClick={() => stopNow(t)}>Stop now</TaskButton>
+/** What a running task is said to do. */
+export const runWord = (t: Run) => t.stopping ? 'Stopping' : t.pausing ? 'Pausing' : 'Running'
 /** Whether its PR merges by itself. */
 export function MergeSwitch({t}: {t: {id: string, name: string, auto_merge?: boolean, can_merge?: boolean}}) {
   const on = !!t.auto_merge

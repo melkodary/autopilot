@@ -40,6 +40,18 @@ def spent(line, session, start, end):
     return said(line) | ({"cost": ""} if line["how"] == "counted" else {}) if line else {"cost": "", "agents": None}
 
 
+def so_far(session, went_on):
+    """What this session cost until now, such as "about $1.80", or nothing. `went_on` is when each run in it began. What Claude Code told counts
+    only until the end of a run, so each is worked out for itself."""
+    try:
+        path = transcript.of(session)
+        found = path and costs.files(path, cached)
+        cost = sum((costs.part(*found, start, end) or {"cost": 0})["cost"] for start, end in zip(went_on, [*went_on[1:], None], strict=True)) if found else 0
+    except costs.UNKNOWN:
+        return ""
+    return f"about ${cost:,.2f}" if cost >= .005 else ""
+
+
 def said(line):
     agents = line.get("agents")
     return {"cost": f"{ABOUT[line['how']]}${line['cost']:,.2f} at API prices",

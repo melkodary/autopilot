@@ -32,6 +32,7 @@ def over(limits, used):
 class Pause:
     def __init__(self, config, session, by_hand, since=0):
         self.limits, self.file, self.asked = config["limits"], store.PAUSES / session, store.asked(session)
+        self.now = store.stop_now(session)  # "Stop now", which worker.py looks for itself
         # One run by hand is meant to run while the owner works.
         self.gives_way = config["features"]["pause_when_back"] and not by_hand
         self.brake = brake.Worker(config, session, since)
@@ -47,6 +48,7 @@ class Pause:
         """Not from look(): the owner may just be pressing the button."""
         self.over()
         self.asked.unlink(missing_ok=True)
+        self.now.unlink(missing_ok=True)
 
     def look(self):
         """Asks the worker to pause, or takes that back. A mistake here must not cost the worker its work."""

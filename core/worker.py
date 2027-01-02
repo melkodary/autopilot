@@ -119,8 +119,9 @@ def tidy(config):
     for claim in gone:
         stop_session(claim["session"])
         # The owner wanted it paused, so it must not start again by itself.
-        pause = store.asked(claim["session"]).exists() and "model" in claim
-        for file in (store.PAUSES / claim["session"], store.asked(claim["session"])):
+        asked = store.asked(claim["session"]), store.stop_now(claim["session"])
+        pause = any(file.exists() for file in asked) and "model" in claim
+        for file in (store.PAUSES / claim["session"], *asked, *([] if pause else [store.note(claim["session"])])):
             file.unlink(missing_ok=True)
         cwd = Path(config["root"]) / claim["repo"]
         branch = github.own_branch(cwd, claim["branch"])
@@ -185,26 +186,45 @@ def keep_awake():
 
 
 def worker_settings(session="none"):
-    """The settings as text, with the real places of the guard and of this session's pause file."""
-    places = {"AUTOPILOT": str(store.ROOT), "PAUSE": str(store.PAUSES / session)}
-    return re.sub("AUTOPILOT|PAUSE", lambda m: places[m[0]], (store.ROOT / "agents" / "worker-settings.json").read_text())
+    """The settings as text, with the real places of the guard, and of this session's pause file and the owner's note to it."""
+    places = {"AUTOPILOT": str(store.ROOT), "PAUSE": str(store.PAUSES / session), "NOTE": str(store.note(session))}
+    return re.sub("AUTOPILOT|PAUSE|NOTE", lambda m: places[m[0]], (store.ROOT / "agents" / "worker-settings.json").read_text())
 
 
 def stop(worker):
-    """End the worker and what it started: ask first, then kill."""
-    started = groups_under(worker.pid)
+    """End the worker and what it started: ask first, then kill. Returns what it printed."""
+    started, out = groups_under(worker.pid), None
     for sig in (signal.SIGTERM, signal.SIGKILL):
         kill_groups([worker.pid], sig)
         try:
-            worker.communicate(timeout=GRACE)
+            out = worker.communicate(timeout=GRACE)[0]
             break
         except subprocess.TimeoutExpired:
             pass
     kill_groups(started, signal.SIGKILL)
+    if out is None:  # something it started held its output open until now
+        try:
+            out = worker.communicate(timeout=1)[0]
+        except subprocess.TimeoutExpired:
+            pass
+    return out or ""
+
+
+def has_report(out):
+    """Whether this is the answer of a worker that came to its end by itself."""
+    try:
+        data = json.loads(out)
+        return bool(data.get("structured_output")) and not data.get("is_error")
+    except (ValueError, AttributeError):
+        return False
 
 
 class Paused(str):
     """Why a worker was paused."""
+
+
+class Cut(str):
+    """Why a worker was ended at once."""
 
 
 class Runaway(str):
@@ -213,7 +233,7 @@ class Runaway(str):
 
 def launch(kind, hours, pause):
     """Run the worker to its end, or until it pauses. Returns (its report or None, the models used, what
-    went wrong or None). What went wrong is a Paused, a Runaway or a Lost, if it was that."""
+    went wrong or None). What went wrong is a Paused, a Cut, a Runaway or a Lost, if it was that."""
     task = kind.task
     task["session_cost"] = 0  # as long as Claude isn't started
     if why := kind.get_ready():
@@ -246,6 +266,11 @@ def launch(kind, hours, pause):
             if time.monotonic() >= end:
                 stop(p)
                 return None, [], f"stopped after {hours} hours"
+            if pause.now.exists():  # before the two below, which can take most of a minute
+                out, err = stop(p), ""
+                if has_report(out):  # it was just done
+                    break
+                return None, [], Cut(store.BY_OWNER)
             if why := pause.brake.look():
                 stop(p)
                 return None, [], Runaway(why)
@@ -305,10 +330,12 @@ def pick(run, skip, only):
 
 
 def how_it_ended(report, error, broke, by_owner, starts_over):
-    """(its status, what went wrong or None, whether the owner's pause cut it off before its next step)"""
+    """(its status, what went wrong or None, whether the owner cut it off before its next step)"""
     # Only a stop is free. A mistake would come back, so it has to count as a failure.
     if report:
         return report["status"], error, False
+    if isinstance(error, Cut):
+        return "paused", error, True
     if isinstance(error, Paused):
         return "paused", error, False
     if isinstance(error, Runaway):
@@ -399,14 +426,14 @@ def run_task(config, run, task, read, start, own):
             same["ready_mades"] = made
     same |= kind.marks
     broke, begun = None, time.monotonic()
-    kind.begin(claim := {"type": "claim", "origin": "worker", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})
+    kind.begin(claim := {"type": "claim", "origin": "worker", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds, "notes": True})
     start.close()  # the next one can be chosen now
     keep_awake()
     try:
         report, models, error = launch(kind, config["limits"]["worker_hours"], pause)
     except BaseException as err:  # stopped from outside, or a mistake in this script
         report, models, error, broke = None, [], str(err) or repr(err), err
-    by_owner = pause.asked.exists()
+    by_owner = pause.asked.exists() or isinstance(error, Cut)  # "Don't pause" may have been pressed while it was being ended
     pause.clear()
     grouped = bool(report and task["group"] and not kind.round)
     if grouped:
@@ -445,6 +472,8 @@ def run_task(config, run, task, read, start, own):
         result["killed"] = True
     if status == "done" and not kind.round:  # a follow-up keeps what its first result said
         result |= fits.look(kind.repo, task, result)
+    if "seconds" not in result:  # its session doesn't go on, so nobody would read it
+        store.note(kind.session).unlink(missing_ok=True)
     store.append({"type": "result", **result})
     Path(own.name).unlink(missing_ok=True)
     if grouped:

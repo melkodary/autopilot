@@ -398,6 +398,37 @@ need(asked() === before, 'it asks what the task does while that is not on the sc
 $('tab-now').click()
 await until(() => asked() > before && row(), 'it follows again')"""
 
+# The panel beside the queue: a note is sent, taken back and sent again, another running task is chosen, and one is stopped.
+LIVE = TOOLS + """const type = words => { const field = $('note'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, words); field.dispatchEvent(new Event('input', {bubbles: true})) }
+const panel = () => text('#side .now-panel'), row = id => $(`row-${id}`).textContent
+window.confirm = () => true
+await until(() => panel().includes('Tell it'), 'the panel')
+need(panel().includes('Nothing new for 9 min') && panel().includes('about $1.80'), `the panel says ${panel()}`)
+need(row('two-search').includes('2 agents at work') && /last step \\d+ s ago/.test(row('two-search')) && /14 min · about \\$1.80 · 3 h 46 left/.test(row('two-search')), `the row says ${row('two-search')}`)
+need(!$('live-two-search') && $('send-note').ariaDisabled === 'true', 'one task can be chosen, or nothing can be sent')
+type('Look at the cache')
+await soon()
+$('note').focus()
+$('note').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', metaKey: true, bubbles: true, cancelable: true}))
+await until(() => $('untell'), 'the note waits')
+need(!$('note') && panel().includes('Look at the cache') && panel().includes('not read yet') && document.activeElement.id === 'untell', 'the note does not take the place of the field')
+$('untell').click()
+await until(() => $('note'), 'the field is back')
+need($('note').value === 'Look at the cache' && document.activeElement.id === 'note', 'the words are not back in the field')
+await go('/queue/one-keys', () => $('run-one-keys'))
+$('run-one-keys').click()
+await until(() => $('pause-one-keys'), 'the second one runs')
+await go('/queue', () => $('live-one-keys'))
+need($('live-two-search').ariaPressed === 'true' && $('note').value === 'Look at the cache', 'the first one is not shown, or what was typed is gone')
+$('live-one-keys').click()
+await until(() => text('#side h2') === 'Keys' && $('stop-one-keys'), 'the chosen one')
+need($('live-one-keys').ariaPressed === 'true' && $('live-two-search').ariaPressed === 'false', 'its button does not say so')
+$('stop-one-keys').focus()
+$('stop-one-keys').click()
+await until(() => !$('live-one-keys') && $('group-paused'), 'it is paused')
+await until(() => text('#side h2') === 'Search', 'the panel shows the other one')
+need(row('one-keys').includes('Paused by you'), `its row says ${row('one-keys')}`)"""
+
 # A group is made by ticking, and changed on its own screen: its order, its tasks, who leads it. Then it is taken apart.
 GROUPS = TOOLS + """const names = () => [...document.querySelectorAll('#members b')].map(b => b.textContent).join()
 const key = (e, key) => e.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
@@ -1290,6 +1321,9 @@ class Shots(unittest.TestCase):
 
     def test_a_running_task_is_two_tabs(self):
         self.try_out("/queue/two-search", RUNNING)
+
+    def test_a_running_task_is_told_something_and_stopped(self):
+        self.try_out("/queue", LIVE)
 
     def test_an_idea_is_built_put_off_and_left(self):
         self.try_out("/ideas", IDEAS)
