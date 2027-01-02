@@ -44,7 +44,7 @@ class Page(Base):
 
     @staticmethod
     def claim(day, task="t", session="s", run=""):
-        return {"type": "claim", "run": run or f"2026-01-0{day}", "branch": "b", "pid": 1, "task": task, "repo": "one", "version": "v", "session": session, "version": "v",
+        return {"type": "claim", "run": run or f"2026-01-0{day}", "branch": "b", "pid": 1, "task": task, "repo": "one", "session": session, "version": "v",
                 "at": f"2026-01-0{day}T10:00:00+00:00"}
 
     def test_runs_of_a_day_share_it_and_what_went_on_is_marked(self):

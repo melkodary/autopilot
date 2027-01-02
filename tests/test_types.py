@@ -150,7 +150,7 @@ class Types(Base):
                  ("spec", "docs/specs/other.md", [("added", "docs/specs/t.md")], "had not changed docs/specs/other.md"),
                  ("build", None, [("added", "src/b.md")], ""))
         said = self.run_code(f"import sys, json; sys.path[:0] = {PATHS}; import fits; print(json.dumps([fits.judge(k, f, c) for k, f, c, _ in {cases!r}]))")
-        for (kind, file, _, want), found in zip(cases, json.loads(said)):
+        for (kind, file, _, want), found in zip(cases, json.loads(said), strict=True):
             self.assertIn(want, found, (kind, file)) if want else self.assertEqual(found, "", (kind, file))
 
     def test_a_review_works_on_the_pr_in_its_sources(self):
@@ -173,7 +173,7 @@ class Types(Base):
         code = (f"import sys, json, pathlib, types; sys.path[:0] = {PATHS}; import kinds\n"
                 f"repo = pathlib.Path({str(self.root / 'one')!r})\n"
                 f"print(json.dumps([kinds.New.foreign.func(types.SimpleNamespace(repo=repo, task={{'instruction': t, 'sources': [s]}})) for _, s, t, _ in {cases!r}]))")
-        self.assertEqual(dict(zip([c[0] for c in cases], json.loads(self.run_code(code)))), {c[0]: c[3] for c in cases})
+        self.assertEqual(dict(zip([c[0] for c in cases], json.loads(self.run_code(code)), strict=True)), {c[0]: c[3] for c in cases})
         for id, source, task, foreign in cases[:2]:  # and what the run is given then
             self.add(id, source=source, task=task)
             self.work()

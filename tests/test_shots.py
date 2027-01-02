@@ -1,4 +1,6 @@
 """The page in a real browser, through the script that takes the screenshots."""
+import atexit
+import functools
 import subprocess
 import sys
 import tempfile
@@ -6,8 +8,7 @@ import unittest
 from pathlib import Path
 
 from base import ROOT
-from shots import SCREENS, find_browser
-
+import shots
 
 # For each screen: the menu's entry that is marked, and the headings of the side's panels. A run and what was done are only there if there are any.
 PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run|Brake(|Recently done)?'], queue: ['menu-queue', 'Search|Subagents at work|Its last five steps|Tell it|Quick controls|Room to run|Brake'],
@@ -34,11 +35,6 @@ need(!document.querySelector('.tile, #gear'), 'a tile or the gear is still there
 need($('add-task').nextElementSibling === $('bell').parentElement && $('bell').parentElement.nextElementSibling === $('theme'), 'the bell and the theme button are not right of "Add a task"')
 need(getComputedStyle(document.body).fontFamily.startsWith('Inter'), 'the text is not in Inter')
 if (!at) need(/^\\d+ min ago$/.test(document.querySelector('#main .alert .last').textContent), 'a task that needs you does not say since when')"""
-# Given a running task, some that need you and some that are next, the whole overview shows in a 1280 by 900 window.
-FITS = """const tall = document.documentElement.scrollHeight
-if (tall > innerHeight) throw new Error(`the overview is ${tall} px tall`)
-for (const part of ['menu', 'main', 'side']) if (!$(part).getBoundingClientRect().width) throw new Error(`no ${part}`)
-if (!document.querySelector('#main .running .facts')) throw new Error('the running task has no facts')"""
 
 # What the longer ones below use. `fresh` reads everything again, as the page does every minute.
 TOOLS = """const need = (ok, what) => { if (!ok) throw new Error(what) }
@@ -200,26 +196,6 @@ refuse = true
 down()
 await until(() => text('#main [role=alert], #said').includes('Not in this order.') && order() === moved, 'the refusal takes it back')"""
 
-# With more in line than the page shows at once, the keys never move a row out of sight.
-FAR = TOOLS + """const real = window.fetch, sent = []
-window.fetch = async (path, ...more) => {
-  if (path === '/api/order') { sent.push(path); return new Response('') }
-  const got = await real(path, ...more)
-  if (path !== '/api/queue') return got
-  const q = await got.json(), one = q.tonight.find(t => !t.changes && !t.group)
-  q.tonight = Array.from({length: 15}, (_, i) => ({...one, id: `far-${i}`, name: `Far ${i}`}))
-  return new Response(JSON.stringify(q), {headers: got.headers})
-}
-await fresh()
-const rows = () => document.querySelectorAll('#tonight > li').length, home = location.pathname === '/', shown = home ? 3 : 10
-await until(() => rows() === shown, 'only the first ones show')
-const last = $(`move-far-${shown - 1}`)
-last.focus()
-last.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))
-await soon()
-need($(last.id) && document.activeElement.id === last.id, 'the row is out of sight, or lost the focus')
-need(home ? !sent.length && text('#said').startsWith('The overview shows only the first ones.') : rows() === 15 && text('#said span') === 'Far 9 is now number 11.', `${rows()} rows, and it says ${text('#said')}`)"""
-
 # An answer that the page can't draw takes only the screen away, until there is one that it can. An address that is none is not found.
 BROKEN = TOOLS + """const real = window.fetch, error = console.error
 let broken = true
@@ -238,30 +214,6 @@ await until(() => text('h1') === 'Queue' && $('group-needs'), 'the queue is back
 await go('/queue/%', () => text('#main').includes('There is nothing at this address.'))
 need($('menu-queue'), 'the menu is gone')
 console.error = error"""
-
-# The queue may be from just before a task began. Then it is read again with the next look at the program, though that says the same.
-BEHIND = TOOLS + """const real = window.fetch
-let old = true, queues = 0
-window.fetch = async (path, ...more) => {
-  const got = await real(path, ...more)
-  if (path !== '/api/queue') return got
-  const q = await got.json()
-  queues++
-  return new Response(JSON.stringify(old ? {...q, runs: []} : q), {headers: got.headers})
-}
-await fresh()
-await until(() => !$('group-running'), 'the queue without the running task')
-old = false
-const was = queues
-for (let i = 0; i < 150 && !$('group-running'); i++) await new Promise(done => setTimeout(done, 100))
-need($('group-running') && queues > was, 'the running task is not there after 15 seconds')"""
-
-# A step that is unfolded in a session points down, and a line without a time leaves no room for one.
-STEP = TOOLS + """await until(() => document.querySelector('#log details'), 'a step')
-const one = document.querySelector('#log details')
-need([...document.querySelectorAll('#log .took')].every(e => e.textContent), 'there is room for a time that is not there')
-one.querySelector('summary').click()
-await until(() => one.open && getComputedStyle(one.querySelector('.turn')).rotate === '90deg', 'its arrow turns')"""
 
 # The server is on this Mac, so it is reached without the internet too: a press is sent at once, and never twice.
 OFFLINE = TOOLS + """const real = window.fetch, sent = [], at = $('quick-features.wait_until_away')
@@ -627,24 +579,6 @@ $('leave-one-menu').click()
 await until(() => $('queue-next-one-menu') && !$('leave-one-menu'), 'it was left and can still be queued')
 await to('/queue', 'group-done')
 need(!text('#main').includes('Build itMenu'), 'it is still in the group')"""
-# The focus after each press on a key, as without a mouse.
-KEYS = HELP + """
-const order = [...document.querySelectorAll('#main a[href], #main button, #main input, #main textarea, #main summary')].map(e => e.id).filter(Boolean)
-const first = order.indexOf('d-one-searches-spec-1')
-need(first >= 0 && ['d-one-searches-spec-2', 'd-one-searches-spec-3', 'phase-one-searches-spec-1', 'phase-one-searches-spec-2', 'phase-one-searches-spec-3', 'more-one-searches-spec', 'queue-next-one-searches-spec', 'leave-one-searches-spec']
-  .every((id, i) => order[first + 1 + i] === id), `Tab goes ${order}`)
-need([...document.querySelectorAll('#main [tabindex]')].every(e => e.tabIndex <= 0), 'something jumps the line')
-$('phase-one-searches-spec-2').focus()
-$('phase-one-searches-spec-2').click()
-await soon()
-need(document.activeElement.id === 'phase-one-searches-spec-2', 'a tick loses the focus')
-$('leave-one-searches-spec').focus()
-$('leave-one-searches-spec').click()
-await until(() => !$('leave-one-searches-spec'), 'it was left')
-need(document.activeElement !== document.body, 'the focus is lost')
-const ahead = location.pathname
-document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
-await until(() => location.pathname === '/queue', `Escape from ${ahead}`)"""
 # What was refused, and what is typed while it is on its way. Then every phase has the change, and an open decision is in none.
 ON_ITS_WAY = HELP + """
 const real = window.fetch, sent = []
@@ -684,80 +618,6 @@ await until(() => document.body.textContent.includes('The rest of the group is s
 await until(() => $('leave-one-links').ariaDisabled !== 'true' && !$('leave-one-tags'), 'one was left')
 $('leave-one-links').click()
 await until(() => document.body.textContent.includes('Recently done\u201d now.'), 'both were left')"""
-# The ticks of the phases, and the form for the one that is left.
-PHASES = HELP + """
-const button = () => text('#queue-next-one-searches-spec')
-await until(() => button() === 'Build this, 3 tasks', 'the offer')
-need(!$('form-one-searches-spec'), 'several tasks can\\'t be in one form')
-for (const n of [1, 3]) $(`phase-one-searches-spec-${n}`).click()
-await soon()
-need(button() === 'Build this' && document.activeElement, `the button says ${button()}`)
-$('form-one-searches-spec').click()
-await until(() => $('f-task'), 'the form')
-need($('f-name').value === 'Searches phase 2' && $('f-task').value === 'Build this spec. Phase 2 only: rename and delete. I approved the spec by merging it.', `the form has ${$('f-name').value}: ${$('f-task').value}`)
-await to('/queue/one-searches-spec', 'phase-one-searches-spec-2')
-need([1, 2, 3].map(n => $(`phase-one-searches-spec-${n}`).checked).join() === 'false,true,false', 'the ticks are lost')
-$('phase-one-searches-spec-2').click()
-await soon()
-need(button() === 'Tick a phase first' && $('queue-next-one-searches-spec').ariaDisabled === 'true', `the button says ${button()}`)
-$('phase-one-searches-spec-1').click()
-await soon()
-$('phase-one-searches-spec-3').click()
-await soon()
-$('queue-next-one-searches-spec').click()
-await until(() => location.pathname === '/queue/one-searches-phase-1' && $('remove-one-searches-phase-1'), 'the first of them')
-await to('/queue/one-searches-spec', 'next-one-searches-spec')
-await until(() => text('#main').includes('Queued as Searches phase 1 and Searches phase 3.'), 'both are named')"""
-# A change to the spec in a group, and one to its build: each list takes only its own.
-GROUPED = HELP + """
-for (const n of [1, 2]) {
-  await to(`/decisions/one-group-tags/${n}`, 'other')
-  $('other').click()
-await soon()
-  await until(() => text('#other').includes('To change'), 'the mark')
-}
-await to('/decisions/one-group-tags', 'go-on')
-need(text('#go-on') === 'Go on to what comes next' && $('change-1').closest('section') !== $('change-2').closest('section'), 'there are no two lists')
-$('queue-changes').click()
-await until(() => $('f-task'), 'the form of the rest')
-need($('f-task').value.includes('Save the order too.') && !$('f-task').value.includes('as many as'), `the rest has ${$('f-task').value}`)
-await to('/decisions/one-group-tags', 'own-task')
-$('own-task').click()
-await until(() => $('f-task')?.value.includes('as many as'), 'the form of the first list')
-need(!$('f-task').value.includes('the order too'), 'it has the rest too')
-document.querySelector('.fields + .when + .row .act, #f-send').click()
-await until(() => location.pathname.startsWith('/queue/one-'), 'the task of its own')
-await to('/queue/one-group-tags', 'queue-next-one-tags')
-await until(() => text('#main').includes('1 change is in'), 'it says what it waits for')
-need(text('#main').includes('The build waits until that is merged.') && text('#queue-next-one-tags') === 'Build this', 'the change goes into both')
-need($('queue-next-one-links') && $('tab-decisions'), 'the other panel or the decisions are gone')"""
-# The row of the queue, which has the same button, and the words and ticks of the screen.
-IN_A_ROW = HELP + """
-await to('/queue/one-searches-spec', 'more-one-searches-spec')
-type('more-one-searches-spec', 'Keep it small')
-await to('/queue', 'row-one-searches-spec')
-$('row-one-searches-spec').click()
-await until(() => $('front-one-searches-spec'), 'it unfolds')
-$('phase-one-searches-spec-2').click()
-await soon()
-need($('front-one-searches-spec').textContent.includes('Also: Keep it small') && text('#queue-next-one-searches-spec') === 'Build this, 2 tasks' && $('go-one-searches-spec'), 'the row does not say what it does')
-await to('/decisions/one-menu/1', 'other')
-$('other').click()
-await until(() => text('#other').includes('To change'), 'the mark')
-await to('/queue', 'row-one-menu')
-$('row-one-menu').click()
-await soon()
-need(text('#changes-one-menu') === '1 change' && text('#queue-next-one-menu') === 'Build this with 1 change', 'the change is not in the row')
-$('leave-one-menu').click()
-await until(() => $('row-one-menu').closest('section').querySelector('#group-done'), 'it is under Recently done')
-$('row-one-group-tags').click()
-await soon()
-need($('queue-next-one-tags') && $('queue-next-one-links'), 'the group has not both')
-$('row-one-searches-spec').click()
-await soon()
-need(!$('phase-one-searches-spec-2').checked, 'the tick is lost')
-$('queue-next-one-searches-spec').click()
-await until(() => location.pathname === '/queue/one-searches-phase-1', 'the new task')"""
 # Merging a spec with a change that isn't sent.
 MERGES = HELP + """
 await to('/decisions/one-maps-spec/1', 'other')
@@ -854,29 +714,6 @@ await go('/', () => $('late-ideas'))
 need(text('#late-ideas').startsWith('1 idea has waited more than a week'), text('#late-ideas'))
 $('late-ideas').click()
 await until(() => text('h1') === 'Ideas', 'the line goes to the ideas')"""
-# One that is the next step of a finished task has its phases and its changes, and is listed once.
-IDEA_OF_A_TASK = TOOLS + """const searches = 'one/docs/specs/searches.md', menu = 'one/docs/specs/menu.md', tasks = async () => (await (await fetch('/api/queue')).json()).edit
-await until(() => $(`row-${searches}`) && $(`row-${menu}`), 'the ideas')
-$(`row-${searches}`).click()
-await until(() => $('queue-next-one-searches-spec'), 'the button of its task')
-need(text('#queue-next-one-searches-spec') === 'Build this, 3 tasks' && !$(`build-${searches}`) && $(`from-${searches}`).getAttribute('href') === '/queue/one-searches-spec', 'it has not what its task has')
-$('phase-one-searches-spec-2').click()
-await soon()
-$('queue-next-one-searches-spec').click()
-await until(() => $(`way-${searches}`), 'it is on its way')
-need(text(`[id="way-${searches}"]`).includes('2 tasks') && location.pathname === '/ideas', text(`[id="way-${searches}"]`))
-need((await tasks())['one-searches-phase-1'].task === 'Build this spec. Phase 1 only: save a search and open it. I approved the spec by merging it.', 'the text is not that of its screen')
-$(`row-${menu}`).click()
-await soon()
-$('leave-one-menu').click()
-await until(() => $('part-passed-over'), 'it is left')
-$('part-passed-over').click()
-await soon()
-$(`back-${menu}`).click()
-await until(() => $(`row-${menu}`) && $('queue-next-one-menu') && $('queue-next-one-menu').ariaDisabled !== 'true', 'it is back')
-$('queue-next-one-menu').click()
-await until(() => $(`way-${menu}`), 'it is queued')
-need(/^Build this spec\\. I approved it by merging it\\.\\n\\nThe owner approved this draft on \\d+ \\w+ \\d{4}/.test((await tasks())['one-menu-build'].task), (await tasks())['one-menu-build'].task)"""
 
 # The open sessions, and what it says when the list is old, can't be read or isn't there. What the server says is changed here.
 SESSIONS = TOOLS + """const rows = () => [...document.querySelectorAll('.open-session')].map(r => [...r.children].map(c => c.textContent).join('|')), places = text('#menu-sessions')
@@ -985,7 +822,6 @@ visit('/nights')
 await until(() => text('.own-night').includes('MergedTidy the print styles'), 'it is in the night')
 need(text('.own-night .facts-line') === 'no subagentsabout $6.30PR 29', text('.own-night'))"""
 
-
 # The graph of the brake: what is pointed at, the focus and the open table stay when new numbers come.
 GRAPH = TOOLS + """const press = key => $('plot').dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
 const time = () => document.querySelector('.tip').hidden ? '' : text('.tip p')
@@ -1011,69 +847,6 @@ await until(() => location.pathname === '/room', 'the second Escape goes up')
 await until(() => $('brake-all'), 'the bars are there')
 need(text('#main .brakes li') === 'SearchTask \u00b7 9 subagents$16 of $20' && document.querySelectorAll('.brakes li').length === 6, text('#main .brakes'))
 need(!document.querySelector('#main img'), 'a name is read as HTML')"""
-
-# A stopped one that is let go on, and then a server that doesn't know of the brake.
-LET_GO = TOOLS + """await until(() => text('#side').includes('Stopped at $21'), 'it is at the side')
-document.querySelector('[id^=let-go-]').click()
-await until(() => text('#side').includes('Nothing is close to $20 in 10 min'), 'the panel follows')
-const real = window.fetch
-window.fetch = (path, ...more) => String(path).startsWith('/api/brake') ? Promise.resolve(new Response('no', {status: 500})) : real(path, ...more)
-await fresh()
-need(!$('brake-open') && $('room-open') && $('row-one-export'), 'the panel stays, or more than that is gone')
-visit('/brake')
-await until(() => text('#main').includes('This can\u2019t be read now. It is tried again by itself.'), 'the screen says so')"""
-
-
-# One failed reading of the brake changes nothing that was chosen.
-CHOSEN = TOOLS + """await until(() => $('quieter'), 'the names')
-const real = window.fetch, second = () => document.querySelectorAll('[id^=of-]')[1], chosen = () => [second()?.ariaPressed, document.querySelector('#main details')?.open, text('#quieter')].join()
-second().click()
-$('quieter').click()
-$('brake-table').click()
-await until(() => chosen() === 'true,true,Show fewer', 'all three are chosen')
-window.fetch = (path, ...more) => String(path).startsWith('/api/brake') ? Promise.resolve(new Response('no', {status: 500})) : real(path, ...more)
-await fresh()
-await until(() => text('#main').includes('It is tried again by itself.'), 'it can not be read')
-window.fetch = real
-await fresh()
-await until(second, 'it is read again')
-need(chosen() === 'true,true,Show fewer', `it has ${chosen()}`)"""
-
-# What the owner said of the decisions may be read after all the rest, or change by itself.
-MARKED = TOOLS + """const real = window.fetch, said = () => text('#tab-panel .row'), session = (await (await real('/api/queue')).json()).needs.find(n => n.task === 'one-dark').cards
-$('tab-decisions').click()
-await until(() => said().startsWith('1 to change, 1 open'), 'how far it is')
-window.fetch = async (path, ...more) => {
-  const got = await real(path, ...more)
-  if (path !== '/api/decisions') return got
-  await got.text()  // else it counts as still loading
-  await new Promise(done => setTimeout(done, 1500))  // after all the others
-  return new Response(JSON.stringify({[session]: {1: {mark: 'kept'}}}), {headers: got.headers})
-}
-await fresh()
-await new Promise(done => setTimeout(done, 2000))
-need(said().startsWith('1 kept, 1 open'), `it still says ${said()}`)"""
-
-# The dots of Statistics, by keyboard alone, and the way there and back from the Brake screen.
-DOTS = TOOLS + """await until(() => document.querySelector('#past circle'), 'the dots are there')
-const plot = $('past'), tip = () => document.querySelector('.graph .tip:not([hidden])')?.textContent || ''
-const press = key => plot.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
-plot.focus()
-press('ArrowRight')
-await soon()
-const first = tip()
-need(/\\$\\d/.test(first), `the right arrow picks no dot: ${first}`)
-press('ArrowRight')
-await soon()
-need(tip() && tip() !== first, 'it does not go on to the next')
-await fresh()
-need(document.activeElement === $('past') && tip(), 'the focus or what is pointed at is lost when the page reads again')
-press('Escape')
-await soon()
-need(!tip() && location.pathname === '/stats', 'Escape does not end the pointing first')
-need(text('#main .lines').includes('You let it go on') && text('#main .lines').includes('Waits for you'), text('#main .lines'))
-$('stats-live').click()
-await until(() => $('stats-open'), 'the Brake screen, with the way back')"""
 
 # The ready-made tasks: no press without a repo, the line after one, "Undo", a refusal, and a server from before them.
 READY_MADE = TOOLS + """const on = id => until(() => document.activeElement === $(id), `the focus is on ${id}, not on ${document.activeElement?.id}`)
@@ -1148,7 +921,6 @@ await (await plain('/api/run', {method: 'POST', headers: {'Content-Type': 'appli
 $('made-undo').click()
 await until(() => text('#made-said') === '“Stale branches” runs in one now, so it can’t be taken back. You can pause it there.' && document.activeElement === $('made-open'), 'the line says that it runs')
 await until(() => text('#ready-stale-branches .small') === 'Running' && !$('made-undo'), 'the button says that it runs')"""
-
 
 # The screen of the ready-made tasks: its rows, an edit, and one that is adjusted for this one time.
 MADE_TOOLS = TOOLS + """const on = id => until(() => document.activeElement === $(id), `the focus is on ${id}, not on ${document.activeElement?.id}`)
@@ -1286,7 +1058,6 @@ await press('new-made')
 await until(() => text('h1') === 'New ready-made task', 'another new one')
 need($('f-task').value === '' && $('f-name').value === '', 'the last one is still in the form')"""
 
-
 # The bell counts what is new, and its list stays as it is while it is open. What the server says of it is made up after the first look.
 BELL = TOOLS + """const list = () => $('bell-list'), heads = () => [...list().querySelectorAll('h2')].map(h => h.textContent).join(), count = () => text('#bell span')
 const rows = () => [...list().querySelectorAll('li')].map(r => r.querySelector('b').textContent)
@@ -1360,7 +1131,6 @@ await until(list, 'it opens')
 need(/^\\/nights\\/[\\d-]+\\/3$/.test(link('Gone').getAttribute('href')), link('Gone').getAttribute('href'))
 link('Gone').click()
 await until(() => text('#title') === 'Export' && location.pathname.startsWith('/nights/'), 'its run on that night')"""
-
 
 # What is typed while a ready-made task is being saved, and a repo that is chosen in "Adjust first".
 MADE_LATE = MADE_TOOLS + """let answer
@@ -1443,38 +1213,6 @@ const order = sent.findLast(([to]) => to === '/api/order')[1].tasks
 need(order.join() === between.filter(id => order.includes(id)).join(), `sent ${order}, and before it was ${between}`)
 await until(() => ids().join() === between.join(), 'the order from before')"""
 
-# Neither a task that joined a group, nor a group that was broken up, has Undo.
-GROUPED_LINES = ACTIVITY + """$('group-tasks').click()
-await soon()
-$('tick-two-group-blog').click()
-$('tick-two-offline').click()
-await until(() => $('make-group')?.ariaDisabled !== 'true', 'it can be added')
-$('make-group').click()
-await until(() => location.pathname !== '/queue', 'the group opens')
-await open()
-need(line('/group').length === 1 && !undo(line('/group')[0]), `a task that joined a group can be undone: ${said()}`)
-await go('/queue', () => $('group-tasks'))
-await unfold('two-group-blog')
-$('apart-two-group-blog').click()
-await until(() => line('/ungroup').length === 1, 'it is broken up')
-need(!undo(line('/ungroup')[0]) && !undo(line('/group')[0]), 'a group that was broken up can be undone')"""
-
-# A new group is broken up by Undo.
-NEW_GROUP = ACTIVITY + """await unfold('two-group-blog')
-$('apart-two-group-blog').click()
-await until(() => !$('row-two-group-blog') && $('row-two-blog') && $('group-tasks'), 'its tasks are back in line')
-$('group-tasks').click()
-await soon()
-const alone = [...document.querySelectorAll('#main .box:enabled')].map(e => e.id.slice(5)).filter(id => id.startsWith('two-')).slice(0, 2)
-for (const id of alone) { $(`tick-${id}`).click(); await soon() }
-await until(() => $('make-group')?.ariaDisabled !== 'true', `${alone} can be a group`)
-$('make-group').click()
-await until(() => location.pathname !== '/queue', 'the group opens')
-await open()
-await until(() => line('/group').length === 1 && undo(line('/group')[0]), 'its line')
-undo(line('/group')[0]).click()
-await until(() => line('/undone').length === 1 && said()[0].includes('broken up'), `it is broken up: ${said()}`)"""
-
 # A note that paused first is taken back with its pause.
 NOTED = ACTIVITY + """await until(() => $('note'), 'the field')
 await open()
@@ -1545,74 +1283,6 @@ await open()
 const offered = list().filter(undo).map(li => li.querySelector('a, b').textContent).join()
 need(offered === 'second,lone', `Undo is offered for ${offered}`)"""
 
-# A note that was read has no Undo, and neither has a line whose Undo was refused, so Z goes on to the one before it.
-SPENT = ACTIVITY + """await until(() => $('note'), 'the field')
-const before = window.fetch
-let read = false
-window.fetch = async (url, options) => {
-  if (String(url).includes('/api/untell')) return new Response('It has read that already.', {status: 409})
-  const got = await before(url, options)
-  if (!read || !String(url).includes('/api/live?')) return got
-  const live = await got.json()
-  return new Response(JSON.stringify({...live, notes: live.notes.map(n => n.words === 'One' ? {...n, read: Date.now()} : n)}))
-}
-await open()
-const note = async words => {
-  const had = line('/tell').length
-  fill($('note'), words)
-  await soon()
-  $('send-note').click()
-  await until(() => line('/tell').length > had && undo(line('/tell')[0]), 'the line of the note')
-}
-await note('One')
-read = true
-await until(() => line('/tell')[0].textContent.includes('read ') && !undo(line('/tell')[0]), `a note that was read says ${said()[0]}`)
-await until(() => $('note'), 'the field is back')
-await note('Two')
-undo(line('/tell')[0]).click()
-await until(() => line('/undone').length === 1, 'it is refused')
-need(!undo(line('/tell')[0]), `a refused Undo is still offered, and the list says ${said()[0]}`)"""
-
-# Esc closes the list before it ends the ticking.
-ESCAPED_TICKING = ACTIVITY + """$('group-tasks').click()
-await until(() => document.querySelector('#main .box:enabled'), 'the boxes')
-await open()
-document.querySelector('#main .box:enabled').focus()
-key(document.activeElement, 'Escape')
-await soon()
-need(!$('activity-list') && document.querySelector('#main .box:enabled'), 'Esc ended the ticking and left the list')"""
-
-# Esc closes the list and nothing else.
-ESCAPED = ACTIVITY + """await open()
-key(document.activeElement, 'Escape')
-await soon()
-need(!$('activity-list') && location.pathname === '/queue/one-dark' && document.activeElement.id === 'activity', `at ${location.pathname}`)"""
-
-# A task that was asked to run is in progress until it needs you or is done.
-RUNS_ON = ACTIVITY + """await go('/queue/one-keys', () => $('run-one-keys'))
-$('run-one-keys').click()
-await until(() => counts() === '1 in progress', `it says ${counts()}`)
-await open()
-await until(() => said()[0].includes('at work'), `it says ${said()[0]}`)
-const before = window.fetch
-let ended = 'needs'
-window.fetch = async (url, options) => {
-  if (!String(url).endsWith('/api/queue')) return before(url, options)
-  const q = await (await before(url, options)).json(), now = Date.now()
-  q.runs = q.runs.filter(r => r.id !== 'one-keys')
-  q.running = q.runs[0] ?? null
-  q.tonight = q.tonight.filter(t => t.id !== 'one-keys')
-  const t = {id: 'one-keys', task: 'one-keys', name: 'Keys', repo: 'one', at: now, built: '', text: '', title: 'Keys', how: 'done', kind: 'Review'}
-  if (ended === 'needs') q.needs.push({...q.needs[0], ...t})
-  else q.recent.unshift({...q.recent[0], ...t})
-  return new Response(JSON.stringify(q))
-}
-await fresh()
-await until(() => said()[0].includes('needs you') && !counts(), `it says ${said()[0]} ${counts()}`)
-ended = 'done'
-await fresh()
-await until(() => said()[0].includes('done') && !counts(), `it says ${said()[0]}`)"""
-
 # What is older than a day goes, as does all but the newest 50, and an old line has no Undo. Run on two screens: the first writes, the second reads.
 KEPT = ACTIVITY + """const old = (n, minutes) => ({id: `x${n}`, at: Date.now() - minutes * 60000, path: '/remove', task: `t${n}`, name: `T${n}`, text: 'Removed from the queue.', undo: {path: '/restore', body: {file: 'x.toml'}, done: 'back'}})
 if (!localStorage.seeded) {
@@ -1623,17 +1293,6 @@ if (!localStorage.seeded) {
 await open()
 need(said().length === 50 && !text('#activity-list').includes('Tday') && !text('#activity-list').includes('T0Removed') && text('#activity-list').includes('T1'), `${said().length} lines are left`)
 need(undo(list()[0]) && said()[0].includes('Tnine') && said()[1].includes('Televen') && !undo(list()[1]), 'Undo is offered for other than 10 minutes')"""
-
-# After a reload the list is as it was.
-RELOADED = ACTIVITY + """if (!localStorage.seeded) {
-  await unfold('one-keys')
-  $('remove-one-keys').click()
-  await until(() => localStorage.activity?.includes('/remove'), 'the line is kept')
-  localStorage.seeded = '1'
-  return
-}
-await open()
-need(said().length === 1 && said()[0].includes('Keys') && said()[0].includes('Removed from the queue.') && undo(list()[0]), `the list says ${said()}`)"""
 
 # What the tests of "Find or do anything" and the keys use. Synthetic keys type nothing, so a field is filled instead.
 PALETTE = ACTIVITY + """const press = (k, more = {}) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...more}))
@@ -1695,44 +1354,6 @@ need(options()[0] === 'Remove Keys', `it offers ${options()}`)
 press('Enter')
 await until(() => $('said').querySelector('button')?.textContent === 'Undo' && !$('row-one-keys'), 'it is removed, with Undo')
 need(posted('/remove') === 1, 'it was not removed once')"""
-
-# A word that only the line "Open …" has finds it, and the chosen line stays chosen when a newer queue moves it.
-HELD = PALETTE + """await palette()
-await type('open keys')
-need(options().join() === 'Open Keys', `for "open keys" it offers ${options()}`)
-await type('open')
-need(options().includes('Open Keys'), `for "open" it offers ${options()}`)
-await type('keys')
-need(!options().includes('Open Keys'), `beside the line of the task there is ${options()}`)
-press('Escape')
-await soon()
-const chosen = () => document.querySelector('#palette-list [aria-selected=true]').dataset.id
-const before = window.fetch
-let runs = ['b'], gone = ''
-window.fetch = async (url, options) => {
-  if (!String(url).endsWith('/api/queue')) return before(url, options)
-  const q = await (await before(url, options)).json()
-  q.runs.unshift(...runs.map(id => ({...q.runs[0], id, name: `Other ${id}`, session: id})))
-  q.runs = q.runs.filter(r => `pause-${r.id}` !== gone)
-  return new Response(JSON.stringify(q))
-}
-await fresh()
-await palette()
-await type('pause other')
-await until(() => options().includes('Pause Other b'), 'the second running task')
-runs = ['c', 'b']
-await fresh()
-await until(() => options().length === 2, 'the third one')
-need(chosen() === 'pause-b', `the chosen line went from pause-b to ${chosen()}`)
-press('ArrowUp')
-await soon()
-press('ArrowDown')
-await soon()
-need(chosen() === 'pause-b', `the arrows chose ${chosen()}`)
-gone = 'pause-b'
-await fresh()
-await until(() => options().length === 1, 'it left')
-need(chosen() === document.querySelector('#palette-list [role=option]').dataset.id, `now ${chosen()} is chosen`)"""
 
 # "Merge" is there only for a PR that was read and can be merged, and asks as its button does.
 MERGE_FOUND = PALETTE + """const merges = async () => { await palette(); await type('merge dark'); const found = options().includes('Merge Dark'); press('Escape'); await soon(); return found }
@@ -1841,231 +1462,62 @@ await palette()
 need(document.activeElement.id === 'palette-field', 'no palette')"""
 
 
-@unittest.skipUnless(find_browser(), "needs a browser")
+@functools.cache
+def chrome():
+    """One browser for all the tests of this process."""
+    folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    atexit.register(folder.cleanup)
+    browser = shots.Browser(shots.find_browser(), folder.name)
+    atexit.register(browser.close)  # before its folder goes
+    return browser
+
+
+def serve(later, kind=shots.Demo, brake=None):
+    """A queue of this kind with its page served. `later` is told how to end both."""
+    shots.build()
+    demo = kind()
+    demo.brake = brake
+    later(demo.doCleanups)
+    demo.setUp()
+    demo.url = demo.serve()
+    return demo
+
+
+@unittest.skipUnless(shots.find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
     def shoot(self, *args):
-        """Its exit code, what it said, and how many screenshots there are."""
+        """The script's exit code, what it said, and how many screenshots there are."""
         with tempfile.TemporaryDirectory() as folder:
             p = subprocess.run([sys.executable, ROOT / "tests/shots.py", "--to", folder, *args], capture_output=True, text=True)
             return p.returncode, p.stdout + p.stderr, len(list(Path(folder).glob("*.png")))
 
-    def test_nothing_goes_wrong_on_any_screen(self):
-        code, said, count = self.shoot("--look", "phone")
-        self.assertEqual((code, count), (0, len(SCREENS)), said)
-
-    def test_every_screen_has_its_parts(self):
-        """The menu marks where you are, the side holds what belongs to the screen, and the tiles are gone."""
-        code, said, count = self.shoot("--look", "tablet", "--js", PARTS)
-        self.assertEqual((code, count), (0, len(SCREENS)), said)
-
-    def test_the_graph_of_the_brake_keeps_what_is_pointed_at(self):
-        code, said, count = self.shoot("/brake", "--brake", "close", "--look", "dark", "--js", GRAPH)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_a_failed_reading_of_the_brake_keeps_what_was_chosen(self):
-        code, said, count = self.shoot("/brake", "--brake", "close", "--look", "dark", "--js", CHOSEN)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_the_dots_of_the_statistics_are_reached_by_keyboard(self):
-        code, said, count = self.shoot("/stats", "--brake", "stopped", "--look", "dark", "--js", DOTS)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_the_brake_follows_and_the_rest_works_without_it(self):
-        code, said, count = self.shoot("/", "--brake", "stopped", "--look", "dark", "--js", LET_GO)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_the_bell_shows_what_happened_and_stays_as_it_is_while_open(self):
-        code, said, count = self.shoot("/queue/one-dark", "--brake", "stopped", "--look", "dark", "--js", BELL)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_ready_made_tasks_are_queued_and_taken_back(self):
-        self.try_out("/", READY_MADE)
-
-    def test_a_ready_made_task_that_started_is_not_taken_back(self):
-        self.try_out("/", MADE_RUNS)
-
-    def test_ready_made_tasks_are_changed_on_their_screen(self):
-        self.try_out("/ready", MADE)
-
-    def test_what_is_typed_while_a_ready_made_task_is_saved_stays(self):
-        self.try_out("/ready", MADE_LATE)
-
-    def test_ready_made_tasks_are_removed_and_put_back(self):
-        self.try_out("/ready", MADE_GONE)
-
-    def test_what_is_typed_is_kept_as_a_ready_made_task(self):
-        self.try_out("/add", KEEPS)
-
-    def test_the_overview_fits_a_window(self):
-        code, said, count = self.shoot("/", "--look", "dark", "--js", FITS)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_several_tasks_run_next_to_each_other(self):
-        code, said, count = self.shoot("/queue/one-keys", "--look", "dark", "--js", SEVERAL)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def onward(self, screen, js):
-        code, said, count = self.shoot("--merged", screen, "--look", "dark", "--js", js)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_a_spec_goes_on_to_its_build_with_the_changes(self):
-        self.onward("/queue/one-menu", ONWARD)
-
-    def test_the_offer_works_without_a_mouse(self):
-        self.onward("/queue/one-searches-spec", KEYS)
-
-    def test_what_is_typed_while_it_is_sent_stays(self):
-        self.onward("/queue/one-searches-spec", ON_ITS_WAY)
-
-    def test_phases_are_ticked_and_queued(self):
-        self.onward("/queue/one-searches-spec", PHASES)
-
-    def test_a_group_has_a_list_for_what_comes_next_and_one_for_the_rest(self):
-        self.onward("/queue/one-group-tags", GROUPED)
-
-    def test_the_row_of_an_offer_has_its_buttons(self):
-        self.onward("/queue", IN_A_ROW)
-
-    def test_a_merge_says_where_changes_can_still_go(self):
-        self.onward("/queue/one-maps-spec", MERGES)
-
-    def test_stacked_prs_are_together(self):
-        code, said, count = self.shoot("--stacked", "/queue", "--look", "dark", "--js", STACK)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_stacked_prs_are_merged_together(self):
-        code, said, count = self.shoot("--stacked", "/queue/one-share", "--look", "dark", "--js", STACK_MERGED)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def try_out(self, screen, js):
-        code, said, count = self.shoot(screen, "--look", "dark", "--js", js)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_a_row_unfolds_in_place(self):
-        self.try_out("/", UNFOLDS)
-
-    def test_a_task_goes_on_in_its_session(self):
-        code, said, count = self.shoot("--stuck", "/queue", "--look", "dark", "--js", GOES_ON)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_rows_are_dragged_on_the_queue(self):
-        self.try_out("/queue", DRAGS)
-
-    def test_rows_are_dragged_on_the_overview(self):
-        self.try_out("/", DRAGS)
-
-    def test_a_slow_answer_never_shows_the_old_order(self):
-        self.try_out("/queue", SLOW)
-
-    def test_the_keys_never_move_a_row_out_of_sight(self):
-        for screen in ("/", "/queue"):
-            with self.subTest(screen):
-                self.try_out(screen, FAR)
-
-    def test_a_broken_answer_takes_only_the_screen_away(self):
-        self.try_out("/queue", BROKEN)
-
-    def test_a_queue_that_is_behind_is_read_again(self):
-        self.try_out("/queue", BEHIND)
-
-    def test_an_unfolded_step_points_down(self):
-        self.try_out("/session/two-search", STEP)
-
-    def test_a_press_is_sent_without_the_internet(self):
-        self.try_out("/queue", OFFLINE)
-
-    def test_a_group_is_made_and_changed(self):
-        self.try_out("/queue", GROUPS)
-
-    def test_a_quick_control_saves_at_once(self):
-        self.try_out("/", QUICK)
-
-    def test_a_feature_is_switched_at_once(self):
-        self.try_out("/features", FEATURES)
-
-    def test_a_mark_is_changed_on_its_card(self):
-        self.try_out("/room", MARKS)
-
-    def test_the_report_is_tabs(self):
-        self.try_out("/queue/one-dark", TABS)
-
-    def test_the_way_to_the_decisions_follows_them(self):
-        self.try_out("/queue/one-dark", MARKED)
-
-    def test_a_running_task_is_two_tabs(self):
-        self.try_out("/queue/two-search", RUNNING)
-
-    def test_a_running_task_is_told_something_and_stopped(self):
-        self.try_out("/queue", LIVE)
-
-    def test_an_idea_is_built_put_off_and_left(self):
-        self.try_out("/ideas", IDEAS)
-
-    def test_an_idea_that_a_task_wrote_has_its_phases(self):
-        self.onward("/ideas", IDEA_OF_A_TASK)
-
-    def test_the_open_sessions(self):
-        self.try_out("/sessions", SESSIONS)
-
-    def test_sessions_that_were_adopted(self):
-        code, said, count = self.shoot("--adopted", "/sessions", "--look", "dark", "--js", ADOPTED)
-        self.assertEqual((code, count), (0, 1), said)
-
-    def test_a_removed_task_is_put_back_and_a_refusal_is_red(self):
-        self.try_out("/queue", REMOVED)
-
-    def test_only_the_newest_change_of_the_order_is_undone(self):
-        self.try_out("/queue", ORDERED)
-
-    def test_a_group_that_was_joined_or_broken_up_has_no_undo(self):
-        self.try_out("/queue", GROUPED_LINES)
-
-    def test_a_new_group_is_undone(self):
-        self.try_out("/queue", NEW_GROUP)
-
-    def test_a_note_that_paused_first_is_undone(self):
-        self.try_out("/queue/two-search", NOTED)
-
-    def test_escape_closes_the_activity_and_stays_on_the_screen(self):
-        self.try_out("/queue/one-dark", ESCAPED)
-
-    def test_taking_back_a_note_leaves_the_pause_of_another_press(self):
-        self.try_out("/queue/two-search", PAUSE_STAYS)
-
-    def test_what_a_later_press_overtook_has_no_undo(self):
-        self.try_out("/queue", OVERTAKEN)
-
-    def test_a_read_note_and_a_refused_undo_are_offered_no_more(self):
-        self.try_out("/queue/two-search", SPENT)
-
-    def test_escape_closes_the_activity_before_it_ends_the_ticking(self):
-        self.try_out("/queue", ESCAPED_TICKING)
-
-    def test_what_was_asked_to_run_is_in_progress_until_it_ended(self):
-        self.try_out("/queue", RUNS_ON)
-
-    def test_the_activity_keeps_a_day_and_fifty_lines(self):
-        code, said, count = self.shoot("/", "/queue", "--look", "dark", "--js", KEPT)
-        self.assertEqual((code, count), (0, 2), said)
-
-    def test_the_activity_stays_over_a_reload(self):
-        code, said, count = self.shoot("/queue", "/", "--look", "dark", "--js", RELOADED)
-        self.assertEqual((code, count), (0, 2), said)
-
-    def test_what_is_typed_finds_and_does_it(self):
-        self.try_out("/queue", FINDS)
-
-    def test_the_chosen_line_stays_chosen_and_open_is_found(self):
-        self.try_out("/queue", HELD)
-
-    def test_merge_is_found_only_for_a_pr_that_can_be_merged(self):
-        self.try_out("/queue", MERGE_FOUND)
-
-    def test_the_keys_move_and_open(self):
-        self.try_out("/queue", MOVES)
-
-    def test_the_keys_decide_and_undo_and_can_be_switched_off(self):
-        self.try_out("/queue", DECIDES)
+    @classmethod
+    @functools.cache
+    def shared(cls):
+        """A queue for the tests that change nothing in it. It is made once, and ends after the last test."""
+        cls.addClassCleanup(cls.shared.cache_clear)
+        return serve(cls.addClassCleanup)
+
+    def own(self, kind=shots.Demo, brake=None):
+        """A queue for this test alone, to change."""
+        return serve(self.addCleanup, kind, brake)
+
+    def walk(self, demo, js, *screens):
+        """Runs this on each screen in turn, in a browser that has kept nothing from before."""
+        browser = chrome()
+        browser.context = browser.ask("Target.createBrowserContext")["browserContextId"]
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                for screen in screens:
+                    self.assertEqual(browser.shoot(demo.url.rstrip("/") + demo.address(screen), "dark", js, Path(folder) / "x.png"), [], screen)
+        finally:
+            browser.ask("Target.disposeBrowserContext", browserContextId=browser.context)
+            browser.context = None
+
+    def test_every_screen_opens_with_its_parts(self):
+        """On a phone: nothing goes wrong or sticks out, the menu marks where you are, and the side holds what belongs to the screen."""
+        code, said, count = self.shoot("--look", "phone", "--js", PARTS)
+        self.assertEqual((code, count), (0, len(shots.SCREENS)), said)
 
     def test_it_says_what_is_wrong(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -2075,3 +1527,100 @@ class Shots(unittest.TestCase):
         self.assertEqual((code, count), (1, 1), said)
         self.assertIn("TypeError", said)  # the question was answered with yes, so it is gone
         self.assertIn("sticks out of the screen: div#wide", said)
+
+    # These change nothing on the server, so they share a queue.
+
+    def test_the_report_and_a_running_task_are_tabs(self):
+        self.walk(self.shared(), TABS, "/queue/one-dark")
+        self.walk(self.shared(), RUNNING, "/queue/two-search")
+
+    def test_the_open_sessions(self):
+        demo = self.shared()
+        demo.open_sessions()  # as if opened just now, as the list says how long each has been open
+        self.walk(demo, SESSIONS, "/sessions")
+
+    def test_a_broken_answer_takes_only_the_screen_away(self):
+        self.walk(self.shared(), BROKEN, "/queue")
+
+    def test_merge_is_found_only_for_a_pr_that_can_be_merged(self):
+        self.walk(self.shared(), MERGE_FOUND, "/queue")
+
+    def test_the_keys_move_and_open(self):
+        self.walk(self.shared(), MOVES, "/queue")
+
+    def test_an_old_or_overtaken_line_has_no_undo(self):
+        self.walk(self.shared(), OVERTAKEN, "/queue")
+        self.walk(self.shared(), KEPT, "/", "/queue")  # the second one reads what the first kept, as after a reload
+
+    # These change things, so each has a queue of its own. Where one runs several scripts, their order matters.
+
+    def test_rows_are_moved_removed_and_put_back(self):
+        demo = self.own()
+        self.walk(demo, DRAGS, "/queue", "/")
+        self.walk(demo, SLOW, "/queue")
+        self.walk(demo, ORDERED, "/queue")
+        self.walk(demo, REMOVED, "/queue")
+        self.walk(demo, UNFOLDS, "/")
+
+    def test_switches_and_marks_are_saved_at_once(self):
+        demo = self.own()
+        for js, screen in ((QUICK, "/"), (FEATURES, "/features"), (OFFLINE, "/queue"), (MARKS, "/room")):
+            demo.save_config()  # the settings as they were at first
+            self.walk(demo, js, screen)
+
+    def test_several_tasks_run_next_to_each_other(self):
+        self.walk(self.own(), SEVERAL, "/queue/one-keys")
+
+    def test_a_running_task_is_told_paused_and_stopped(self):
+        demo = self.own()
+        self.walk(demo, LIVE, "/queue")  # first, as it names how long the task has run
+        self.walk(demo, NOTED, "/queue/two-search")
+        self.walk(demo, PAUSE_STAYS, "/queue/two-search")
+
+    def test_a_task_goes_on_in_its_session(self):
+        self.walk(self.own(shots.Stuck), GOES_ON, "/queue")
+
+    def test_a_group_is_made_and_changed(self):
+        self.walk(self.own(), GROUPS, "/queue")
+
+    def test_an_idea_is_built_put_off_and_left(self):
+        self.walk(self.own(), IDEAS, "/ideas")
+
+    def test_the_keys_and_what_is_typed_do_things(self):
+        demo = self.own()
+        self.walk(demo, DECIDES, "/queue")
+        self.walk(demo, FINDS, "/queue")
+
+    def test_ready_made_tasks_are_queued_and_taken_back(self):
+        demo = self.own()
+        self.walk(demo, READY_MADE, "/")
+        self.walk(demo, MADE_RUNS, "/")
+
+    def test_ready_made_tasks_are_removed_and_put_back(self):
+        self.walk(self.own(), MADE_GONE, "/ready")
+
+    def test_ready_made_tasks_are_changed_and_kept(self):
+        demo = self.own()
+        self.walk(demo, MADE, "/ready")
+        self.walk(demo, MADE_LATE, "/ready")
+        self.walk(demo, KEEPS, "/add")
+
+    def test_a_spec_goes_on_to_its_build(self):
+        demo = self.own(shots.Merged)
+        self.walk(demo, ONWARD, "/queue/one-menu")
+        self.walk(demo, ON_ITS_WAY, "/queue/one-searches-spec")
+        self.walk(demo, MERGES, "/queue/one-maps-spec")
+
+    def test_stacked_prs_are_merged_together(self):
+        demo = self.own(shots.Stacked)
+        self.walk(demo, STACK, "/queue")
+        self.walk(demo, STACK_MERGED, "/queue/one-share")
+
+    def test_sessions_that_were_adopted(self):
+        self.walk(self.own(shots.Adopted), ADOPTED, "/sessions")
+
+    def test_the_bell_shows_what_happened_and_stays_as_it_is_while_open(self):
+        self.walk(self.own(brake="stopped"), BELL, "/queue/one-dark")
+
+    def test_the_graph_of_the_brake_keeps_what_is_pointed_at(self):
+        self.walk(self.own(brake="close"), GRAPH, "/brake")

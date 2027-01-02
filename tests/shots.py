@@ -515,6 +515,8 @@ def find_browser():
 class Browser:
     """Chrome without a window, and with nothing of the owner's in it. It is told what to do through a pipe, as Python has no web sockets."""
 
+    context = None  # the profile that new tabs are in, if not the browser's own
+
     def __init__(self, program, folder):
         def high(fd):  # out of the way of 3 and 4
             moved = fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 10)
@@ -594,8 +596,8 @@ class Browser:
     def shoot(self, url, look, js, file):
         """Saves what the page looks like. Returns what is wrong with it."""
         width, height, scheme = LOOKS[look]
-        self.wrong, loading = [], {}
-        target = self.ask("Target.createTarget", url="about:blank")["targetId"]
+        self.wrong, self.events, loading = [], [], {}  # nothing that is left of the tab before
+        target = self.ask("Target.createTarget", url="about:blank", **({"browserContextId": self.context} if self.context else {}))["targetId"]
         tab = self.ask("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
 
         def run(code):
