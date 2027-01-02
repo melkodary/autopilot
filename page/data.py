@@ -35,7 +35,7 @@ def marks(only=None):
             return d
         done = d["task"] in results and results[d["task"]]["status"] == "done"
         return d | {"task": {"id": d["task"], "name": called(config, d["task"]), "done": done}}
-    # The threads are read first: a choice marks its decision before its answer is kept, so an answer is never there without its mark.
+    # The threads are read first: a choice and its mark are kept at once, so this way an answer is never there without its mark.
     threads = {f.stem: asking.threads(f.stem) for f in decisions.FOLDER.glob("*.json") if only in (None, f.stem)}
     kept = {session: decisions.read(session) for session in threads}
     found = {session: {n: shown(session, n, all) for n in all} for session, all in kept.items()}

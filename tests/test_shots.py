@@ -969,7 +969,7 @@ need(chosen() === 'true,true,Show fewer', `it has ${chosen()}`)"""
 # What the owner said of the decisions may be read after all the rest, or change by itself.
 MARKED = TOOLS + """const real = window.fetch, said = () => text('#tab-panel .row'), session = (await (await real('/api/queue')).json()).needs.find(n => n.task === 'one-dark').cards
 $('tab-decisions').click()
-await until(() => said().startsWith('2 open'), 'how far it is')
+await until(() => said().startsWith('1 to change, 1 open'), 'how far it is')
 window.fetch = async (path, ...more) => {
   const got = await real(path, ...more)
   if (path !== '/api/decisions') return got

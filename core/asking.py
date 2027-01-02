@@ -1,7 +1,7 @@
 """Questions to the session that made a decision. A copy of it answers, which can only read files: `autopilot.py ask`.
 
 They are kept in `local/decisions/<session>.json`, beside what the owner thinks of the decisions:
-{"asked": [{"number": the decision, "q": the question, "at": when, "began": when its answer was begun, then "a": the answer,
+{"asked": [{"number": the decision, "q": the question, "at": when, "began": when its answer was begun, "was": what the decision was marked with when it was asked, if anything, then "a": the answer,
 "change": what it suggests, "took": there and true if the owner asked for that change, so the decision was marked with it, "answered": when, or "failed": why there is none, "blind": whether it couldn't see the files, "seen": whether the owner saw the answer}],
 "copy": {"id": its session, "ready": whether it has answered, "runs": how many runs the real session had by then}}.
 
@@ -38,7 +38,7 @@ ANSWER = worker.fields(
     change=worker.text("if the owner asked for it to be done another way, or your answer suggests that: the change as one sentence, as an "
                        "instruction that can be carried out as it stands, such as: List them oldest first. Else empty"),
     took={"enum": ["answer", "choice"], "description": "choice if the owner told you to do it another way, or agreed to what you suggested. "
-                                                       "answer if they asked, wondered or compared, and whenever in doubt"})
+                                                       "answer if they asked, wondered or compared, want it left as it is, only acknowledge, and whenever in doubt"})
 CUT_OFF = "It was cut off before it could answer."
 GONE = re.compile("No conversation found", re.I)
 
@@ -67,13 +67,14 @@ def ask(task, session, number, words="", again=None):
         with decisions.keeping(session) as kept:
             check()  # again: reading the usage takes seconds
             asked = kept.setdefault("asked", [])
+            was = {"was": d} if (d := kept["decisions"].get(str(number))) else {}
             if again is None:
-                asked.append({"number": number, "q": words.strip(), "at": at})
+                asked.append({"number": number, "q": words.strip(), "at": at} | was)
             else:
                 old = asked[again] if type(again) is int and 0 <= again < len(asked) else {}
                 if old.get("number") != number or "a" in old or decisions.is_open(old) and answering:
                     raise store.Refused("that question is asked already")
-                asked[again] = {"number": number, "q": old["q"], "at": at}
+                asked[again] = {"number": number, "q": old["q"], "at": at} | was
         # It gets the lock too, so the question counts as being answered from now until that process is gone.
         subprocess.Popen([sys.executable, str(store.ROOT / "autopilot.py"), "ask", "--", session], pass_fds=[lock.fileno()], start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -103,7 +104,7 @@ def threads(session):
     if any(decisions.is_open(q) for q in asked) and not alive(session):
         asked = cut_off(session, asked)
     for place, q in enumerate(asked):
-        found.setdefault(str(q["number"]), []).append(q | {"place": place})
+        found.setdefault(str(q["number"]), []).append({k: v for k, v in q.items() if k != "was"} | {"place": place})
     return found
 
 
@@ -185,25 +186,31 @@ def answer(session):
             except Exception as err:  # a mistake here must not leave the question open
                 print(f"can't answer: {err!r}", file=sys.stderr)
                 said = {"failed": f"It could not be asked: {err}"}
-            take(session, place, q, said)
-            with decisions.keeping(session) as kept:
+            with decisions.keeping(session) as kept:  # so that nothing comes between the mark and the answer
                 now = kept["asked"][place]
                 if said and now["at"] == q["at"] and decisions.is_open(now):
+                    if said.get("took") and not take(session, kept, now, said["change"]):
+                        del said["took"]
                     now |= said
             count += 1
     return {"answered": count}
 
 
-def take(session, place, q, said):
-    """Marks the decision with what the owner asked for. If it can't be marked, the answer only suggests it."""
-    # Not within `keeping`, as deciding takes the same lock.
-    if not said or not said.get("took") or not still(session, place, q):
-        return
+def take(session, kept, q, change):
+    """Marks the decision with what the owner asked for, and says whether it did. If not, the answer only suggests it."""
+    # A mark that was made while this was on its way is newer. One that an earlier request made is not.
+    now = kept["decisions"].get(str(q["number"]))
+    earlier = [{"mark": "change", "want": o["change"]} for o in kept["asked"] if o["number"] == q["number"] and o.get("took") and o["at"] < q["at"]]
+    if now != q.get("was") and now not in earlier:
+        return False
     try:
-        decisions.decide((result_of(session) or {}).get("task"), session, q["number"], "change", said["change"])
+        task = (result_of(session) or {}).get("task")
+        decisions.check(task, session)
+        decisions.put(task, kept["decisions"], q["number"], "change", change)
     except Exception as err:  # the answer is kept all the same
         print(f"not marked: {err}", file=sys.stderr)
-        del said["took"]
+        return False
+    return True
 
 
 def result_of(session):
@@ -296,7 +303,7 @@ def message(result, session, q, new, tree):
         if before:
             lines += ["# What was said before", "", "Another copy of you answered these."]
             for o in sorted(before, key=lambda o: o["at"]):
-                lines += ["", f"About decision {o['number']}, the owner asked: {o['q']}", f"The answer: {o['a']}", *([f"It suggested: {o['change']}"] if o["change"] else [])]
+                lines += ["", f"About decision {o['number']}, the owner asked: {o['q']}", f"The answer: {o['a']}", *([f"{'Taken as their choice' if o.get('took') else 'It suggested'}: {o['change']}"] if o["change"] else [])]
             lines += [""]
     if not tree:
         lines += ["Your worktree and its branch can't be opened any more. You are in the owner's own checkout, where the files may not be as you left them. "

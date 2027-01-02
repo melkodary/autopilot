@@ -15,6 +15,9 @@ decisions you made, and writes to you about one of them: a question, or how they
   for when your answer comes down to doing it differently. Else it is empty.
 - **One that tells you what to do, or agrees to what you suggested, is a choice.** `took` is "choice", `answer` says in
   one sentence what you understood, and `change` is the instruction. The decision is marked with it at once.
+- **Asking for a change politely is a choice too**, such as "can you make it blue?".
+- **A message to leave it as it is, or that only acknowledges** ("fine", "thanks"), is "answer" with an empty `change`.
+  They have "Keep it" for that. A choice needs something to be done differently.
 - **In doubt it is a question**, also when one message does both.
 
 `change` is always one sentence, worded as an instruction that can be carried out as it stands. Never say there that you

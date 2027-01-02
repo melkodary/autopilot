@@ -165,6 +165,25 @@ class Choices(Asking):
             self.assertEqual(self.thread(number)[-1]["failed"], "You stopped it.")
             self.assertEqual(self.marks().get(str(number), "open"), before)
 
+    def test_a_mark_made_while_it_answers_stays(self):
+        self.mode("wait-choice")
+        self.assertIsNone(self.ask(2, "ok, do that"))
+        self.wait_for("answering")
+        self.ui(f"__import__('decisions').decide('t', {self.session!r}, 2, 'kept')")
+        (self.home / "reply").touch()
+        self.answered(1)
+        self.assertNotIn("took", self.thread(2)[0])
+        self.assertEqual(self.mark(2)["mark"], "kept")
+
+    def test_of_two_requests_in_a_row_both_are_taken(self):
+        self.mode("wait-choice")
+        self.assertIsNone(self.ask(2, "ok, do that"))
+        self.assertIsNone(self.ask(2, "and that"))
+        (self.home / "reply").touch()
+        self.answered(2)
+        self.assertEqual([q.get("took") for q in self.thread(2)], [True, True])
+        self.assertNotIn("was", self.thread(2)[1])
+
     def test_one_that_cannot_be_marked_only_suggests(self):
         code = (f"actions.asking.decisions.decide('t', {self.session!r}, 2, 'change', 'Mine'), "
                 f"actions.asking.decisions.hand_over('t', {self.session!r}, {{'2': 'Mine'}}, lambda: 'new')")
