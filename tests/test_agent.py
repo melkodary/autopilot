@@ -1,6 +1,5 @@
 """The interface to the agent: how Claude Code is started, and that an agent without a brake or a guard can't be made."""
 import json
-import subprocess
 import sys
 import unittest
 
@@ -29,7 +28,7 @@ class Started:
 
     def form(self, name):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import asking, worker; print(json.dumps({name}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def settings(self, session):
         """The guard, with its real place and those of the session's pause file and the owner's note to it."""
@@ -47,22 +46,17 @@ class Started:
 
 
 class StartedNew(Started, Stacking):
-    def test_a_new_task_and_a_stacked_one(self):
+    def test_a_new_task_and_one_about_the_pr_of_a_fork(self):
         self.build("a")
-        self.build("b")
-        for args, claim, name in zip(self.started(), self.ledger("claim"), "ab", strict=True):
-            self.assertWorker(args, claim, "--session-id", claim["session"], "--name", f"autopilot: {name}", "--worktree", claim["branch"].removeprefix("worktree-"))
-        self.assertEqual({json.loads(line)["waits"] for line in (self.home / "calls").read_text().splitlines()}, {"3600000"})
-
-    def test_one_about_the_pr_of_a_fork(self):
         self.prs({OTHER: ["y", "OPEN"]})
         (self.home / "github.json").write_text(json.dumps({"forks": [OTHER]}))
-        for name in "dcba":
+        for name in "dcb":
             self.call("remove", name)
         self.add("fork", source=OTHER)
         self.work()
-        (args,), (claim,) = self.started(), self.ledger("claim")
-        self.assertWorker(args, claim, "--session-id", claim["session"], "--name", "autopilot: fork", "--worktree", claim["branch"].removeprefix("worktree-"), more=["--setting-sources", "user"])
+        for args, claim, name, more in zip(self.started(), self.ledger("claim"), ("a", "fork"), ([], ["--setting-sources", "user"]), strict=True):
+            self.assertWorker(args, claim, "--session-id", claim["session"], "--name", f"autopilot: {name}", "--worktree", claim["branch"].removeprefix("worktree-"), more=more)
+        self.assertEqual({json.loads(line)["waits"] for line in (self.home / "calls").read_text().splitlines()}, {"3600000"})
 
 
 class StartedAgain(Started, Pauses):

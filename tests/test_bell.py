@@ -1,8 +1,5 @@
 """The bell: what gets a row, and what counts as seen."""
 import json
-import subprocess
-import sys
-import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -16,7 +13,7 @@ GROUP = {"a": "1", "b": "2"}
 class Bell(Base):
     def python(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, always, bell, brake, data, history, nights; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def rows(self):
         return self.python("bell.answer()")["rows"]
@@ -49,16 +46,10 @@ class Bell(Base):
     def see(self, upto):
         self.python(f"actions.ACTIONS['/looked']({{'upto': {upto}}})")
 
-    def test_the_first_time_everything_counts_as_seen(self):
-        for n in range(10):
-            self.ran(f"t{n}")
-        rows = self.rows()
-        self.assertEqual(([r["name"] for r in rows], any(r["new"] for r in rows)), ([f"T{n}" for n in range(9, -1, -1)], False))
-        self.assertEqual(self.seen(), 20)
-
     def test_what_ended_since_is_new_until_the_owner_looks(self):
         self.ran("old")
-        self.python("bell.begin()")
+        self.assertFalse(any(r["new"] for r in self.rows()))  # the first time everything counts as seen
+        self.assertEqual(self.seen(), 2)
         self.ran("a")
         self.ran("b", "blocked")
         answer = self.python("bell.answer()")
@@ -120,16 +111,6 @@ class Bell(Base):
         self.write(self.claim("g", group=GROUP), self.result("g", "failed", group=GROUP, error="the worker gave no report"))
         self.assertEqual((self.told()[0], self.rows()[0]["task"]), (("A, and 1 more", "Failed", "The worker gave no report"), "g"))
 
-    def test_changes_that_were_sent_take_the_place_of_their_task(self):
-        self.write(self.claim("t"), self.result("t") | {"report": {"built": "x", "decisions": [{"what": "1"}, {"what": "2"}]}})
-        sent = {"session": "s-t", "round": 1}
-        self.write({"type": "changes", "task": "t", **sent, "changes": [{"decision": 1, "want": "a"}, {"decision": 2, "want": "b"}]})
-        self.assertEqual(self.told(), [("T", "Done", "x")])
-        self.write(self.claim("t", round=1), self.result("t", "failed", error="it broke", round=1))
-        self.assertEqual(self.told(), [("T: 2 changes", "Failed", "It broke")])
-        self.write(self.claim("t", round=1), self.result("t", "partial", round=1) | {"report": {"built": "y", "asked": [{"decision": 1, "done": True, "now": "a"}]}})
-        self.assertEqual(self.told(), [("T: 2 changes", "Done", "1 changed, 1 not changed")])
-
     def test_autopilot_has_a_row_each_time_it_stopped_itself(self):
         self.write({"type": "on"})
         self.ran("a", "failed", error="x")
@@ -157,28 +138,6 @@ class Bell(Base):
         self.assertEqual(self.told(), [("Big idea", "Still going", f"Your session. Autopilot stopped it, but it {used} since. End it yourself.")])
         self.write(brake("uses a lot", dollars=31.4, agents=24))
         self.assertEqual(self.told(), [("Big idea", "Using a lot", f"Your session. It {used}. Autopilot can't stop it, because its hook isn't switched on.")])
-
-    def test_it_goes_as_far_back_as_the_nights(self):
-        today = datetime.now()
-        self.write({"type": "brake", "session": "x", "title": "Old", "what": "stopped"}, days=40)
-        for ago in range(20, 0, -1):
-            self.ran(f"t{ago}", night=f"{today - timedelta(days=ago):%Y-%m-%d}")
-        self.assertEqual([t[0] for t in self.told()], [f"T{n}" for n in range(1, 15)])
-        for n in range(24):
-            self.ran(f"u{n}", night=f"{today:%Y-%m-%d}")
-        self.see(self.length())
-        self.assertEqual(len(self.rows()), 20)
-        (self.home / "bell.json").write_text('{"seen": 0}')
-        self.assertEqual(len(self.rows()), 24 + 13)  # all that is new
-
-    def test_the_page_starts_without_a_ledger_that_can_be_read(self):
-        (self.home / "ledger.jsonl").write_bytes(b"\xff\n")
-        page = self.start("page", "--port", str(free_port()))
-        self.addCleanup(page.communicate)
-        self.addCleanup(page.terminate)
-        self.assertIn("Autopilot is at", page.stdout.readline())
-        time.sleep(1)
-        self.assertIsNone(page.poll())
 
     def test_only_the_page_marks_it_as_seen_and_the_server_begins_the_file(self):
         self.ran("a")

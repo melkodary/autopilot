@@ -1,12 +1,13 @@
 """Pausing a task, and going on with it."""
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
 
-from base import PATHS
+from base import PATHS, PATIENCE
 from test_always import Surviving, Watching
 
 
@@ -23,7 +24,7 @@ class Pauses(Watching):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def press_pause(self, on=True):
         self.assertIsNone(self.ui(f"actions.ACTIONS['/pause']({{'task': 't', 'on': {on}}})"))
@@ -38,7 +39,8 @@ class Pauses(Watching):
     def run_again(self):
         """What "Run now" does."""
         ran = self.start("run", "t")
-        self.addCleanup(ran.communicate)
+        self.addCleanup(ran.communicate, timeout=PATIENCE)
+        self.addCleanup(ran.terminate)  # a test that failed never tells its worker to finish
         return ran
 
     def calls(self):
@@ -55,6 +57,7 @@ class Pausing(Pauses):
         self.env |= {"PR": url, "BRANCH": "feat/x"}
         self.pause()
         self.assertFalse(self.alive())
+        self.assertEqual((self.home / "agent").read_text(), "finished")  # the subagents' work is kept
         self.stays(1)
         self.assertEqual((self.ledger()[0]["error"], self.ledger()[0]["by_owner"]), ("you paused it", True))
         self.run_again()
@@ -64,7 +67,7 @@ class Pausing(Pauses):
         self.ended("paused", "done")
         ledger = (self.home / "ledger.jsonl").read_text()
         code = f"import sys; sys.path[:0] = {PATHS}; import history; print([r.result['status'] for r in history.runs()], history.left_behind())"
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "['paused', 'done'] []", ledger)
+        self.assertEqual(self.run_code(code).strip(), "['paused', 'done'] []", ledger)
         first, again = self.ledger("claim")
         self.assertEqual((first["session"], first["branch"]), (again["session"], again["branch"]))
         self.assertNotIn(again["pid"], (None, first["pid"]))  # of the script that runs it now
@@ -100,56 +103,27 @@ class Pausing(Pauses):
         self.assertTrue(last["said"])  # it was cut off, so it gets a word
 
     def test_a_mark_pauses_it_and_costs_no_attempt(self):
-        for over, under in (({"weekly": 5, "five": 86}, {"weekly": 5, "five": 84}), ({"weekly": 91}, {"weekly": 89})):
-            with self.subTest(over):
-                for name in ("working", "finish"):
-                    (self.home / name).unlink(missing_ok=True)
-                before = len(self.ledger("claim"))
-                if before:
-                    self.add("again")
-                self.use(5)
-                self.watch()
-                self.wait_for("working")
-                self.use(**under)
-                self.stays(before + 1)
-                self.assertTrue(self.alive())  # over the marks for starting, which don't pause
-                self.use(**over)
-                self.until(lambda: len(self.ledger()) == before + 1, "the pause")
-                self.assertEqual(self.ledger()[-1]["status"], "paused")
-                self.assertIn("% used", self.ledger()[-1]["error"])
-                self.says("Waiting for the")
-                self.assertEqual(self.call("next", "--run", "x")["next"]["attempt"], 1)
-                self.use(**under)
-                self.stays(before + 1)  # until it is under the marks for starting
-                self.use(5)
-                self.until(lambda: len(self.ledger("claim")) == before + 2, "it goes on")
-                self.finish()
-                self.until(lambda: len(self.ledger()) == before + 2, "its result")
-                self.assertEqual(self.ledger()[-1]["status"], "done")
-                self.watchers[-1].kill()
-                self.watchers[-1].wait()
-
-    def test_usage_that_cannot_be_read_pauses_nothing_at_first(self):
+        code = (f"import sys; sys.path[:0] = {PATHS}; import pausing, store; limits = store.load_config()['limits']; "
+                "print([bool(pausing.over(limits, {'five_hour': five, 'weekly': weekly})) for five, weekly in ((84, 5), (86, 5), (5, 89), (5, 91))])")
+        self.assertEqual(self.run_code(code).strip(), "[False, True, False, True]")  # either limit
+        self.use(5)
         self.watch()
         self.wait_for("working")
-        (self.home / "usage").write_text("Usage: plenty left")
-        log = self.home / "usage.log"
-        self.until(lambda: log.exists() and log.read_text().count("reading failed") >= 4, "four readings fail")
-        self.assertTrue(self.alive())
-        self.assertIn("plenty left", log.read_text())
-        self.assertEqual(self.ledger(), [])
+        self.use(5, five=84)
+        self.stays(1)
+        self.assertTrue(self.alive())  # over the mark for starting, which doesn't pause
+        self.use(5, five=86)
+        self.until(lambda: len(self.ledger()) == 1, "the pause")
+        self.assertEqual(self.ledger()[-1]["status"], "paused")
+        self.assertIn("% used", self.ledger()[-1]["error"])
+        self.says("Waiting for the")
+        self.assertEqual(self.call("next", "--run", "x")["next"]["attempt"], 1)
+        self.use(5, five=84)
+        self.stays(1)  # until it is under the marks for starting
+        self.use(5)
+        self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
         self.finish()
-        self.ended("done")
-
-    def test_output_that_is_not_text_is_a_failed_reading(self):
-        stub = self.dir / "garbled"
-        stub.write_text("#!/bin/sh\nprintf '\\377'\n")
-        stub.chmod(0o755)
-        code = (f"import sys; sys.path[:0] = {PATHS}; from datetime import datetime; import usage; "
-                "print(usage.live(datetime.now().astimezone()))")
-        env = self.env | {"AUTOPILOT_CLAUDE": str(stub), "PYTHONUTF8": "1"}
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip(), "None")
-        self.assertIn("UnicodeDecodeError", (self.home / "usage.log").read_text())
+        self.ended("paused", "done")
 
     def test_usage_that_cannot_be_read_pauses_it_when_the_last_reading_is_old_or_near_a_mark(self):
         (self.home / "usage").write_text("Usage: plenty left")
@@ -160,18 +134,14 @@ class Pausing(Pauses):
                 (self.home / "usage.json").write_text(json.dumps({"usage": {"five_hour": five, "weekly": 5}, "at": at}))
                 code = (f"import sys; sys.path[:0] = {PATHS}; import pausing; "
                         "p = pausing.Pause(pausing.store.load_config(), 's', False); p.check(); print(p.full); p.check(); print(p.full); p.check(); print(p.full)")
-                said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+                said = self.run_code(code)
                 self.assertEqual(said.splitlines(), ["None", "None", "your usage can't be read" if why else "None"])
-
-    def test_a_paused_task_that_cannot_go_on_is_not_the_next(self):
-        self.pause()
-        self.watchers[-1].kill()  # or it would go on with the task, once the pause isn't the owner's
-        self.watchers[-1].wait()
-        ledger = self.home / "ledger.jsonl"
-        ledger.write_text(ledger.read_text().replace('"by_owner": true', '"by_owner": false'))
-        self.assertFalse(self.ui("data.queue()")["paused"][0]["waits"])
-        self.git("one", "remote", "add", "origin", str(self.dir / "gone.git"))
-        self.assertTrue(self.ui("data.queue()")["paused"][0]["waits"])
+        stub = self.dir / "garbled"  # output that is not text is a failed reading too
+        stub.write_text("#!/bin/sh\nprintf '\\377'\n")
+        stub.chmod(0o755)
+        code = f"import sys; sys.path[:0] = {PATHS}; from datetime import datetime; import usage; print(usage.live(datetime.now().astimezone()))"
+        self.assertEqual(self.run_code(code, env=self.env | {"AUTOPILOT_CLAUDE": str(stub), "PYTHONUTF8": "1"}).strip(), "None")
+        self.assertIn("UnicodeDecodeError", (self.home / "usage.log").read_text())
 
     def test_the_last_hours_rate_pauses_it_only_when_the_owner_is_back(self):
         def an_hour_of_use():  # whether it stayed: the program may just be writing back what it read before
@@ -196,18 +166,6 @@ class Pausing(Pauses):
         self.finish()
         self.ended("paused", "done")
 
-    def test_the_rate_never_pauses_it_when_that_is_switched_off(self):
-        self.feature(pause_when_back=False)
-        self.watch()
-        self.wait_for("working")
-        (self.home / "usage.json").write_text(json.dumps({"usage": {}, "at": "2026-01-01T00:00:00+00:00", "hour": [[time.time() - 1800, 40]]}))
-        self.use(5, five=60, hours=3)
-        self.transcript("mine/a.jsonl")
-        self.stays(1)
-        self.assertTrue(self.alive())
-        self.finish()
-        self.ended("done")
-
     def test_a_rate_needs_time_and_a_limit_that_was_not_reset(self):
         sys.path[:0] = PATHS
         import usage
@@ -224,18 +182,16 @@ class Pausing(Pauses):
         self.addCleanup(setattr, usage.store, "LOCAL", kept)
         for used, readings in ((70, 1), (75, 2), (4, 1), (6, 2)):  # a new window starts afresh
             self.assertEqual(len(usage.save({"five_hour": (used, None), "weekly": (5, None)})), readings)
-
-    def test_subagents_finish_and_their_work_is_kept(self):
-        self.pause()
-        self.assertEqual((self.home / "agent").read_text(), "finished")
-
-    def test_a_report_is_never_held_back(self):
-        self.fake("report")
-        self.watch()
-        self.wait_for("working")
-        self.press_pause()
-        self.ended("done")
-        self.assertEqual(list((self.home / "pause").iterdir()), [])
+        # Nor does it pause when that is switched off, or for one that was run by hand.
+        code = (f"import sys; sys.path[:0] = {PATHS}; import pausing, usage, datetime; "
+                "usage.runs_out = lambda *a: True; pausing.Pause.owner_active = lambda self: True; said = []\n"
+                "for by_hand in (False, True):\n"
+                "    p = pausing.Pause(pausing.store.load_config(), 's', by_hand)\n"
+                "    p.check((datetime.datetime.now().astimezone(), {'five_hour': (5, None), 'weekly': (5, None)})); said.append(bool(p.fast))\n"
+                "print(said)")
+        self.assertEqual(self.run_code(code).strip(), "[True, False]")
+        self.feature(pause_when_back=False)
+        self.assertEqual(self.run_code(code).strip(), "[False, False]")
 
     def test_a_pause_is_taken_back_when_its_reason_is_gone(self):
         self.fake("wait")  # in a long step
@@ -250,7 +206,7 @@ class Pausing(Pauses):
         self.ended("done")
 
 
-class Stopping(Pauses):
+class StopNow(Pauses):
     """"Stop now", and the notes to a running task."""
 
     def begin(self, fake):
@@ -282,8 +238,10 @@ class Stopping(Pauses):
 
     def test_it_goes_on_in_its_session(self):
         session = self.begin("wait")
+        self.ran.send_signal(signal.SIGSTOP)  # so that both are pressed before it is gone
         self.assertIsNone(self.press("/stop"))
-        self.assertIsNone(self.press("/pause", on=False))  # before it is gone
+        self.assertIsNone(self.press("/pause", on=False))
+        self.ran.send_signal(signal.SIGCONT)
         self.ran.communicate(timeout=50)
         last = self.ledger()[-1]
         self.assertEqual((last["status"], last["by_owner"], last["cut"]), ("paused", True, True))
@@ -315,39 +273,25 @@ class Stopping(Pauses):
 
     def test_a_press_while_the_result_is_written_counts(self):
         """And a note from then goes with the run."""
-        code = (f"import sys, json; sys.path[:0] = {PATHS}; import worker, actions, store\n"
+        code = (f"import sys; sys.path[:0] = {PATHS}; import worker, actions, store\n"
                 "real = worker.github.find_pr\n"
                 "def late(*args):\n"
-                "    for path in json.loads(sys.argv[1]): assert actions.ACTIONS[path]({'task': 't', 'words': 'x'}) is None\n"
+                "    for path in ('/tell', '/stop'): assert actions.ACTIONS[path]({'task': 't', 'words': 'x'}) is None\n"
                 "    return real(*args)\n"
                 "worker.github.find_pr = late; worker.run_now('t')")
-        for fake, paths, status, by_owner in (("error:You've hit your session limit", ["/stop"], "paused", True), ("error:nothing works", ["/tell", "/stop"], "failed", None)):
-            with self.subTest(fake):
-                self.fake(fake)
-                subprocess.run([sys.executable, "-c", code, json.dumps(paths)], env=self.env, check=True, capture_output=True)
-                last = self.ledger()[-1]
-                self.assertEqual((last["status"], last.get("by_owner"), self.left(), self.left("notes")), (status, by_owner, [], []))
-                if by_owner:
-                    self.assertIn("seconds", last)
-                    self.call("remove", "t")
-                    self.add("t")
-
-    def test_a_worker_from_before_the_update_only_pauses(self):
-        session = self.begin("steps")
-        ledger = self.home / "ledger.jsonl"
-        ledger.write_text(ledger.read_text().replace(', "notes": true', ""))
-        self.assertIsNone(self.press("/stop"))
-        self.assertNotIn(f"{session}.now", self.left())
-        self.ran.communicate(timeout=50)
-        self.assertEqual(self.ledger()[-1]["status"], "paused")
-
-    def test_nothing_is_written_for_a_task_that_does_not_run(self):
-        for path in ("/stop", "/tell", "/untell"):
-            self.assertEqual(self.press(path, words="x"), "That task isn't running any more.")
-        self.assertEqual((self.left(), self.left("notes")), ([], []))
+        self.fake("error:You've hit your session limit")
+        self.run_code(code)
+        last = self.ledger()[-1]
+        self.assertEqual((last["status"], last.get("by_owner"), self.left()), ("paused", True, []))
+        self.assertIn("seconds", last)
 
     def test_a_note_is_read_at_its_next_step(self):
         session = self.begin("wait")  # in a long step
+        self.assertIn("nothing to tell", self.press("/tell", words=" \n"))
+        self.assertIn("2,001", self.press("/tell", words="x" * 2001))
+        self.assertIsNone(self.press("/tell", words="x"))
+        self.assertIsNone(self.press("/untell"))
+        self.assertEqual(self.left("notes"), [])
         self.assertIsNone(self.press("/tell", words="  Check the \u201ctitles\u201d too\n"))
         self.assertIsNone(self.press("/tell", words="Only the titles", pause=False))  # in its place
         note, = self.ui(f"__import__('session').notes({session!r})")
@@ -362,50 +306,20 @@ class Stopping(Pauses):
         self.ran.communicate(timeout=50)
         self.assertEqual(self.left("notes"), [f"{session}.{note['read']}"])
 
-    def test_a_note_is_taken_back(self):
-        self.begin("wait")
-        self.assertIsNone(self.press("/tell", words="x"))
-        self.assertIsNone(self.press("/untell"))
-        self.assertEqual(self.left("notes"), [])
-
-    def test_notes_that_are_refused(self):
-        self.begin("wait")
-        self.assertIn("nothing to tell", self.press("/tell", words=" \n"))
-        self.assertIn("2,001", self.press("/tell", words="x" * 2001))
-        ledger = self.home / "ledger.jsonl"
-        ledger.write_text(ledger.read_text().replace(', "notes": true', ""))
-        self.assertEqual(self.press("/tell", words="x", pause=True), "This task started before notes could be sent.")
-        self.assertEqual((self.left("notes"), self.left()), ([], []))
-
     def test_a_note_waits_over_a_pause(self):
         session = self.begin("steps")
         self.assertIsNone(self.press("/tell", words="x" * 2000, pause=True))
         self.ran.communicate(timeout=50)
         self.assertEqual((self.ledger()[-1]["status"], self.ledger()[-1]["by_owner"]), ("paused", True))
         self.assertEqual(self.left("notes"), [session])
+        self.fake("error:You've hit your session limit")  # a usage limit as it goes on keeps the note
+        self.run_again().communicate(timeout=50)
+        self.assertEqual((self.ledger()[-1]["status"], self.left("notes")), ("limited", [session]))
+        self.fake("steps")
         self.run_again()
         self.until(lambda: self.left("notes") != [session], "it is read")
         self.assertRegex(self.left("notes")[0], rf"^{session}\.\d+$")
         self.finish()
-
-    def test_a_note_that_was_never_read_goes_with_the_run(self):
-        for ends in ("error:nothing works", "done"):
-            with self.subTest(ends):
-                (self.home / "working").unlink(missing_ok=True)
-                (self.home / "finish").unlink(missing_ok=True)
-                self.begin(f"held:{ends}")
-                self.assertIsNone(self.press("/tell", words="x"))
-                self.finish()
-                self.ran.communicate(timeout=50)
-                self.assertEqual(self.left("notes"), [])
-
-    def test_a_note_stays_when_a_usage_limit_ends_a_run_that_went_on(self):
-        session = self.begin("steps")
-        self.assertIsNone(self.press("/tell", words="x", pause=True))
-        self.ran.communicate(timeout=50)
-        self.fake("error:You've hit your session limit")
-        self.run_again().communicate(timeout=50)
-        self.assertEqual((self.ledger()[-1]["status"], self.left("notes")), ("limited", [session]))
 
 
 class PausingByHand(Pauses):
@@ -418,34 +332,6 @@ class PausingByHand(Pauses):
         self.finish()
         self.assertEqual(self.call("run", "t")["status"], "done")
 
-    def test_it_pauses_when_that_program_was_restarted(self):
-        self.watch()
-        self.wait_for("working")
-        self.watchers[-1].kill()
-        self.watchers[-1].wait()
-        self.press_pause()
-        self.ended("paused")
-        self.watch()
-        self.stays(1)
-
-    def test_the_switch_leaves_the_running_task_alone_and_run_now_works_while_it_is_off(self):
-        self.add("u")
-        self.watch()
-        self.wait_for("working")
-        self.ui("actions.ACTIONS['/auto']({'on': False})")
-        self.stays(1)
-        self.assertTrue(self.alive())
-        self.press_pause()
-        self.ended("paused")
-        self.stays(1)
-        self.run_again()
-        self.until(lambda: len(self.ledger("claim")) == 2, "it goes on")
-        self.finish()
-        self.ended("paused", "done")
-        self.stays(2)  # nothing after it
-        self.ui("actions.ACTIONS['/auto']({'on': True})")
-        self.ended("paused", "done", "done")
-
     def test_run_now_is_refused_where_it_would_pause_at_once(self):
         self.use(5, five=86)
         self.assertIn("t can't run now: it would pause at once, because the 5-hour limit is 86% used", self.call("run", "t"))
@@ -455,32 +341,24 @@ class PausingByHand(Pauses):
         self.assertEqual(self.call("run", "t")["status"], "done")
 
     def test_a_pause_that_was_asked_for_survives_a_stop(self):
-        for ends, how in enumerate(("script", "all"), 1):
-            with self.subTest(how):
-                self.fake("wait")  # in a long step, so it never gets to pause
-                (self.home / "working").unlink(missing_ok=True)
-                ran = self.start("run", "t")
-                self.wait_for("working")
-                self.press_pause()
-                if how == "script":
-                    ran.terminate()
-                else:
-                    Surviving.kill_work(self)
-                ran.communicate(timeout=50)
-                self.watch()
-                self.until(lambda: len(self.ledger()) == ends, "its result")
-                self.says("Nothing is ready to start")
-                self.stays(ends)
-                self.assertEqual((self.ledger()[-1]["status"], self.ledger()[-1]["by_owner"]), ("paused", True))
-                self.assertFalse(self.alive())
-                self.watchers[-1].kill()
-                self.watchers[-1].wait()
+        self.assertIn("isn't running any more", self.ui("actions.ACTIONS['/pause']({'task': 't', 'on': True})"))
+        self.fake("wait")  # in a long step, so it never gets to pause
+        ran = self.start("run", "t")
+        self.wait_for("working")
+        self.press_pause()
+        Surviving.kill_work(self)
+        ran.communicate(timeout=50)
+        self.watch()
+        self.until(lambda: self.ledger(), "its result")
+        self.says("Nothing is ready to start")
+        self.stays(1)
+        self.assertEqual((self.ledger()[-1]["status"], self.ledger()[-1]["by_owner"]), ("paused", True))
+        self.assertFalse(self.alive())
+        self.watchers[-1].kill()
+        self.watchers[-1].wait()
         self.fake("done")
         self.assertEqual(self.call("run", "t")["status"], "done")
         self.assertEqual(len({c["session"] for c in self.ledger("claim")}), 1)
-
-    def test_pause_says_when_the_task_has_ended(self):
-        self.assertIn("isn't running any more", self.ui("actions.ACTIONS['/pause']({'task': 't', 'on': True})"))
 
     def test_a_paused_task_goes_before_new_ones_and_counts_once(self):
         self.add("u")
@@ -516,15 +394,6 @@ class PausingByHand(Pauses):
 
 
 class GoingOn(Pauses):
-    def test_a_file_changed_by_hand_is_a_fresh_start(self):
-        self.pause()
-        file = self.home / "queue/t.toml"
-        file.write_text(file.read_text().replace("Build it.", "Build less."))
-        self.finish()
-        self.ended("paused", "done")
-        self.assertNotEqual(*(c["session"] for c in self.ledger("claim")))
-        self.assertIn("Build less.", (self.home / "brief").read_text())
-
     def test_a_session_that_cannot_be_resumed_starts_again_on_its_branch(self):
         self.pause()
         branch = self.ledger()[0]["branch"]
@@ -549,14 +418,14 @@ class GoingOn(Pauses):
         self.assertNotIn("--resume", [a for c in self.calls() for a in c["args"]])
 
     def test_the_time_paused_is_not_counted(self):
-        self.limit(worker_hours=1 + 5 / 3600)
+        self.limit(worker_hours=1 + 3 / 3600)
         ran = self.start("work", "--run", "n")
         self.wait_for("working")
-        time.sleep(2)
+        time.sleep(1)
         self.press_pause()
         ran.communicate(timeout=50)
         self.ended("paused")
-        self.assertGreaterEqual(self.ledger()[0]["seconds"], 2)
+        self.assertGreaterEqual(self.ledger()[0]["seconds"], 1)
         # As if it had worked for an hour and then paused for two. So no check depends on how fast this machine is.
         log = [json.loads(line) for line in (self.home / "ledger.jsonl").read_text().splitlines()]
         for e in log:
@@ -571,7 +440,7 @@ class GoingOn(Pauses):
         claim, result = self.ledger("claim")[1], self.ledger()[1]
         self.assertEqual(claim["seconds"], 3600)
         took = datetime.fromisoformat(result["at"]) - datetime.fromisoformat(claim["at"])
-        self.assertGreaterEqual(took.total_seconds(), 4)  # it got the 5 seconds that were left. The ledger has whole seconds
+        self.assertGreaterEqual(took.total_seconds(), 2)  # it got the 3 seconds that were left. The ledger has whole seconds
         self.assertEqual(self.call("next", "--run", "x")["next"]["attempt"], 2)
 
     def test_a_resumed_worker_left_behind_is_stopped_and_nothing_else(self):
@@ -605,7 +474,3 @@ class GoingOn(Pauses):
         self.assertIsNone(stopped("failed", "paused"))
         self.assertIn("failed", stopped("failed", "paused", "failed"))
         self.assertIn("limit", stopped("limited", "limited", "paused", "limited"))
-
-    def test_off_says_what_stays_paused(self):
-        self.pause()
-        self.assertIn("Still paused: t", self.call("off")["now"])

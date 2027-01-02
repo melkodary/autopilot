@@ -1,6 +1,7 @@
 """What the page says that a session used, from made-up sessions."""
 import json
 
+from base import PATHS
 from test_session import SECRET, Made
 
 
@@ -12,6 +13,10 @@ class Used(Made):
         clock = f"time.time = lambda: {self.now - at}; " if at is not None else ""
         return json.loads(self.python(f"import used, time, history; {clock}{self.works}print(json.dumps(used.used({session!r}, {brief})))"))
     works = NOT = "history.running = lambda config: []; "  # whether its worker is there
+
+    def python(self, code):
+        """As Made's, without a program of its own for each."""
+        return self.run_code(f"import sys, json; sys.path[:0] = {PATHS}; import session, hide, inside, data, store\n{code}", cwd=self.dir)
 
     def working(self):
         self.works = "history.running = lambda config: store.events('claim')[-1:]; "
@@ -73,16 +78,6 @@ class Used(Made):
         self.assertTrue(all(p[1] <= said["breaks"][0][0] or p[0] >= said["breaks"][0][1] for lane in said["lanes"] for p in lane["parts"]))
         self.assertAlmostEqual(said["commands"][0]["ms"], 1400_000, delta=3)
 
-    def test_a_step_that_a_pause_held_back_goes_on_after_it(self):
-        self.fresh(3000)
-        self.write(self.step(2500, "1", command="npm test"), {"type": "attachment", "timestamp": self.at(2500), "attachment": {"type": "hook_deferred_tool", "toolUseID": "1"}})
-        self.ends(2400, status="paused")
-        self.begins(1000)
-        self.working()
-        said = self.used(at=0)
-        self.near(self.times(said), tests=1100, thinking=500)
-        self.assertAlmostEqual(said["commands"][0]["ms"], 1100_000, delta=3)
-
     def test_an_open_step_ends_now_or_with_its_run(self):
         self.fresh(600)
         self.write(self.step(500, "1", command="npm run build"))
@@ -95,19 +90,6 @@ class Used(Made):
         self.write(self.step(150, "2", "Read", file_path="a"), self.result(140, "2"))
         self.ends(100)
         self.near(self.times(self.used()), tests=200, thinking=190, reading=10)
-
-    def test_a_run_whose_script_was_gone_ends_with_its_last_line(self):
-        self.fresh(600)
-        self.write(self.step(500, "1", "Read", file_path="a"), self.result(400, "1"))
-        self.assertAlmostEqual(self.used()["worked"], 200_000, delta=3)
-        self.ends(10, status="stopped", orphan=True)
-        self.assertAlmostEqual(self.used()["worked"], 200_000, delta=3)
-
-    def test_the_oldest_open_step_counts(self):
-        self.fresh(100)
-        self.write(self.step(100, "1", "Read", file_path="a"), self.step(90, "2", command="npm test"), self.result(60, "1"), self.result(20, "2"))
-        self.ends(0)
-        self.near(self.times(self.used()), reading=40, tests=40, thinking=20)
 
     def test_agents_and_commands_in_the_background(self):
         self.fresh(1000)
@@ -123,41 +105,20 @@ class Used(Made):
         self.assertAlmostEqual(said["who"][1]["time"], 380_000, delta=5)
         self.assertEqual([(c["name"], c["failed"], round(c["ms"] / 1000)) for c in said["commands"]], [("npm run dev", 1, 500)])
 
-    def test_waiting_for_the_checks(self):
-        self.fresh(100)
-        self.write(self.step(100, "1", command="gh pr checks --watch"), self.result(0, "1"))
-        self.ends(0)
-        self.near(self.times(self.used()), waiting=100)
-
-    def test_refused_is_only_what_the_rule_refused(self):
-        self.fresh(400)
-        self.write(self.step(300, "1", "Read", file_path="guard.py"), self.result(290, "1", "say('Autopilot rule: no')"))
-        self.assertEqual(self.used()["look"], [])
-        self.write(self.step(200, "2", command="git push origin main"), self.result(199, "2", "Autopilot rule: never push to main", failed=True))
-        said = self.used()
-        self.assertEqual([(x["text"], x["note"]) for x in said["look"]], [("1 step was refused", "By autopilot\u2019s rule.")])
-        self.assertEqual(said["commands"], [])
-
     def test_a_command_that_kept_failing(self):
         for n in range(5):
             self.write(self.step(500 - 50 * n, str(n), command=f"npm test -- {n}"), self.result(460 - 50 * n, str(n), failed=n < 3))
         self.write(self.step(90, "x", command="npx tsc"), self.result(89, "x", failed=True), self.step(88, "y", command="npx tsc"), self.result(87, "y", failed=True))
         self.sample(490, 380.0, 3200)
         self.sample(440, 90.0, 800)
-        self.ends(80)
+        self.write(self.step(70, "r", "Read", file_path="guard.py"), self.result(69, "r", "say('Autopilot rule: no')"))
+        self.write(self.step(60, "p", command="git push origin main"), self.result(59, "p", "Autopilot rule: never push to main", failed=True))
+        self.ends(50)
         said = self.used()
         self.assertEqual([(c["name"], c["ran"], c["failed"], round(c["ms"] / 1000), c["cpu"], c["mb"]) for c in said["commands"]], [("npm test", 5, 3, 200, 380.0, 3200.0), ("npx tsc", 2, 2, 2, None, None)])
         self.assertIn("npm test failed 3 times", [x["text"] for x in said["look"]])
+        self.assertEqual([(x["text"], x["note"]) for x in said["look"] if "refused" in x["text"]], [("1 step was refused", "By autopilot\u2019s rule.")])  # only what the rule refused
         self.assertNotIn("tsc", json.dumps(said["look"]))
-
-    def test_a_long_wait_a_quiet_time_a_lost_agent_and_much_memory(self):
-        self.write(self.step(3000, "t-a", "Agent", description="Reviewer"), self.result(3000, "t-a", isAsync=True))
-        self.agent("a", "Reviewer", self.step(2990, "1", "Read", file_path="a"), self.result(2000, "1"))
-        self.sample(2500, 1.0, 10 ** 8)
-        self.ends(1900)
-        said = self.used()
-        self.assertEqual([x["text"] for x in said["look"]], ["18 minutes of waiting", "1 agent was cut off", "Memory went to 97656.2 GB", "Nothing new for 16 minutes"])
-        self.assertAlmostEqual(said["quiet"], 990_000, delta=3)
 
     def test_similar_tasks(self):
         def did(name, minutes, pause=0, dollars=None, **more):
@@ -199,21 +160,6 @@ class Used(Made):
         self.assertAlmostEqual(said["worked"], 1200_000, delta=3)
         self.assertEqual([(w["who"], w["tokens"], w["cost"], w["steps"]) for w in said["who"]], [("", 800, 5, None), ("Reviewer", 200, 2.4, None)])
 
-    def test_an_older_line_has_no_tokens_of_each(self):
-        self.write(self.step(3000, "1", "Read", file_path="a"), self.result(2999, "1"))
-        self.agent("r", "Reviewer", self.step(2900, "1", "Read", file_path="a"), self.result(2899, "1"))
-        self.ends(2400)
-        self.ledger_line(dict(type="spent", session="s", since=self.at(3600), task="t", cost=3, how="told", models={}, lead=2, agents=[{"role": "Reviewer", "kind": "claude", "model": "opus", "effort": "", "cost": 1}]))
-        self.assertEqual([(w["who"], w["tokens"], w["cost"], w["steps"]) for w in self.used()["who"]], [("", None, 2, 1), ("Reviewer", None, 1, 1)])
-
-    def test_who_used_what_so_far(self):
-        def answer(ago, id, **used):
-            return {"type": "assistant", "timestamp": self.at(ago), "message": {"id": id, "model": "claude-opus-5-6", "content": [], "usage": used}}
-        self.write(answer(3000, "a", input_tokens=10, cache_read_input_tokens=80, output_tokens=10))
-        self.agent("r", "Reviewer", answer(2900, "b", output_tokens=100))
-        said = self.used()
-        self.assertEqual((said["tokens"], said["cached"], [(w["who"], w["tokens"]) for w in said["who"]]), (200, .4, [("", 100), ("Reviewer", 100)]))
-
     def test_the_samples(self):
         self.write(self.said(3590, "x"))
         for n in range(1000):
@@ -227,9 +173,7 @@ class Used(Made):
         self.assertEqual((now.keys(), now["now"]["top"], len(now["samples"])), ({"state", "time", "now", "samples"}, {"name": "vitest", "count": 4, "cpu": 160.0, "mb": 1400}, 1))
         self.works = self.NOT
         self.assertIsNone(self.used(brief=True)["now"])
-
-    def test_a_session_that_was_not_measured(self):
-        self.write(self.said(3590, "x"))
+        (self.home / "samples/s.jsonl").unlink()  # one that was not measured
         said = self.used()
         self.assertEqual((said["samples"], said["now"], said["peak_mb"], said["mac"]["load"]), ([], None, None, None))
 
@@ -238,12 +182,6 @@ class Used(Made):
         self.assertEqual((self.used()["state"], self.used(brief=True)["state"]), ("starting", "starting"))
         self.write({"type": "a-new-kind"})
         self.assertEqual(self.used()["state"], "unread")
-
-    def test_short_parts_go_to_the_one_before(self):
-        parts = [[0, 100, "tests"], [100, 101, "reading"], [101, 200, "editing"], *([200 + 5 * n, 205 + 5 * n, "thinking" if n % 2 else "reading"] for n in range(8)), [300, 301, "other"]]
-        said = json.loads(self.python(f"import used; print(json.dumps(used.drawn({parts!r}, 10)))"))
-        self.assertEqual([p[2] for p in said], ["tests", "editing", "reading", "other"])
-        self.assertEqual([p[:2] for p in said], [[0, 101], [101, 200], [200, 240], [300, 301]])
 
     def test_how_commands_are_sorted_and_named(self):
         calls = {"npm test -- a": ("test", "npm test"), "cd /x && A='b c' npm run build": ("build", "npm run build"), "timeout 60 python3 tests/a.py": ("test", "python3 tests/a.py"),

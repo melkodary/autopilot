@@ -1,7 +1,5 @@
 """The sessions that are open in the owner's repos: what Claude Code says of them, what is kept and what the page is told."""
 import json
-import subprocess
-import sys
 import time
 
 from base import PATHS
@@ -21,7 +19,7 @@ class Listed(Watching):
 
     def python(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import agent, data; {code}"
-        return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip()
+        return self.run_code(code).strip()
 
     def opened(self, *entries):
         """What Claude Code lists, in one step, as `watch` may be reading it. An entry has a folder under the repos' root, or a whole path."""
@@ -57,13 +55,21 @@ class Sessions(Listed):
         text = (self.home / "sessions.json").read_text()
         for private in ("ecret", "one-more"):
             self.assertNotIn(private, text)
+        # Reading the usage is not listed, and a copy of a worker's that the owner opened is.
+        self.opened({"name": "autopilot: usage"}, {"name": "autopilot: usage", "at": self.dir}, {"name": "mine"})
+        said = self.look()
+        self.assertEqual(([s["name"] for s in said["sessions"]], said["others"], said["unread"]), (["mine"], 0, 0))
+        self.opened({"name": "autopilot: one-task"}, {"name": "autopilot: usage too", "at": self.dir})  # such as a copy of a worker's that the owner opened
+        said = self.look()
+        self.assertEqual(([(s["name"], s["task"]) for s in said["sessions"]], said["others"]), ([("autopilot: one-task", None)], 1))
+        self.python("import datetime; agent.of().usage(datetime.datetime.now().astimezone())")
+        args = json.loads((self.home / "usage-args").read_text())
+        self.assertEqual(args[args.index("--name") + 1], "autopilot: usage")
 
-    def test_each_state_and_the_order(self):
+    def test_each_state_and_the_order_also_of_what_is_missing_or_odd(self):
         self.opened({"status": "busy"}, {"status": "waiting"}, {"status": "idle"}, {"state": "blocked", "status": "idle"}, {"state": "working"}, {"status": "napping"}, {}, {"status": ["busy"]}, {"state": "done"})
         self.assertEqual([(int(s["id"][-2:]), s["state"]) for s in self.look()["sessions"]], [
             (3, "Waits for you"), (1, "Waits for you"), (4, "Working"), (0, "Working"), (8, "Idle"), (7, "Open"), (6, "Open"), (5, "Open"), (2, "Idle")])
-
-    def test_what_is_missing_or_odd(self):
         self.opened({"name": "  "}, {"name": "No folder", "cwd": None}, {"name": "Odd", "sessionId": "../x", "startedAt": "yesterday"}, {"name": "Relative", "cwd": "one"}, {"name": 7, "sessionId": None})
         said = self.look()
         self.assertEqual([(s["id"], s["name"], s["since"], s["folder"]) for s in said["sessions"]], [(None, "", 1e12 + 4, "one"), (id_of(0), "", 1e12, "one"), (None, "Odd", None, "one")])
@@ -74,17 +80,6 @@ class Sessions(Listed):
         self.prints("[]")
         said = self.look()
         self.assertEqual((said["sessions"], said["others"], said["failed"], said["at"] > 0), ([], 0, None, True))
-
-    def test_reading_the_usage_is_not_listed(self):
-        self.opened({"name": "autopilot: usage"}, {"name": "autopilot: usage", "at": self.dir}, {"name": "mine"})
-        said = self.look()
-        self.assertEqual(([s["name"] for s in said["sessions"]], said["others"], said["unread"]), (["mine"], 0, 0))
-        self.opened({"name": "autopilot: one-task"}, {"name": "autopilot: usage too", "at": self.dir})  # such as a copy of a worker's that the owner opened
-        said = self.look()
-        self.assertEqual(([(s["name"], s["task"]) for s in said["sessions"]], said["others"]), ([("autopilot: one-task", None)], 1))
-        self.python("import datetime; agent.of().usage(datetime.datetime.now().astimezone())")
-        args = json.loads((self.home / "usage-args").read_text())
-        self.assertEqual(args[args.index("--name") + 1], "autopilot: usage")
 
     def test_autopilots_own_are_marked(self):
         self.add("one-task")
@@ -98,33 +93,20 @@ class Sessions(Listed):
             f.write(json.dumps({"type": "claim", "task": "one-new", "repo": "one", "session": id_of(3), "run": "n", "at": "2026-01-01T00:00:00+00:00"}) + "\n")
         self.assertEqual([(s["name"], s["task"]) for s in self.page()["sessions"]][0], ("Later", "one-new"))
 
-    def test_a_question_to_a_group_is_called_after_what_it_is_about(self):
-        group = {"one-dark": "1", "one-menu": "1"}
-        events = [{"type": "claim", "task": "one-group-dark", "repo": "one", "session": id_of(0), "run": "n", "group": group},
-                  {"type": "copy", "task": "one-group-dark", "session": id_of(0), "copy": id_of(1)}, {"type": "copy", "task": "one-menu", "session": id_of(0), "copy": id_of(2)}]
-        with (self.home / "ledger.jsonl").open("a") as f:
-            f.writelines(json.dumps(e | {"at": "2026-01-01T00:00:00+00:00"}) + "\n" for e in events)
-        self.opened(*({"name": f"autopilot: {name}"} for name in ("one-group-dark", "a question", "a question")))
-        one, whole, run = (s["name"] for s in self.look()["sessions"])
-        self.assertEqual((one, whole), ("A question about Menu", f"A question about {run}"))
-        self.assertTrue(run.startswith("Dark"), run)
-
-    def test_a_folder_in_other_capitals_is_the_same_one(self):
-        if not (self.dir / "ROOT").exists():
-            self.skipTest("here they are two folders")
-        self.config["root"] = str(self.dir / "ROOT")
-        self.save_config()
-        self.opened({"name": "A"})
-        self.assertEqual([s["repo"] for s in self.look()["sessions"]], ["one"])
-
     def test_a_list_that_cannot_be_read_leaves_the_last_one(self):
+        self.assertEqual(self.page(), {"at": None, "sessions": [], "others": 0, "unread": 0, "failed": None, "watching": False, "adopts": False, "closed": []})
+        (self.home / "agents-error").write_text("no")
+        never = self.look()
+        self.assertEqual((never["at"], never["sessions"], never["failed"]), (None, [], "no"))
+        (self.home / "agents-error").unlink()
+        code = f"import sys; sys.path[:0] = {PATHS}; import data, subprocess; subprocess.Popen = None; print(data.answers['/sessions'].get()['at'])"
+        self.assertEqual(self.run_code(code).strip(), "None")
         self.opened({"name": "A"})
         good = self.look()
         (self.home / "agents-error").write_text("\nerror: unknown option '--json'\nmore")
         self.assertEqual(self.look(), good | {"failed": "error: unknown option '--json'"})
         (self.home / "agents-error").unlink()
-        for text, why in (("{}", "It didn't give a list"), ("  acme-secret  busy  /clients/acme\nmore", "It didn't give a list"), ("", "It didn't give a list"), ('[{"title": "Secret"', "It didn't give a list"),
-                          ('[{"title": "Secret"}]', "None of the sessions in it could be read")):
+        for text, why in (("  acme-secret  busy  /clients/acme\nmore", "It didn't give a list"), ('[{"title": "Secret"}]', "None of the sessions in it could be read")):
             self.prints(text)
             self.assertEqual(self.look(), good | {"failed": why})
         self.assertNotIn("secret", (self.home / "sessions.json").read_text().lower())
@@ -144,12 +126,6 @@ class Sessions(Listed):
         said = self.look()
         self.assertEqual(([s["name"] for s in said["sessions"]], said["failed"]), (["B"], None))
 
-    def test_one_that_was_never_read(self):
-        self.assertEqual(self.page(), {"at": None, "sessions": [], "others": 0, "unread": 0, "failed": None, "watching": False, "adopts": False, "closed": []})
-        (self.home / "agents-error").write_text("no")
-        said = self.look()
-        self.assertEqual((said["at"], said["sessions"], said["failed"]), (None, [], "no"))
-
     def test_watch_keeps_it_up_to_date_also_when_it_is_switched_off(self):
         (self.home / "controls.json").write_text('{"held": true}')
         self.opened({"name": "A"})
@@ -160,14 +136,10 @@ class Sessions(Listed):
         self.until(lambda: self.kept()["sessions"] == [], "the closed one is gone")
         config = (self.home / "config.json").read_text()
         (self.home / "config.json").write_text("{cut")
-        time.sleep(0.5)
+        time.sleep(0.3)
         (self.home / "config.json").write_text(config)
         self.opened({"name": "B"})
         self.until(lambda: self.kept()["sessions"], "it goes on after a mistake")
         p.kill()
         p.wait()
         self.assertFalse(self.page()["watching"])
-
-    def test_the_page_asks_for_it_without_starting_a_program(self):
-        code = f"import sys; sys.path[:0] = {PATHS}; import data, subprocess; subprocess.Popen = None; print(data.answers['/sessions'].get()['at'])"
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "None")

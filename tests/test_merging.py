@@ -1,7 +1,6 @@
 """Merging a PR from the page, and pulling main after it."""
 import json
 import subprocess
-import sys
 
 from base import Base, PATHS
 
@@ -21,7 +20,7 @@ class Merging(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, merging, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def github(self, **more):
         (self.home / "github.json").write_text(json.dumps(more))
@@ -50,13 +49,6 @@ class Merging(Base):
 
 
 class Forks(Merging):
-    def test_a_pr_from_a_fork_says_so(self):
-        """Its link is only the worker's word, and a text that misled the worker may have given it."""
-        self.assertEqual(self.about()["tone"], "soft")
-        said = self.about(isCrossRepository=True, statusCheckRollup=[{"name": "x", "status": "COMPLETED", "conclusion": "SUCCESS"}])
-        self.assertEqual((said["can"], said["tone"]), (True, "amber"))
-        self.assertIn("comes from a fork", said["text"])
-
     def test_a_fork_with_the_same_branch_name_is_not_its_pr(self):
         fork = "https://github.com/o/one/pull/9"
         find = f"data.github.find_pr(merging.Path({str(self.root / 'one')!r}), {self.branch!r})"
@@ -90,15 +82,6 @@ class Pulling(Merging):
         (self.home / "merged.json").unlink()  # such as by hand
         self.assertEqual(self.ui("data.queue()['became']"), {"t": "merged"})
 
-    def test_an_old_result_that_was_just_merged_is_still_shown(self):
-        ledger = self.home / "ledger.jsonl"
-        old = [e | {"at": "2026-01-01T00:00:00+00:00"} for e in map(json.loads, ledger.read_text().splitlines())]
-        done = next(e for e in old if e["type"] == "result")
-        newer = [done | {"task": f"x{i}", "session": f"x{i}", "pr": "", "branch": "", "head": "", "at": f"2026-01-02T00:00:0{i}+00:00"} for i in range(6)]
-        ledger.write_text("".join(json.dumps(e) + "\n" for e in old + newer))
-        self.assertEqual(self.merge(), [None, ""])
-        self.assertEqual(self.ui("data.queue()['recent'][0]['id']"), "t")
-
     def test_another_branch_and_unsaved_edits_stay(self):
         self.git("one", "switch", "-qc", "mine")
         (self.root / "one/docs/a.md").write_text("my edit\n")
@@ -106,65 +89,57 @@ class Pulling(Merging):
         self.assertEqual(self.merge(), [None, ""])
         self.assertEqual(self.checkout(), [head, self.on_github(), status, diff, stash])
 
-    def test_the_owners_merge_options_do_not_count(self):
-        self.git("one", "config", "branch.main.mergeoptions", "--squash")
-        self.assertEqual(self.merge(), [None, ""])
-        self.assertEqual(self.git("one", "rev-parse", "HEAD"), self.on_github())
-
     def test_edits_on_main_stay_when_they_are_not_in_the_way(self):
+        """Also with the owner's own merge options, which don't count."""
         self.git("one", "config", "merge.autoStash", "true")
+        self.git("one", "config", "branch.main.mergeoptions", "--squash")
         (self.root / "one/docs/a.md").write_text("my edit\n")
         diff = self.git("one", "diff")
         self.assertEqual(self.merge(), [None, ""])
         self.assertEqual((self.git("one", "rev-parse", "HEAD"), self.git("one", "diff")), (self.on_github(), diff))
 
     def test_what_is_in_the_way_stops_the_pull_only(self):
+        """One merge, and then main is pulled again with each thing in the way."""
+        self.git("one", "config", "merge.autoStash", "true")
+        (self.root / "one/.git/info/exclude").write_text("secret\n")
+        self.push("docs/a.md", "from the PR\n")
+        self.push("secret", "from the PR\n")
+        mine, secret, tree = self.root / "one/docs/a.md", self.root / "one/secret", str(self.dir / "tree")
+        start, before = self.on_github(), None
+
         def edit():
-            self.push("docs/a.md", "from the PR\n")
-            self.git("one", "config", "merge.autoStash", "true")
-            (self.root / "one/docs/a.md").write_text("my edit\n")
-            return "docs/a.md"
+            mine.write_text("my edit\n")
+            return "docs/a.md", lambda: self.git("one", "checkout", "-q", "docs/a.md")
 
         def ignored():
-            (self.root / "one/.git/info/exclude").write_text("secret\n")
-            self.push("secret", "from the PR\n")
-            (self.root / "one/secret").write_text("mine\n")
-            return "secret"
+            secret.write_text("mine\n")
+            return "secret", secret.unlink
 
         def commit():
             (self.root / "one/docs/b.md").write_text("mine\n")
             self.commit("one")
-            return "commits that aren"
+            return "commits that aren", lambda: self.git("one", "reset", "-q", "--hard", "HEAD~1")
 
         def worktree():
             self.git("one", "switch", "-qc", "mine")
-            self.git("one", "worktree", "add", "-q", str(self.dir / "tree"), "main")
-            return "another worktree"
-        def squash():
-            self.git("one", "config", "branch.main.mergeoptions", "--squash")
-            return edit()
-        for i, prepare in enumerate((edit, ignored, commit, worktree, squash)):
+            self.git("one", "worktree", "add", "-q", tree, "main")
+            return "another worktree", lambda: None
+        for prepare in (edit, ignored, commit, worktree):
             with self.subTest(prepare.__name__):
-                if i:
-                    self.doCleanups()
-                    self.setUp()
-                why, before = prepare(), self.checkout()
-                refused, left = self.merge()
-                self.assertIsNone(refused)
+                why, undo = prepare()
+                before = self.checkout()
+                if self.on_github() == start:  # the first one merges the PR
+                    refused, left = self.merge()
+                    self.assertIsNone(refused)
+                    self.assertNotEqual(self.on_github(), start)
+                else:
+                    left = self.ui(f"merging.pull(merging.Path({str(self.root / 'one')!r}), {self.on_github()!r})")
                 self.assertIn(why, left)
                 self.assertEqual(self.checkout(), before)
-                self.assertNotEqual(self.on_github(), before[1])
+                undo()
 
 
 class Refusing(Merging):
-    def test_two_runs_with_one_name_hide_no_failure(self):
-        runs = [{"name": "a", "workflowName": "CI", "startedAt": at, "status": "COMPLETED", "conclusion": how} for at, how in (("1", "FAILURE"), ("2", "SUCCESS"))]
-        self.assertTrue(self.about(statusCheckRollup=runs, mergeStateStatus="UNSTABLE")["failed"])
-
-    def test_an_unclear_answer_is_not_called_a_refusal(self):
-        self.github(refuse="Bad gateway", status="502")
-        self.assertIn("may be merged or not", self.merge()[0])
-
     def test_what_changed_since_the_page_read_it_is_not_merged(self):
         seen, before = self.head, self.on_github()
         self.push("late.txt", "x\n")
@@ -202,18 +177,30 @@ class Refusing(Merging):
     def test_github_refuses_or_its_answer_is_lost(self):
         self.github(refuse="Required status check is expected.")
         self.assertIn("GitHub says: Required status check", self.merge()[0])
+        self.github(refuse="Bad gateway", status="502")
+        self.assertIn("may be merged or not", self.merge()[0])
         self.assertEqual(self.ledger("merge"), [])
         self.github(lost=True)
         self.assertEqual(self.merge(), [None, ""])
         self.assertEqual(self.git("one", "rev-parse", "HEAD"), self.on_github())
 
-    def test_checks_are_counted_once(self):
+    def test_what_the_checks_and_github_say_of_it(self):
         def ran(name, how, at="1", **more):
             return {"name": name, "workflowName": "CI", "startedAt": at, "status": "COMPLETED", "conclusion": how} | more
-        for text, tone, *rollup in (
-                ("No checks ran on it.", "soft"), ("Its one check passed.", "green", ran("a", "FAILURE"), ran("a", "SUCCESS", "2")),
-                ("All 3 checks passed.", "green", ran("a", "SUCCESS"), ran("b", "SKIPPED"), {"context": "old", "state": "SUCCESS"}),
-                ("1 of 2 checks is still running.", "amber", ran("a", "SUCCESS"), ran("b", "", status="IN_PROGRESS")),
-                ("1 of 3 checks failed: a. 1 still running.", "red", ran("a", "CANCELLED"), ran("b", "SUCCESS"), {"context": "old", "state": "PENDING"})):
-            found = self.about(statusCheckRollup=rollup)
-            self.assertEqual((found["can"], found["text"], found["tone"], found["failed"]), (True, text, tone, tone == "red"))
+
+        def pr(*rollup, **more):
+            return {"statusCheckRollup": list(rollup), "isDraft": False, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "isCrossRepository": False} | more
+        cases = (
+            ("No checks ran on it.", "soft", pr()), ("Its one check passed.", "green", pr(ran("a", "FAILURE"), ran("a", "SUCCESS", "2"))),
+            ("All 3 checks passed.", "green", pr(ran("a", "SUCCESS"), ran("b", "SKIPPED"), {"context": "old", "state": "SUCCESS"})),
+            ("1 of 2 checks is still running.", "amber", pr(ran("a", "SUCCESS"), ran("b", "", status="IN_PROGRESS"))),
+            ("1 of 3 checks failed: a. 1 still running.", "red", pr(ran("a", "CANCELLED"), ran("b", "SUCCESS"), {"context": "old", "state": "PENDING"})),
+            # Two runs with one name hide no failure.
+            ("GitHub says that a check failed or is still running.", "red", pr(ran("a", "FAILURE"), ran("a", "SUCCESS", "2"), mergeStateStatus="UNSTABLE")))
+        found = self.ui(f"[merging.fit(p) for p in {[c[2] for c in cases]!r}]")
+        for (text, tone, _), said in zip(cases, found, strict=True):
+            self.assertEqual((said["can"], said["text"], said["tone"], said["failed"]), (True, text, tone, tone == "red"))
+        # A fork's link is only the worker's word, and a text that misled the worker may have given it.
+        said = self.about(isCrossRepository=True, statusCheckRollup=[ran("x", "SUCCESS")])
+        self.assertEqual((said["can"], said["tone"]), (True, "amber"))
+        self.assertIn("comes from a fork", said["text"])

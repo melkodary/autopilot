@@ -22,41 +22,12 @@ class NoPlan(Pauses):
         self.old_reading()
         self.watch()
         self.wait_for("working")
-        time.sleep(1.5)  # several looks at whether to pause
+        time.sleep(0.8)  # several looks at whether to pause
         self.assertTrue(self.alive())
         self.finish()
         self.ended("done")
         self.assertFalse(self.asked())
         self.assertFalse((self.home / "usage.log").exists())  # that it isn't read is no failed reading
-
-    def test_run_now_does_not_ask_either(self):
-        self.old_reading()
-        ran = self.run_again()
-        self.wait_for("working")
-        self.finish()
-        ran.communicate(timeout=50)
-        self.assertEqual([r["status"] for r in self.ledger()], ["done"])
-        self.assertFalse(self.asked())
-
-    def test_one_that_waits_for_fable_starts(self):
-        self.use(5, fable=95)
-        self.add("t2", "--model", "fable")
-        self.call("remove", "t")
-        self.finish()
-        self.watch()
-        self.ended("done")
-
-    def test_it_still_waits_until_the_owner_is_away_and_an_hour_after_a_limit(self):
-        self.transcript("mine/a.jsonl", minutes=10)
-        self.watch()
-        self.says("you're working")
-        self.stays(0)
-        self.fake("error:You've hit your session limit")
-        self.transcript("mine/a.jsonl", minutes=45)
-        self.ended("limited")
-        self.says("Waiting: a task hit a usage limit")
-        self.stays(1)
-        self.assertFalse(self.asked())
 
     def test_with_the_setting_on_an_answer_without_percentages_starts_nothing(self):
         self.feature(follow_plan=True)

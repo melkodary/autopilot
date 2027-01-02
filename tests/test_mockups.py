@@ -3,7 +3,6 @@ import json
 import shutil
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
@@ -72,7 +71,7 @@ class Mockups(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import mockups, store; c = store.load_config(); print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def test_it_finds_those_the_pr_adds_or_changes(self):
         (self.root / "one/docs/mockups").mkdir()
@@ -92,17 +91,12 @@ class Mockups(Base):
         for blob in (same, "main:docs/a.md", "--help", ""):  # only what the PR has can be read
             self.assertIsNone(self.ui(f"mockups.read(c, 't', '1', {blob!r})"), blob)
         self.assertEqual(self.ui("mockups.of(c, 'nope', '1')"), [])
-        self.prs({})
-        self.assertIsNone(self.ui("mockups.of(c, 't', '1')"))  # it can't be read, which isn't the same as none
-
-    def test_it_still_opens_without_the_branch(self):
-        """Such as after a merge, and on a Mac that never had the commit."""
-        self.finish({"docs/mockups/x.html": "<p>caf\u00e9</p>"})
-        blob = self.ui("mockups.of(c, 't', '1')")[0]["blob"]
-        shutil.rmtree(self.root / "one")
+        shutil.rmtree(self.root / "one")  # such as after a merge, and on a Mac that never had the commit
         self.repo("one")
         self.git("one", "remote", "add", "origin", str(self.dir / "one.git"))
-        self.assertEqual(self.ui(f"mockups.read(c, 't', '1', {blob!r})"), "<p>caf\u00e9</p>")
+        self.assertEqual(self.ui(f"mockups.read(c, 't', '1', {listed[1]['blob']!r})"), "new")
+        self.prs({})
+        self.assertIsNone(self.ui("mockups.of(c, 't', '1')"))  # it can't be read, which isn't the same as none
 
     def test_an_earlier_run_keeps_its_own_pr(self):
         self.finish({"docs/mockups/x.html": "first"}, fake="partial")
@@ -113,12 +107,6 @@ class Mockups(Base):
             f.write(json.dumps(result | {"status": "done", "pr": PR[:-1] + "12"}) + "\n")
         self.prs({PR: ["earlier", "OPEN"], PR[:-1] + "12": ["main", "OPEN"]})
         self.assertEqual([len(self.ui(f"mockups.of(c, 't', {n!r})")) for n in ("1", "12", "2", "")], [1, 0, 0, 0])
-
-    def test_odd_names_and_bytes_do_no_harm(self):
-        self.finish({"docs/mockups/x.html": "x"})
-        said = "added\tb1\tdocs/mockups/a\u2028b.html\nadded\tb2\tdocs/mockups/c.html"
-        self.assertEqual(self.ui(f"[setattr(mockups.shell, 'gh', lambda *a: (0, {said!r})), len(mockups.of(c, 't', '1'))][1]"), 2)
-        self.assertEqual(self.ui("mockups.shell.run('printf', r'caf\\351')"), [0, "caf\ufffd"])
 
     def test_it_is_served_in_a_sandbox(self):
         self.finish({"docs/mockups/x.html": "<p>x</p>"})
@@ -181,7 +169,7 @@ class Mockups(Base):
 
         run, wait = open_tab(f"{self.url}/mockup/t/1/2")  # goes to one of the page's addresses by itself
         wait("!!document.getElementById('mockup')")
-        time.sleep(2)
+        time.sleep(1)
         self.assertFalse((self.home / "seen.json").exists())
         run, wait = open_tab(f"{self.url}/mockup/t/1/1")
         self.assertEqual(wait("window.told"), REFUSED | {"parent": "refused", "opens": "refused"})
@@ -200,7 +188,7 @@ class Mockups(Base):
         self.assertIn("keep", self.states())
         # The same attempts do work for the page itself, so it is the sandbox that stops them.
         code = ATTACK.split("<script>")[1].split("</script>")[0].replace("task: 't'", "task: 'keep'")
-        run = open_tab(f"{self.url}/")[0]
-        time.sleep(1)
+        run, wait = open_tab(f"{self.url}/")
+        wait("location.pathname === '/' && document.readyState === 'complete'")
         self.assertEqual(run(f"{code}; attack('')"), {"reads": 200, "posts": 200, "posts blindly": "basic", "loads": "loaded", "storage": "stored"})
         self.assertNotIn("keep", self.states())

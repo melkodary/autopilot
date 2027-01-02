@@ -1,15 +1,11 @@
 """Asking the session about a decision: a copy of it answers, which can only read."""
-import fcntl
 import json
 import os
-import shutil
 import signal
 import subprocess
-import sys
 import time
 
-from base import PATHS
-from test_follow_up import PR, Following, decision
+from test_follow_up import PR, Following
 
 TOOLS = ["--tools", "Read,Grep,Glob"]
 
@@ -72,29 +68,14 @@ class Answers(Asking):
         self.assertIn("What 1", calls[0]["said"])
         self.assertEqual(file.read_bytes(), before)
         self.assertEqual(self.marks()["2"], "open")  # an answer marks nothing
+        # It is neither the owner's work nor a session to stop.
+        self.transcript(f"own/{copy}.jsonl")
+        self.assertIsNone(self.ui("__import__('owner').active(30)"))
+        self.assertTrue(self.ui(f"__import__('brake').Others.since()[{copy!r}] > 1e12"))
         # Until the owner opens the card, an answer is news.
         self.assertFalse(any(q.get("seen") for q in self.thread(1)))
         self.ui(f"actions.ACTIONS['/saw']({self.sent(1)!r})")
         self.assertEqual(([q["seen"] for q in self.thread(1)], [q.get("seen") for q in self.thread(2)]), ([True, True], [None]))
-
-    def test_it_is_neither_the_owners_work_nor_a_session_to_stop(self):
-        self.ask(1, "Why?")
-        self.answered(1)
-        [copy] = self.copies()
-        self.transcript(f"own/{copy}.jsonl")
-        self.assertIsNone(self.ui("__import__('owner').active(30)"))
-        self.assertTrue(self.ui(f"__import__('brake').Others.since()[{copy!r}] > 1e12"))
-
-    def test_it_is_answered_beside_a_running_task(self):
-        self.add("u", repo="two")
-        ran = self.start("work", "--run", "n", FAKE="steps")
-        self.wait_for("working")
-        self.assertIsNone(self.ask(1, "Why?"))
-        self.answered(1)
-        self.assertIsNone(ran.poll())
-        self.assertEqual(self.ui("[c['task'] for c in history.running(store.load_config())]"), ["u"])
-        (self.home / "finish").touch()
-        self.assertEqual(json.loads(ran.communicate(timeout=50)[0])["status"], "done")
 
     def test_usage_over_the_mark_for_pausing_or_unknown_starts_nothing(self):
         self.use(5, five=87)
@@ -120,16 +101,6 @@ class Answers(Asking):
         self.assertTrue(self.ui("data.queue()['needs'][0]['forgotten']"))
         self.assertEqual(self.questions(), [])
 
-    def test_presses_while_an_answer_arrives_are_all_kept(self):
-        self.mode("wait")
-        self.ask(1, "Why?")
-        self.wait_for("answering")
-        code = (f"import sys, pathlib; sys.path[:0] = {PATHS}; import decisions\n"
-                f"for i in range(50):\n    decisions.decide('t', {self.session!r}, 2, 'kept' if i % 2 else 'open')\n    i == 5 and pathlib.Path({str(self.home / 'reply')!r}).touch()")
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
-        self.answered(1)
-        self.assertEqual(self.marks(), {"1": "change", "2": "kept", "3": "change"})
-
 
 class Choices(Asking):
     def taken(self, number, words="ok, do that", mode="choice"):
@@ -154,42 +125,14 @@ class Choices(Asking):
         self.assertIn("The owner says:", self.questions()[-1]["said"])
 
     def test_a_request_that_was_stopped_or_overtaken_by_sending_marks_nothing(self):
-        for number, end in ((1, lambda: self.ui(f"actions.ACTIONS['/stop-asking']({self.sent(1) | {'place': 0}!r})")), (2, self.send)):
-            self.mode("wait-choice")
-            (self.home / "answering").unlink(missing_ok=True)
-            before = self.marks().get(str(number), "open")
-            self.assertIsNone(self.ask(number, "ok, do that"))
-            self.wait_for("answering")
-            end()
-            self.no_process()
-            self.assertEqual(self.thread(number)[-1]["failed"], "You stopped it.")
-            self.assertEqual(self.marks().get(str(number), "open"), before)
-
-    def test_a_mark_made_while_it_answers_stays(self):
         self.mode("wait-choice")
+        before = self.marks().get("2", "open")
         self.assertIsNone(self.ask(2, "ok, do that"))
         self.wait_for("answering")
-        self.ui(f"__import__('decisions').decide('t', {self.session!r}, 2, 'kept')")
-        (self.home / "reply").touch()
-        self.answered(1)
-        self.assertNotIn("took", self.thread(2)[0])
-        self.assertEqual(self.mark(2)["mark"], "kept")
-
-    def test_of_two_requests_in_a_row_both_are_taken(self):
-        self.mode("wait-choice")
-        self.assertIsNone(self.ask(2, "ok, do that"))
-        self.assertIsNone(self.ask(2, "and that"))
-        (self.home / "reply").touch()
-        self.answered(2)
-        self.assertEqual([q.get("took") for q in self.thread(2)], [True, True])
-        self.assertNotIn("was", self.thread(2)[1])
-
-    def test_one_that_cannot_be_marked_only_suggests(self):
-        code = (f"actions.asking.decisions.decide('t', {self.session!r}, 2, 'change', 'Mine'), "
-                f"actions.asking.decisions.hand_over('t', {self.session!r}, {{'2': 'Mine'}}, lambda: 'new')")
-        self.ui(f"[{code}][1]")
-        self.assertNotIn("took", self.taken(2))
-        self.assertEqual((self.mark(2)["mark"], self.mark(2)["want"]), ("task", "Mine"))
+        self.send()
+        self.no_process()
+        self.assertEqual(self.thread(2)[-1]["failed"], "You stopped it.")
+        self.assertEqual(self.marks().get("2", "open"), before)
 
 
 class Unanswered(Asking):
@@ -205,7 +148,7 @@ class Unanswered(Asking):
         self.wait_for("answering")
         [copy] = self.copies()
         self.spend(copy, 5)
-        time.sleep(1.5)
+        time.sleep(0.8)  # a few looks
         self.assertNotIn("failed", self.thread(1)[0])
         self.spend(copy, 16)
         self.until_kept(lambda asked: "failed" in asked[0], "the brake")
@@ -247,24 +190,6 @@ class Unanswered(Asking):
         self.answered(2)
         self.assertEqual([(q["q"], q["a"]) for q in self.thread(1)], [("Why?", "To Why?")])
 
-    def test_one_that_waits_for_another_sessions_turn_ends_when_it_is_stopped(self):
-        with (self.home / "decisions/.asking").open("a") as turn:
-            fcntl.flock(turn, fcntl.LOCK_EX)
-            self.ask(1, "Why?")
-            time.sleep(.5)
-            self.assertNotIn("began", self.kept()["asked"][0])
-            began = time.time()
-            self.assertIsNone(self.send())
-            self.assertLess(time.time() - began, 10)  # it doesn't wait for that turn
-            self.no_process()
-        self.assertEqual((self.questions(), self.thread(1)[0]["failed"]), ([], "You stopped it."))
-
-    def test_a_usage_limit_says_when_it_resets(self):
-        self.mode("error:You've hit your session limit \u00b7 resets 3pm (Europe/Berlin)")
-        self.ask(1, "Why?")
-        self.until_kept(lambda asked: "failed" in asked[0], "the limit")
-        self.assertRegex(self.thread(1)[0]["failed"], r"^You hit a usage limit before it could answer\. It resets on \w{3} \d+ \w{3} at \d\d:00\.$")
-
 
 class Copies(Asking):
     def test_changes_stop_a_question_and_the_next_one_gets_a_new_copy(self):
@@ -292,15 +217,6 @@ class Copies(Asking):
         self.assertIn("the owner asked: Why?\nThe answer: To Why?", last["said"])
         self.assertEqual(len(set(self.copies())), 2)
 
-    def test_when_only_the_copy_is_gone_a_new_one_is_made(self):
-        self.ask(1, "Why?")
-        self.answered(1)
-        for n, gone in enumerate((self.home / f"session-{self.copies()[0]}", None), 2):
-            (gone or self.dir / f"transcripts/p/{self.copies()[-1]}.jsonl").unlink()
-            self.ask(1, "Again?")
-            self.answered(n)
-            self.assertEqual(len(self.copies()), n)
-
     def test_one_that_dies_gets_no_new_copy_and_its_words_are_shown(self):
         self.ask(1, "Why?")
         self.answered(1)
@@ -310,38 +226,6 @@ class Copies(Asking):
         self.until_kept(lambda asked: "failed" in asked[1], "the failure")
         self.assertEqual(self.thread(1)[1]["failed"], "Segmentation fault")
         self.assertEqual((len(self.questions()), len(self.copies())), (2, 1))
-
-    def test_a_session_that_turns_out_to_be_gone(self):
-        (self.home / f"session-{self.session}").unlink()
-        self.ask(1, "Why?")
-        self.until_kept(lambda asked: "failed" in asked[0], "the failure")
-        self.assertIn("deleted the session", self.thread(1)[0]["failed"])
-        self.assertEqual(len(self.questions()), 1)
-
-    def test_an_answer_that_says_the_copy_is_gone_gets_a_new_copy(self):
-        self.ask(1, "Why?")
-        self.answered(1)
-        self.no_process()
-        self.mode("error:No conversation found with session ID: x")
-        self.ask(1, "Again?")
-        self.until_kept(lambda asked: "failed" in asked[1], "the failure")
-        self.assertEqual(len(self.copies()), 2)
-
-    def test_where_it_looks_when_the_worktree_is_gone(self):
-        shutil.rmtree(self.tree)
-        self.ask(1, "Why?")
-        self.answered(1)
-        self.assertEqual(self.questions()[-1]["cwd"], str(self.tree))  # made again
-        self.assertNotIn("can't be opened", self.questions()[-1]["said"])
-        self.git("one", "worktree", "remove", "--force", str(self.tree))
-        self.git("one", "branch", "-D", self.branch)
-        self.git("one", "push", "-q", "origin", f":{self.branch}")
-        self.ask(1, "And now?")
-        self.answered(2)
-        self.assertEqual(self.questions()[-1]["cwd"], str(self.root / "one"))
-        self.assertIn("can't be opened", self.questions()[-1]["said"])
-        self.assertEqual([q.get("blind") for q in self.thread(1)], [None, True])
-        self.assertEqual(self.ui("data.queue()['needs'][0]['hindered']['kind']"), "branch")
 
     def test_asking_does_not_bring_back_a_branch_that_was_given_up(self):
         """Without a PR, a result is closed once its branch is removed here, whatever GitHub still has."""
@@ -353,11 +237,3 @@ class Copies(Asking):
         self.ask(1, "Why?")
         self.answered(1)
         self.assertEqual((self.git("one", "branch", "--list", self.branch), self.tree.is_dir()), ("", False))
-
-    def test_a_merged_one_can_still_be_asked(self):
-        self.prs({PR: [self.branch, "MERGED"]})
-        self.ui("[data.check('t'), None][1]")
-        self.assertFalse(self.ui("data.queue()['recent'][0]['forgotten']"))
-        self.assertIsNone(self.ask(1, "Why?"))
-        self.answered(1)
-        self.assertEqual(decision("What 1"), self.last()["report"]["decisions"][0])

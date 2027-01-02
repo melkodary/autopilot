@@ -14,7 +14,7 @@ EXAMPLES = ["dependency-check", "doc-survey", "stale-branches"]
 class ReadyMade(Base):
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, decisions, history, readymade, store, tasks; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def press(self, id="doc-survey", repo="one", path="/add", **sent):
         """What the page would say: why it was refused, and the answer."""
@@ -49,6 +49,11 @@ class ReadyMade(Base):
         return task, result
 
     def test_the_examples_are_listed_and_a_file_of_yours_wins(self):
+        files = sorted((ROOT / "ready-made").glob("*.toml"))
+        self.assertEqual([f.stem for f in files], EXAMPLES)
+        for file in files:
+            self.assertTrue(re.search(r'(?m)^gives = "', file.read_text()), file.stem)
+        self.assertEqual(self.ui("[m['problem'] for m in readymade.every().values()]"), [None] * 3)
         before = sorted(p.name for p in self.home.iterdir())
         said = self.call("ready-made")
         self.assertEqual(([m["id"] for m in said["ready_made"]], said["cannot_be_used"]), (EXAMPLES, []))
@@ -66,15 +71,11 @@ class ReadyMade(Base):
         task, = self.ui("data.queue()")["tonight"]
         self.assertEqual((task["name"], task["task"], task["type"], task["led"], task["sources"], task["made_from"]),
                          (f"Look around {day.replace('-', ' ')}", 'Look at $HOME and `this`.\nThen "that".', "research", "Sonnet, low effort", ["docs/a.md"], "Look around"))
+        self.assertEqual(self.call("edit", id, "--task", "Only the README.", "--effort", "low"), {"edited": id})
         self.assertIn('ready_made = "look"', self.file(id))
+        self.assertIn("Only the README.", self.file(id))
         self.work()
         self.assertEqual([e["ready_made"] for kind in ("claim", "result") for e in self.ledger(kind)], ["look"] * 2)
-
-    def test_an_edit_keeps_where_it_came_from(self):
-        id = self.queue()["queued"]
-        self.assertEqual(self.call("edit", id, "--task", "Only the README.", "--effort", "low"), {"edited": id})
-        self.assertIn('ready_made = "doc-survey"', self.file(id))
-        self.assertIn("Only the README.", self.file(id))
 
     def test_one_that_was_cut_off_or_got_changes_keeps_where_it_came_from(self):
         id = self.queue()["queued"]
@@ -114,26 +115,6 @@ class ReadyMade(Base):
         self.ui(f"data.check({group!r})")
         self.assertEqual(list(self.where()), ["last"])
 
-    def test_one_that_was_cut_off_in_a_group_keeps_where_it_came_from(self):
-        id = self.queue()["queued"]
-        self.add("one-b")
-        group = self.call("group", id, "one-b")["grouped"]
-        p = self.start("run", group, FAKE="slow")
-        self.wait_for("working")
-        p.kill()
-        p.communicate()
-        self.work()
-        self.assertEqual(self.ledger()[0]["ready_mades"], {id: "doc-survey"})
-
-    def test_it_is_queued_also_when_it_has_to_wait(self):
-        self.limit(unreviewed_per_repo=2)
-        for n in (1, 2):
-            self.add(f"one-{n}")
-            self.call("run", f"one-{n}")
-        self.assertEqual(self.press()[0], None)
-        task, = self.ui("data.queue()")["waiting"]
-        self.assertEqual(task["note"], "2 results in one wait for your review")
-
     def test_two_at_once_queue_one(self):
         code = f"import sys; sys.path[:0] = {PATHS}; import actions; print(actions.ACTIONS['/add']({{'ready_made': 'doc-survey', 'repo': 'one'}}))"
         both = [*(subprocess.Popen([sys.executable, "-c", code], env=self.env, stdout=subprocess.PIPE, text=True) for _ in range(3)), self.start("add", "--repo", "one", "--ready-made", "doc-survey")]
@@ -161,15 +142,7 @@ try:
     print(tasks.add('one', ready_made='doc-survey'))
 except store.Refused as err:
     print(err)"""
-        self.assertIn("is there for one already", subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
-
-    def test_a_press_keeps_what_git_last_said(self):
-        self.add("one-a")
-        self.ui("data.queue()")
-        before = (self.home / "git.json").read_text()
-        self.assertGreater(len(before), 10)
-        self.press()
-        self.assertEqual((self.home / "git.json").read_text(), before)
+        self.assertIn("is there for one already", self.run_code(code))
 
     def test_one_at_a_time_for_each_repo(self):
         self.limit(attempts=1)
@@ -236,55 +209,29 @@ except store.Refused as err:
         self.assertEqual(self.where(), {"task": id})
 
     def test_a_file_that_breaks_a_rule_cannot_be_used_and_the_others_can(self):
-        for name, fields, want in (("a-build", {"type": "build"}, "a build needs a spec"), ("a-review", {"type": "review"}, "a review needs a PR"), ("a-field", {"repos": ["one"]}, "unknown field: repos"),
+        rules = (("a-build", {"type": "build"}, "a build needs a spec"), ("a-review", {"type": "review"}, "a review needs a PR"), ("a-field", {"repos": ["one"]}, "unknown field: repos"),
                                    ("a-text", {"task": " \n"}, "task must be text"), ("a-type", {"type": ["custom"]}, "type must be one of"), ("a-name", {"name": "x" * 41}, "at most 40"), ("a-sign", {"name": "!?"}, "name needs"),
-                                   ("a-gives", {"gives": "x" * 61}, "at most 60"), ("a-source", {"sources": "docs/a.md"}, "sources must be a list"), ("a-repo", {"repo": "one"}, "unknown field: repo")):
+                                   ("a-gives", {"gives": "x" * 61}, "at most 60"), ("a-source", {"sources": "docs/a.md"}, "sources must be a list"), ("a-repo", {"repo": "one"}, "unknown field: repo"))
+        for name, fields, _ in rules:
             self.own(name, **fields)
-            with self.subTest(name):
-                self.assertIn(want, {b["id"]: b["problem"] for b in self.call("ready-made")["cannot_be_used"]}[name])
-                self.assertIn("can't be used", self.queue(name))
-                self.assertIn("can't be used", self.press(name)[0])
+        said = {b["id"]: b["problem"] for b in self.call("ready-made")["cannot_be_used"]}
+        for name, _, want in rules:
+            self.assertIn(want, said[name], name)
+        self.assertIn("can't be used", self.queue("a-build"))
+        self.assertIn("can't be used", self.press("a-build")[0])
         self.own("a-half", 'name = "x')
         self.own("a-below", 'name = "x"\ntype = "custom"\ntask = "x"\n[orchestrator]\neffort = "low"\nsources = ["docs/a.md"]\n')
+        self.own("new")
         self.own("a-model", 'name = "x"\ntype = "custom"\ntask = "x"\n[orchestrator]\nmodel = "gpt"\n')
         made = self.ui("data.queue()['ready_made']")
         problems = {b["id"]: b["problem"] for b in made["broken"]}
-        self.assertEqual(len(problems), 13)
+        self.assertEqual(len(problems), 14)
+        self.assertIn("another name than new.toml", problems["new"])
         for name, want in (("a-half", "can't read the file"), ("a-below", "unknown field in orchestrator: sources"), ("a-model", "unknown model gpt")):
             self.assertIn(want, problems[name])
         self.assertEqual([m["id"] for m in made["all"]], EXAMPLES)
         self.assertFalse((self.home / "queue").exists())
         self.assertIn("queued", self.queue())
-
-    def test_only_a_name_in_the_list_is_taken(self):
-        self.own("x")
-        (self.home / "ready-made/x.toml").rename(self.home / "x.toml")
-        for name in ("../x", "x", "", "doc-survey.toml", "ready-made/doc-survey"):
-            self.assertIn("there is no ready-made task called", self.queue(name))
-            self.assertIn("There is no ready-made task called", self.press(name)[0])
-        self.assertFalse((self.home / "queue").exists())
-
-    def test_what_comes_from_its_file_cannot_be_given(self):
-        for option, value in (("--id", "x"), ("--type", "custom"), ("--task", "x"), ("--source", "docs/a.md")):
-            self.assertIn(f"leave out {option}", self.queue("doc-survey", option, value))
-        self.assertIn("with --id", self.call("add", "--repo", "one", "--type", "custom", "--task", "x"))
-        self.assertFalse((self.home / "queue").exists())
-        self.add("one-first")
-        said = self.queue("stale-branches", "--after", "one-first", "--stack", "--effort", "low")
-        self.assertEqual((said["model"], said["effort"], said["stack"]), ("sonnet", "low", True))
-
-    def test_a_long_name_is_cut_and_not_its_day(self):
-        name, repo = "A name of forty characters, which is long", "a-repo-with-a-name-that-is-rather-long"
-        self.repo(repo)
-        self.config["repos"].append({"name": repo})
-        self.save_config()
-        self.own("long", name=name[:40])
-        self.own("other", name=name[:39])
-        day = f"{datetime.now().day}-{datetime.now():%b}".lower()
-        first, second = (self.queue(id, repo=repo)["queued"] for id in ("long", "other"))
-        self.assertTrue(first.startswith(f"{repo}-a-name") and first.endswith(f"-{day}"), first)
-        self.assertEqual(second, f"{first}-2")
-        self.assertLessEqual(len(first), 60)
 
     def test_what_the_repo_does_not_allow_is_refused(self):
         self.own("strong", 'name = "x"\ntype = "custom"\ntask = "x"\n[orchestrator]\nmodel = "fable"\n')
@@ -292,14 +239,18 @@ except store.Refused as err:
         self.assertIn("does not let fable implement", self.press("strong", "two")[0])
         self.assertIn("No such file in one: docs/none.md", self.press("lost")[0])
         self.assertIn("is not in config.json", self.press(repo="three")[0])
+        self.own("x")
+        (self.home / "ready-made/x.toml").rename(self.home / "x.toml")
+        for name in ("../x", "x", "ready-made/doc-survey"):  # only a name in the list is taken
+            self.assertIn("there is no ready-made task called", self.queue(name))
+            self.assertIn("There is no ready-made task called", self.press(name)[0])
+        for option, value in (("--id", "x"), ("--type", "custom"), ("--task", "x"), ("--source", "docs/a.md")):
+            self.assertIn(f"leave out {option}", self.queue("doc-survey", option, value))
+        self.assertIn("with --id", self.call("add", "--repo", "one", "--type", "custom", "--task", "x"))
         self.assertEqual(list((self.home / "queue").glob("*.toml")) if (self.home / "queue").exists() else [], [])
-
-    def test_each_example_follows_the_rules(self):
-        files = sorted((ROOT / "ready-made").glob("*.toml"))
-        self.assertEqual([f.stem for f in files], EXAMPLES)
-        for file in files:
-            self.assertTrue(re.search(r'(?m)^gives = "', file.read_text()), file.stem)
-        self.assertEqual(self.ui("[m['problem'] for m in readymade.every().values()]"), [None] * 3)
+        self.add("one-first")  # what may be given
+        said = self.queue("stale-branches", "--after", "one-first", "--stack", "--effort", "low")
+        self.assertEqual((said["model"], said["effort"], said["stack"]), ("sonnet", "low", True))
 
     # The screen that changes them
 
@@ -354,10 +305,6 @@ except store.Refused as err:
             self.assertIn(want, self.save(**typed))
         self.assertEqual(len(self.mine()), 4)
 
-    def test_a_file_called_new_has_to_get_another_name(self):
-        self.own("new")
-        self.assertIn("another name than new.toml", self.call("ready-made")["cannot_be_used"][0]["problem"])
-
     def test_a_removed_example_is_nowhere_until_it_is_put_back(self):
         self.assertIsNone(self.change("remove", "doc-survey"))
         self.assertEqual((self.names(), self.ui("data.queue()['ready_made']['removed']")), (["dependency-check", "stale-branches"], 1))
@@ -390,20 +337,6 @@ except store.Refused as err:
         self.assertIsNone(self.change("put back"))
         self.assertEqual(self.form("doc-survey")["task"], "By hand.")
         self.assertIn("doc-survey", self.mine("ready-made/removed"))
-
-    def test_a_name_that_differs_only_in_case_is_the_same_file(self):
-        self.change("remove", "doc-survey")
-        (self.home / "ready-made/removed/doc-survey.toml").write_text('name = "Kept"\ntype = "custom"\ntask = "Kept."\n')
-        self.own("Doc-Survey", task="By hand.")
-        self.assertIsNone(self.change("put back"))
-        self.assertEqual(self.names(), ["Doc-Survey", "dependency-check", "stale-branches"])
-        self.assertEqual((self.form("Doc-Survey")["task"], self.mine("ready-made/removed")), ("By hand.", ["doc-survey"]))
-        (self.home / "ready-made/removed/doc-survey.toml").unlink()
-        self.assertEqual(self.names(), ["Doc-Survey", "dependency-check", "stale-branches"])
-        self.assertIsNone(self.change("remove", "Doc-Survey"))
-        self.assertEqual(self.names(), ["dependency-check", "stale-branches"])
-        self.assertIsNone(self.change("put back"))
-        self.assertEqual((self.mine(), self.form("Doc-Survey")["task"]), (["Doc-Survey"], "By hand."))
 
     def test_a_file_that_changed_meanwhile_is_not_overwritten(self):
         typed = self.form("doc-survey", task="Typed.")

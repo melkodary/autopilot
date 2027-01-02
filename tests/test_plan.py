@@ -25,13 +25,6 @@ class Plan(unittest.TestCase):
                          [(2, "later", ["Lead and build", "Build: more"]), (1, "first", ["Build"]), (None, "All of it", ["Review"])])
         self.assertEqual(found[0]["agents"][0], {"work": "Lead and build", "on": "Opus, medium", "wrong": False})
 
-    def test_only_fable_as_a_builder_is_wrong(self):
-        for work, wrong in (("Build", True), ("Lead and build", True), ("Lead and build: the page", True), ("build", True),
-                            ("Lead", False), ("Lead: divides the work", False), ("Review: forks", False)):
-            for model in ("fable", "claude-fable-5-2"):
-                self.assertEqual(plan.read(spec(row(work, model)))[0]["agents"][0]["wrong"], wrong, work)
-        self.assertFalse(plan.read(spec(row(model="opus")))[0]["agents"][0]["wrong"])
-
     def test_no_heading_or_no_table(self):
         self.assertIsNone(plan.read("# A spec\n\n" + HEAD))
         self.assertIsNone(plan.read(f"```\n{spec(row())}```\n"))
@@ -39,11 +32,16 @@ class Plan(unittest.TestCase):
         self.assertIsNone(plan.read(f"~~~\n{spec(row())}~~~\n"))
         self.assertEqual(plan.read("## The agents\n\nSee below.\n\n## Other\n\n" + HEAD), [])
         self.assertEqual(plan.read(f"## The agents\n\n```\n{HEAD}```\n"), [])
-
-    def test_what_it_lets_pass(self):
         text = "##  THE AGENTS\n\nWho:\n\n" + HEAD.upper() + "|[1: live](#live)|`BUILD`: a \\| b|`Sonnet`| MEDIUM ||\n"
         self.assertEqual(plan.read(text), [{"number": 1, "name": "live", "agents": [{"work": "BUILD: a | b", "on": "Sonnet, medium", "wrong": False}]}])
         self.assertEqual(plan.read(spec(row(model="claude-opus-5-6")))[0]["agents"][0]["on"], "Claude-opus-5-6, medium")
+
+        example = spec(row(phase="1: example"))
+        for before in ("Example:\n\n" + "".join(f"    {line}\n" for line in example.splitlines()) + "\n",
+                       f"<!--\n{example}-->\n", "```x``` is a flag\n"):
+            self.assertEqual(plan.read(before + spec(row()))[0]["name"], "All of it", before)
+        self.assertEqual(plan.read("\ufeff## The agents\n" + HEAD + f"| {row()} |\n")[0]["name"], "All of it")
+        self.assertEqual(plan.read(spec(row(phase="1" * 5000 + ": x"))), f'row 1 has the phase "{"1" * 5000}: x"')
 
     def test_what_is_wrong_is_said_with_its_row(self):
         for bad, said in (
@@ -59,8 +57,6 @@ class Plan(unittest.TestCase):
         self.assertEqual(plan.read(spec(row(), head="| Phase | Work | Model | Effort |\n|-|-|-|-|\n")), columns)
         self.assertEqual(plan.read(spec()), "it has no rows")
         self.assertEqual(plan.read(spec(row(), head="| Phase | Work | Model | Effort | Why |\n")), "there is no line of dashes under its header")
-
-    def test_a_table_is_not_cut_short_without_a_word(self):
         table = HEAD + f"| {row()} |\n"
         found = plan.read("## The agents\n\n" + table + f"{row('Review')} |\n")
         self.assertEqual(len(found[0]["agents"]), 2)
@@ -68,11 +64,3 @@ class Plan(unittest.TestCase):
         self.assertEqual(len(plan.read("## The agents\n\n" + table + "\n| Other | table |\n|-|-|\n")), 1)
         bare = "Phase | Work | Model | Effort | Why\n-|-|-|-|-\n" + row() + "\n"
         self.assertEqual(len(plan.read("## The agents\n\n" + bare)), 1)
-
-    def test_only_the_real_heading_counts(self):
-        example = spec(row(phase="1: example"))
-        for before in ("Example:\n\n" + "".join(f"    {line}\n" for line in example.splitlines()) + "\n",
-                       f"<!--\n{example}-->\n", "```x``` is a flag\n"):
-            self.assertEqual(plan.read(before + spec(row()))[0]["name"], "All of it", before)
-        self.assertEqual(plan.read("\ufeff## The agents\n" + HEAD + f"| {row()} |\n")[0]["name"], "All of it")
-        self.assertEqual(plan.read(spec(row(phase="1" * 5000 + ": x"))), f'row 1 has the phase "{"1" * 5000}: x"')

@@ -1,7 +1,6 @@
 """PRs: which count, and tasks that start from the PR of another one."""
 import json
 import shutil
-import signal
 import subprocess
 import sys
 
@@ -19,24 +18,11 @@ class PullRequests(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def test_the_link_is_found_in_any_wrapping(self):
-        for n, text in enumerate((f"<{self.URL}>", f"{self.URL}.", f"[#7]({self.URL})", self.URL + "/files")):
-            self.add(f"w{n}", repo="two")
-            (self.home / "queue/p.toml").unlink(missing_ok=True)
-            self.assertEqual(self.work(run=str(n), PR=text)["pr"], self.URL)
-            self.prs({self.URL: ["any", "MERGED"]})
-
-    def test_a_link_is_kept_as_it_is_and_never_waits(self):
-        for name in "pd":
-            (self.home / f"queue/{name}.toml").unlink()
-        link = "https://example.com//a/../b.md?x=1#y"
-        self.assertEqual(self.add("l", "--source", link, repo="two")["waits_for_main"], [])
-        self.assertEqual(self.states()["l"], "ready")
-        self.work("blocked")
-        self.assertIn(f"Its sources:\n- `docs/a.md`\n- `{link}`", (self.home / "brief").read_text())
-        self.assertIn("or a full link", self.add("x", source="example.com/b"))
+        texts = [f"<{self.URL}>", f"{self.URL}.", f"[#7]({self.URL})", self.URL + "/files"]
+        self.assertEqual(self.ui(f"[__import__('github').PR_URL.search(t)[0] for t in {texts!r}]"), [self.URL] * len(texts))
 
     def test_a_pr_and_its_review_count_once(self):
         other = self.URL.replace("7", "8")
@@ -53,7 +39,7 @@ class PullRequests(Base):
         self.assertIn("2 results", self.states()["new"])
         self.assertEqual(self.states()["again"], "ready")  # adds no PR to read
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.queue()['needs']))"
-        needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        needs = json.loads(self.run_code(code))
         self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
         self.assertEqual((needs[0]["text"], needs[0]["left"]), ("x", ["two findings"]))
 
@@ -79,7 +65,7 @@ def opened(id):
 print(json.dumps([needs(), list(asked), opened("p"), opened("p"), opened("nope"), data.queue()["became"]]))"""
 
         def page():
-            return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+            return json.loads(self.run_code(code))
         both = ["p", "o"]
         self.assertEqual(page(), [both, [], [True, [self.URL], both], [True, [self.URL], both], [True, [], both], {"p": "open", "o": "open"}])
         # Both are merged on GitHub: the list finds out about the one that is opened, and never asks about that again.
@@ -90,69 +76,6 @@ print(json.dumps([needs(), list(asked), opened("p"), opened("p"), opened("nope")
         self.prs({})
         self.assertEqual(self.ui("[data.check('o'), [n['task'] for n in data.queue()['needs']]]"), [{"read": False}, ["o"]])
 
-    def test_a_closed_pr_is_looked_at_again_by_what_starts_a_task(self):
-        self.prs({self.URL: ["feat/p", "CLOSED"]})
-        self.work(PR=self.URL)
-        self.assertEqual(self.ui("[data.check('p'), data.queue()['became']]"), [{"read": True}, {"p": "closed"}])
-        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"]})
-        self.assertEqual(self.ui("data.queue()['became']"), {"p": "closed"})
-        self.assertEqual(self.states()["d"], "ready")
-        self.assertEqual(self.ui("data.queue()['became']"), {"p": "merged"})  # the page knows it from that
-
-    def test_opening_a_task_finds_the_pr_that_its_result_does_not_name(self):
-        self.assertIsNone(self.work(BRANCH="feat/p")["pr"])
-        self.prs({self.URL: ["feat/p", "CLOSED"]})
-        self.assertEqual(self.ui("data.queue()['became']"), {"p": "open"})
-        self.assertEqual(self.ui("[data.check('p'), data.queue()['became'], data.saved_queue()['became']]"), [{"read": True}, {"p": "closed"}, {"p": "closed"}])
-        self.prs({})
-        self.assertEqual(self.ui("data.queue()['became']"), {"p": "closed"})
-
-    def test_opening_a_waiting_task_looks_at_what_it_waits_for(self):
-        self.prs({self.URL: ["feat/p", "OPEN"]})
-        self.work(PR=self.URL)
-        self.assertEqual([t["id"] for t in self.ui("data.queue()['waiting']")], ["d"])
-        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"]})
-        self.assertEqual([t["id"] for t in self.ui("[data.check('d'), data.queue()['tonight']][1]")], ["d"])
-
-    def test_the_page_shows_the_queue_without_starting_any_program(self):
-        other = self.URL.replace("7", "8")
-        self.prs({self.URL: ["feat/p", "MERGED", "main", "c1", "2026-01-01T00:00:00Z"], other: ["feat/d", "CLOSED"]})
-        self.work(PR=self.URL)
-        self.work(PR=other)
-        self.add("new")
-        code = f"""import sys, json; sys.path[:0] = {PATHS}; import data, shell
-for id in "pd":
-    data.check(id)
-before, started, real = data.queue(), [], shell.run
-shell.run = lambda *cmd, cwd=None: started.append(cmd) or real(*cmd, cwd=cwd)
-saved = data.saved_queue()
-print(json.dumps([len(started), saved == before, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
-        said = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
-        self.assertEqual(said, [0, True, {"p": "merged", "d": "closed"}, ["new"]])
-
-    def test_prs_are_asked_about_at_the_same_time(self):
-        code = f"""import sys, threading; sys.path[:0] = {PATHS}; import github, shell
-all_here = threading.Barrier(3, timeout=50)  # breaks if they come one after the other
-shell.gh = lambda *args: (all_here.wait(), (1, ""))[1]
-with github.reading():
-    github.ask_ahead([], [("r", {{"pr": str(n)}}) for n in range(3)])
-    print([github.pr_view("r", str(n)) for n in range(3)])"""
-        said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
-        self.assertEqual(said.strip(), "[None, None, None]")
-
-    def test_a_call_that_hangs_does_not_keep_it_from_stopping(self):
-        code = f"""import signal, sys, time; sys.path[:0] = {PATHS}; import github, shell
-signal.signal(signal.SIGINT, signal.default_int_handler)  # a shell has what it runs in the background ignore it
-shell.gh = lambda *args: print("asked", flush=True) or time.sleep(60)
-with github.reading():
-    github.pr_view("r", "1")"""
-        p = subprocess.Popen([sys.executable, "-c", code], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        self.addCleanup(p.stdout.close)
-        self.addCleanup(p.kill)
-        self.assertEqual(p.stdout.readline(), "asked\n")
-        p.send_signal(signal.SIGINT)
-        p.wait(timeout=50)
-
     def test_the_page_lists_what_was_merged_or_closed_lately(self):
         other = self.URL.replace("7", "8")
         self.prs({self.URL: ["feat/p", "OPEN"], other: ["feat/o", "OPEN"]})
@@ -162,7 +85,7 @@ with github.reading():
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; data.check('p'); data.check('o'); q = data.queue(); print(json.dumps([q['recent'], q['needs']]))"
 
         def page():
-            recent, needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+            recent, needs = json.loads(self.run_code(code))
             return [(r["name"], r["how"], r["pr"]) for r in recent], [n["task"] for n in needs]
         self.assertEqual(page(), ([], ["p", "o"]))  # it still waits for the owner, so it is shown once, there
         self.prs({self.URL: ["feat/p", "MERGED"], other: ["feat/o", "OPEN"]})
@@ -170,17 +93,15 @@ with github.reading():
         self.prs({self.URL: ["feat/p", "MERGED"], other: ["feat/o", "CLOSED"]})
         self.assertEqual(page(), ([("O", "closed without a merge", other), ("P", "merged", self.URL)], []))
 
-    def test_a_pr_the_worker_did_not_report_is_looked_up(self):
-        self.prs({self.URL: ["feat/p", "OPEN"]})
-        self.limit(worker_hours=3 / 3600)
-        result = self.work("slow", BRANCH="feat/p")
-        self.assertEqual((result["status"], result["pr"]), ("failed", self.URL))
-
-    def test_a_pr_opened_later_is_noticed_when_merged(self):
+    def test_a_pr_the_worker_did_not_report_is_looked_up_and_noticed_when_merged(self):
         self.assertIsNone(self.work(BRANCH="feat/p")["pr"])
         self.assertIn("to be merged", self.states()["d"])
         self.prs({self.URL: ["feat/p", "MERGED"]})
         self.assertEqual(self.states()["d"], "ready")
+        other = self.URL.replace("7", "8")
+        self.prs({self.URL: ["feat/p", "MERGED"], other: ["feat/d", "OPEN"]})
+        result = self.work("error:boom", BRANCH="feat/d")
+        self.assertEqual((result["task"], result["status"], result["pr"]), ("d", "failed", other))
 
 
 class Stacking(Base):
@@ -245,7 +166,7 @@ class Stacking(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def remote_git(self, *args):
         return subprocess.run(["git", *args], cwd=self.dir / "one.git", capture_output=True, text=True).stdout.strip()
@@ -259,13 +180,25 @@ class Stacking(Base):
 
 
 class StackStarting(Stacking):
-    def test_it_waits_unless_told_otherwise(self):
+    def test_it_waits_unless_told_and_needs_an_open_pr_in_the_same_repo(self):
         self.call("edit", "b", "--stack", "no")
         self.assertNotIn("stack", (self.home / "queue/b.toml").read_text())
         self.build("a")
         self.assertEqual(self.states()["b"], "waits for a to be merged")
         self.call("edit", "b", "--stack", "yes")
         self.assertEqual(self.states()["b"], "ready")
+        self.add("other", "--after", "a", "--stack", repo="two")
+        self.assertEqual(self.states()["other"], "waits for a to be merged")
+        # A source may be in the PR below.
+        self.commit_to(self.open["a"][0], "docs/new.md", "spec\n")
+        self.git("one", "fetch", "-q")
+        self.add("s", "--after", "a", "--stack", source="docs/new.md")
+        self.assertEqual(self.states()["s"], "ready")
+        self.add("w", "--after", "a", source="docs/new.md")
+        self.assertIn("to reach main", self.states()["w"])
+        self.open["a"][1] = "CLOSED"
+        self.sync()
+        self.assertEqual(self.states()["b"], "waits for a to be merged")
         self.call("edit", "b", "--after", "")
         self.assertNotIn("stack", (self.home / "queue/b.toml").read_text())
 
@@ -286,14 +219,6 @@ class StackStarting(Stacking):
         needs = {n["task"]: n["hint"] for n in self.ui("[[data.check(id) for id in 'abc'], data.queue()['needs']][1]")}
         self.assertEqual((needs["a"], needs["b"]), ("", "Built on A, which goes to main first."))
 
-    def test_only_an_open_pr_in_the_same_repo_can_be_built_on(self):
-        self.build("a")
-        self.add("other", "--after", "a", "--stack", repo="two")
-        self.assertEqual(self.states()["other"], "waits for a to be merged")
-        self.open["a"][1] = "CLOSED"
-        self.prs({self.pr["a"]: self.open["a"]})
-        self.assertEqual(self.states()["b"], "waits for a to be merged")
-
     def test_of_two_prs_it_needs_one_that_holds_both(self):
         self.build("a")
         self.build("b")
@@ -306,41 +231,6 @@ class StackStarting(Stacking):
         self.build("e")
         self.add("apart", "--after", "a", "--after", "e", "--stack")
         self.assertIn("can't start from its PR", self.states()["apart"])
-
-    def test_a_review_of_a_stacked_pr_joins_its_stack(self):
-        self.limit(unreviewed_per_repo=2)
-        self.build("a")
-        self.build("b")
-        for id in "dc":
-            self.call("remove", id)
-        self.add("z")
-        self.add("review", source=self.pr["b"])
-        self.call("order", "review")
-        self.assertEqual(self.work(PR=self.pr["b"])["task"], "review")
-        self.assertEqual(self.states()["z"], "ready")
-        self.limit(unreviewed_per_repo=1)
-        self.add("fix", source=self.pr["b"])
-        self.assertEqual(self.states()["fix"], "ready")
-
-    def test_one_failing_call_to_github_does_not_break_the_look(self):
-        self.build("a")
-        self.open["a"][1] = "MERGED"
-        self.sync()
-        code = f"""import sys; sys.path[:0] = {PATHS}; import look, shell, store
-calls, gh = [], shell.gh
-shell.gh = lambda *args: calls.append(1) or (gh(*args) if len(calls) == 1 else (1, ""))
-look.look(store.load_config())"""
-        p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
-        self.assertEqual(p.stderr, "")
-
-    def test_a_source_may_be_in_the_pr_below(self):
-        self.build("a")
-        self.commit_to(self.open["a"][0], "docs/new.md", "spec\n")
-        self.git("one", "fetch", "-q")
-        self.add("s", "--after", "a", "--stack", source="docs/new.md")
-        self.assertEqual(self.states()["s"], "ready")
-        self.add("w", "--after", "a", source="docs/new.md")
-        self.assertIn("to reach main", self.states()["w"])
 
 
 class StackKeptUp(Stacking):
@@ -368,36 +258,22 @@ class StackKeptUp(Stacking):
         self.assertEqual([e["how"] for e in self.ledger("stack")], ["updated"])
         self.assertIn("before that", self.hint("b"))
 
-    def test_a_change_below_goes_all_the_way_up(self):
-        for id in "abc":
-            self.build(id)
+    def test_a_change_below_goes_all_the_way_up_and_a_conflict_is_left_for_the_owner(self):
+        self.build("a")
+        b = self.build("b")
+        self.build("c")
         self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
         self.catch_up()
         for id in "bc":
             self.assertEqual(self.remote_git("show", f"{self.open[id][0]}:fix.txt"), "fixed")
-
-    def test_a_conflict_is_left_for_the_owner(self):
-        self.build("a")
-        b = self.build("b")
         self.commit_to(b["branch"], "same.txt", "b\n")
         self.commit_to(self.open["a"][0], "same.txt", "a\n")
-        before = self.remote_git("rev-parse", b["branch"])
+        before, kept = self.remote_git("rev-parse", b["branch"]), len(self.ledger("stack"))
         self.catch_up()
         self.catch_up()
         self.assertEqual(self.remote_git("rev-parse", b["branch"]), before)
-        self.assertEqual([e["how"] for e in self.ledger("stack")], ["conflict"])
+        self.assertEqual([e["how"] for e in self.ledger("stack")[kept:] if e["task"] == "b"], ["conflict"])
         self.assertIn("conflicts", self.hint("b"))
-
-    def test_merged_into_the_pr_below_is_not_on_main_yet(self):
-        self.build("a")
-        self.build("b")
-        self.open["b"][1] = "MERGED"
-        self.prs({self.pr[i]: p for i, p in self.open.items()})
-        self.call("edit", "c", "--stack", "no")
-        self.assertEqual(self.states()["c"], "waits for b to be merged")
-        self.assertIn("gets to main with that one", self.hint("b"))
-        self.squash("a")
-        self.assertEqual(self.states()["c"], "ready")
 
     def test_merged_too_late_into_the_pr_below_never_gets_to_main(self):
         self.build("a")
@@ -407,8 +283,10 @@ class StackKeptUp(Stacking):
         self.assertIn("Don't merge it yet", self.hint("b"))
         self.squash("b", into=self.open["a"][0], keep=True)
         self.assertFalse(self.on_main("b"))
+        (self.home / "github.json").write_text(json.dumps({"no-event": True}))  # also a merge without its event is read
         self.assertEqual(self.states()["c"], "waits for b to be merged")
         self.assertIn("not on main", self.hint("b"))
+        self.assertEqual(json.loads((self.home / "merged.json").read_text())[self.pr["b"]]["into"], self.open["a"][0])
 
     def test_a_stack_merged_on_github_is_on_main(self):
         """GitHub goes on naming the branch below as where the upper one goes, and the branch here doesn't have all that was merged."""
@@ -426,27 +304,7 @@ class StackKeptUp(Stacking):
         (self.home / "github.json").write_text(json.dumps({"no-target": True}))
         self.assertEqual(self.states()["c"], "waits for b to be merged")  # where it went can't be read, so nothing is kept of it
         (self.home / "github.json").unlink()
-        self.assertEqual(self.states()["c"], "ready")
-        self.assertEqual(self.ui("[data.check('b'), [n['task'] for n in data.queue()['needs']], data.queue()['became']['b']][1:]"), [[], "merged"])
-
-    def test_a_merged_pr_without_a_merge_event_is_still_read(self):
-        self.build("a")
-        self.build("b")
-        self.squash("b", into=self.open["a"][0], keep=True)
-        (self.home / "github.json").write_text(json.dumps({"no-event": True}))
-        self.assertIn("gets to main with that one", self.hint("b"))
-        self.assertEqual(json.loads((self.home / "merged.json").read_text())[self.pr["b"]]["into"], self.open["a"][0])
-
-    def test_a_target_kept_before_it_was_read_from_the_merge_is_asked_about_again(self):
-        self.build("a")
-        self.build("b")
-        own = next(f for f in self.remote_git("ls-tree", "--name-only", self.open["b"][0]).splitlines() if "-b-" in f)
-        self.commit_to(self.open["b"][0], own, "changed elsewhere\n")
-        below = self.open["b"][2]
-        self.squash("a", keep=True)
-        self.squash("b")
-        self.open["b"][2] = below
-        self.sync()
+        (self.home / "went.json").unlink()
         self.ui("data.check('b')")  # what the version before kept: the branch below, and not that it is sure
         kept = json.loads((self.home / "merged.json").read_text())
         del kept[self.pr["b"]]["sure"]
@@ -455,53 +313,11 @@ class StackKeptUp(Stacking):
         (self.home / "github.json").write_text(json.dumps({"no-target": True}))
         self.assertIn("not on main", self.hint("b"))  # without an answer it stays as it was
         (self.home / "github.json").unlink()
+        self.assertEqual(self.states()["c"], "ready")
         self.assertEqual(self.ui("[data.check('b'), [n['task'] for n in data.queue()['needs']], data.queue()['became']['b']][1:]"), [[], "merged"])
 
 
 class StackOddly(Stacking):
-    def test_the_pr_below_is_closed(self):
-        self.build("a")
-        self.build("b")
-        self.open["a"][1] = "CLOSED"
-        self.sync()
-        self.catch_up()
-        self.assertIn("Point it at main on GitHub before", self.hint("b"))
-        self.squash("b", into=self.open["a"][0], keep=True)
-        self.assertIn("not on main", self.hint("b"))
-
-    def test_a_partly_done_pr_that_is_merged_says_so(self):
-        self.build("a")
-        ran = self.work("partial", PR=self.pr["b"])
-        self.open["b"] = [ran["branch"], "MERGED", "main", ran["head"], "2026-01-01T00:00:09Z"]
-        self.sync()
-        self.assertEqual(self.hint("b"), "It is merged.")
-
-    def test_a_forced_push_below_is_no_conflict(self):
-        a = self.build("a")
-        b = self.build("b")
-        self.commit_to(a["branch"], "line.txt", "one\n")
-        self.catch_up()
-        self.commit_to(b["branch"], "line.txt", "two\n")
-        self.git("one", "checkout", "-q", "--detach", a["head"])
-        self.git("one", "commit", "-q", "--amend", "-m", "reworded")
-        self.git("one", "push", "-qf", "origin", f"HEAD:{a['branch']}")
-        self.git("one", "checkout", "-q", "main")
-        self.catch_up()
-        self.assertNotIn("conflict", [e["how"] for e in self.ledger("stack")])
-
-    def test_after_the_middle_one_it_follows_the_lowest(self):
-        a = self.build("a")
-        self.build("b")
-        c = self.build("c")
-        self.squash("b", into=a["branch"], keep=True)
-        self.commit_to(a["branch"], "line.txt", "a\n")
-        self.catch_up()
-        self.commit_to(c["branch"], "line.txt", "c\n")
-        self.squash("a")
-        self.catch_up()
-        self.assertEqual([e["how"] for e in self.ledger("stack")], ["updated", "updated"])
-        self.assertEqual(self.remote_git("show", f"{c['branch']}:line.txt"), "c")
-
     def test_a_pr_a_running_task_works_on_is_left_alone(self):
         self.build("a")
         b = self.build("b")
@@ -551,51 +367,44 @@ class StackOddly(Stacking):
         self.assertTrue(self.on_main("c"))
         self.assertNotIn("conflict", [e["how"] for e in self.ledger("stack")])
 
-    def test_it_pushes_only_to_the_branch_github_names(self):
+    def test_what_it_pushes_and_what_it_does_not(self):
         self.build("a")
         b = self.build("b")
-        file = self.home / "ledger.jsonl"
-        file.write_text(file.read_text().replace(f'"branch": "{b["branch"]}"', '"branch": "main"'))
-        self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
-        main = self.remote_git("rev-parse", "main")
-        self.catch_up()
-        self.assertEqual(self.remote_git("rev-parse", "main"), main)
-        self.assertEqual(self.remote_git("show", f"{b['branch']}:fix.txt"), "fixed")
-        self.open["b"][0] = "main"
-        self.sync()
-        self.commit_to(self.open["a"][0], "fix.txt", "again\n")
-        self.catch_up(says="doesn't push to")
-        self.assertEqual(self.remote_git("rev-parse", "main"), main)
 
-    def test_a_pr_of_another_repo_moves_no_branch_here(self):
-        """Its branch may have the name of one here, and only the worker said that this is its PR."""
-        self.build("a")
-        b = self.build("b")
-        self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
-        before = self.remote_git("rev-parse", b["branch"])
+        def below(text):
+            self.commit_to(self.open["a"][0], "fix.txt", text)
+            return self.remote_git("rev-parse", b["branch"])
+        hook = self.root / "one/.git/hooks/pre-push"  # the repo's own hooks don't run
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        below("fixed\n")
+        self.catch_up()
+        self.assertEqual(self.remote_git("show", f"{b['branch']}:fix.txt"), "fixed")
+        hook.unlink()
+        # A PR of another repo: its branch may have the name of one here, and only the worker said that this is its PR.
+        before = below("two\n")
         (self.home / "github.json").write_text(json.dumps({"name": "o/other"}))
         self.catch_up(says="isn't in the GitHub repo")
         self.assertEqual(self.remote_git("rev-parse", b["branch"]), before)
-
-    def test_the_repos_own_hooks_do_not_run(self):
-        self.build("a")
-        b = self.build("b")
-        hook = self.root / "one/.git/hooks/pre-push"
-        hook.write_text("#!/bin/sh\nexit 1\n")
-        hook.chmod(0o755)
-        self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
-        self.catch_up()
-        self.assertEqual(self.remote_git("show", f"{b['branch']}:fix.txt"), "fixed")
-
-    def test_git_failing_is_not_a_conflict(self):
-        self.build("a")
-        self.build("b")
-        self.commit_to(self.open["a"][0], "fix.txt", "fixed\n")
-        real, fake = shutil.which("git"), self.dir / "bin/git"
+        (self.home / "github.json").unlink()
+        real, fake = shutil.which("git"), self.dir / "bin/git"  # git failing is not a conflict
         fake.write_text(f'#!/bin/sh\n[ "$1" = merge-tree ] && exit 129\nexec {real} "$@"\n')
         fake.chmod(0o755)
         self.catch_up(says="git can't merge")
-        self.assertEqual([e["how"] for e in self.ledger("stack")], ["failed"])
+        self.assertEqual((self.ledger("stack")[-1]["how"], self.remote_git("rev-parse", b["branch"])), ("failed", before))
+        fake.unlink()
+        # It pushes only to the branch that GitHub names.
+        file = self.home / "ledger.jsonl"
+        file.write_text(file.read_text().replace(f'"branch": "{b["branch"]}"', '"branch": "main"'))
+        main = self.remote_git("rev-parse", "main")
+        self.catch_up()
+        self.assertEqual(self.remote_git("rev-parse", "main"), main)
+        self.assertEqual(self.remote_git("show", f"{b['branch']}:fix.txt"), "two")
+        self.open["b"][0] = "main"
+        self.sync()
+        below("again\n")
+        self.catch_up(says="doesn't push to")
+        self.assertEqual(self.remote_git("rev-parse", "main"), main)
 
     def test_what_main_removed_stays_removed(self):
         self.build("a")

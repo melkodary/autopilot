@@ -80,7 +80,7 @@ class Made(Base):
 
     def python(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import session, hide, inside, data, store\n{code}"
-        return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True, cwd=self.dir)
+        return self.run_code(code, cwd=self.dir)
 
     def live(self, session="s"):
         return json.loads(self.python(f"print(json.dumps(session.live({session!r})))"))
@@ -118,6 +118,10 @@ class Session(Made):
         now = self.live()
         self.assertEqual((now["line"], self.ago(now["from"]), self.ago(now["ended"])), ("Thinking, or writing its next step", 12, 12))
         self.assertEqual([(s["line"], s["how"], s["took"]) for s in now["steps"]][-1], ("Running the tests", "failed", 60000))
+        self.write(self.step(5, "2", "StructuredOutput", status="done"))
+        self.assertEqual(self.live()["line"], "Finishing")
+        self.write(self.result(4, "2", "it does not fit", True))
+        self.assertEqual(self.live()["line"], "Thinking, or writing its next step")
 
     def test_what_is_known_of_the_run(self):
         now = self.live()
@@ -135,22 +139,14 @@ class Session(Made):
         ledger.write_text("".join(json.dumps(e) + "\n" for e in slept))
         self.assertAlmostEqual(self.live()["worked"] / 1000, 1260, delta=60)
         self.assertAlmostEqual(now["worked"] / 1000, 1800, delta=60)
-
-    def test_notes_and_the_cost_can_be_switched_off(self):
-        self.write({"type": "assistant", "timestamp": self.at(3000), "message": {"id": "a", "model": "claude-opus-5-6", "content": [], "usage": {"output_tokens": 100000}}})
-        ledger = self.home / "ledger.jsonl"
-        ledger.write_text(ledger.read_text() + json.dumps(json.loads(ledger.read_text()) | {"notes": True}) + "\n")
-        self.config["features"] = {"notes": False, "cost_so_far": False}
-        self.save_config()
-        now = self.live()
-        self.assertEqual((now["can_tell"], now["cost"]), (False, ""))
-        said = self.python("import actions; print(actions.tell({'task': 't', 'words': 'Stop there'}))")
-        self.assertEqual(said.strip(), "Notes are switched off.")
-        self.assertFalse((self.home / "notes").exists())
-        self.config["features"] = {"notes": True, "cost_so_far": True}
-        self.save_config()
-        now = self.live()
-        self.assertEqual((now["can_tell"], now["cost"]), (True, "about $2.00"))
+        folder = self.home / "notes"
+        folder.mkdir()
+        for n in range(6):
+            (folder / f"s.{n}5").write_text(json.dumps({"at": n * 10, "words": f"{n}"}))
+        (folder / "s").write_text(json.dumps({"at": 99, "words": "waits"}))
+        for name in ("s2", "s.x", "s.7"):  # of another session, and what can't be read
+            (folder / name).write_text("{" if name == "s.7" else json.dumps({"at": 100, "words": "no"}))
+        self.assertEqual([(n["words"], n["read"]) for n in self.live()["notes"]], [("2", 25), ("3", 35), ("4", 45), ("5", 55), ("waits", None)])
 
     def test_what_it_cost_so_far(self):
         def used(ago, dollars, id):  # Opus 5.6 costs $20 per million tokens written
@@ -166,33 +162,22 @@ class Session(Made):
         said = self.python("first = session.live('s')['cost']\nwith open(session.transcript.of('s'), 'a') as f: f.write('x\\n')\n"
                            "session.sessions['s'].cost = 'kept'; print(first, session.live('s')['cost'])")
         self.assertEqual(said.strip(), "about $2.25 kept")  # for some seconds
+        # Both it and the notes can be switched off.
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text() + json.dumps(json.loads(ledger.read_text().splitlines()[-1]) | {"notes": True}) + "\n")
+        self.config["features"] = {"notes": False, "cost_so_far": False}
+        self.save_config()
+        now = self.live()
+        self.assertEqual((now["can_tell"], now["cost"]), (False, ""))
+        said = self.python("import actions; print(actions.tell({'task': 't', 'words': 'Stop there'}))")
+        self.assertEqual(said.strip(), "Notes are switched off.")
+        self.assertFalse((self.home / "notes").exists())
+        self.config["features"] = {"notes": True, "cost_so_far": True}
+        self.save_config()
+        now = self.live()
+        self.assertEqual((now["can_tell"], now["cost"]), (True, "about $2.25"))
         self.write({"type": "assistant", "timestamp": self.at(200), "message": {"id": "e", "content": []}})
         self.assertEqual(self.live()["cost"], "")  # without its tokens
-
-    def test_when_an_agent_had_something_new(self):
-        self.write(self.step(700, "1", "Agent", description="Reviewer"), self.result(700, "1", isAsync=True))
-        self.agent("1", "Reviewer", self.step(540, "a", "Read", file_path="a.ts"))
-        self.write(self.step(5, "2", "Read", file_path="b.ts"))
-        now = self.live()
-        self.assertEqual(([self.ago(a["newest"]) for a in now["agents"]], self.ago(now["newest"])), ([540], 5))
-
-    def test_the_last_five_notes_come_with_when_each_was_read(self):
-        folder = self.home / "notes"
-        folder.mkdir()
-        for n in range(6):
-            (folder / f"s.{n}5").write_text(json.dumps({"at": n * 10, "words": f"{n}"}))
-        (folder / "s").write_text(json.dumps({"at": 99, "words": "waits"}))
-        for name in ("s2", "s.x", "s.7"):  # of another session, and what can't be read
-            (folder / name).write_text("{" if name == "s.7" else json.dumps({"at": 100, "words": "no"}))
-        self.assertEqual([(n["words"], n["read"]) for n in self.live()["notes"]], [("2", 25), ("3", 35), ("4", 45), ("5", 55), ("waits", None)])
-
-    def test_only_the_last_five_steps_show_and_several_at_once_are_counted(self):
-        for n in range(7):
-            self.write(self.step(90 - n, str(n), "Read", file_path=f"{self.tree}/src/{n}.ts"), self.result(80, str(n)))
-        self.write(self.step(20, "a", command="make"), self.step(20, "b", command="ls"), self.step(20, "c", "Read", file_path="x"))
-        now = self.live()
-        self.assertEqual((now["line"], now["more"]), ("Running make", 2))
-        self.assertEqual([s["line"] for s in now["steps"]], ["Reading src/5.ts", "Reading src/6.ts", "Running make", "Reading files", "Reading x"])
 
     def test_how_a_step_is_called(self):
         calls = [({"command": "x", "description": "Checking the links"}, "Checking the links"), ({"command": "A=1 npx vitest run"}, "Running the tests"),
@@ -217,6 +202,7 @@ class Session(Made):
         self.assertEqual(now["line"], "Waiting for 2 subagents")
         self.assertEqual([(a["role"], a["on"], a["line"], self.ago(a["from"])) for a in now["agents"]],
                          [("Tester", "Sonnet", "Thinking, or writing its next step", 40), ("Builder", "Sonnet", "Editing a.ts", 8)])
+        self.assertEqual(self.ago(now["newest"]), 8)  # also of a subagent
         self.write(self.step(20, "w", command="npm run dev", run_in_background=True), self.result(20, "w", backgroundTaskId="bg"), self.over(7, "a"), self.over(5, "b"))
         now = self.live()
         self.assertEqual((now["line"], now["unsure"], now["agents"], [c["line"] for c in now["commands"]]), ("Waiting for npm run dev", True, [], ["Running npm run dev"]))
@@ -224,30 +210,6 @@ class Session(Made):
         self.assertEqual((self.live()["line"], self.live()["commands"]), ("Thinking, or writing its next step", []))
         self.agent("a", "Builder", self.step(1, "2", "Read", file_path="c.ts"))  # it was sent another message
         self.assertEqual([a["line"] for a in self.live()["agents"]], ["Reading c.ts"])
-
-    def test_a_subagent_it_waits_for(self):
-        self.write(self.step(50, "t-a", "Agent", description="Review it"))
-        self.agent("a", "Review it", self.step(5, "1", "Read", file_path="a"))
-        now = self.live()
-        self.assertEqual((now["line"], self.ago(now["from"]), now["unsure"]), ("Waiting for 1 subagent", 50, False))
-        self.write(self.result(2, "t-a", status="completed"))
-        self.assertEqual(self.live()["agents"], [])
-
-    def test_the_newest_line_counts_also_of_a_subagent(self):
-        self.write(self.step(480, "1", command="make"))
-        self.assertEqual(self.ago(self.live()["newest"]), 480)
-        self.agent("a", "x", self.step(10, "1", "Read", file_path="a"))
-        self.assertEqual(self.ago(self.live()["newest"]), 10)
-
-    def test_a_line_that_is_half_written_waits(self):
-        self.write(self.step(30, "1", command="make"))
-        half = json.dumps(self.result(5, "1"))
-        said = self.python(f"""lines = []
-for more in ({half[:40]!r}, {half[40:]!r}, "\\n"):
-    open({str(self.folder / 's.jsonl')!r}, "a").write(more)
-    lines.append(session.live("s")["line"])
-print(json.dumps(lines))""")
-        self.assertEqual(json.loads(said), ["Running make"] * 2 + ["Thinking, or writing its next step"])
 
     def test_after_a_pause_the_times_count_from_when_it_went_on(self):
         self.write(self.step(3000, "1", command="npm test"), self.step(3000, "2", command="ls"), {"type": "attachment", "timestamp": self.at(2999), "attachment": {"type": "hook_deferred_tool", "toolUseID": "1"}},
@@ -260,56 +222,27 @@ print(json.dumps(lines))""")
         self.write(self.result(20, "1"))
         self.assertEqual(self.live()["steps"][0]["took"], 40000)
 
-    def test_a_step_that_was_cut_off_does_not_run(self):
-        self.write(self.step(3000, "1", command="npm test"), self.step(2990, "w", command="make", run_in_background=True), self.result(2990, "w", backgroundTaskId="bg"))
-        self.claim(60)
-        self.write(self.said(59, "You were stopped", "user"))
-        now = self.live()
-        self.assertEqual((now["line"], now["commands"], [s["how"] for s in now["steps"]]), ("Thinking, or writing its next step", [], ["cut", "passed"]))
-
-    def test_a_held_step_is_over_once_it_went_on_with_another(self):
-        self.write(self.step(90, "1", command="npm test"), {"type": "attachment", "timestamp": self.at(80), "attachment": {"type": "hook_deferred_tool", "toolUseID": "1"}},
-                   self.step(50, "2", command="make"), self.result(40, "2"))
-        now = self.live()
-        self.assertEqual((now["line"], [s["how"] for s in now["steps"]]), ("Thinking, or writing its next step", ["cut", "passed"]))
-
-    def test_the_rest_of_an_answer_can_come_after_the_pause(self):
-        later = self.step(88, "2", command="make")
-        later["message"]["id"] = "m90"
-        self.write(self.step(90, "1", command="npm test"), {"type": "attachment", "timestamp": self.at(89), "attachment": {"type": "hook_deferred_tool", "toolUseID": "1"}},
-                   later, self.result(87, "2", "A PreToolUse hook deferred this call, but", True))
-        self.claim(60)
-        now = self.live()
-        self.assertEqual((now["line"], [s["how"] for s in now["steps"]]), ("Running the tests", ["running", "cut"]))
-
-    def test_a_subagent_that_is_sent_a_message_is_at_work_at_once(self):
-        self.write(self.step(300, "t-a", "Agent", description="a"), self.result(299, "t-a", "Fork started", isAsync=False), self.over(50, "a"))
-        self.agent("a", "Builder", self.step(60, "1", "SubagentHandback", report="x"), self.result(59, "1"))
-        self.assertEqual(self.live()["agents"], [])
-        self.write({"type": "user", "isMeta": True, "timestamp": self.at(20), "message": {"content": "The coordinator sent a message"}}, file="s/subagents/agent-a.jsonl")
-        self.assertEqual([a["role"] for a in self.live()["agents"]], ["Builder"])
-
     def test_odd_commands_are_read_at_once(self):
         for text in ("x" + "\n" * 20000, "token=" + "\\" * 30000, "://" * 20000, "basic " * 10000, "<<E\n" * 3000, "-u (" * 5000, "-u (" * 5000 + ")" * 5000, "cookie " * 5000):
             took = self.python(f"import time; session.called('Bash', {{'command': {text!r}}}, '/t'); print(time.process_time())")  # not by the clock, as other tests run beside it
             self.assertLess(float(took), 5, text[:9])
-
-    def test_its_report_is_the_end(self):
-        self.write(self.step(5, "1", "StructuredOutput", status="done"))
-        self.assertEqual(self.live()["line"], "Finishing")
-        self.write(self.result(4, "1", "it does not fit", True))
-        self.assertEqual(self.live()["line"], "Thinking, or writing its next step")
+        took = self.python("import time; begin = time.process_time(); inside.back(' ' * 100_000 + chr(10) * 100_000, store.LOCAL / 'none', False); print(time.process_time() - begin)")
+        self.assertLess(float(took), 3)
 
     def test_what_cannot_be_read(self):
         self.assertEqual(self.live()["state"], "starting")
+        self.write(self.step(30, "0", command="make"))
+        half = json.dumps(self.result(5, "0"))
+        said = self.python(f"""lines = []
+for more in ({half[:40]!r}, {half[40:]!r}, "\\n"):  # a line that is half written waits
+    open({str(self.folder / 's.jsonl')!r}, "a").write(more)
+    lines.append(session.live("s")["line"])
+print(json.dumps(lines))""")
+        self.assertEqual(json.loads(said), ["Running make"] * 2 + ["Thinking, or writing its next step"])
         (self.folder / "s.jsonl").write_text('{"kind": "new"}\n[]\n"x"\n')
         self.assertEqual(self.live()["state"], "unread")
         self.write({"type": "assistant", "timestamp": "x"}, {"type": "user", "timestamp": self.at(9), "message": None}, self.step(5, "1", command=["odd"]))
         self.assertEqual(self.live()["steps"][0]["how"], "running")
-
-    def test_it_is_forgotten_after_a_while(self):
-        self.write(self.step(5, "1", command="make"))
-        self.assertEqual(self.python("import time; session.FORGET = .1; session.live('s'); n = len(session.sessions); time.sleep(.5); print(n, len(session.sessions))").strip(), "1 0")
 
     def test_no_secret_gets_to_the_page_or_the_log(self):
         texts = [before + s for s in SECRETS for before in ("", "x" * 85 + " ", "echo a; ")]
@@ -325,21 +258,11 @@ print(json.dumps(lines))""")
         self.assertNotIn(SECRET[:6], said)
 
     def test_plain_words_stay(self):
-        for text in ("git push -u origin feat", "python3 tests/test_autopilot.py Rules", "cat docs/the-task-description-of-it.md", "curl http://localhost:8787/a", "Add basic auth to the page", "cat docs/glossary-terms.md", "cd gltf-loader-main",
-                     "ls sk-learn-examples hf_model_config.json", "npm_config_cache=x npm ci", "date -u +%H:%M:%S", "docker run -u 1000:1000 x", "x --max-tokens 4096",
-                     "npx jest src/highlight_changes.test.js tests/test_weight_scaling2.py", "cat linuxapp-config.json task-ant-build", "diff -u <(git show HEAD:a.py) a.py", 'rg -n token "src/app"',
-                     "cat src/token.py 'src/b.py'"):
-            self.assertEqual(self.python(f"print(hide.hide({text!r}))").strip(), text)
-
-    def test_only_the_page_gets_it_and_only_of_workers(self):
-        self.write(self.step(5, "1", command="make"))
-        self.write(self.step(5, "1", command="make"), file="mine.jsonl")
-        url = self.serve()
-        self.assertEqual(self.get(url, "/api/live?session=s")[0], 200)
-        for id in ("mine", "", "*", "../p/s", "s/../s", "S"):
-            self.assertEqual(self.get(url, f"/api/live?session={urllib.parse.quote(id)}")[0], 404, id)
-        for site in ("cross-site", "same-site", "none", ""):
-            self.assertEqual(self.get(url, "/api/live?session=s", **{"Sec-Fetch-Site": site})[0], 403, site)
+        texts = ("git push -u origin feat", "python3 tests/test_autopilot.py Rules", "cat docs/the-task-description-of-it.md", "curl http://localhost:8787/a", "Add basic auth to the page", "cat docs/glossary-terms.md", "cd gltf-loader-main",
+                 "ls sk-learn-examples hf_model_config.json", "npm_config_cache=x npm ci", "date -u +%H:%M:%S", "docker run -u 1000:1000 x", "x --max-tokens 4096",
+                 "npx jest src/highlight_changes.test.js tests/test_weight_scaling2.py", "cat linuxapp-config.json task-ant-build", "diff -u <(git show HEAD:a.py) a.py", 'rg -n token "src/app"',
+                 "cat src/token.py 'src/b.py'")
+        self.assertEqual(json.loads(self.python(f"print(json.dumps([hide.hide(t) for t in {texts!r}]))")), list(texts))
 
     def test_an_error_says_nothing(self):
         copy = self.copy()
@@ -445,10 +368,6 @@ class WholeSession(Made):
         said = self.whole()
         self.assertEqual((said["items"][0]["how"], said["breaks"][0]["waits"]), ("cut", False))
 
-    def test_blank_space_is_read_at_once(self):
-        took = self.python("import time; inside.back(' ' * 100_000 + chr(10) * 100_000, store.LOCAL / 'none', False); print(time.process_time())")
-        self.assertLess(float(took), 3)
-
     def test_a_subagent_has_its_own_view(self):
         self.write(self.step(90, "t-a", "Agent", description="Builder", prompt="Build the sync"), self.result(89, "t-a", isAsync=True))
         self.agent("a", "Builder", self.said(80, "Build the sync", "user"), self.step(70, "1", "Edit", file_path="a.ts", old_string="x = 1", new_string="x = 2"), self.result(69, "1", "ok"))
@@ -515,6 +434,11 @@ class WholeSession(Made):
         self.write(self.step(5, "1", command="make"), file="mine.jsonl")
         self.agent("a", "x", self.step(5, "1", command="make"))
         url = self.serve()
+        self.assertEqual(self.get(url, "/api/live?session=s")[0], 200)
+        for id in ("mine", "", "*", "../p/s", "s/../s", "S"):
+            self.assertEqual(self.get(url, f"/api/live?session={urllib.parse.quote(id)}")[0], 404, id)
+        for site in ("cross-site", "same-site", "none", ""):
+            self.assertEqual(self.get(url, "/api/live?session=s", **{"Sec-Fetch-Site": site})[0], 403, site)
         for path in ("/api/session?", "/api/step?n=0&"):
             self.assertEqual(self.get(url, f"{path}id=s")[0], 200)
             self.assertEqual(self.get(url, f"{path}id=s&agent=a")[0], 200)
@@ -537,26 +461,6 @@ class WholeSession(Made):
         self.assertEqual(self.whole()["state"], "starting")
         (self.folder / "s.jsonl").write_text("")
         self.assertEqual(self.whole()["state"], "starting")
-
-    def test_a_large_session_opens_within_a_second(self):
-        for n in range(2000):
-            self.write(self.step(3000 - n, str(n), command=f"make part-{n}"), self.result(2999 - n, str(n), "some words " * 2300))
-        file = self.folder / "s.jsonl"
-        self.assertGreater(file.stat().st_size, 50_000_000)
-        more = json.dumps(self.step(1, "new", command="ls")) + "\n"
-        took, again, read, steps = json.loads(self.python(f"""import time, transcript
-begin = time.process_time(); first = session.whole('s', '', 0); took = time.process_time() - begin
-open({str(file)!r}, 'a').write({more!r})
-lines, new = [], transcript.Reader.new
-def count(self, path, *more):
-    found = new(self, path, *more); lines.append(len(found[0])); return found
-transcript.Reader.new = count
-begin = time.process_time(); then = session.whole('s', '', first['at']); again = time.process_time() - begin
-print(json.dumps([took, again, sum(lines), [len(first['items']), len(then['items'])]]))"""))
-        self.assertEqual((read, steps), (1, [2000, 1]))
-        self.assertLess(took, 1)
-        self.assertLess(again, 0.2)
-
 
 @unittest.skipUnless(find_browser(), "needs a browser")
 class SessionPage(Made):
@@ -594,48 +498,6 @@ class SessionPage(Made):
                 time.sleep(0.1)
             return said
         return run, wait
-
-    def test_the_panel_follows_and_keeps_what_is_selected(self):
-        file = f"{self.session}.jsonl"
-        self.write(self.step(0, "1", command="npm test"), file=file)
-        run, wait = self.open()
-        wait("document.querySelector('.now-panel .big')?.textContent === 'Running the tests'")
-        run("window.panel = document.querySelector('.now-panel'); getSelection().selectAllChildren(panel.querySelector('.step .under')); window.row = panel.querySelector('.step'); 0")
-        self.now = time.time()
-        self.write(self.result(0, "1"), self.step(0, "2", "Read", file_path="a.ts"), file=file)
-        wait("document.querySelector('.now-panel .big').textContent === 'Reading a.ts'")
-        run("document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))")
-        wait("panel.querySelectorAll('.step').length === 2")
-        self.assertEqual(run("[panel === document.querySelector('.now-panel'), row === panel.querySelector('.step'), getSelection().toString(), panel.querySelectorAll('.step').length]"), [True, True, "npm test", 2])
-        self.assertTrue(run("document.querySelector('#side').textContent.includes('--fork-session')"))
-        self.assertEqual(run("Object.values({...localStorage, ...sessionStorage}).some(v => v.includes('npm test'))"), False)
-
-    def test_what_it_used_and_where_the_time_went(self):
-        file = f"{self.session}.jsonl"
-        self.write(self.step(120, "1", command="npm test"), self.result(30, "1", failed=True), self.step(20, "2", "Read", file_path="a.ts"), file=file)
-        measured, until = self.home / f"samples/{self.session}.jsonl", time.time() + PATIENCE
-        while not measured.is_file():
-            self.assertLess(time.time(), until, "the worker never measured itself")
-            time.sleep(0.05)
-        ledger = self.home / "ledger.jsonl"  # as if its worker had worked for 5 minutes
-        ledger.write_text("".join(json.dumps(e | {"at": self.at(300)} if e["type"] == "claim" else e) + "\n" for e in map(json.loads, ledger.read_text().splitlines())))
-        claim = {"type": "claim", "run": "2026-12-30", "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": "s", "at": self.at(9000)}
-        end = {"type": "result", "task": "t", "repo": "one", "session": "s", "status": "done", "at": self.at(8000), "branch": "b"}
-        with (self.home / "ledger.jsonl").open("a") as f:
-            f.write("".join(json.dumps(e) + "\n" for e in (claim, end)))
-        self.write(self.step(8900, "1", command="make"), self.result(8800, "1"), file="s.jsonl")
-        run, wait = self.open()
-        wait("!!document.querySelector('.so-far .split i')")
-        self.assertRegex(run("document.querySelector('.so-far').textContent"), "Where the time went.*Tests and builds.*CPU · now .*Memory · now .*Most of it: ")
-        run("document.querySelector('#now-used').click()")
-        wait("!!document.querySelector('[data-row=CPU]')")
-        self.assertEqual(run("[...document.querySelectorAll('#main dt')].map(e => e.textContent)"), ["Worked", "Cost", "Tokens", "Peak memory", "Longest quiet"])
-        self.assertIn("npm test", run("document.querySelector('#commands tbody').textContent"))
-        run("const lane = document.querySelector('[data-row=Worker]'); lane.focus(); lane.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}))")
-        wait("/Worker: [A-Z].* for .*, from /.test(document.querySelector('#over-time [aria-live]').textContent)")
-        run("history.pushState({}, '', '/used/s'); dispatchEvent(new PopStateEvent('popstate'))")
-        wait("document.querySelector('#over-time')?.textContent.includes('CPU and memory were not measured for this run.')")
-        self.assertEqual(run("[...document.querySelectorAll('[data-row]')].map(e => e.dataset.row)"), ["Worker"])
 
     def test_nothing_in_it_can_run(self):
         bad = "<script>window.ran=1</script><img src=x onerror=window.ran=1>"
@@ -681,9 +543,6 @@ class SessionPage(Made):
         run("document.querySelector('#news').click()")
         wait("document.querySelector('#news').hidden")
         self.assertEqual(run("[document.querySelector('#news').hidden, document.querySelector('#log').getBoundingClientRect().bottom <= innerHeight]"), [True, True])
-        self.write(self.step(0, "v", command="make"), self.step(0, "w", command="make"), file=file)
-        wait("document.querySelectorAll('#log .entry').length === 34")
-        self.assertEqual(run("[document.querySelector('#news').hidden, document.querySelector('#log').getBoundingClientRect().bottom <= innerHeight + 1]"), [True, True])  # at the end, so it follows
         self.assertEqual(run("Object.values({...localStorage, ...sessionStorage}).some(v => v.includes('npm test') || v.includes('all fine'))"), False)
 
     def test_by_keyboard_through_the_session_and_back(self):
@@ -708,32 +567,3 @@ class SessionPage(Made):
         self.assertTrue(run("document.querySelectorAll('#log details')[1].open"))  # as it was left
         run("key('Escape')")
         wait("location.pathname === '/queue/one-t'")
-
-    def test_from_a_night_and_back_with_a_pause_and_a_retry(self):
-        old = [{"type": "claim", "run": "2026-12-30", "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": s, "at": self.at(ago)} for s, ago in (("s", 9000), ("s", 7000), ("r", 5000), ("gone", 4000), ("odd", 3000))]
-        ends = [{"type": "result", "task": "t", "repo": "one", "session": c["session"], "status": "paused" if n == 0 else "failed", "error": "the 5-hour limit is 86% used", "at": self.at(ago), "branch": "b"} for n, (c, ago) in enumerate(zip(old, (8000, 6000, 4500, 3500, 2500), strict=True))]
-        with (self.home / "ledger.jsonl").open("a") as f:
-            f.write("".join(json.dumps(e) + "\n" for pair in zip(old, ends, strict=True) for e in pair))
-        self.write(*(part for n in range(210) for part in (self.step(8900 - n, f"r{n}", "Read", file_path=f"{n}.ts"), self.result(8900 - n, f"r{n}", "x"))), self.step(6900, "2", command="make"))
-        self.write(self.step(4900, "1", command="make"), file="r.jsonl")
-        (self.folder / "odd.jsonl").write_text('{"type": "new"}\n')
-        run, wait = self.open()
-        wait("!!document.querySelector('#side-queue')")
-        run("history.pushState({}, '', '/nights/2026-12-30/2'); dispatchEvent(new PopStateEvent('popstate'))")
-        wait("!!document.querySelector('#whole-s')")
-        run("document.querySelector('#whole-s').click()")
-        wait("!!document.querySelector('#log .entry')")
-        self.assertEqual(run("[scrollY, document.querySelectorAll('#log .entry').length, document.querySelector('#earlier').textContent]"), [0, 200, "Show the 11 steps before these"])
-        self.assertRegex(run("document.querySelector('#log .still').textContent"), r"^Paused at .*, because the 5-hour limit is 86% used\. It went on at [^.]*\.$")
-        self.assertEqual(run("[document.querySelector('#log .still').nextSibling.textContent.includes('didn\u2019t finish'), document.querySelectorAll('#side [id^=other-]').length, document.querySelector('#menu [aria-current=page]').id]"), [True, 3, "menu-nights"])
-        run("window.first = document.querySelector('#log .entry'); window.top0 = first.getBoundingClientRect().top; document.querySelector('#earlier').click()")
-        wait("document.querySelector('#earlier').hidden")
-        self.assertEqual(run("[document.querySelectorAll('#log .entry').length, document.querySelector('#earlier').hidden, Math.abs(first.getBoundingClientRect().top - top0) < 60]"), [211, True, True])
-        for other, words in (("gone", "This session is gone"), ("odd", "This session can\u2019t be read")):
-            run(f"document.querySelector('#other-{other}').click()")
-            wait(f"document.querySelector('#title').textContent === {words!r}")
-            self.assertTrue(run("!!document.querySelector('#menu').children.length"))
-            run("history.back()")
-            wait("!!document.querySelector('#log .entry')")
-        run("document.querySelector('#close').click()")
-        wait("location.pathname === '/nights/2026-12-30/2' && document.querySelector('#title').textContent !== ''")

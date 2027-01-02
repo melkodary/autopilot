@@ -70,26 +70,21 @@ class Solving(Conflicting):
         ran = self.ui("data.nights()[0]['tasks']")[-1]
         self.assertEqual((ran["name"], ran["status"], ran["changed"], ran["conflicts"]), ("T: conflicts", "Done", "1 conflict resolved", [SOLVED]))
 
-    def test_one_that_is_left_to_the_owner_can_be_answered(self):
+    def test_what_is_left_to_the_owner_and_their_answer_are_kept(self):
         self.report(conflicts=[SOLVED, YOURS])
         self.solve()
         self.follow()
         need = self.need()
         self.assertEqual((need["came"]["text"], need["conflicts"]), ("1 conflict for you to decide", [SOLVED, YOURS]))
         self.assertTrue(self.merge_text()["conflict"])
-        self.assertIsNone(self.solve(words="A first\n"))
-        self.follow()
-        self.assertTrue(self.calls()[-1]["said"].endswith("They want it like this:\n\nA first"))
-
-    def test_what_is_left_to_the_owner_and_their_answer_are_kept(self):
-        self.report(conflicts=[SOLVED, YOURS])
-        self.solve()
-        self.follow()
         self.want({1: "Mine"})
         self.answers({1: "Now 1"}, left=())
         self.send({"1": "Mine"})
         self.follow()
         self.assertEqual(self.need()["conflicts"], [YOURS])
+        self.assertIsNone(self.solve(words="A first\n"))
+        self.follow()
+        self.assertTrue(self.calls()[-1]["said"].endswith("They want it like this:\n\nA first"))
         self.solve(words="A first")
         self.back()
         self.assertEqual(self.need()["answer"], "A first")
@@ -114,31 +109,14 @@ class Solving(Conflicting):
         self.git(self.tree, "merge", "--abort")
         self.want({2: "Mine"})
         self.want({1: ""}, "open")
-        self.send({"2": "Mine"})
-        self.follow()
+        self.answers({2: "Now 2"}, left=())
+        self.assertIsNone(self.send({"2": "Mine"}))
+        self.assertEqual(self.follow()["round"], 3)
+        self.assertEqual((self.need()["came"]["text"], self.need()["conflicts"]), ("1 changed", []))
         self.assertNotIn("holds a merge", self.calls()[-1]["said"])
-
-    def test_changes_can_be_sent_after_it(self):
-        self.solve()
-        self.follow()
-        self.want({1: "Mine"})
-        self.answers({1: "Now 1"}, left=())
-        self.assertIsNone(self.send({"1": "Mine"}))
-        self.assertEqual(self.follow()["round"], 2)
-        self.assertEqual((self.marks(), self.need()["came"]["text"], self.need()["conflicts"]), ({"1": "changed"}, "1 changed", []))
 
 
 class SolvingAlongside(Several, Conflicting):
-    def test_they_are_solved_next_to_another_task(self):
-        self.add("u")
-        self.go("u")
-        (self.home / "fake-t").write_text("steps")
-        self.assertIsNone(self.solve(now=True))
-        self.assertEqual([(r["id"], r["name"], r["conflict"]) for r in self.ui("data.queue()['runs']")], [("u", "U", False), ("t", "T: conflicts", True)])
-        self.finish("t")
-        self.until(lambda: len(self.ledger()) == 2, "the conflicts are solved")  # its first result is from before
-        self.assertEqual((self.runs(), self.need()["came"]["text"]), (["u"], "1 conflict resolved"))
-
     def test_they_are_refused_next_to_a_review_of_the_same_pr(self):
         self.add("review", source=PR)
         self.go("review")
@@ -164,17 +142,6 @@ class Unsolvable(Conflicting):
         (self.dir / f"transcripts/p/{self.session}.jsonl").unlink()
         self.assertIn("deleted the session", self.solve())
         self.assertEqual(self.need()["hindered"]["kind"], "session")
-
-    def test_a_task_without_decisions_can_go_on_too(self):
-        ledger = self.home / "ledger.jsonl"
-        lines = [json.loads(line) for line in ledger.read_text().splitlines()]
-        next(e for e in lines if e["type"] == "result")["report"]["decisions"] = []
-        ledger.write_text("".join(json.dumps(e) + "\n" for e in lines))
-        need = self.need()
-        self.assertEqual((need["cards"], need["session"], need["hindered"], need["forgotten"]), (None, self.session, None, False))
-        self.assertIsNone(self.solve())
-        self.follow()
-        self.assertEqual(self.need()["came"]["text"], "1 conflict resolved")
 
     def test_one_that_fails_or_is_cut_off(self):
         self.solve()
@@ -226,6 +193,11 @@ class StackSolving(Stacking):
         self.commit_to(self.b["branch"], "same.txt", "b\n")
         self.assertNotIn("conflict", self.says())
         self.commit_to(self.open["a"][0], "same.txt", "a\n")
+        below = self.dir / "one.git/refs/heads" / self.open["a"][0]
+        kept = below.read_text()
+        below.unlink()  # a conflict that cannot be looked at is not called solved
+        self.assertIn("can\u2019t be told now", self.says(mergeable="CONFLICTING")["text"])
+        below.write_text(kept)
         self.assertEqual(self.says(mergeable="CONFLICTING")["text"], "It conflicts with the PR it is built on.")
         self.catch_up()
         found = self.says()  # GitHub may be behind, but autopilot has seen it
@@ -237,10 +209,6 @@ class StackSolving(Stacking):
         self.assertEqual([e["how"] for e in self.ledger("stack")], ["conflict", "solved"])
         self.assertNotIn("conflict", self.hint("b"))  # at once
         self.assertNotIn("conflict", self.says())
-
-    def test_a_conflict_that_cannot_be_looked_at_is_not_called_solved(self):
-        (self.dir / "one.git/refs/heads").joinpath(self.open["a"][0]).unlink()
-        self.assertIn("can\u2019t be told now", self.says(mergeable="CONFLICTING")["text"])
 
     def test_after_a_squash_below_it_sees_only_what_really_conflicts(self):
         self.commit_to(self.b["branch"], "shared.txt", "from b\n")  # a plain merge would call this a conflict

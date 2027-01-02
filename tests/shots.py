@@ -196,7 +196,7 @@ class Demo(Base):
     def list_sessions(self, **changed):
         code = (f"import sys; sys.path[:0] = {PATHS}; import json, sessions, store; sessions.look(); "
                 f"store.write_whole(sessions.KEPT, json.dumps(sessions.kept() | {{'at': {time.time() + 3600}}} | {changed!r}))")
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.run_code(code)
 
     def talked(self, claims):
         """What was said about the first decision of the dark mode: a question, and a request that was taken as a choice."""
@@ -304,7 +304,7 @@ class Demo(Base):
         # One from last week that was stopped and let go on.
         code += ("\nold = '00e3a75c8-d9cd-43fe-a95a-57d2037a2510'; then = time.time() - 9 * 86400; brake.note('brake', old, 'Docs cleanup', what='stopped', moment=then, dollars=31.0, agents=24, helped=28.0)"
                  "; brake.note('let_go', old, 'Docs cleanup', forgotten=False, moment=then + 600)")
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.run_code(code)
         if self.brake != "not-running":  # as `watch` does while it runs
             lock = (self.home / "watch.lock").open("a")
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -333,7 +333,7 @@ class Demo(Base):
     def by_itself(self, task):
         """Switches on that it merges by itself, which only the page can."""
         code = f"import sys; sys.path[:0] = {PATHS}; import tasks; tasks.edit({task!r}, by_itself=True)"
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.run_code(code)
 
     def finish(self, task, number, **said):
         """Has it done, with an open PR."""
@@ -473,7 +473,7 @@ class Merged(Demo):
         if merged:
             self.ends(url)
             code = f"import sys; sys.path[:0] = {PATHS}; import data; data.check({id!r})"  # as when its screen was opened
-            subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+            self.run_code(code)
         return done
 
 
@@ -514,6 +514,8 @@ def find_browser():
 
 class Browser:
     """Chrome without a window, and with nothing of the owner's in it. It is told what to do through a pipe, as Python has no web sockets."""
+
+    context = None  # the profile that new tabs are in, if not the browser's own
 
     def __init__(self, program, folder):
         def high(fd):  # out of the way of 3 and 4
@@ -563,7 +565,7 @@ class Browser:
 
     def settle(self, loading, first=""):
         """Waits until nothing is loading any more, and not before the `first` request, as the page's script may take a moment to start."""
-        end, quiet = time.monotonic() + PATIENCE, time.monotonic()
+        end, quiet, urls = time.monotonic() + PATIENCE, time.monotonic(), {}
         while time.monotonic() < end:
             if not first and not loading and time.monotonic() - quiet > QUIET:
                 return
@@ -573,6 +575,7 @@ class Browser:
             method, params = said.get("method", ""), said.get("params", {})
             if method == "Network.requestWillBeSent":
                 loading[params["requestId"]] = params.get("frameId")
+                urls[params["requestId"]] = params["request"]["url"]
                 if first and params["request"]["url"].endswith(first):
                     first = ""
                 quiet = time.monotonic()
@@ -589,13 +592,13 @@ class Browser:
                 self.wrong.append(found.get("exception", {}).get("description") or found["text"])
             elif method == "Runtime.consoleAPICalled" and params["type"] == "error":
                 self.wrong.append(" ".join(str(a.get("value", a.get("description", ""))) for a in params["args"]))
-        self.wrong.append(f"still loading after {PATIENCE} seconds")
+        self.wrong.append(f"still loading after {PATIENCE} seconds: {', '.join(urls.get(r, r) for r in loading) or first}")
 
     def shoot(self, url, look, js, file):
         """Saves what the page looks like. Returns what is wrong with it."""
         width, height, scheme = LOOKS[look]
-        self.wrong, loading = [], {}
-        target = self.ask("Target.createTarget", url="about:blank")["targetId"]
+        self.wrong, self.events, loading = [], [], {}  # nothing that is left of the tab before
+        target = self.ask("Target.createTarget", url="about:blank", **({"browserContextId": self.context} if self.context else {}))["targetId"]
         tab = self.ask("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
 
         def run(code):

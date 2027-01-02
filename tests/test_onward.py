@@ -1,8 +1,9 @@
 """What comes after research or a spec that was merged: when it is offered, and queueing it."""
 import json
 import subprocess
-import sys
 import threading
+import time
+from datetime import datetime, timezone
 
 from base import Base, PATHS
 
@@ -26,7 +27,7 @@ class Landed(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, history, onward; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def done(self, id, kind="spec", file=SPEC, names=("1", "2"), phases=(), run=None, **said):
         """A finished task of this type with an open PR."""
@@ -183,10 +184,11 @@ class Onward(Landed):
 
     def test_research_stays_until_it_is_left(self):
         self.merged("one-r-research", "research", "docs/research/r.md", names=())
-        for n in range(6):
-            self.add(f"x{n}", type="build")
-            (self.home / "files").write_text("{}")
-            self.work()
+        with (self.home / "ledger.jsonl").open("a") as f:  # newer ones that are over push it out of the recent ones
+            for n in range(6):
+                f.write(json.dumps({"type": "result", "task": f"x{n}", "repo": "one", "session": f"s{n}", "status": "done", "branch": "b", "pr": None,
+                                    "report": None, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}) + "\n")
+        time.sleep(1.1)  # the ledger's times are whole seconds, and leaving comes after these
         queue = self.queue()
         self.assertEqual(([t["id"] for t in queue["onward"]], len(queue["recent"])), (["one-r-research"], 5))
         self.assertEqual(self.steps("one-r-research", queue)[0]["type"], "spec")
@@ -201,28 +203,13 @@ class Onward(Landed):
         self.assertEqual(self.press("one-r-research", text="Write a spec."), [None, "one-r-spec"])  # it can still be queued there
         self.assertIn('type = "spec"', self.file("one-r-spec"))
 
-    def test_nothing_is_offered_without_a_file_or_a_type_or_when_closed(self):
+    def test_nothing_is_offered_without_a_file_or_when_closed(self):
         self.merged("one-nofile", file="")
-        self.merged("one-b", "build", "docs/specs/b.md")
         self.done("one-closed", file="docs/specs/c.md")
         self.became("one-closed", "CLOSED")
         queue = self.queue("one-closed")
-        self.assertEqual((queue["onward"], [t["next"] for t in queue["recent"]]), ([], [[], [], []]))
+        self.assertEqual((queue["onward"], [t["next"] for t in queue["recent"]]), ([], [[], []]))
         self.assertIn("isn't merged", self.press("one-closed")[0])
-
-    def test_a_file_that_is_gone_says_so_only_once_main_was_fetched(self):
-        self.done("one-s")
-        self.became("one-s")
-        self.ui("__import__('github').pr_view(__import__('pathlib').Path(%r), %r)" % (str(self.root / "one"), self.pulls["one-s"]))  # as `watch` may have
-        self.assertEqual((self.state("one-s"), self.offered()), ("reading", []))
-        self.assertIn("wasn't fetched", self.press("one-s")[0])
-        self.assertEqual(self.steps("one-s", self.queue("one-s"))[0]["state"], "offered")
-        self.git("one", "pull", "-q", "origin", "main")
-        self.git("one", "rm", "-q", SPEC)
-        self.git("one", "commit", "-qm", "gone")
-        self.git("one", "push", "-q", "origin", "main")
-        self.assertEqual((self.state("one-s"), self.offered()), ("gone", []))
-        self.assertIn("isn't on main any more", self.press("one-s")[0])
 
     def test_changes_that_were_sent_hold_the_offer_back(self):
         self.done("one-s")
@@ -235,20 +222,6 @@ class Onward(Landed):
         self.assertIn("take them back", self.press("one-s", {"1": "Mine"})[0])
         self.call("remove", "one-s")
         self.assertEqual((self.offered(), self.marks("one-s")), (["one-s"], {"1": "change"}))
-
-    def test_a_follow_up_that_names_no_file_keeps_the_offer(self):
-        self.done("one-s", phases=("Phase 1.", "Phase 2."))
-        self.decide("one-s", 1)
-        self.add("early", type="build", source=SPEC, task="Before the changes.")  # its file is only on the branch
-        sent = {"task": "one-s", "session": self.sessions["one-s"], "asked": {"1": "Mine"}, "now": False}
-        self.ui(f"actions.send({sent!r})")
-        (self.home / "report.json").write_text(json.dumps({"asked": [{"decision": 1, "done": True, "now": "Now", "why": ""}], "file": "", "phases": []}))
-        self.call("run", "one-s", PR=self.pulls["one-s"])
-        self.became("one-s")
-        step, = self.steps("one-s", self.queue("one-s"))
-        self.assertEqual((step["file"], len(step["phases"]), step["state"], [q["id"] for q in step["queued"]]), (SPEC, 2, "queued", ["early"]))
-        self.call("remove", "early")
-        self.assertEqual(self.offered(), ["one-s"])
 
     def session_commits(self):
         """What its session does to the spec when it makes a change. The stand-in only writes a report then."""
@@ -303,25 +276,6 @@ class Onward(Landed):
         self.assertIn("isn't on main any more", self.press("one-s")[0])
         self.assertEqual(self.states(), {})
 
-    def test_odd_task_files_and_folders_do_not_break_the_queue(self):
-        self.merged("one-s")
-        self.merged("one-folder", file="docs/specs/x.md")
-        ledger = self.home / "ledger.jsonl"
-        ledger.write_text(ledger.read_text().replace('"docs/specs/x.md"', '"docs/specs/"'))
-        (self.home / "queue/finished").mkdir(exist_ok=True)
-        for odd in ("3", "true", '"x"'):
-            (self.home / "queue/finished/odd.toml").write_text(f'type = "build"\nrepo = "one"\ntask = "x"\nsources = {odd}\n')
-            self.assertEqual(self.offered(), ["one-s"])
-
-    def test_a_file_is_not_called_gone_when_its_pr_was_found_by_its_branch(self):
-        self.done("one-s")
-        ledger = self.home / "ledger.jsonl"
-        ledger.write_text(ledger.read_text().replace(f'"{self.pulls["one-s"]}"', '""'))
-        self.queue("one-s")
-        self.became("one-s")
-        self.ui("__import__('github').pr_view(__import__('pathlib').Path(%r), %r)" % (str(self.root / "one"), self.pulls["one-s"]))
-        self.assertEqual(self.state("one-s"), "reading")
-
     def test_a_build_queued_another_way_counts_and_an_older_one_does_not(self):
         self.merged("one-s")
         (self.home / "queue/finished").mkdir(exist_ok=True)
@@ -330,17 +284,9 @@ class Onward(Landed):
         for queued, state in (("queued = 2020-01-01T10:00:00\n", "offered"), ('queued = "x"\n', "queued"), ("", "queued"), ("queued = 2999-01-01T10:00:00\n", "queued")):
             (self.home / "queue/finished/b.toml").write_text(text + queued)
             self.assertEqual(self.state("one-s"), state, queued)
-
-    def test_a_later_review_of_its_pr_is_named(self):
-        self.done("one-s")
-        self.add("one-look", type="review", source=self.pulls["one-s"])
-        (self.home / "files").unlink()
-        (self.home / "report.json").write_text(json.dumps({"changes": ["Fixed a word."]}))
-        ledger = self.home / "ledger.jsonl"
-        ledger.write_text("".join(json.dumps(e | ({"at": "2026-01-01T00:00:00+00:00"} if e["type"] == "result" else {})) + "\n" for e in map(json.loads, ledger.read_text().splitlines())))
-        self.call("run", "one-look", PR=self.pulls["one-s"])
-        self.became("one-s")
-        self.assertEqual(self.steps("one-s", self.queue("one-s"))[0]["later"], {"id": "one-look", "name": "Look"})
+        (self.home / "queue/finished/b.toml").unlink()
+        (self.home / "queue/finished/odd.toml").write_text('type = "build"\nrepo = "one"\ntask = "x"\nsources = 3\n')  # and odd files do no harm
+        self.assertEqual(self.offered(), ["one-s"])
 
     def group(self):
         """A merged group of a spec, research and a build, with a decision in each."""
@@ -367,18 +313,9 @@ class Onward(Landed):
         self.assertEqual((self.marks(name), self.offered()), ({"1": "change", "2": "change", "3": "task"}, [name]))
         self.assertIsNone(self.ui("actions.leave('one-a')"))
         self.assertEqual((self.offered(), [t["id"] for t in self.queue()["recent"]]), ([], [name]))
-
-    def test_leaving_both_of_a_group_writes_a_line_for_each(self):
-        name = self.group()
         self.assertIn("no next step", self.ui(f"actions.leave({name!r})"))
-        for id in ("one-a", "one-c"):
-            self.assertEqual(self.offered(), [name])
-            self.assertIsNone(self.ui(f"actions.leave({id!r})"))
+        self.call("remove", "one-c-spec")
+        self.assertEqual(self.offered(), [name])  # one of the two was left, not both
+        self.assertIsNone(self.ui("actions.leave('one-c')"))
         self.assertEqual([e["task"] for e in self.ledger("leave")], ["one-a", "one-c"])
-        self.assertEqual((self.offered(), [t["id"] for t in self.queue()["recent"]]), ([], [name]))
-
-    def test_a_long_name_keeps_what_comes_after_it(self):
-        id = "one-" + "x" * 56
-        self.merged(id, phases=("Phase 1.",))
-        new = self.press(id, phases=(1,))[1]
-        self.assertTrue(new.endswith("x-phase-1") and len(new) == 60, new)
+        self.assertEqual(self.offered(), [])

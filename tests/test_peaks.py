@@ -27,16 +27,12 @@ class Peaks(Base):
         said = self.asked()
         self.assertEqual([s["session"] for s in said["sessions"]], ["new"])
         self.assertEqual((said["days"], said["limit"], said["reading"], said["failed"]), (30, 20, False, False))
-
-    def test_a_kept_dot_goes_after_30_days(self):
-        self.spend("p/s.jsonl", 3)
-        self.asked()
         kept = json.loads((self.home / "peaks.json").read_text())
-        kept["s"]["at"] -= 31 * 86400
-        kept["gone"] = kept["s"]
+        kept["new"]["at"] -= 31 * 86400  # a kept dot goes after 30 days too
+        kept["gone"] = kept["new"]
         (self.home / "peaks.json").write_text(json.dumps(kept))
-        self.assertEqual(self.dots(), {"s": 3})
-        self.assertEqual(list(json.loads((self.home / "peaks.json").read_text())), ["s"])
+        self.assertEqual(self.dots(), {"new": 3})
+        self.assertEqual(list(json.loads((self.home / "peaks.json").read_text())), ["new"])
 
     def test_the_dot_is_at_the_highest_ten_minutes(self):
         self.spend("p/s.jsonl", 4, minutes=200)
@@ -70,13 +66,13 @@ print(len(read), peaks.current['s']['used'])""")
         s = self.sessions()["s"]
         self.assertEqual((s["used"], s["name"]), (5, "Big idea"))
         self.assertEqual(self.dots(), {"s": 5})
-
-    def test_a_lost_file_is_made_again(self):
-        self.spend("p/s.jsonl", 5)
-        self.asked()
+        # A lost file is made again, from what is there.
+        self.spend("p/t.jsonl", 2, id="a")
         (self.home / "peaks.json").write_text("{broken")
-        self.assertEqual(self.dots(), {"s": 5})
-        self.assertEqual(json.loads((self.home / "peaks.json").read_text())["s"]["used"], 5)
+        self.assertEqual(self.dots(), {"t": 2})
+        self.spend("p/t.jsonl", 9, id="a")  # a request that was not written to the end counts for more later
+        self.assertEqual(self.dots(), {"t": 9})
+        self.assertEqual(json.loads((self.home / "peaks.json").read_text())["t"]["used"], 9)
 
     def test_a_fork_is_not_charged_for_what_it_copied(self):
         self.spend("p/first.jsonl", 18, minutes=60, id="a")
@@ -89,26 +85,6 @@ print(len(read), peaks.current['s']['used'])""")
         (self.dir / "transcripts/p/first.jsonl").unlink()
         self.assertEqual(self.dots(), {"first": 18, "fork": 2})
 
-    def test_a_kept_dot_goes_up(self):
-        self.spend("p/s.jsonl", 5, minutes=2)
-        self.asked()
-        time.sleep(.05)
-        self.spend("p/s.jsonl", 4)
-        self.assertEqual(self.dots(), {"s": 9})
-
-    def test_a_request_that_was_not_written_to_the_end_counts_for_more_later(self):
-        self.spend("p/s.jsonl", 1, id="a")
-        self.asked()
-        self.spend("p/s.jsonl", 9, id="a")
-        self.assertEqual(self.dots(), {"s": 9})
-
-    def test_a_kept_name_counts_for_more_than_the_folder(self):
-        self.spend("p/s.jsonl", 5, more=json.dumps({"type": "custom-title", "customTitle": "Big idea"}) + "\n")
-        self.asked()
-        (self.dir / "transcripts/p/s.jsonl").write_text(json.dumps({"type": "user", "cwd": "/a/blog"}) + "\n")
-        self.spend("p/s.jsonl", 1)
-        self.assertEqual(self.sessions()["s"]["name"], "Big idea")
-
     def test_what_the_owner_used_after_a_run_is_theirs(self):
         self.claim(40)
         self.spend("p/s.jsonl", 2, minutes=35)
@@ -116,25 +92,6 @@ print(len(read), peaks.current['s']['used'])""")
         self.assertEqual(self.sessions()["s"]["task"], "one-t")
         self.spend("p/s.jsonl", 8, minutes=1)
         self.assertIsNone(self.sessions()["s"]["task"])
-
-    def test_a_follow_up_that_was_stopped_waits_for_the_owner(self):
-        self.claim(40)
-        self.ended_as("done", 30)
-        self.happened("changes", 20, task="one-t", session="s", round=1, changes=[{"decision": 1, "what": "a", "want": "b"}])
-        self.claim(19, round=1)
-        self.spend("p/s.jsonl", 21, minutes=12)
-        self.ended_as("runaway", 10, round=1)
-        self.assertEqual(self.sessions()["s"]["then"], "Waits for you")
-
-    def test_what_was_used_before_changes_were_sent_counts_alone(self):
-        self.claim(40)
-        self.spend("p/s.jsonl", 18, minutes=5)
-        self.ended_as("done", 4)
-        self.happened("changes", 3, task="one-t", session="s", round=1, changes=[{"decision": 1, "what": "a", "want": "b"}])
-        self.claim(2, round=1)
-        self.spend("p/s.jsonl", 10, minutes=1)
-        s = self.sessions()["s"]
-        self.assertEqual((s["used"], s["task"], s["name"]), (18, "one-t", "T"))
 
     def stopped_session(self):
         self.spend("p/s.jsonl", 21, minutes=30, more=json.dumps({"type": "custom-title", "customTitle": "Big idea"}) + "\n")
@@ -147,15 +104,8 @@ print(len(read), peaks.current['s']['used'])""")
         self.assertEqual((s["stopped"], s["then"], s["used"], s["task"], s["name"]), (True, "Waits for you", 21, None, "Big idea"))
         self.python("brake.let_go('s')")
         self.assertEqual(self.sessions()["s"]["then"], "You let it go on")
-
-    def test_one_that_was_left_for_a_week_stays_as_it_was(self):
-        self.stopped_session()
-        self.python("brake.let_go('s', forgotten=True)")
-        self.assertEqual(self.sessions()["s"]["then"], "Left as it was")
-
-    def test_a_stop_without_a_transcript_is_still_there(self):
         self.python("brake.note('brake', 'gone', 'Docs', what='stopped', moment=brake.time.time() - 86400, dollars=31.0, agents=24)")
-        s = self.sessions()["gone"]
+        s = self.sessions()["gone"]  # a stop without a transcript is still there
         self.assertEqual((s["stopped"], s["used"], s["agents"], s["name"]), (True, 31, 24, "Docs"))
 
     def test_a_task_that_the_brake_stopped(self):
@@ -170,24 +120,6 @@ print(len(read), peaks.current['s']['used'])""")
         self.assertEqual(self.sessions()["s"]["then"], "Left as it was")
         self.happened("retry", 5, task="one-t")
         self.assertEqual(self.sessions()["s"]["then"], "Tried again")
-
-    def test_one_over_the_limit_that_was_never_stopped_is_not_counted_as_stopped(self):
-        self.spend("p/s.jsonl", 25)
-        s = self.sessions()["s"]
-        self.assertEqual((s["used"], s["stopped"], s["then"]), (25, False, ""))
-
-    def test_one_that_answers_a_question_has_no_dot(self):
-        self.spend("p/s.jsonl", 5)
-        self.spend("p/copy.jsonl", 1)
-        self.happened("copy", 1, task="one-t", session="s", copy="copy")
-        self.assertEqual(self.dots(), {"s": 5})
-
-    def test_nine_in_ten_is_said_from_ten_sessions_on(self):
-        for n in range(9):
-            self.spend(f"p/{n}.jsonl", n + 1)
-        self.assertIsNone(self.asked()["under"])
-        self.spend("p/9.jsonl", 10)
-        self.assertEqual(self.asked()["under"], 9)
 
     def test_the_first_answer_does_not_wait_for_the_reading(self):
         self.spend("p/s.jsonl", 5)

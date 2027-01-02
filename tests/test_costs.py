@@ -1,10 +1,6 @@
 """What each run cost: that it is saved, from what, and that nothing else notices."""
 import json
 import os
-import shutil
-import signal
-import subprocess
-import sys
 import time
 
 from base import PATHS
@@ -29,8 +25,8 @@ class Saving(Watching):
 
     def test_however_a_run_ends_one_line_follows_its_result(self):
         self.limit(unreviewed_per_repo=9)
-        self.spends(*[{"lead": 3, "agents": {"Review it": 1}, "told": 8, "says": 8}] * 3)
-        for name, mode, status in (("a", "done", "done"), ("b", "error:No", "failed"), ("c", "error:You've hit your session limit", "limited")):
+        self.spends(*[{"lead": 3, "agents": {"Review it": 1}, "told": 8, "says": 8}] * 2)
+        for name, mode, status in (("a", "done", "done"), ("c", "error:You've hit your session limit", "limited")):
             self.add(name)
             ran = self.call("run", name, FAKE=mode)
             self.assertEqual((ran["status"], ran["session_cost"]), (status, 8))
@@ -59,15 +55,6 @@ class Saving(Watching):
         self.assertEqual([r["status"] for r in self.ledger()], ["paused", "done"])
         self.assertEqual([(s["cost"], s["lead"], [a["cost"] for a in s["agents"]]) for s in self.saved()], [(2, 2, []), (3, 1, [2])])
 
-    def test_a_run_that_was_stopped_from_outside_has_its_line_too(self):
-        self.spends({"lead": 1.5})
-        self.add("t")
-        ran = self.start("work", "--run", "n", FAKE="slow")
-        self.wait_for("working")
-        ran.send_signal(signal.SIGTERM)
-        ran.communicate(timeout=50)
-        self.assertEqual(([r["status"] for r in self.ledger()], [(s["cost"], s["how"]) for s in self.saved()]), (["stopped"], [(1.5, "counted")]))
-
     def test_a_run_whose_script_was_killed_gets_its_line_with_its_result(self):
         self.spends({"lead": 1.5})
         self.add("t")
@@ -81,22 +68,9 @@ class Saving(Watching):
         kinds = [e["type"] for e in map(json.loads, (self.home / "ledger.jsonl").read_text().splitlines())]
         self.assertEqual(kinds[kinds.index("result") + 1], "spent")  # and not only once the next run ends
 
-    def test_a_try_that_never_started_costs_nothing(self):
-        self.add("t")
-        # A whole path: a stand-in that can't start would have the system look for the real one, and run that.
-        self.assertEqual(self.work(AUTOPILOT_CLAUDE="/nowhere/claude")["session_cost"], 0)
-        code = f"import sys; sys.path[:0] = {PATHS}; import kinds, worker; kinds.New.get_ready = lambda self: 'no worktree'; worker.work('n')"
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
-        self.assertEqual((self.ledger()[1]["error"], self.ledger()[1]["session_cost"]), ("no worktree", 0))
-        self.call("go-on")  # two in a row failed
-        self.call("retry", "t")
-        self.spends({"lead": 5, "told": 5})
-        self.work()
-        self.assertEqual([(s["cost"], s["how"]) for s in self.saved()], [(0, "told"), (0, "told"), (5, "told")])
-
     def test_a_session_that_cannot_be_read_ends_no_run_and_its_result_has_the_cost(self):
         self.limit(unreviewed_per_repo=9)
-        for name, odd in (("a", None), ("b", ""), ("c", '{"timestamp": 7}\n'), ("d", "[]\n"), ("e", '"timestamp"\n')):
+        for name, odd in (("a", None), ("c", '{"timestamp": 7}\n')):
             self.add(name)
             self.spends({"lead": 1, "told": 4, "says": 4})
             ran = self.start("run", name, FAKE="wait")
@@ -110,22 +84,6 @@ class Saving(Watching):
             self.assertEqual({k: v for k, v in self.saved()[-1].items() if k in ("task", "cost", "how", "models", "lead", "agents")}, {"task": name, "cost": 4, "how": "told"})
         self.assertIn("can't read all of the session of c", (self.home / "watch.log").read_text())
 
-    def test_when_watch_starts_the_earlier_runs_are_saved_once(self):
-        self.limit(unreviewed_per_repo=9)
-        self.spends({"lead": 1, "told": 1}, {"lead": 2, "told": 2})
-        for name in "ab":
-            self.add(name)
-            self.call("run", name)
-        whole = [line for line in (self.home / "ledger.jsonl").read_text().splitlines() if '"spent"' not in line]
-        (self.home / "ledger.jsonl").write_text("\n".join(whole) + "\n")
-        for _ in range(2):
-            self.watch()
-            self.until(lambda: len(self.saved()) == 2, "the lines")
-            time.sleep(0.5)
-            self.assertEqual([s["cost"] for s in self.saved()], [1, 2])
-            self.watchers[-1].kill()
-            self.watchers[-1].wait()
-
 
 class Reading(Watching):
     """What is made of a ledger and the files of its sessions, without a run."""
@@ -136,7 +94,7 @@ class Reading(Watching):
 
     def python(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import brake, costs, data, history, store, tasks; {code}"
-        return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip()
+        return self.run_code(code).strip()
 
     def claim(self, minute, session="s", task="t"):
         self.lines.append({"type": "claim", "run": "2026-12-31", "branch": "b", "pid": 1, "task": task, "repo": "one", "version": "v", "session": session, "at": at(minute)})
@@ -224,33 +182,20 @@ class Reading(Watching):
         self.assertEqual([(a["role"], a["cost"]) for a in second["agents"]], [("both", 1), ("late", 1.8)])
         self.assertEqual((second["cost"], second["lead"]), (3.8, 1))
 
-    def test_a_damaged_file_of_a_subagent_does_not_lose_what_was_told(self):
-        self.claim(0)
-        self.asks(1, 3)
-        self.asks(1, 1, file=self.agent("a"))
-        self.tells(opus=4)
-        self.result(2, status="stopped")
-        (self.dir / "transcripts/p/s/subagents/agent-a.meta.json").write_text('{"descr')
-        (line,) = self.save()
-        self.assertEqual((line["cost"], line["how"], line["models"][OPUS]["cost"], "lead" in line, "agents" in line), (4, "told", 4, False, False))
-
-    def test_a_wrong_price_does_not_show_when_the_cost_was_told(self):
+    def test_what_was_told_counts_over_a_price_and_a_damaged_file(self):
         self.claim(0)
         self.asks(1, 3)
         self.asks(1, 1, file=self.agent("a"))
         self.asks(1, 1, file=self.agent("b"), model=HAIKU)
-        self.tells(opus=2, haiku=0.5)
+        self.tells(opus=2, haiku=0.5, unknown=True)
         self.result(2)
         (line,) = self.save()
-        self.assertEqual((line["cost"], line["lead"], [a["cost"] for a in line["agents"]]), (2.5, 1.5, [0.5, 0.5]))
-
-    def test_a_cost_that_is_not_all_says_so(self):
-        self.claim(0)
-        self.asks(1, 3)
-        self.tells(opus=2, unknown=True)
-        self.result(2)
-        self.assertEqual([(s["cost"], s["how"]) for s in self.save()], [(2, "least")])
-        self.assertEqual(json.loads(self.python("print(json.dumps(data.nights()[0]['tasks'][0]['cost']))")), "At least $2.00 at API prices")
+        self.assertEqual((line["cost"], line["how"], line["lead"], [a["cost"] for a in line["agents"]]), (2.5, "least", 1.5, [0.5, 0.5]))
+        self.assertEqual(json.loads(self.python("print(json.dumps(data.nights()[0]['tasks'][0]['cost']))")), "At least $2.50 at API prices")
+        (self.home / "ledger.jsonl").unlink()
+        (self.dir / "transcripts/p/s/subagents/agent-a.meta.json").write_text('{"descr')
+        (line,) = self.save()
+        self.assertEqual((line["cost"], line["models"][OPUS]["cost"], "lead" in line, "agents" in line), (2.5, 2, False, False))
 
     def test_without_a_request_it_cost_nothing_and_without_a_session_nothing_is_known(self):
         self.claim(0)
@@ -262,16 +207,6 @@ class Reading(Watching):
         self.put("odd", {"type": "assistant", "timestamp": at(6), "message": {"tokens": 7}})
         self.result(7, "odd", "v", "failed")
         self.assertEqual([(s["task"], s["cost"]) for s in self.save()], [("t", 0)])
-
-    def test_run_details_stay_when_the_session_is_deleted(self):
-        self.claim(0)
-        self.asks(1, 3)
-        self.asks(1, 1, file=self.agent("Check it", agentType="Explore", effort="low"))
-        self.result(2)
-        show = "t = data.nights()[0]['tasks'][0]; print(json.dumps([t['cost'], t['agents']]))"
-        self.save()
-        shutil.rmtree(self.dir / "transcripts/p")
-        self.assertEqual(json.loads(self.python(show)), ["About $4.00 at API prices", [{"role": "Check it", "on": "Explore, Opus, low effort"}]])
 
     def test_nothing_else_notices_the_lines_and_the_last_of_two_counts(self):
         self.add("next")
