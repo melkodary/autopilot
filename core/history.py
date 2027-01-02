@@ -189,12 +189,10 @@ def lately():
     return found
 
 
-def in_a_row():
-    """What ended since `on` or the owner's last `go-on`, as lists: a result, and after a failure or a limit also those of
-    runs that had begun before it. They ran beside it, so they say nothing new. Nothing is beside one that ended well.
-    Which was first goes by the ledger's order: its times are whole seconds. A stopped or paused run says nothing either way."""
+def line_by_line(log=None):
+    """After each line of the ledger: (what in_a_row() says then, whether it is switched on)."""
     found, begun, counted, on = [], {}, 0, False
-    for n, e in enumerate(store.events()):
+    for n, e in enumerate(store.events() if log is None else log):
         if e["type"] in ("on", "off"):
             on = e["type"] == "on"
         if e["type"] == "on" or e["type"] == "go_on" and on:
@@ -207,17 +205,44 @@ def in_a_row():
             else:
                 found.append([e])
                 counted = n
-    return found
+        yield found, on
+
+
+def at_the_end():
+    """The same after the last line."""
+    return [([], False), *line_by_line()][-1]
+
+
+def in_a_row():
+    """What ended since `on` or the owner's last `go-on`, as lists: a result, and after a failure or a limit also those of
+    runs that had begun before it. They ran beside it, so they say nothing new. Nothing is beside one that ended well.
+    Which was first goes by the ledger's order: its times are whole seconds. A stopped or paused run says nothing either way."""
+    return at_the_end()[0]
+
+
+def too_many(found, on):
+    """Why it stops itself after these, or None."""
+    ends = [together[0]["status"] for together in found[-3:]] if on else []
+    if len(ends) > 1 and {*ends[-2:]} <= {"failed", "runaway"}:
+        return "two tasks in a row failed" if "runaway" not in ends[-2:] else "two tasks in a row failed or used too much too fast"
+    if ends == ["limited"] * 3:
+        return "three tasks in a row hit a usage limit"
+    return None
 
 
 def stopped_itself():
     """Why nothing starts until the owner says `go-on`, or None."""
-    ends = [together[0]["status"] for together in in_a_row()] if lately() is not None else []
-    if len(ends) > 1 and {*ends[-2:]} <= {"failed", "runaway"}:
-        return "two tasks in a row failed" if "runaway" not in ends[-2:] else "two tasks in a row failed or used too much too fast"
-    if ends[-3:] == ["limited"] * 3:
-        return "three tasks in a row hit a usage limit"
-    return None
+    return too_many(*at_the_end())
+
+
+def stops(log):
+    """{the place in this ledger of each result after which it stopped itself: why}, and whether the last of them still holds."""
+    found, why = {}, None
+    for n, now in enumerate(line_by_line(log)):
+        before, why = why, too_many(*now)
+        if why and not before:
+            found[n] = why
+    return found, bool(why)
 
 
 def running(config):

@@ -141,6 +141,12 @@ class Demo(Base):
         self.open_sessions()
         if self.brake:
             self.spend()
+        (self.home / "bell.json").write_text(json.dumps({"seen": self.lines_until("one-dark")}))  # so that the bell has something new, and something from before
+
+    def lines_until(self, task):
+        """How many lines the ledger has up to the result of this task."""
+        lines = list(map(json.loads, (self.home / "ledger.jsonl").read_text().splitlines()))
+        return max(n for n, e in enumerate(lines, 1) if e["type"] == "result" and e["task"] == task)
 
     def address(self, screen):
         """A session is asked for by its task, as its ID is another one each time."""

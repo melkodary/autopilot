@@ -6,6 +6,7 @@ from pathlib import Path
 import adopted
 import always
 import asking
+import bell
 import decisions
 import github
 import history
@@ -143,4 +144,5 @@ def last_event():
 
 answers = {"/nights": Cached(nights, 0), "/queue": Cached(queue, 15, last_event), "/queue-saved": Cached(saved_queue, 0), "/usage": Cached(usage, 180),
            "/program": Cached(always.program, 0), "/sessions": Cached(open_sessions, 0), "/decisions": Cached(marks, 0), "/settings": Cached(all_settings, 0),
+           "/bell": Cached(bell.answer, 60, last_event),
            "/ideas": Cached(lambda: ideas.answer(store.load_config()), 0)}

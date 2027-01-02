@@ -22,7 +22,7 @@ from shots import Adopted, Demo, Merged, Stacked, build
 
 TSC = ROOT / "page/node_modules/.bin/tsc"
 ANSWERS = {"/queue": "Queue", "/queue-saved": "Queue", "/nights": "Night[]", "/program": "Program", "/usage": "Usage", "/settings": "Setting[]",
-           "/decisions": "Marks", "/ideas": "Ideas", "/sessions": "Sessions", "/brake": "Brake", "/brake?lines=1": "Brake", "/stats": "Stats"}
+           "/decisions": "Marks", "/ideas": "Ideas", "/bell": "Bell", "/sessions": "Sessions", "/brake": "Brake", "/brake?lines=1": "Brake", "/stats": "Stats"}
 
 
 def asked_for(nights):

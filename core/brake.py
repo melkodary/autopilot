@@ -59,6 +59,12 @@ def spending(dollars, agents):
     return f"it used ${math.floor(exact(dollars))} of tokens at API prices within 10 minutes{helped}"
 
 
+def told(what, why):
+    """What is said of a session of the owner's that it stopped, that went on after that, or that it couldn't stop. `why` is its spending()."""
+    return {"stopped": say.upper(why), "goes on": f"Autopilot stopped it, but {why} since. End it yourself",
+            "uses a lot": f"{say.upper(why)}. Autopilot can't stop it, because its hook isn't switched on"}[what]
+
+
 class Worker:
     """Looks at one worker, for the script that runs it."""
 
@@ -102,18 +108,18 @@ class Others:
             why, title = spending(dollars, agents), self.title(session)
             kept = {"dollars": exact(dollars), "agents": agents, "helped": exact(self.meter.helped(session, start))}
             if session in already:
-                self.warn(session, "goes on", title, f"Still going: {title}", f"Autopilot stopped it, but {why} since. End it yourself", kept)
+                self.warn(session, "goes on", title, f"Still going: {title}", why, kept)
             elif connected():
                 moment = stop(session, title, why, **kept)
-                self.notify(f"Stopped: {title}", f"{say.upper(why)}. To let it go on, open {store.PAGE}")
+                self.notify(f"Stopped: {title}", f"{told('stopped', why)}. To let it go on, open {store.PAGE}")
                 note("brake", session, title, what="stopped", moment=moment, **kept)
             else:
-                self.warn(session, "uses a lot", title, f"Using a lot: {title}", f"{say.upper(why)}. Autopilot can't stop it, because its hook isn't switched on", kept)
+                self.warn(session, "uses a lot", title, f"Using a lot: {title}", why, kept)
 
-    def warn(self, session, what, title, head, text, kept):
+    def warn(self, session, what, title, head, why, kept):
         if time.time() - self.warned.get(session, 0) > WINDOW:
             self.warned[session] = time.time()
-            self.notify(head, text)
+            self.notify(head, told(what, why))
             note("brake", session, title, what=what, **kept)
 
     @staticmethod

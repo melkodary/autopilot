@@ -1,9 +1,14 @@
 // Times, lengths and words, as the page says them.
-export const TONE: Record<string, string> = {Done: 'green', Running: 'green', Question: 'amber', Review: 'blue', 'To read': 'blue', Failed: 'red', 'Too fast': 'red', 'Hit a usage limit': 'red', Stopped: 'red', 'Partly done': 'soft', Paused: 'soft'}  // the colour of each status
+export const TONE: Record<string, string> = {Done: 'green', Running: 'green', Question: 'amber', Review: 'blue', 'To read': 'blue', Failed: 'red', 'Too fast': 'red', 'Hit a usage limit': 'red', Stopped: 'red', 'Stopped itself': 'red', 'Still going': 'red', 'Using a lot': 'red', 'Partly done': 'soft', Paused: 'soft'}  // the colour of each status, and of what the bell says
 
 export const clock = (m: number | Date) => new Date(m).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})
 export const date = (m: number | Date) => new Date(m).toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'})
 export const day = (m: number | Date) => date(m).split(' ').slice(1).join(' ')  // without the day of the week
+/** When something happened: today only the time, in the six days before that with the weekday, else with the date. */
+export function moment(m: number) {
+  const start = (at: number) => new Date(at).setHours(0, 0, 0, 0), days = Math.round((start(Date.now()) - start(m)) / 864e5)
+  return `${days <= 0 ? '' : days <= 6 ? `${new Date(m).toLocaleDateString('en-GB', {weekday: 'short'})} ` : `${day(m)} `}${clock(m)}`
+}
 
 export const length = (ms: number) => { const m = Math.round(ms / 6e4); return (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min' }
 export const since = (from: number) => length(Math.max(0, Date.now() - from))

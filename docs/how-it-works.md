@@ -332,6 +332,8 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
 - It works on this Mac only, for your own user, and loads its two fonts from Google.
 - Every screen has its own address, such as `/queue/one-dark`. Escape goes one level up, and left and right go to the one before and after
   it in the list at the side.
+- The bell at the top counts what happened since you last opened it: how tasks, groups and changes you sent ended or paused, when autopilot stopped itself, and
+  what the brake said of your own sessions. Each has one row, for the latest of it, and a task that runs again has none until that ends. A pause by you has none either. It goes as far back as the nights do.
 - A build that is queued, running or paused shows its “Phases”: the table of agents in its spec on `main`, in [the form of
   write-spec](../skills/write-spec/SKILL.md#the-agents), with the model and effort of each. It only shows the plan: the
   lead may divide the work otherwise. A build in a group shows none.
@@ -425,6 +427,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 - The last reading of the [ideas](#ideas) is in `local/ideas.json`. Without it the repos are read again.
 - Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
 - What you said of each decision, your questions and the answers are in `local/decisions/`, one file per session. Nothing removes them.
+- How much of the history you have seen at the bell is in `local/bell.json`, as a number of lines. Without it, everything until then counts as seen.
 - Worktrees stay in the repo's `.claude/worktrees` until you remove them.
 
 ## The code
@@ -447,6 +450,6 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 In `page/`, `building.py` builds the page, `ui.py` serves it, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for how its cost is worded), `queued.py` (the queue and
 its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `climbs.py` (how close each session is to the brake, which `screens/brake/` draws) and
-`peaks.py` (how close they came in the last 30 days, which `screens/stats/` draws). `common.py` has what these share. `peer.py` tells whether you are the one who asks.
+`peaks.py` (how close they came in the last 30 days, which `screens/stats/` draws). `bell.py` has what happened since you last looked. `common.py` has what these share. `peer.py` tells whether you are the one who asks.
 
 `page/src/` runs in the browser: `screens/` has a folder for each screen, `parts/` what several of them show, `shell/` the menu and the top bar, and `api/` what it asks the server.
