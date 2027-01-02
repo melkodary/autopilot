@@ -110,7 +110,7 @@ export interface Setting {
 }
 
 export interface Question {
-  number: number, place: number, q: string, at: number, began?: number, a?: string, change?: string, answered?: number, seen?: boolean, blind?: boolean, failed?: string
+  number: number, place: number, q: string, at: number, began?: number, a?: string, change?: string, took?: boolean, answered?: number, seen?: boolean, blind?: boolean, failed?: string
 }
 export interface Mark { mark: string, want?: string, late?: boolean, task?: Named & {done: boolean}, thread?: Question[] }
 export interface Marks { [session: string]: {[decision: string]: Mark} }
