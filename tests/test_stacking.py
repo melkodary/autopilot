@@ -437,6 +437,26 @@ class StackKeptUp(Stacking):
         self.assertIn("gets to main with that one", self.hint("b"))
         self.assertEqual(json.loads((self.home / "merged.json").read_text())[self.pr["b"]]["into"], self.open["a"][0])
 
+    def test_a_target_kept_before_it_was_read_from_the_merge_is_asked_about_again(self):
+        self.build("a")
+        self.build("b")
+        own = next(f for f in self.remote_git("ls-tree", "--name-only", self.open["b"][0]).splitlines() if "-b-" in f)
+        self.commit_to(self.open["b"][0], own, "changed elsewhere\n")
+        below = self.open["b"][2]
+        self.squash("a", keep=True)
+        self.squash("b")
+        self.open["b"][2] = below
+        self.sync()
+        self.ui("data.check('b')")  # what the version before kept: the branch below, and not that it is sure
+        kept = json.loads((self.home / "merged.json").read_text())
+        del kept[self.pr["b"]]["sure"]
+        (self.home / "merged.json").write_text(json.dumps(kept))
+        (self.home / "went.json").write_text(json.dumps({self.pr["b"]: "main"}))
+        (self.home / "github.json").write_text(json.dumps({"no-target": True}))
+        self.assertIn("not on main", self.hint("b"))  # without an answer it stays as it was
+        (self.home / "github.json").unlink()
+        self.assertEqual(self.ui("[data.check('b'), [n['task'] for n in data.queue()['needs']], data.queue()['became']['b']][1:]"), [[], "merged"])
+
 
 class StackOddly(Stacking):
     def test_the_pr_below_is_closed(self):

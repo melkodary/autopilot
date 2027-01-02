@@ -177,13 +177,15 @@ def is_on(repo, ref, commit):
 
 
 def pr_view(repo, pr):
-    """{state, branch, into, commit, at, fork, head}: the branch it is on and the one it goes or went into, its merge commit and
-    when it was merged, and its last commit, for a merged one the last that was merged. One kept from before has no `head`. None if it can't be read."""
-    if view := known().get(pr):
+    """{state, branch, into, commit, at, fork, head, sure}: the branch it is on and the one it goes or went into, its merge commit and
+    when it was merged, and its last commit, for a merged one the last that was merged. One kept from before has no `head`. One that
+    didn't go into main is `sure` if the merge itself was asked where it went, which wasn't always done. None if it can't be read."""
+    view = known().get(pr)
+    if view and (view["into"] == "main" or view.get("sure") or from_disk()):
         return view
     if from_disk():
         return seen().get(pr)
-    return once(ask_pr, repo, pr)
+    return once(ask_pr, repo, pr) or view
 
 
 def keep(path, what):
@@ -218,7 +220,7 @@ def ask_pr(repo, pr):
                 "commit": (found["mergeCommit"] or {}).get("oid"), "at": found["mergedAt"] or "", "fork": found["isCrossRepository"], "head": found["headRefOid"]}
     except (ValueError, KeyError):
         return None
-    if view["state"] == "merged" and view["into"] != "main" and not (view := view | {"into": went_into(repo, pr, view["into"])})["into"]:
+    if view["state"] == "merged" and view["into"] != "main" and not (view := view | {"into": went_into(repo, pr, view["into"]), "sure": True})["into"]:
         return None  # what is kept of a merged one is never asked about again
     remember(pr, view)
     return view
