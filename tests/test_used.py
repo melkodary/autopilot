@@ -73,6 +73,16 @@ class Used(Made):
         self.assertTrue(all(p[1] <= said["breaks"][0][0] or p[0] >= said["breaks"][0][1] for lane in said["lanes"] for p in lane["parts"]))
         self.assertAlmostEqual(said["commands"][0]["ms"], 1400_000, delta=3)
 
+    def test_a_step_that_a_pause_held_back_goes_on_after_it(self):
+        self.fresh(3000)
+        self.write(self.step(2500, "1", command="npm test"), {"type": "attachment", "timestamp": self.at(2500), "attachment": {"type": "hook_deferred_tool", "toolUseID": "1"}})
+        self.ends(2400, status="paused")
+        self.begins(1000)
+        self.working()
+        said = self.used(at=0)
+        self.near(self.times(said), tests=1100, thinking=500)
+        self.assertAlmostEqual(said["commands"][0]["ms"], 1100_000, delta=3)
+
     def test_an_open_step_ends_now_or_with_its_run(self):
         self.fresh(600)
         self.write(self.step(500, "1", command="npm run build"))
@@ -173,6 +183,10 @@ class Used(Made):
         self.ends(1000, "c", round=1)
         said = self.used("mine")["similar"]
         self.assertEqual((said["time"], said["usual_time"], said["cost"], said["usual_cost"], len(said["runs"])), (3600_000, 1800_000, 7, None, 3))
+        self.begins(3000, session="now", task_type="build", model="opus", task="now")  # one that is still at work
+        self.working()
+        self.assertAlmostEqual(self.used("now", at=0)["similar"]["time"], 3000_000, delta=3)
+        self.works = self.NOT
         did("d", 50, dollars=4)
         self.assertEqual((self.used("mine")["similar"]["usual_time"], self.used("mine")["similar"]["usual_cost"]), (2400_000, 3))
 
@@ -235,7 +249,7 @@ class Used(Made):
         calls = {"npm test -- a": ("test", "npm test"), "cd /x && A='b c' npm run build": ("build", "npm run build"), "timeout 60 python3 tests/a.py": ("test", "python3 tests/a.py"),
                  "npx tsc --noEmit": ("test", "npx tsc"), "gh pr checks --watch": ("ci", "gh pr"), "git -C /x status": ("other", "git status"), "git -c a=b commit -m x": ("other", "git commit"),
                  "python3 -m pytest x": ("test", "python3 -m pytest"), "python3 -c 'print(1)'": ("other", "python3 -c"), "rg 'a|b' src | head -5": ("read", "rg"), "cat a > b": ("other", "cat"),
-                 "ls x 2>/dev/null; wc -l y": ("read", "ls"), "cat a && ./deploy": ("other", "cat"), "# why\n./x.sh a": ("other", "./x.sh"), "make": ("other", "make"), "": ("read", "")}
+                 "ls x 2>/dev/null; wc -l y": ("read", "ls"), "cat a && ./deploy": ("other", "cat"), "# why\n./x.sh a": ("other", "./x.sh"), "make": ("other", "make"), "set -e\nexport A=b && mkdir x; npm test": ("test", "npm test"), "mkdir x": ("other", "mkdir"), "": ("read", "")}
         said = json.loads(self.python(f"print(json.dumps([session.called('Bash', {{'command': c, 'description': 'Look'}}, '/t')[2:] for c in {list(calls)!r}]))"))
         self.assertEqual({c: tuple(s) for c, s in zip(calls, said, strict=True)}, calls)
 

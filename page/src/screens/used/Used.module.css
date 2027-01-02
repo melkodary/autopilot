@@ -11,7 +11,7 @@
 .gap rect{fill:var(--panel)}.gap path{stroke:var(--soft);stroke-width:1}
 .picked{fill:none;stroke:var(--text);stroke-width:2}.hair{stroke:var(--soft)}.spot{fill:var(--text);stroke:var(--panel);stroke-width:1.5}
 .says{min-height:2.9em}
-.wide{overflow-x:auto}.wide:focus-visible{outline-offset:-2px}
+.wide{overflow-x:auto;border-radius:0 0 9px 9px}.wide:focus-visible{outline-offset:-2px}
 .wide table{width:100%;border-collapse:collapse;font-size:13px}
 .wide th,.wide td{padding:6px 16px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
 .wide th{font-weight:500;color:var(--soft)}

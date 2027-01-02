@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import store
@@ -18,6 +19,7 @@ SAMPLES = store.LOCAL / "samples"  # a file for each session
 KEPT = 30 * 24 * 3600  # seconds
 PATIENCE = 5  # seconds that `ps` gets: nobody looks after the worker meanwhile
 RUNS_OTHERS = ("node", "python", "python3", "bun", "deno")  # their first argument says what it is
+SCRIPT = re.compile(r"(?:\.{0,2}/|[\w@.-]+/)*[\w@.+-]+\.(?:py|[cm]?[jt]sx?)|(?:\.{0,2}/)[\w@.+/-]+|[\w@./-]*node_modules/[\w@./-]+")  # and not a value, which could be a secret
 
 
 class Sampler:
@@ -42,7 +44,8 @@ class Sampler:
         try:
             what()
         except Exception as err:  # `ps` that fails, a full disk: the next look is soon
-            print(f"can't measure the worker: {err!r}", file=sys.stderr)
+            with suppress(OSError, ValueError):  # the log may be on that full disk too
+                print(f"can't measure the worker: {err!r}", file=sys.stderr)
 
     def measure(self):
         found = under(self.pid, ask("ps", "-axww", "-o", "pid=,ppid=,%cpu=,rss=,command="))
@@ -107,9 +110,16 @@ def sums(found):
 def program(command):
     """The name of a program, without its folder. A path with a space in it gets a wrong one."""
     first, *rest = command.split() or [""]
-    name = Path(first).name
+    name, after = Path(first).name, ""
     if name.lower() in RUNS_OTHERS:
-        name = Path(next((r for r in rest if not r.startswith("-")), first)).name
+        for word in rest:
+            if word in ("-c", "-e", "-p", "--eval", "--print"):  # a program in words, which may hold anything
+                break
+            if SCRIPT.fullmatch(word) or after == "-m" and re.fullmatch(r"[\w.]+", word):
+                return Path(word).name
+            if not word.startswith("-") and not after:
+                break
+            after = word if word.startswith("-") else ""
     return name
 
 

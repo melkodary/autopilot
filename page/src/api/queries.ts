@@ -258,7 +258,7 @@ type Unread = {state: 'unread', live?: undefined, worked?: undefined}  // the se
 /** What a session used, every 15 seconds while it runs. `runs` is whether the queue says so. `unknown` is a session that no worker had, which an old server says of all for some seconds after an update. */
 export function useUsed(session: string, runs: boolean) {
   const {data, error} = useQuery<Used | Unread>({queryKey: ['used', session], retry: false, staleTime: 0,
-    refetchInterval: ({state}) => runs || !state.data || state.data.live ? 15 * SECOND : false,
+    refetchInterval: ({state}) => runs || !state.data || state.data.live || state.data.state === 'unread' ? 15 * SECOND : false,
     queryFn: ({signal}) => read<Used>(query('/used', {session}), signal).catch((err): Used | Unread => { if (err instanceof Refused && err.status === 500) return {state: 'unread'}; throw err })})
   return {used: data ?? null, unknown: !data && error instanceof Refused && error.status === 404}
 }

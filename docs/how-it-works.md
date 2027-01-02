@@ -436,7 +436,7 @@ Claude Code keeps only for how long.
   its oldest open step. Without one, it is "Agents" while an agent works, and "Waiting" while only a command in the background runs. So short thoughts beside a working agent count as "Agents".
 - **CPU and memory** are those of the worker and everything it started, measured every 10 seconds. 100% is one core. Memory that programs share counts more than once. "Measure CPU and memory" in the settings turns
   it off, from the next run on.
-- **A command** has the name of its first word, or of more for `npm`, `git`, `python3` and the like. One that begins with something else, as in `mkdir x; npm test`, is named after that.
+- **A command** has the name of its first word, or of more for `npm`, `git`, `python3` and the like. What only prepares it, such as `mkdir x;`, is passed over. One that begins with anything else is named after that.
 - **"Worth a look"** has fixed rules: a command failed 3 times, 10 minutes of waiting for agents or without anything new, steps that autopilot refused, agents that were cut off, and memory over 80% of what the Mac has.
 - **"Against similar tasks"** is beside the middle of the last 12 sessions with the same repo, type and model that got to done, once there are 3. What you sent a session after it was done doesn't count.
 - **Once Claude Code has deleted the session**, only the time, the cost, the agents and the peaks are left.

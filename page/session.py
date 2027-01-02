@@ -55,6 +55,7 @@ HEREDOC = re.compile(r"(<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n).*?(?:\n\s*\2\b|\Z)", r
 # What a command only reads with, in each of its parts. What is in quotes, or goes nowhere, says nothing about that.
 QUOTED, NOWHERE = re.compile(r'"(?:\\.|[^"\\])*"|\'[^\']*\'', re.S), re.compile(r"\d?>&\d|[\d&]?>\s*/dev/null")
 ONLY_READS = re.compile(r"\s*(?:(?:git )?(?:rg|grep|find)|cat|head|tail|less|ls|sed -n|cd|echo|printf|pwd|wc|sort|uniq|cut|tr|jq|nl|stat|file|tree|which|true)(?![\w-])")
+PREPARES = re.compile(r"(?:set|export|source|\.|cd|mkdir|sleep)\s[^;&|\n]*(?:&&|;|\n)\s*")  # what only comes before the command that matters
 # The name of a command, for how often it ran: its first word, or more of them where that says too little.
 BEFORE = re.compile(r"""[\s({!]*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+|(?:timeout|time|nice|env|sudo)\s+(?:[\d.]+\w?\s+)?)*""")
 MORE_OF = {"npm", "pnpm", "yarn", "bun", "deno", "npx", "bunx", "git", "gh", "cargo", "go", "swift", "docker", "dotnet", "make", "uv", "poetry", "pipx", "pip", "pip3", "brew", "mvn",
@@ -143,8 +144,10 @@ def only_reads(text):
 
 def named(text):
     """`npm test -- a` is npm test, and `npm run build` all three. `text` is hidden already."""
-    text = next((line for line in text.split("\n") if not line.startswith("#")), "")
-    words = re.split(r"[;&|<>()]", text[BEFORE.match(text).end():], maxsplit=1)[0].replace('"', " ").replace("'", " ").split()
+    text = "\n".join(line for line in text.split("\n") if not line.startswith("#"))
+    while more := PREPARES.match(text, BEFORE.match(text).end()):
+        text = text[more.end():]
+    words = re.split(r"[;&|<>()\n]", text[BEFORE.match(text).end():], maxsplit=1)[0].replace('"', " ").replace("'", " ").split()
     if not words:
         return ""
     found, rest = words[:1], iter(words[1:])

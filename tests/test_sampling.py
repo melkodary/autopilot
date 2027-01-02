@@ -7,25 +7,23 @@ import time
 
 from base import Base, PATHS
 
-# A worker that starts a child with a full core and 300 MB of its own, and ends after this many seconds. Where others keep the
-# machine busy, the child may get little of it at first: with UNTIL it goes on until a sample shows it, for up to 40 seconds.
+# A worker that starts a child with 300 MB of its own, which uses all it gets of a core and writes down how much that is, and
+# ends after this many seconds.
 BUSY = r'''#!/usr/bin/env python3
-import glob, json, os, subprocess, sys, time
+import json, os, subprocess, sys, time
 if "/usage" in sys.argv:  # asked before it starts
     sys.exit()
 sys.stdin.read()
 child = subprocess.Popen([sys.executable, "-c", """
-held, n = bytearray(b"x") * (300 << 20), 0
+import os, time
+held, began, n = bytearray(b"x") * (300 << 20), time.time(), 0
 while True:
     n += 1
+    if n % 1_000_000 == 0:
+        with open(os.environ["AUTOPILOT_HOME"] + "/got", "a") as f:
+            f.write(f"{100 * time.process_time() / (time.time() - began + .1)}\\n")
 """])
-def shows():
-    lines = [json.loads(line) for file in glob.glob(os.environ["AUTOPILOT_HOME"] + "/samples/*") for line in open(file)]
-    return lines and lines[-1]["cpu"] > 50 and lines[-1]["mb"] > 300
 time.sleep(SECONDS)
-end = time.time() + 40
-while UNTIL and not shows() and time.time() < end:
-    time.sleep(.05)
 child.kill()
 child.wait()
 print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {"status": "done", "branch": "b", "pr": "", "built": "x", "split": "", "changes": [], "checks": [],
@@ -40,9 +38,9 @@ class Sampling(Base):
         self.samples = self.home / "samples"
         self.add("t")
 
-    def busy(self, seconds, until=False):
+    def busy(self, seconds):
         worker = self.dir / "busy"
-        worker.write_text(BUSY.replace("SECONDS", str(seconds)).replace("UNTIL", str(until)))
+        worker.write_text(BUSY.replace("SECONDS", str(seconds)))
         worker.chmod(0o755)
         self.env["AUTOPILOT_CLAUDE"] = str(worker)
         return self.call("run", "t")
@@ -54,12 +52,13 @@ class Sampling(Base):
         return subprocess.check_output([sys.executable, "-c", f"import sys, json; sys.path[:0] = {PATHS}; import sampling\n{code}"], env=self.env, text=True)
 
     def test_a_busy_child_is_measured(self):
-        ran = self.busy(5, until=True)
+        ran = self.busy(5)
         lines = self.lines()
         self.assertEqual(ran["status"], "done")
         self.assertGreaterEqual(len(lines), 2)
-        self.assertGreater(lines[-1]["cpu"], 50)
-        self.assertGreater(lines[-1]["mb"], 300)
+        got = float((self.home / "got").read_text().split()[-1])  # CI runs so many tests at once that it is a tenth of a core there
+        self.assertGreater(ran["peak"]["cpu"], min(50, got / 2))  # the last sample may be from after the child ended
+        self.assertGreater(ran["peak"]["mb"], 300)
         self.assertGreater(lines[-1]["free_mb"], 0)
         self.assertEqual((ran["peak"]["cpu"], ran["peak"]["mb"]), (max(s["cpu"] for s in lines), max(s["mb"] for s in lines)))
         self.assertEqual(self.ledger()[-1]["peak"], ran["peak"])
@@ -82,6 +81,11 @@ class Sampling(Base):
         ran = self.busy(2)
         self.assertEqual(ran["status"], "done")
         self.assertGreater(ran["peak"]["mb"], 0)  # that is known all the same
+
+    def test_a_log_that_cannot_be_written_costs_it_nothing_either(self):
+        """As on a full disk, where nothing can be written at all."""
+        said = self.python("import types\ndef full(*a): raise OSError('No space left')\nsys.stderr = types.SimpleNamespace(write=full, flush=full)\nsampling.Sampler.safely(lambda: 1 / 0)\nsys.stderr = sys.__stderr__\nprint('went on')")
+        self.assertEqual(said.strip(), "went on")
 
     def test_old_samples_are_deleted_as_a_worker_starts(self):
         self.samples.mkdir()
@@ -109,5 +113,6 @@ class Sampling(Base):
         self.assertEqual(self.python(f"print(sampling.under(99, {out!r}))").strip(), "[]")
 
     def test_what_a_program_is_called(self):
-        calls = {"/usr/bin/python3 -I tests/x.py a": "x.py", "/bin/zsh -c ls": "zsh", "node": "node", "/opt/Python -m": "Python", "": ""}
+        calls = {"/usr/bin/python3 -I tests/x.py a": "x.py", "/bin/zsh -c ls": "zsh", "node": "node", "/opt/Python -m": "Python", "": "", "python3 -m pytest x": "pytest", "node --token hunter2 x.js": "x.js", "node --token hunter2": "node",
+                 "node -e fetch('https://h/p?token=hunter2')": "node", "python3 -c import os": "python3", "node hunter2": "node", "node /a/node_modules/.bin/vitest run": "vitest"}
         self.assertEqual(json.loads(self.python(f"print(json.dumps([sampling.program(c) for c in {list(calls)!r}]))")), list(calls.values()))

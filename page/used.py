@@ -90,9 +90,16 @@ def spells(file, ends, runs):
     return common(merged(found), runs)
 
 
+def closed(file, step, spans):
+    """When a step ended. One without a result ended with the run that it is in, but one that a pause held back goes on after that."""
+    if step.ended:
+        return ms(step.ended)
+    return spans[-1][1] if step.id == file.paused_at and not step.not_run else run_of(spans, ms(step.at))[1]
+
+
 def steps_of(file, spans):
-    """[(from, to, kind)] of its own steps. One without a result ended with the run that it is in."""
-    return [(ms(s.at), ms(s.ended) if s.ended else run_of(spans, ms(s.at))[1], KINDS[s.sort]) for s in file.steps if s.sort != STARTS] if spans else []
+    """[(from, to, kind)] of its own steps."""
+    return [(ms(s.at), closed(file, s, spans), KINDS[s.sort]) for s in file.steps if s.sort != STARTS] if spans else []
 
 
 def in_background(file, over, spans):
@@ -279,9 +286,9 @@ def who(runs, lines, steps, worked, agents):
     return rows
 
 
-def similar(runs, all_runs):
+def similar(runs, all_runs, spans):
     """Time and cost beside the usual of the sessions that did the same kind of task, or None with too few of them. Of each counts what it took
-    until it was first done, without what the owner sent it after that."""
+    until it was first done, without what the owner sent it after that. `spans` are those of `runs`, as this one may still be at work."""
     def kind(claim):
         return claim["repo"], claim.get("task_type", ""), claim.get("model")
     wanted, saved, sessions = kind(runs[0].claim), store.spent(), {}
@@ -301,7 +308,7 @@ def similar(runs, all_runs):
     if len(others) < 3:
         return None
     dollars = [c for c in map(cost, others) if c is not None]
-    return {"time": took(mine), "cost": cost(mine), "usual_time": round(statistics.median(map(took, others))), "usual_cost": statistics.median(dollars) if len(dollars) > 2 else None,
+    return {"time": length(span for run, span in zip(runs, spans, strict=True) if run in mine), "cost": cost(mine), "usual_time": round(statistics.median(map(took, others))), "usual_cost": statistics.median(dollars) if len(dollars) > 2 else None,
             "type": wanted[1], "repo": wanted[0], "on": model_name(wanted[2] or ""), "runs": [title(own[0].claim) for own in reversed(others)]}
 
 
@@ -316,7 +323,7 @@ def commands(files, backgrounds, broke, samples, runs):
             if not s.named or s.not_run or s.refused:
                 continue
             begins = ms(s.at)
-            ends = background.get(s) or (ms(s.ended) if s.ended else run_of(runs, begins)[1])
+            ends = background.get(s) or closed(file, s, runs)
             row = found.setdefault(s.named, {"name": s.named, "ran": 0, "failed": 0, "ms": 0, "cpu": None, "mb": None})
             row["ran"] += 1
             row["failed"] += s.failed or ids.get(s) in broke
@@ -375,8 +382,7 @@ class Read:
 
         def parts(n, file, spans):
             waits = [(ms(step.ended or step.at), end) for step, end in self.backgrounds[0 if n is None else n + 1].items()]
-            sync = [(ms(s.at), run_of(self.runs, ms(s.at))[1]) for s in file.steps if s.sort == STARTS and not s.ended]
-            sync += [(ms(s.at), ms(s.ended)) for s in file.steps if s.sort == STARTS and s.ended]
+            sync = [(ms(s.at), closed(file, s, self.runs)) for s in file.steps if s.sort == STARTS]
             return divided(spans, steps_of(file, self.runs), [*sync, *(spell for by, its in zip(began, self.spells, strict=True) if by == n for spell in its)], waits)
         self.parts = parts(None, self.main, self.runs)
         self.agents = [{"id": about["id"], "line": about["role"], "role": said["description"], "on": about["on"], "steps": about["steps"], "how": about["how"], "time": length(spans), "parts": parts(n, file, spans)}
@@ -425,4 +431,4 @@ def used(id, brief=False):
             "time": summed(said.parts) if said else [], "lanes": lanes, "breaks": breaks, "samples": fewer(samples, breaks) if said else [], "now": now_of(samples, runs, at_work),
             "who": who(runs, lines, len(said.main.steps) if said else None, worked, said.agents if said else None), "commands": ran,
             "look": look(ran, said.parts if said else [], refused if said else 0, [a["line"] for a in said.agents if a["how"] == "cut"] if said else [], peak["mb"], quiet),
-            "similar": similar(runs, all_runs), "mac": {"load": peak["load"], "cores": os.cpu_count(), "free_mb": peak["free_mb"]}}
+            "similar": similar(runs, all_runs, spans), "mac": {"load": peak["load"], "cores": os.cpu_count(), "free_mb": peak["free_mb"]}}
