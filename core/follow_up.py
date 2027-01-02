@@ -139,4 +139,4 @@ def reading(session):
         return None
     again = last._replace(input=0, cache_write=0, cache_write_long=last.input + last.cache_write + last.cache_write_long + last.cache_read, cache_read=0,
                           output=0, fast=False, cost=None)
-    return round(brake.cost(again), 2) or None
+    return round(brake.cost(again, store.load_config().get("prices")), 2) or None

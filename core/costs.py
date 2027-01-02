@@ -23,8 +23,8 @@ class Priced(NamedTuple):
     tokens: dict  # as in PARTS
 
 
-def priced(r):
-    return Priced(r.at, r.model, brake.cost(r), {"in": r.input, "write": r.cache_write + r.cache_write_long, "write_1h": r.cache_write_long,
+def priced(r, prices):
+    return Priced(r.at, r.model, brake.cost(r, prices), {"in": r.input, "write": r.cache_write + r.cache_write_long, "write_1h": r.cache_write_long,
                                                  "read": r.cache_read, "out": r.output})
 
 
@@ -33,9 +33,9 @@ def later(old, new):
     return new if not old else old if old.cost >= new.cost else new._replace(at=old.at)
 
 
-def part(main, agents, start, end):
+def part(main, agents, start, end, prices=None):
     """What a `spent` line says of the part of this session from `start` until `end`, when it went on after that, or None for
-    no end. None if nothing in the files tells it. It is `told`, or `least`, only once Claude Code wrote down a cost."""
+    no end. None if nothing in the files tells it. It is `told`, or `least`, only once Claude Code wrote down a cost. `prices` are the owner's own."""
     def inside(at):
         return at >= start and (not end or at < end)
     if not main.began:
@@ -44,7 +44,7 @@ def part(main, agents, start, end):
     for who, file in enumerate((main, *(a.file for a in agents))):
         for r in file.requests:
             whose, old = requests.get(r.id, (who, None))
-            requests[r.id] = whose, later(old, priced(r))
+            requests[r.id] = whose, later(old, priced(r, prices))
     mine = [(who, r) for who, r in requests.values() if inside(r.at)]
     counted = {}
     for _, r in mine:
@@ -96,6 +96,7 @@ def save():
     not cost a run anything."""
     try:
         saved, runs = store.spent(), history.runs()
+        prices = store.load_config().get("prices")
         latest = {run.claim["task"]: n for n, run in enumerate(runs)}
         # Without a result it has ended too once its task began again: its script died, and nobody wrote one.
         missing = [n for n, run in enumerate(runs) if key(run) not in saved and (run.result or latest[run.claim["task"]] != n)]
@@ -106,7 +107,7 @@ def save():
             session, since = key(run)
             try:
                 earlier = [r for r in runs[:n] if r.claim["session"] == session]
-                if line := line_of(run, earlier, saved):
+                if line := line_of(run, earlier, saved, prices):
                     store.append({"type": "spent", "task": run.claim["task"], "repo": run.claim["repo"], "session": session, "since": since, **line})
                     saved[session, since] = line
             except Exception as err:
@@ -119,7 +120,7 @@ def key(run):
     return run.claim["session"], run.claim["at"]
 
 
-def line_of(run, earlier, saved):
+def line_of(run, earlier, saved, prices):
     """What to save of this run, or None if nothing tells it."""
     total = session_cost(run)
     if total == 0:  # Claude wasn't started
@@ -128,7 +129,7 @@ def line_of(run, earlier, saved):
     session, by = run.claim["session"], agent.behind(run.claim)
     try:
         recorded = by.recorded(session)
-        found = part(*recorded, start, end) if recorded else None
+        found = part(*recorded, start, end, prices) if recorded else None
     except UNKNOWN as err:
         wrong(f"can't read all of the session of {run.claim['task']}, so only its whole cost is saved, if that was told: {err!r}")
         found = told_alone(by, session, start, end)

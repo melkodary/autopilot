@@ -9,6 +9,7 @@ from pathlib import Path
 
 import agent
 import auto_merge
+import brake
 import costs
 import decisions
 import fits
@@ -219,6 +220,8 @@ def launch(kind, hours, pause):
         return None, [], f"the worker can't start: {err}", False
     del task["session_cost"]
     said, end = kind.message(), time.monotonic() + hours * 3600 - kind.seconds
+    if not said:  # it goes on with the step it paused at, which may take long and comes before any new request
+        pause.brake.patience = 3 * brake.BLIND
     try:
         while True:
             try:
@@ -231,7 +234,7 @@ def launch(kind, hours, pause):
                 return None, [], f"stopped after {hours} hours", False
             if why := pause.brake.look():
                 stop(p)
-                return None, [], Runaway(why), False
+                return None, [], why if isinstance(why, brake.Blind) else Runaway(why), False
             pause.look()
     except BaseException:
         stop(p)

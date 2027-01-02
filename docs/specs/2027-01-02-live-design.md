@@ -9,7 +9,7 @@ task is a row that says "Running, for 14 min". What it does shows only on its ow
 which waits for its next step and for its agents, and can say nothing to it.
 
 [Going on in the same session](https://github.com/melkodary/autopilot/blob/db19a531bee3bbd5c04a17952eb39cdd47ba12dd/docs/specs/2027-01-01-go-on-design.md)
-made the ⓘ part, `page/src/parts/Info.tsx`, that this uses. If [one interface to the agent](2027-01-01-agent-interface-design.md)
+made the ⓘ part, `page/src/parts/Info.tsx`, that this uses. If [one interface to the agent](https://github.com/melkodary/autopilot/blob/068a21caa23e32904fabc073daed9c9a9c0418cd/docs/specs/2027-01-01-agent-interface-design.md)
 was built before this, some names below have moved behind its `Agent`: do the same at their new places.
 
 ## The agents

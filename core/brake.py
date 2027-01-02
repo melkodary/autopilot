@@ -29,6 +29,9 @@ import store
 ALLOWED = store.LOCAL / "allowed"  # a file here, named after a session: what it used before that doesn't count
 CHECK = float(os.environ.get("AUTOPILOT_BRAKE", 15))  # seconds between looks
 WINDOW, LIMIT = meter.WINDOW, 20  # seconds, and dollars in that time unless config.json says otherwise
+BLIND = float(os.environ.get("AUTOPILOT_BLIND", 600))  # seconds a worker may work without a request whose tokens could be read
+CANT_SEE = ("autopilot can't read how much it uses, so the brake can't hold. Claude Code may have changed its files, or your gateway gives no "
+            "token counts")
 KEPT = 7 * 24 * 3600  # seconds until a stopped session that the owner left is forgotten
 cost, Meter = meter.cost, meter.Meter  # adopted.py counts with them too
 
@@ -56,25 +59,37 @@ def told(what, why):
             "uses a lot": f"{say.upper(why)}. Autopilot can't stop it, because its hook isn't switched on"}[what]
 
 
+class Blind(str):
+    """Why a worker is stopped whose use can't be read."""
+
+
 class Worker:
     """Looks at one worker, for the script that runs it."""
 
     def __init__(self, config, session, since=0):
         """What it used before `since` doesn't count."""
-        self.limit, self.session, self.since, self.meter, self.looked = limit(config), session, since, Meter(), 0
+        self.limit, self.session, self.since, self.looked = limit(config), session, since, 0
+        self.meter = Meter(prices=config.get("prices") or {})
+        # `since` doesn't tell when this run began: it is 0 for a new task, and for a follow-up it can be from before a pause.
+        self.began, self.works_since, self.readable, self.patience = time.time(), None, False, BLIND
 
     def look(self):
-        """Why to stop it, or None. A mistake here must not cost the worker its work."""
-        if time.monotonic() - self.looked < CHECK:
+        """Why to stop it, or None. A Blind, if that is because nothing it used could be read. One mistake here must not cost the worker its work."""
+        now = time.monotonic()  # which stands still while the Mac sleeps
+        if self.works_since is None:
+            self.works_since = now
+        if now - self.looked < CHECK:
             return None
-        self.looked = time.monotonic()
+        self.looked, why = now, None
         try:
             self.meter.look([self.session])
             dollars, agents = self.meter.used(self.session, self.since)
-            return spending(dollars, agents) if dollars >= self.limit else None
+            why = spending(dollars, agents) if dollars >= self.limit else None
         except Exception as err:
             print(f"can't tell how fast it uses the plan: {err!r}", file=sys.stderr)
-            return None
+        # One is enough for the rest of the run, or a long command after it would count as not being able to see.
+        self.readable = self.readable or any(u.counted and u.at >= self.began for u in self.meter.requests.values())
+        return why or (Blind(CANT_SEE) if not self.readable and now - self.works_since >= self.patience else None)
 
 
 class Others:

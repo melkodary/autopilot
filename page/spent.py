@@ -5,6 +5,7 @@ knows it. What a worker does now, and everything it wrote and ran, is in session
 """
 import agent
 import costs
+import store
 
 PLAIN = ("general-purpose", "claude", "fork")  # kinds of agent that say nothing about the role
 ABOUT = {"told": "", "least": "At least ", "counted": "About "}
@@ -24,7 +25,7 @@ def spent(line, session, start, end):
         return said(line)
     try:
         recorded = agent.of().recorded(session)
-        line = costs.part(*recorded, start, end) if recorded else None
+        line = costs.part(*recorded, start, end, store.load_config().get("prices")) if recorded else None
     except agent.UNKNOWN:  # the page must go on
         line = None
     return said(line) | ({"cost": ""} if line["how"] == "counted" else {}) if line else {"cost": "", "agents": None}

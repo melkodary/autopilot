@@ -7,6 +7,7 @@ import time
 from typing import NamedTuple
 
 import agent
+import store
 
 WINDOW = 600  # seconds that the brake looks at
 # Dollars per million tokens: input, written to the cache for 5 minutes, for an hour, read from it, output.
@@ -20,14 +21,24 @@ PRICES = (("fable-5-2", (8, 10, 16, .2, 40)), ("fable-5-1", (10, 12.5, 20, .25, 
 SHORT, SHORT_PRICES = 100_000, {"haiku-5": (.1, .125, .2, .01, .5)}  # a prompt of up to so many tokens, all it read from the cache included
 
 
-def cost(request):
-    """What the agent says of it counts first."""
+def own_price(model, prices):
+    """What the owner says in config.json that this model costs, such as one behind a gateway, or None. What isn't five amounts is passed
+    over: a slip there must not switch the brake off."""
+    for name, five in prices.items() if isinstance(prices, dict) else ():
+        if name and name in model and isinstance(five, list) and len(five) == 5 and all(type(p) in (int, float) and 0 < p < math.inf for p in five):
+            return five
+    return None
+
+
+def cost(request, prices=None):
+    """What the agent says of it counts first, then the owner's own `prices`."""
     if request.cost is not None:
         return request.cost
-    name, price = next(((name, p) for name, p in PRICES if name in request.model), ("", DEAREST))
     tokens = request.input, request.cache_write, request.cache_write_long, request.cache_read, request.output
-    if sum(tokens[:4]) <= SHORT:
-        price = SHORT_PRICES.get(name, price)
+    if not (price := own_price(request.model, prices)):
+        name, price = next(((name, p) for name, p in PRICES if name in request.model), ("", DEAREST))
+        if sum(tokens[:4]) <= SHORT:
+            price = SHORT_PRICES.get(name, price)
     return sum(t * p for t, p in zip(tokens, price, strict=True)) / 1e6 * (2 if request.fast else 1)
 
 
@@ -37,23 +48,31 @@ class Used(NamedTuple):
     cost: float
     session: str
     subagent: str  # empty for the main session
+    counted: bool  # whether it had any tokens. Its cost alone doesn't tell
 
 
 class Meter:
     """Adds up what sessions used lately. It reads only what is new, and nothing that was said."""
 
-    def __init__(self, window=WINDOW, work=False):
+    def __init__(self, window=WINDOW, work=False, prices=None):
         """It keeps what was used in the last `window` seconds, or all of it with math.inf. The brake itself never looks further back than WINDOW.
-        With `work` its reader also notes what each session made."""
-        self.window, self.reader, self.requests = window, agent.of().reader(work), {}  # {request: Used}
+        With `work` its reader also notes what each session made. Without `prices` it goes by the owner's own in config.json at each look."""
+        self.window, self.work, self.fixed = window, work, prices
+        self.begin(prices)
+
+    def begin(self, prices):
+        self.prices, self.reader, self.requests = prices, agent.of().reader(self.work), {}  # {request: Used}
 
     def look(self, sessions=None):
         """Reads what is new in these sessions, or in all."""
+        prices = store.load_config().get("prices") if self.fixed is None else self.fixed
+        if prices != self.prices:  # what was read already has to be counted again
+            self.begin(prices)
         since = time.time() - self.window
         for r in self.reader.new(since, sessions):
             # A request has a line for each part of its answer, and a fork copies those of the first session.
-            old = self.requests.get(r.id, Used(r.at.timestamp(), 0, r.session, r.subagent))
-            self.requests[r.id] = old._replace(cost=max(old.cost, cost(r)))
+            old = self.requests.get(r.id, Used(r.at.timestamp(), 0, r.session, r.subagent, False))
+            self.requests[r.id] = old._replace(cost=max(old.cost, cost(r, self.prices)), counted=old.counted or r.tokens > 0)
         self.requests = {i: u for i, u in self.requests.items() if u.at >= since}
 
     def used(self, session, since=0, until=math.inf):
