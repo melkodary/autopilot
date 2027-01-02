@@ -30,6 +30,14 @@ class Lost(str):
     """Why a session can't go on."""
 
 
+class Gone(Lost):
+    """The same, and it never can: it isn't there any more, or what it worked on."""
+
+
+class Killed(str):
+    """Something ended the worker from outside, and only the worker. Its session is there."""
+
+
 def what_to_do(task):
     lines = [task["instruction"]] if task["instruction"] else []
     if task["sources"]:
@@ -60,10 +68,11 @@ def brief(task):
     if task["earlier"]:
         lines += ["", "Earlier attempts left work on these branches, newest first: "
                   + ", ".join(f"`{b}`" for b in task["earlier"])]
-    if last := history.last_results().get(task["id"]):
+    if last := history.last_end(task["id"]):
         lines += ["", again.ending(last)]
-    if words := history.retried().get(task["id"], {}).get("words"):
-        lines += ["", "The owner says:", "", words]
+    asked = history.retried().get(task["id"], {})
+    if asked.get("words") and not (asked.get("session") and last and (last["session"], last.get("version")) == (asked["session"], asked.get("version"))):  # that run was told
+        lines += ["", "The owner says:", "", asked["words"]]
     for branch, names in (task.get("own") or {}).items():
         lines += ["", f"`{branch}` holds earlier work of {', '.join(f'`{n}`' for n in names)}."]
     for branch, names in (task.get("committed") or {}).items():
@@ -159,7 +168,7 @@ class GoesOn(New):
 
     def get_ready(self):
         # Without its worktree, Claude would work in the owner's checkout.
-        return None if self.tree.is_dir() else Lost("its worktree is gone")
+        return None if self.tree.is_dir() else Gone("its worktree is gone")
 
     def message(self):
         # Claude goes on with the step it paused at. One that was cut off has no such step, so it needs a word.
@@ -182,7 +191,7 @@ class Again(New):
 
     def get_ready(self):
         why = follow_up.bring_back(self.repo, self.task["id"], self.session, self.asked["branch"])
-        return Lost(why) if why else None
+        return Gone(why) if why and why.endswith(" gone") else why  # a branch that is open elsewhere is there
 
     def message(self):
         return self.asked["words"]

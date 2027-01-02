@@ -214,7 +214,8 @@ The page shows how close each session is. The limit is a setting, and a worker t
   when it is next. Once that can't go on, add your answer to the task with Edit.
 - **"Go on from there"** lets a task that failed, was partly done, was stopped for using too much or has a question go on in the same session and
   branch. It is told how its last run ended, which of its agents were cut off and how many commits it has, and you can change that text. Going on
-  reads the whole session again first, and the page says about how much that costs at API prices. It gets one attempt: if it fails again, it waits for you.
+  reads the whole session again first, and the page says about how much that costs at API prices. It gets one attempt: if it fails again, it waits for you. If it is
+  ended from outside, it goes on in that session once more.
 - **It starts over instead** if Claude Code doesn't have the session any more, its worktree or branch is gone, or its PR was merged or closed.
   The page says which. A group always starts over.
 - **A fresh start**: "Try again", "Start over" or editing the task gives it one. It is told which branches hold earlier work, how the last run ended, and what you

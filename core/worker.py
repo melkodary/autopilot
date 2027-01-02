@@ -13,6 +13,7 @@ import auto_merge
 import costs
 import decisions
 import fits
+import follow_up
 import github
 import groups
 import history
@@ -256,7 +257,11 @@ def launch(kind, hours, pause):
         data = json.loads(out)
     except ValueError:
         why = (err or out).strip()[-500:] or f"exit code {p.returncode}"
-        return None, [], kinds.Lost(why) if kind.resumes else why
+        if not kind.resumes:
+            return None, [], why
+        if "No conversation found" in why or not follow_up.remembered(kind.session):
+            return None, [], kinds.Gone(why)
+        return None, [], kinds.Killed(f"its worker was ended from outside ({signal.Signals(-p.returncode).name})") if p.returncode < 0 and kind.starts_over else kinds.Lost(why)
     models = sorted(data.get("modelUsage", {}))
     task["session_cost"] = data.get("total_cost_usd")  # the session's total so far. What this run cost is in its `spent` line
     if data.get("stop_reason") == "tool_deferred":
@@ -310,7 +315,7 @@ def how_it_ended(report, error, broke, by_owner, starts_over):
         return "runaway", error, False
     if isinstance(error, kinds.Lost) and starts_over:  # on the branch it left
         return "stopped", f"its session can't go on: {error}", False
-    if isinstance(broke, (SystemExit, KeyboardInterrupt)):
+    if isinstance(broke, (SystemExit, KeyboardInterrupt)) or isinstance(error, kinds.Killed):
         status = "stopped"
     else:
         status = "limited" if USAGE_LIMIT.search(error) else "failed"
@@ -407,7 +412,9 @@ def run_task(config, run, task, read, start, own):
     if grouped:
         report = groups.settle(report, {m["id"]: m["after"] for m in task["group"]})
 
-    lost = isinstance(error, kinds.Lost) and kind.starts_over
+    lost, killed = isinstance(error, kinds.Gone) and kind.starts_over, isinstance(error, kinds.Killed)
+    if isinstance(kind, kinds.Again) and isinstance(error, kinds.Lost) and not lost:
+        error = str(error)  # its session is there, so this was its one attempt. Else it would try for ever
     status, error, cut = how_it_ended(report, error, broke, by_owner, kind.starts_over)
     alone = bool(report and auto_merge.of_run(claim))  # it may merge without the owner, so the report doesn't say where its work is
     branch = github.own_branch(kind.repo, kind.left_on, report["branch"] if report and not alone else None)
@@ -434,6 +441,8 @@ def run_task(config, run, task, read, start, own):
             result["error"] = store.BY_OWNER
     if lost:  # so it isn't tried again in that session
         result["lost"] = True
+    if killed:  # twice in a row, and it waits for the owner
+        result["killed"] = True
     if status == "done" and not kind.round:  # a follow-up keeps what its first result said
         result |= fits.look(kind.repo, task, result)
     store.append({"type": "result", **result})

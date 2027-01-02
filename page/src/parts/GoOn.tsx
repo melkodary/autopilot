@@ -1,7 +1,7 @@
 // A task that waits for the owner goes on in the session of its last run, or starts over: the panel on its screen, its buttons in a row, and the answer to a question.
 import {useLayoutEffect, useRef, useState} from 'react'
 import {useLocation, useNavigationType} from 'react-router'
-import {act, answer, resume} from '../api/actions'
+import {act, answer, answered, resume} from '../api/actions'
 import {taskAt} from '../lib/place'
 import {doing, drafts} from '../state'
 import type {NeedRow} from '../tasks'
@@ -13,15 +13,18 @@ const AIM = 'go-on'
 /** Whether it can go on in its session. Never a group. */
 const canGoOn = (t: NeedRow) => !t.group && !!t.go_on?.can
 
+/** Under what the typed answer is kept, so that it isn't there for its next question. */
+const replyOf = (t: NeedRow) => `${t.id} ${t.at}`
+
 /** The answer to its question, which its session gets. */
 export function Answer({n}: {n: NeedRow}) {
-  const [open, setOpen] = useState(false), typed = drafts.use('replies')[n.id] ?? '', busy = !!doing.use('busy')[n.id], field = useRef<HTMLTextAreaElement>(null), shown = open || !!typed || !n.recommend
+  const [open, setOpen] = useState(false), typed = drafts.use('replies')[replyOf(n)] ?? '', busy = !!doing.use('busy')[n.id], field = useRef<HTMLTextAreaElement>(null), shown = open || !!typed || !n.recommend
   useLayoutEffect(() => { if (open) field.current?.focus() }, [open])
   if (!canGoOn(n) || n.kind !== 'Question') return null
   return <><div className="row">
     {n.recommend ? <Button className="act advice" id={`advice-${n.id}`} off={busy} onClick={() => answer(n, n.recommend!)}><span dir="auto">{n.recommend}</span><small>its advice</small></Button> : null}
     {shown ? null : <button className="key" id={`reply-${n.id}`} onClick={() => setOpen(true)}>Answer…</button>}</div>
-    {shown ? <div className="stack"><textarea id={`reply-${n.id}`} ref={field} rows={2} dir="auto" aria-label="Your answer" value={typed} onChange={e => drafts.put('replies', n.id, e.target.value)} />
+    {shown ? <div className="stack"><textarea id={`reply-${n.id}`} ref={field} rows={2} dir="auto" aria-label="Your answer" value={typed} onChange={e => drafts.put('replies', replyOf(n), e.target.value)} />
       <div><Button className={n.recommend ? 'key' : 'act'} id={`send-${n.id}`} off={busy || !typed.trim()} onClick={() => answer(n, typed)}>Send</Button></div></div> : null}
     <Small>Its session gets your answer and goes on when it’s next.</Small></>
 }
@@ -40,7 +43,10 @@ export function StuckButtons({n, own}: {n: NeedRow, own?: boolean}) {
 /** On the task's own screen: in the same session or anew, and what that is told. */
 export function GoOnPanel({t}: {t: NeedRow}) {
   const it = t.go_on, {state} = useLocation(), back = useNavigationType() === 'POP', [chosen, choose] = useState<'same' | 'over'>('same'), head = useRef<HTMLElement>(null)
-  const way = it?.can ? chosen : 'over', same = way === 'same', draft = `${t.id} ${t.at} ${way}`, typed = drafts.use('told')[draft], words = typed ?? (same ? it!.note : '')
+  const told = drafts.use('told'), reply = drafts.use('replies')[replyOf(t)] ?? ''
+  const way = it?.can ? chosen : 'over', same = way === 'same', draft = `${t.id} ${t.at} ${way}`
+  // An answer that is typed above goes along. What was typed for a session that can't go on any more is for the new one.
+  const words = told[draft] ?? (same ? reply.trim() ? answered(t, reply) : it!.note : it?.can ? '' : told[`${t.id} ${t.at} same`] ?? reply)
   const busy = !!doing.use('busy')[t.id], starting = !!doing.use('starting')[t.id], off = busy || same && !words.trim()
   useLayoutEffect(() => {
     if (back || state?.aim !== AIM) return
@@ -48,7 +54,7 @@ export function GoOnPanel({t}: {t: NeedRow}) {
     head.current?.querySelector('h2')?.focus({preventScroll: true})
   }, [])
   if (!it || t.group) return null
-  const send = (now: boolean) => resume(t, {session: same ? it.session : null, words, now, draft})
+  const send = (now: boolean) => resume(t, {session: same ? it.session : null, words, now})
   return <section className="panel" ref={head}><div className="head"><h2 id="go-on" tabIndex={-1}>Go on from there</h2>
     <Info>The same session goes on, in the same branch. It knows the task and what it did, and it is told what went wrong.</Info>
     <span className="seg push" role="group" aria-label="How">{([['same', 'Same session'], ['over', 'Start over']] as const).map(([which, name]) =>

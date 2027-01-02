@@ -48,6 +48,14 @@ def adopted():
     return found
 
 
+def last_end(task):
+    """The latest result that says how this task went, for a fresh session. One that only found its session gone says nothing of it."""
+    last = last_results().get(task)
+    if last and last.get("lost"):
+        return next((r for r in reversed(store.events("result")) if r["task"] == task and not r.get("round") and r["status"] not in FREE), last)
+    return last
+
+
 def last_results():
     """{task: its latest result}. A follow-up without a report says nothing about the task, so it is passed over. One with
     a report leaves the task as done as it was, and its decisions come after the earlier ones, which keep their numbers."""

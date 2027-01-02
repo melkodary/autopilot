@@ -1,5 +1,6 @@
 """The queue: what is added, what waits, and what runs."""
 import json
+import os
 import re
 import signal
 import subprocess
@@ -456,6 +457,69 @@ class Again(Base):
             self.assertResumed(session, call)
             self.assertEqual(call["said"], "Finish it.")
         self.assertEqual([r["status"] for r in self.ledger()[-3:]], ["stopped", "stopped", "done"])
+
+    def end_worker(self, run):
+        """Only Claude Code is killed, and not autopilot."""
+        (self.home / "working").unlink(missing_ok=True)
+        ran = self.start("work", "--run", run, FAKE="wait")
+        self.wait_for("working")
+        os.kill(int((self.home / "pid").read_text()), signal.SIGKILL)
+        ran.communicate(timeout=50)
+
+    def test_its_worker_is_killed(self):
+        session = self.fail()
+        self.press(session, "Finish it.")
+        self.end_worker("one")
+        last = self.ledger()[-1]
+        self.assertEqual((last["status"], last["killed"], last.get("lost")), ("stopped", True, None))
+        self.assertEqual(self.work(run="two")["status"], "done")
+        self.assertResumed(session)
+
+    def test_its_worker_is_killed_twice(self):
+        session = self.fail()
+        self.press(session, "Finish it.")
+        self.end_worker("one")
+        self.end_worker("two")
+        self.assertIsNone(self.work(run="three")["next"])
+        self.assertTrue(self.card()["go_on"]["can"])
+
+    def test_its_branch_is_open_elsewhere_by_then(self):
+        session = self.fail()
+        self.press(session, "Finish it.")
+        branch = self.ledger()[-1]["branch"]
+        self.git("one", "worktree", "remove", "--force", f".claude/worktrees/{branch.removeprefix('worktree-')}")
+        self.git("one", "checkout", "-q", branch)
+        self.assertIsNone(self.work(run="two")["next"])
+        self.assertIn("Switch your checkout", self.states()["t"])
+        self.git("one", "checkout", "-q", "main")
+        self.assertEqual(self.work(run="three")["status"], "done")
+        self.assertResumed(session)
+
+    def test_a_lost_session_hides_nothing_from_a_fresh_one(self):
+        (self.home / "report.json").write_text(json.dumps({"built": "HALF"}))
+        session = self.fail("partial", 1)
+        self.press(session, "Do the rest.")
+        (self.home / f"session-{session}").unlink()
+        self.work(run="two")
+        self.work(run="three")
+        self.assertIn("The last run reported it partly done: HALF.", self.last_call()["said"])
+        self.assertIn("The owner says:\n\nDo the rest.", self.last_call()["said"])
+
+    def test_what_its_session_was_told_is_not_told_again(self):
+        self.press(self.fail(), "Your last run failed.")
+        self.work("error:second thing", run="two")
+        self.call("edit", "t", "--task", "Build less.")
+        self.work(run="three")
+        self.assertIn("without a report: second thing.", self.last_call()["said"])
+        self.assertNotIn("The owner says", self.last_call()["said"])
+
+    def test_the_night_keeps_what_each_run_reported(self):
+        (self.home / "report.json").write_text(json.dumps({"built": "HALF"}))
+        self.press(self.fail("partial", 1), "Do the rest.")
+        (self.home / "report.json").write_text(json.dumps({"built": "WHOLE"}))
+        self.work(run="two")
+        rows = [t for night in self.ui("__import__('nights').nights()") for t in night["tasks"]]
+        self.assertEqual(sorted((t["status"], t["built"]) for t in rows), [("Done", "WHOLE"), ("Partly done", "HALF")])
 
     def test_after_autopilot_was_stopped_on_it_twice(self):
         for n in range(2):

@@ -132,6 +132,8 @@ await until(() => document.activeElement?.tagName === 'TEXTAREA', 'the field has
 need(off('send-one-export'), 'an empty answer can be sent')
 type($('reply-one-export'), 'Only for admins.')
 await soon()
+await go('/queue/one-export', () => $('told'))
+need($('reply-one-export').value === 'Only for admins.' && $('told').value.includes('Only for admins.'), 'going on now leaves the typed answer out')
 $('send-one-export').click()
 await until(() => !$('advice-one-export'), 'it was answered')
 need(last('/retry').words.includes('May the export hold e-mail addresses?') && last('/retry').words.includes('Only for admins.'), `sent ${last('/retry').words}`)

@@ -7,7 +7,7 @@ import {approves, picked} from '../parts/steps'
 import {$, ask, decisionsAt, go, here, taskAt} from '../lib/place'
 import {say} from '../lib/say'
 import {listed, several} from '../lib/text'
-import {doing, drafts, unfold} from '../state'
+import {doing, drafts, forgetTold, unfold} from '../state'
 import {find, sentFirst, type NeedRow} from '../tasks'
 
 const DONE: Record<string, string> = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it’s next.',
@@ -28,6 +28,7 @@ export async function act(path: string, id: string, on?: boolean, said?: string)
     doing.put('refused', id, problem)
     say(here() === taskAt(id) || unfoldedHere(id) ? '' : problem)  // else nothing here says it
   } else if (path !== '/open') {
+    if (path === '/retry' || path === '/remove') forgetTold(id)
     const q = queueNow(), next = alongside(id)
     say(said || (path === '/pause' ? on ? 'It pauses at its next step, and waits for you.' : 'You took the pause back.'
       : path === '/merge-by-itself' ? on ? 'It will merge by itself.' : 'It will wait for you to merge it.'
@@ -84,15 +85,15 @@ export async function runNow(t: Task) {
 
 // Going on after it failed, was partly done or asked something
 
-/** What a task's session is told next, or a new one without a `session`. With `now` it starts at once. What was typed in `draft` is forgotten once it is sent. */
-export async function resume(t: NeedRow, {session, words, now, draft, said}: {session: string | null, words: string, now: boolean, draft?: string, said?: string}) {
+/** What a task's session is told next, or a new one without a `session`. With `now` it starts at once. */
+export async function resume(t: NeedRow, {session, words, now, said}: {session: string | null, words: string, now: boolean, said?: string}) {
   const id = t.id, same = !!session
   if (doing.get('busy')[id] || now && !ask(question(t, same ? 'Go on with' : 'Start', same ? 'It goes on in its session, which uses your Claude usage.' : undefined))) return false
   doing.put('busy', id, true)
   doing.put('refused', id)
   if (now) doing.put('starting', id, t)
   const {problem} = await post('/retry', {task: id, session, words}), late = !problem && now ? (await post('/run', {task: id})).problem : ''
-  if (!problem && draft) drafts.put('told', draft)
+  if (!problem) forgetTold(id)
   const why = late ? `${late} ${same ? 'It is queued, and goes on when it can.' : 'It is queued, and starts when it can.'}` : problem
   if (why) doing.put('refused', id, why)
   say(why ? here() === taskAt(id) || unfoldedHere(id) ? '' : `${t.name}: ${why}` : said || (now ? `It ${same ? 'goes on' : 'is running'} now${alongside(id)}.` : same ? 'Queued. It goes on in its session when it’s next.' : 'Queued. It starts over when it’s next.'))
@@ -101,11 +102,9 @@ export async function resume(t: NeedRow, {session, words, now, draft, said}: {se
   doing.put('starting', id)
   return !problem
 }
-/** The owner's answer to its question. */
-export async function answer(t: NeedRow, text: string) {
-  const words = `The owner answers your question${t.ask ? ` “${t.ask}”` : ''}: ${text.trim()}\nGo on with your task and report.`
-  if (await resume(t, {session: t.go_on!.session, words, now: false, said: 'Answered. It goes on in its session when it’s next.'})) drafts.put('replies', t.id)
-}
+/** How its session is told the owner's answer to its question. */
+export const answered = (t: NeedRow, text: string) => `The owner answers your question${t.ask ? ` “${t.ask}”` : ''}: ${text.trim()}\nGo on with your task and report.`
+export const answer = (t: NeedRow, text: string) => resume(t, {session: t.go_on!.session, words: answered(t, text), now: false, said: 'Answered. It goes on in its session when it’s next.'})
 
 // The order
 

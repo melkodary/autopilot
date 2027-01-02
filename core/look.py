@@ -135,7 +135,7 @@ class Look:
             return self.goes_on(t)
         self.add_again(t)
         if t.get("again"):  # it has begun, so it needs nothing that a fresh start waits for
-            return self.ended(t, tries) or self.in_line(t)
+            return self.ended(t, tries) or self.open_elsewhere(t) or self.in_line(t)
         absent = self.absent(self.root / t["repo"], ref, [s for s in t["sources"] if not taskfile.LINK.fullmatch(s)])
         missing = self.missing(self.root / t["repo"], ref, absent)
         if "members" in t:
@@ -189,6 +189,11 @@ class Look:
         if asked and last and last["session"] == asked["session"] and not any(r.get("lost") or r["status"] not in history.FREE for r in since) and not self.over(last):
             t |= {"again": {"session": asked["session"], "words": asked.get("words") or "", "branch": last["branch"]},
                   "model": last.get("model") or t["model"], "effort": last.get("effort") or t["effort"], "base": last.get("base")}
+
+    def open_elsewhere(self, t):
+        """Its worktree is gone and its branch is open in another one, which only the owner can change."""
+        found = follow_up.hindrance(self.root / t["repo"], self.last[t["id"]])
+        return waits(found[1]) if found and found[0] == "switch" else None
 
     def over(self, result):
         """Why nothing more can be added to what this run left: its PR, or its branch. Or None."""
@@ -277,7 +282,7 @@ class Look:
                 return State(Kind(result["status"]), f"{result['status']}, waiting for you to edit it or try again")
             if result["status"] == "runaway":
                 return State(Kind.RUNAWAY, "runaway, waiting for you to try again")
-        if [r.get("orphan") for r in self.results if r["task"] == t["id"] and r["version"] == t["version"]][-2:] == [True] * 2:
+        if [bool(r.get("orphan") or r.get("killed")) for r in self.results if r["task"] == t["id"] and r["version"] == t["version"]][-2:] == [True] * 2:
             return State(Kind.ORPHANED, "failed to end twice, waiting for you")
         if tries >= (1 if self.to_go_on(t) else self.limits["attempts"]):  # one that went on and failed waits for the owner
             return State(Kind.FAILED, f"failed {tries} times, waiting for you")
