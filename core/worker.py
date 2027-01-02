@@ -309,7 +309,7 @@ def work(run, skip=(), only=None):
     if by_hand:  # before the locks: these two can take a minute, and another start would have to wait for them
         together.go_on(config)
         stacking.catch_up(config)  # `watch` does this itself, all the time, but it may be off
-        read = usage.reading()
+        read = usage.reading() if usage.followed(config) else None
     start = store.take_lock(IN_TURN, store.START)  # until the claim is written
     if not start:
         return {"next": None, "reason": "another task is still starting. Try again in a moment" if by_hand else "another run is at work"}

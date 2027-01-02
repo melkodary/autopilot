@@ -109,7 +109,7 @@ class Watch:
             return 0
         this = last["session"], last["at"]  # a session that goes on may hit another one
         if this not in self.limited:
-            over = self.over(config, self.read_usage(0) or {})
+            over = self.over(config, usage.followed(config) and self.read_usage(0) or {})
             resets = [reset.timestamp() for _, reset in over if reset]
             self.limited[this] = max(resets, default=0) or datetime.fromisoformat(last["at"]).timestamp() + HOUR
         return self.limited[this]
@@ -155,6 +155,9 @@ class Watch:
         if self.active and config["features"]["wait_until_away"]:
             self.starts = self.active + away * 60
             return "waiting", f"Waiting: you're working. Starts when you've been away for {away} minutes"
+        if not usage.followed(config):
+            self.usage, self.usage_at, self.gives_way = None, 0, False  # once it is followed again, the usage is read at once
+            return "start", []
         # A limit over its mark stays so until it resets, so there is no hurry before that.
         resets = [reset for _, reset in self.over(config, self.usage or {})]
         wait = AGAIN if self.gives_way or resets and all(r and r.timestamp() > time.time() for r in resets) else FRESH

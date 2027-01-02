@@ -117,6 +117,8 @@ def cut_off(session, seen):
 
 def full(config):
     """Why nothing can be asked now: the usage is over a mark for pausing, or can't be read. Else None."""
+    if not usage.followed(config):
+        return None
     saved = usage.last_saved()
     if saved and 0 <= time.time() - datetime.fromisoformat(saved["at"]).timestamp() < FRESH and not pausing.over(config["limits"], saved["usage"]):
         return None
@@ -329,7 +331,7 @@ def in_words(wrong):
     if not wrong.limited:
         return wrong.error
     reset = wrong.resets
-    if not reset:
+    if not reset and usage.followed(store.load_config()):
         resets = [at for used, at in (usage.live(datetime.now().astimezone()) or {}).values() if used >= 99 and at]
         reset = max(resets, default=None)
     return "You hit a usage limit before it could answer." + (f" It resets on {usage.on(reset)}." if reset else "")

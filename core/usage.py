@@ -14,6 +14,11 @@ LIMITS = (("five_hour", "5-hour limit", "stop_at_5_hour_percent", "Nothing start
 LOG_SIZE = 200_000  # bytes, then the log starts over and the one before is kept
 
 
+def followed(config):
+    """Whether the owner has a plan whose limits count. Without one nothing is read, and no percentage makes a task wait or pause."""
+    return config["features"]["follow_plan"] is not False
+
+
 def on(moment):
     return f"{moment:%a} {moment.day} {moment:%b} at {moment:%H:%M}"
 
@@ -76,6 +81,8 @@ def last_saved():
 
 def usage():
     config, now = store.load_config(), datetime.now().astimezone()
+    if not followed(config):
+        return {"live": False, "limits": [], "saved": None, "plan": False}
     found, saved = live(now), None
     if not found:
         saved = last_saved()
@@ -92,4 +99,4 @@ def usage():
         limits.append({"key": key, "name": name, "used": round(used), "stop": stop,
                        "resets": resets and on(resets), "warning": warning})
     return {"live": not saved and bool(found), "limits": limits,
-            "saved": saved and on(datetime.fromisoformat(saved["at"]).astimezone())}
+            "saved": saved and on(datetime.fromisoformat(saved["at"]).astimezone()), "plan": True}
