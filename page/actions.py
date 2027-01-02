@@ -63,7 +63,7 @@ def change(command, **args):
 
 def add_task(form):
     """Puts the new task's id into the form as its `answer`, for the page to open it. If the form was filled in with
-    `changes` to decisions, they are noted as being in this task."""
+    `changes` to decisions, they are noted as being in this task. For a ready-made one it has only that and the repo."""
     def add(**task):
         def new():
             form["answer"] = tasks.add(**task)["queued"]
@@ -72,6 +72,8 @@ def add_task(form):
             decisions.hand_over(changes["task"], changes["session"], changes["asked"], new)
         else:
             new()
+    if "ready_made" in form:
+        return change(add, repo=form["repo"], ready_made=str(form["ready_made"]))
     repo, id = form["repo"], tasks.slug(form["name"])
     if id and not id.startswith(f"{tasks.slug(repo)}-"):
         id = f"{repo}-{id}"
@@ -284,7 +286,7 @@ def save_settings(changes):
 
 
 ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
-           "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
+           "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/undo": lambda sent: change(tasks.undo, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
            "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: change(auto_merge.switch, name=sent["task"], on=bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/adopt": adopt, "/put-away": lambda sent: change(adopted.put_away, task=sent["task"]), "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

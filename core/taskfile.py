@@ -82,7 +82,7 @@ def written_text(type, sources):
 def field_problem(data):
     """What is wrong with a task file's fields, which the owner may have edited by hand."""
     grouped = "group" in data
-    fields = {"repo", "task", "queued", "orchestrator"} | ({"group"} if grouped else {"type", "sources", "after", "stack"})
+    fields = {"repo", "task", "queued", "orchestrator"} | ({"group"} if grouped else {"type", "sources", "after", "stack", "ready_made"})
     if unknown := set(data) - fields:
         return f"unknown field: {', '.join(sorted(unknown))}"
     if grouped and not is_group(data):
@@ -90,8 +90,9 @@ def field_problem(data):
     for key in ("repo",) if grouped and "task" not in data else ("repo", "task"):
         if not isinstance(data.get(key), str) or not data[key].strip():
             return f"{key} must be text"
-    if not isinstance(data.get("type", ""), str):
-        return "type must be text"
+    for key in ("type", "ready_made"):
+        if not isinstance(data.get(key, ""), str):
+            return f"{key} must be text"
     for key in ("sources", "after"):
         value = data.get(key, [])
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
@@ -144,7 +145,7 @@ def load_tasks(config):
             task |= {"type": data.get("type", ""), "repo": data["repo"], "instruction": data.get("task", ""), "sources": data.get("sources", []),
                      "queued": str(data.get("queued", "")), "after": data.get("after", []),
                      "stack": data.get("stack", False), "model": chosen["model"], "effort": chosen["effort"], "text": text,
-                     "whole": text, "chosen": data.get("orchestrator", {})}
+                     "whole": text, "chosen": data.get("orchestrator", {}), "ready_made": data.get("ready_made")}
             task["stacks"] = set(task["after"]) if task["stack"] else set()  # of `after`, those it may start from the open PR of
         except (OSError, ValueError) as err:
             task["problem"] = f"can't read the task file: {err!r}"
@@ -249,7 +250,7 @@ def write_task(name, data):
             return value.isoformat()
         return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
-    lines = [f"{key} = {toml(data[key])}" for key in ("type", "repo", "group", "task", "sources", "queued", "after", "stack") if key in data]
+    lines = [f"{key} = {toml(data[key])}" for key in ("type", "repo", "group", "task", "sources", "queued", "after", "stack", "ready_made") if key in data]
     if data.get("orchestrator"):
         lines += ["", "[orchestrator]", *(f"{key} = {toml(value)}" for key, value in data["orchestrator"].items())]
     store.QUEUE.mkdir(exist_ok=True)

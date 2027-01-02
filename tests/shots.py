@@ -117,6 +117,7 @@ class Demo(Base):
                                 "size": "medium", "if_you_disagree": "The colours of four charts."}],
                     left=["Look at it on your phone."], noticed=["The print styles are out of date."])
         (self.home / "files").unlink()
+        self.ready_made_ran()
         self.add("one-export", task="Export the list as a CSV file.")
         self.report(question={"ask": "May the export hold e-mail addresses?", "why": "A wrong guess would leak them.", "recommend": "Leave them out."})
         self.call("run", "one-export", FAKE="blocked")
@@ -130,6 +131,7 @@ class Demo(Base):
             self.add(id, repo="two", task=task)
         self.call("group", "two-blog", "two-empty", "--task", "They share a layout.")
         self.add("two-search", repo="two", task="Search in the titles too.", type="build")
+        self.call("add", "--repo", "one", "--ready-made", "dependency-check")
         self.report()
         worker = self.start("run", "two-search", FAKE="wait")
         self.addCleanup(worker.communicate)
@@ -253,6 +255,15 @@ class Demo(Base):
 
     def report(self, **said):
         (self.home / "report.json").write_text(json.dumps(said))
+
+    def ready_made_ran(self):
+        """One that gave only a report, which was read."""
+        (self.home / "files").write_text("{}")
+        self.report(built="The docs are right. It compared 4 of them with the code.")
+        done = self.call("run", self.call("add", "--repo", "one", "--ready-made", "doc-survey")["queued"])
+        (self.home / "files").unlink()
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write(json.dumps({"type": "leave", "task": done["task"], "session": done["session"], "at": datetime.now(timezone.utc).isoformat()}) + "\n")
 
     def by_itself(self, task):
         """Switches on that it merges by itself, which only the page can."""

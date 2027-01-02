@@ -77,7 +77,7 @@ def cards(config, queued):
             told |= {"group": True, "sections": group_sections(r, r), "changes": []}  # each task has its own
         called_it = title(r)
         only_report = r.get("only_report") and r["status"] == "done"  # nothing to merge, and no need to ask anyone
-        ended = r["status"] == "done" and ("merged" if only_report else onward.outcome(root, refs, r))
+        ended = r["status"] == "done" and ("merged" if only_report else github.outcome(root, refs, r))
         if ended and r.get("of"):  # it is in its group's row
             became[r["task"]] = ended
             continue

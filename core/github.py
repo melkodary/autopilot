@@ -259,6 +259,17 @@ def review_state(repo, ref, event):
     return "open" if exists else "closed"
 
 
+def outcome(root, refs, result):
+    """merged | open | closed, for a finished result. `refs` is {repo: its main}, which this adds to."""
+    repo = result["repo"]
+    if (not result.get("pr") or result.get("base")) and repo not in refs:
+        try:
+            refs[repo] = main_ref(root / repo)
+        except (RuntimeError, OSError):
+            return "open"  # can't tell now, so keep showing it
+    return review_state(root / repo, refs.get(repo), result)
+
+
 def fetch_branch(repo, branch):
     """The commit GitHub has for this branch, or None."""
     ref = f"refs/remotes/origin/{branch}"
