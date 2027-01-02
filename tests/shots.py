@@ -565,7 +565,7 @@ class Browser:
 
     def settle(self, loading, first=""):
         """Waits until nothing is loading any more, and not before the `first` request, as the page's script may take a moment to start."""
-        end, quiet = time.monotonic() + PATIENCE, time.monotonic()
+        end, quiet, urls = time.monotonic() + PATIENCE, time.monotonic(), {}
         while time.monotonic() < end:
             if not first and not loading and time.monotonic() - quiet > QUIET:
                 return
@@ -575,6 +575,7 @@ class Browser:
             method, params = said.get("method", ""), said.get("params", {})
             if method == "Network.requestWillBeSent":
                 loading[params["requestId"]] = params.get("frameId")
+                urls[params["requestId"]] = params["request"]["url"]
                 if first and params["request"]["url"].endswith(first):
                     first = ""
                 quiet = time.monotonic()
@@ -591,7 +592,7 @@ class Browser:
                 self.wrong.append(found.get("exception", {}).get("description") or found["text"])
             elif method == "Runtime.consoleAPICalled" and params["type"] == "error":
                 self.wrong.append(" ".join(str(a.get("value", a.get("description", ""))) for a in params["args"]))
-        self.wrong.append(f"still loading after {PATIENCE} seconds")
+        self.wrong.append(f"still loading after {PATIENCE} seconds: {', '.join(urls.get(r, r) for r in loading) or first}")
 
     def shoot(self, url, look, js, file):
         """Saves what the page looks like. Returns what is wrong with it."""

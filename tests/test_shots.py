@@ -43,7 +43,10 @@ const text = at => document.querySelector(at)?.textContent || ''
 const soon = () => new Promise(done => setTimeout(done, 50))  // what a press changed is there
 const reads = {all: 0, open: 0}, plain = window.fetch
 window.fetch = async (...what) => { reads.all++; reads.open++; try { return await plain(...what) } finally { reads.open-- } }
-const fresh = async () => { const was = reads.all; document.dispatchEvent(new Event('visibilitychange', {bubbles: true})); await until(() => reads.all > was && !reads.open, 'it reads again'); await soon() }
+const look = () => document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
+// The page passes over a look while it still reads, and its next one is a minute later. So it looks until this is so.
+const looks = (ok, what) => until(() => ok() || (look(), false), what)
+const fresh = async () => { const was = reads.all; await looks(() => reads.all > was, 'it reads again'); await until(() => !reads.open, 'it has read'); await soon() }
 // React sees a value only if it is set as by the browser itself.
 const fill = (e, value) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, value); e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input', {bubbles: true})) }
 const visit = address => { history.pushState(null, '', address); dispatchEvent(new PopStateEvent('popstate')) }
@@ -182,8 +185,7 @@ window.fetch = async (path, ...more) => {
   await new Promise(done => setTimeout(done, 3000))
   return new Response(text, {headers: got.headers})
 }
-document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
-await until(() => held, 'the slow answer is on its way')
+await looks(() => held, 'the slow answer is on its way')
 down()
 await soon()
 need(order() === moved, 'it does not move at once')
@@ -228,8 +230,7 @@ await fresh()
 let lost = 3, asked = 0
 window.fetch = (path, how) => how?.method === 'POST' ? (sent.push(path), Promise.reject(new TypeError('Failed to fetch')))
   : path === '/api/usage' ? (asked++, lost-- > 0 ? Promise.reject(new TypeError('Failed to fetch')) : real(path, how)) : real(path, how)
-document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
-await until(() => asked === 4, 'it asks until it has an answer')
+await looks(() => asked === 4, 'it asks until it has an answer')
 need(!document.querySelector('.notice.bad'), 'it complained too early')
 at.click()
 await until(() => text('#said').startsWith('Not saved.') || text('#said').includes('not running') || text('#said').includes('answer'), 'the press that got lost')
@@ -906,8 +907,7 @@ window.fetch = async (...what) => {
   const {ready_made, ...q} = await answer.json()
   return new Response(JSON.stringify(q), {headers: answer.headers})
 }
-document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
-await until(() => !$('made-repo'), 'an older server has no panel')
+await looks(() => !$('made-repo'), 'an older server has no panel')
 need($('tonight') && !document.querySelector('#main .refusal'), 'the rest is gone too')"""
 
 # For a repo where one started right after the press.
