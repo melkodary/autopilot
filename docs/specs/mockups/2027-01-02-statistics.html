@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockups: more in Statistics</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* The page's own styles, as they were on 2 January 2027. What is new is after them. */
+:root{color-scheme:light dark;--ground:light-dark(#f1f3f6,#0b0d10);--panel:light-dark(#fff,#12151a);--raised:light-dark(#eef0f4,#1a1f27);
+  --line:light-dark(#d5dae2,#272e39);--edge:light-dark(#8791a0,#4d5866);--text:light-dark(#14181f,#e8eaed);--soft:light-dark(#525d6b,#9ba4b1);
+  --green:light-dark(#0a7350,#4fd1a1);--amber:light-dark(#855600,#f0b44c);--blue:light-dark(#1d5fbf,#7ab8ff);--red:light-dark(#b3341f,#ff8d7a);
+  --purple:light-dark(#7a3fd6,#b38af9);--spec:light-dark(#0b6f87,#5cc8e0);--review:light-dark(#a8326d,#f29ac2);
+  --shadow:light-dark(rgb(20 24 31 / .18),rgb(0 0 0 / .55));--mono:'JetBrains Mono',ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+button,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+h1{font-size:26px;font-weight:600;line-height:1.2}h2{font-size:13px;font-weight:600}h3{font-size:13px;font-weight:600}
+.mono{font-family:var(--mono);font-size:12px}.small{font-size:13px}.soft{color:var(--soft)}.red{color:var(--red)}
+.top{display:flex;align-items:center;gap:16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);font-weight:700;min-height:60px}
+.top span{font-weight:400;color:var(--soft)}
+.shell{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start;max-width:1560px;margin:0 auto;padding:20px 20px 48px}
+main{display:flex;flex-direction:column;gap:16px;min-width:0}
+#menu{display:flex;flex-direction:column;gap:2px}
+.place{display:flex;align-items:center;min-height:40px;padding:0 10px;border-radius:8px;color:var(--soft);font-weight:500}
+.place[aria-current]{background:var(--raised);color:var(--text)}
+.panel{min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:44px;padding:8px 16px;font-size:13px}
+.push{margin-left:auto}
+.body{padding:2px 16px 16px;display:flex;flex-direction:column;gap:12px}
+.seg{display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--ground)}
+.seg button{min-height:32px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--soft);font-weight:500}
+.seg [aria-pressed=true]{background:var(--raised);color:var(--text)}
+.head .seg button{min-height:26px;font-size:12px}
+.link{padding:0;border:0;background:none;color:var(--blue);text-decoration:underline;text-underline-offset:3px;font-size:13px}
+.tip{position:absolute;z-index:1;width:190px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--raised);box-shadow:0 6px 20px var(--shadow);font-size:13px;pointer-events:none}
+.tip p{display:flex;justify-content:space-between;gap:10px}
+.k-tests{--k:var(--blue)}.k-files{--k:var(--spec)}.k-other{--k:var(--review)}.k-agents{--k:var(--purple)}.k-thinking{--k:var(--amber)}.k-waiting{--k:var(--edge)}
+
+/* New */
+.filters{display:flex;flex-wrap:wrap;gap:10px}
+.filters select{min-height:38px;max-width:100%;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.tile{padding:16px;border-left:1px solid var(--line)}.tile:first-child{border-left:0}
+.value{display:block;margin:4px 0;font-size:26px;font-weight:600;line-height:1.2}.value small{font-size:15px;font-weight:500;color:var(--soft)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.inner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 32px;padding-top:16px;border-top:1px solid var(--line)}
+.inner>div{display:flex;flex-direction:column;gap:10px;min-width:0}
+.split{display:flex;gap:2px;height:28px}.split i{flex-basis:0;min-width:2px;border-radius:4px;background:var(--k)}
+.split.thin{height:10px}.split.thin i{border-radius:2px}
+.split i:hover{filter:brightness(1.15)}
+.sw{display:inline-block;flex:none;width:10px;height:10px;border-radius:2px;background:var(--k)}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 28px}
+.keys li{display:grid;grid-template-columns:10px minmax(0,1fr) auto 38px;gap:8px;align-items:center}
+.keys .mono{text-align:right}
+.bars{display:grid;gap:10px}
+.bars li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+.bars .track{grid-column:1/-1;height:8px}.bars .track i{display:block;height:100%;min-width:2px;border-radius:0 4px 4px 0;background:var(--blue)}
+.repos{display:grid;gap:10px}.repos li{display:grid;grid-template-columns:90px minmax(0,1fr) 62px;gap:12px;align-items:center}.repos .mono{text-align:right}
+.scroll{overflow-x:auto;border-radius:0 0 9px 9px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 0 8px 14px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:500;color:var(--soft);font-size:12px;border-top:0}
+th:first-child,td:first-child{padding-left:0;text-align:left;white-space:normal}
+td{font:12px var(--mono)}td:first-child{font:inherit}td.name{font:12px var(--mono)}
+.padded th:first-child,.padded td:first-child{position:sticky;left:0;padding-left:16px;background:var(--panel);white-space:nowrap}.padded th:last-child,.padded td:last-child{padding-right:16px}
+.days{position:relative;padding:22px 0 22px 40px;height:190px}
+.cols{position:relative;display:flex;align-items:flex-end;gap:2px;height:100%;border-bottom:1px solid var(--edge)}
+.col{position:relative;flex:1 1 0;height:100%;display:flex;align-items:flex-end;justify-content:center}
+.col i{width:100%;max-width:24px;border-radius:4px 4px 0 0;background:var(--blue)}
+.col.on{background:var(--raised)}
+.grid{position:absolute;left:0;right:0;border-top:1px solid var(--line)}.grid span,.at{position:absolute;font:11px var(--mono);color:var(--soft);white-space:nowrap}
+.grid span{right:calc(100% + 8px);top:-8px}.at{top:calc(100% + 5px)}
+.counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ends{display:flex;flex-wrap:wrap;gap:4px 18px}
+.dots{display:block;width:100%;height:auto}.dots circle{fill:var(--blue);stroke:var(--panel)}.dots path{stroke:var(--red);stroke-width:2.5;fill:none}.dots .limit{stroke-width:2}.dots .base{stroke:var(--line);stroke-width:1}.dots text{font:12px var(--mono);fill:var(--soft)}
+.mock{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 20px;background:#ffe27a;color:#14181f;font-size:13px}
+.mock select,.mock button{min-height:32px;padding:0 8px;border:1px solid #14181f;border-radius:6px;background:#fff;color:#14181f}
+@media(max-width:1100px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.shell{grid-template-columns:minmax(0,1fr)}#menu{flex-direction:row;flex-wrap:wrap}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.shell{padding:14px 14px 40px}.place{padding:0 8px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile:nth-child(odd){border-left:0}.tile:nth-child(n+3){border-top:1px solid var(--line)}
+  .inner,.keys{grid-template-columns:minmax(0,1fr)}.repos li{grid-template-columns:minmax(0,1fr) auto}.repos .split{grid-column:1/-1;grid-row:2}h1{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="mock"><b>Mockup, with invented data</b>
+  <label>History <select id="state"><option value="full">8 weeks</option><option value="few">First days</option><option value="none">Nothing yet</option></select></label>
+  <button id="theme">Dark or light</button></div>
+<div class="top">Autopilot <span>Working on a task</span></div>
+<div class="shell"><nav id="menu" aria-label="Sections"></nav><main id="main"></main></div>
+<script>
+{
+const $ = id => document.getElementById(id), sum = (all, of = x => x) => all.reduce((n, x) => n + of(x), 0)
+const middle = all => { const s = [...all].sort((a, b) => a - b), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null }
+const several = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`, usd = (v, fine) => v === null ? '–' : `$${fine ? v.toFixed(2) : Math.round(v).toLocaleString('en')}`
+const time = min => min === null ? '–' : min < 60 ? `${Math.round(min)} min` : `${Math.floor(Math.round(min) / 60)} h${Math.round(min) % 60 ? ` ${Math.round(min) % 60}` : ''}`
+const share = (n, all) => all ? `${Math.round(n / all * 100)}%` : '–'
+const day = ago => new Date(2027, 0, 2 - ago).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})
+$('menu').innerHTML = ['Overview', 'Queue', 'Ready-made', 'Ideas', 'Nights', 'Statistics', 'Sessions', 'Room to run', 'Features', 'Limits and defaults'].map(p => `<span class="place" ${p === 'Statistics' ? 'aria-current="page"' : ''}>${p}</span>`).join('')
+
+// Invented tasks, the same at each look. Every figure below is added up from them.
+let seed = 11
+const any = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+const about = (v, by = .5) => v * (1 - by + any() * by * 2)
+const REPOS = {'my-app': {tests: 15, files: 1, other: 5, agents: 11, waiting: 9, thinking: 5}, blog: {tests: 4, files: 1, other: 5, agents: 6, waiting: 2, thinking: 4}, 'photo-api': {tests: 10, files: 1, other: 9, agents: 7, waiting: 4, thinking: 5}}
+// In the order of the bar: blue and purple, which look alike to some, are never side by side.
+const KINDS = {tests: 'Tests and builds', thinking: 'Thinking and writing', agents: 'Waiting for subagents', waiting: 'Waiting for CI', other: 'Other commands', files: 'Reading and editing'}
+const ROLES = ['Review', 'Build', 'Research', 'Other']
+const COMMANDS = {'my-app': [['npm test', .6, .1], ['npm run build', .28, .03], ['playwright test', .12, .2]], blog: [['npm run build', .7, .05], ['npm test', .3, .04]], 'photo-api': [['pytest', .75, .12], ['docker build', .25, .05]]}
+const WHY = ['A usage limit', 'Usage couldn’t be read', 'You paused it']
+const tasks = []
+for (let ago = 55; ago >= 0; ago--) for (let n = Math.floor(any() * 3.6); n > 0; n--) {
+  const repo = ['my-app', 'my-app', 'blog', 'photo-api'][Math.floor(any() * 4)], model = ['Opus 5.6', 'Opus 5.6', 'Opus 5.6', 'Sonnet 5.6', 'Sonnet 5.6', 'Fable 5.2'][Math.floor(any() * 6)]
+  const spent = Object.fromEntries(Object.entries(REPOS[repo]).map(([k, v]) => [k, about(v, .7)])), lead = about(model === 'Sonnet 5.6' ? 2.1 : model === 'Fable 5.2' ? 8 : 4.6)
+  const agents = [{role: 0, min: about(14), cost: about(1.2)}, ...any() < .25 ? [{role: 1, min: about(18), cost: about(1.4)}] : [], ...any() < .12 ? [{role: 2, min: about(4), cost: about(.3)}] : [], ...any() < .06 ? [{role: 3, min: about(5), cost: about(.4)}] : []]
+  const luck = any(), is = ago < 2 && luck < .5 ? 'waits' : luck > .96 ? 'failed' : luck > .92 ? 'closed' : 'merged'
+  const passed = Math.round(about(5, .3)), skipped = any() < (repo === 'photo-api' ? .75 : .3) ? 1 + Math.floor(any() * 2) : 0
+  tasks.push({ago, repo, model, spent, lead, agents, is, passed, skipped, broke: any() < .12 ? 1 : 0, decided: Math.round(about(6, .5)), changed: any() < .12 ? 1 : 0, conflict: any() < .13 ? 1 : 0,
+    wait: about(any() < .25 ? 480 : 50), pause: any() < .17 ? {why: any() < .5 ? 0 : any() < .7 ? 1 : 2, lost: about(95, .8)} : null, brake: any() < .025, ran: COMMANDS[repo].map(([name, part, fail]) => { const ran = 1 + Math.floor(any() * 4); return {name, ran, failed: any() < fail * 3 ? 1 : 0, min: spent.tests * part} })})
+}
+const own = [[3, true], [12, true], [19, false], [26, true], [41, true]]  // the owner's sessions that the brake stopped, and whether they let them go on
+const known = () => $('state').value === 'few' ? 3 : 56  // days of history
+const cost = t => t.lead + sum(t.agents, a => a.cost), took = t => sum(Object.values(t.spent))
+
+let days = 30, repo = '', whose = 'workers'
+const panel = (title, body, more = '', id = '') => `<section class="panel"${id && ` id="${id}"`}><div class="head"><h2>${title}</h2>${more}</div>${body}</section>`
+const bars = (rows, say) => { const most = Math.max(...rows.map(r => r[1]), 1e-9); return `<ul class="bars">${rows.map(([name, n]) => `<li><span>${name}</span><span class="mono">${say(n)}</span><span class="track">${n ? `<i style="width:${n / most * 100}%"></i>` : ''}</span></li>`).join('')}</ul>` }
+const table = (heads, rows, more = '') => `<div class="scroll" tabindex="0" role="region" aria-label="${heads[0]}"><table class="${more}"><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map((c, i) => `<td${!i && more.includes('code') ? ' class="name"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</table></div>`
+const split = (of, thin) => { const all = sum(Object.values(of)); return `<div class="split ${thin ? 'thin' : ''}" role="img" aria-label="${Object.keys(KINDS).map(k => `${KINDS[k]} ${share(of[k], all)}`).join(', ')}">${Object.keys(KINDS).filter(k => of[k]).map(k => `<i class="k-${k}" style="flex-grow:${of[k]}" title="${KINDS[k]}: ${time(of[k])}, ${share(of[k], all)}"></i>`).join('')}</div>` }
+const kinds = list => Object.fromEntries(Object.keys(KINDS).map(k => [k, sum(list, t => t.spent[k])]))
+
+function tiles(list) {
+  const over = list.filter(t => t.is !== 'waits'), merged = list.filter(t => t.is === 'merged'), closed = over.length - merged.length, waits = list.length - over.length
+  return `<section class="panel tiles" aria-label="The main figures">${[
+    ['Merged', `${merged.length} <small>of ${over.length}</small>`, [`${closed} closed or failed`, waits ? `${waits} wait${waits === 1 ? 's' : ''} for you` : ''].filter(Boolean).join(' · ')],
+    ['Cost per merged PR', merged.length ? usd(sum(over, cost) / merged.length, true) : '–', 'With failed and closed work'],
+    ['Cost in all', usd(sum(list, cost)), 'At API prices'],
+    ['Typical run', time(middle(list.map(took))), `The longest: ${time(Math.max(...list.map(took)))}`]
+  ].map(([name, value, under]) => `<div class="tile"><span class="soft small">${name}</span><span class="value">${value}</span><span class="soft small">${under}</span></div>`).join('')}</section>`
+}
+
+function work(list) {
+  const agents = list.flatMap(t => t.agents), mine = kinds(list), theirs = {tests: 0, agents: 0, other: 0, waiting: 0, thinking: 0, files: 0}
+  for (const a of agents) { theirs.thinking += a.min * .8; theirs.tests += a.min * .09; theirs.other += a.min * .08; theirs.files += a.min * .03 }
+  const of = whose === 'workers' ? mine : theirs, all = sum(Object.values(of)), ran = {}
+  for (const c of list.flatMap(t => t.ran)) { const r = ran[c.name] ??= {ran: 0, failed: 0, min: 0}; r.ran += c.ran; r.failed += c.failed; r.min += c.min }
+  const repos = Object.keys(REPOS).filter(r => list.some(t => t.repo === r))
+  return panel('Where the work went', `<div class="body"><p class="small soft">${time(all)} in ${whose === 'workers' ? several(list.length, 'run') : several(agents.length, 'subagent')}.${whose === 'workers' ? '' : ' They work while their worker waits, and often at the same time.'}</p>
+    ${split(of)}<ul class="keys">${Object.entries(KINDS).filter(([k]) => of[k]).sort((a, b) => of[b[0]] - of[a[0]]).map(([k, name]) => `<li><span class="sw k-${k}"></span><span>${name}</span><span class="mono soft">${time(of[k])}</span><span class="mono">${share(of[k], all)}</span></li>`).join('')}</ul>
+    ${repos.length > 1 && whose === 'workers' ? `<div class="inner" style="grid-template-columns:minmax(0,1fr)"><div><h3>By repo</h3><ul class="repos">${repos.map(r => { const by = kinds(list.filter(t => t.repo === r)); return `<li><span>${r}</span>${split(by, true)}<span class="mono soft">${time(sum(Object.values(by)))}</span></li>` }).join('')}</ul></div></div>` : ''}
+    <div class="inner"><div><h3>What the subagents did</h3>${table(['Role', 'Ran', 'Time', 'Cost'], ROLES.map((name, n) => [name, agents.filter(a => a.role === n)]).filter(r => r[1].length).map(([name, a]) => [name, a.length, time(sum(a, x => x.min)), usd(sum(a, x => x.cost), true)]))}</div>
+      <div><h3>Commands that took longest</h3>${table(['Command', 'Ran', 'Failed', 'Time'], Object.entries(ran).sort((a, b) => b[1].min - a[1].min).slice(0, 5).map(([name, r]) => [name, r.ran, r.failed || '–', time(r.min)]), 'code')}</div></div></div>`,
+    `<span class="seg push">${[['workers', 'Workers'], ['agents', 'Subagents']].map(([k, n]) => `<button data-whose="${k}" aria-pressed="${whose === k}">${n}</button>`).join('')}</span>`)
+}
+
+let columns = []
+function costs(list) {
+  const each = days > 30 ? 7 : 1, n = days / each
+  columns = Array.from({length: n}, (_, i) => { const from = (n - i) * each - 1, to = from - each + 1, of = list.filter(t => t.ago <= from && t.ago >= to); return {name: each === 1 ? day(from) : `${day(from)} to ${day(to)}`, short: day(from), cost: sum(of, cost), runs: of.length} })
+  const most = Math.max(...columns.map(c => c.cost), 1), step = [5, 10, 20, 25, 50, 100, 200].find(s => most / s <= 4) ?? 500, high = Math.ceil(most / step) * step, every = n > 10 ? 7 : n > 7 ? 2 : 2
+  const by = {}
+  for (const t of list) { by[t.model] = (by[t.model] ?? 0) + t.lead; for (const a of t.agents) by['Sonnet 5.6'] = (by['Sonnet 5.6'] ?? 0) + a.cost }
+  const lead = sum(list, t => t.lead), helped = sum(list, t => sum(t.agents, a => a.cost))
+  return panel(`Cost by ${each === 1 ? 'day' : 'week'}`, `<div class="body"><div class="days"><div class="cols" id="cols" tabindex="0" role="img" aria-label="Cost by ${each === 1 ? 'day' : 'week'}, at most ${usd(most)}. The arrow keys go from one to the next.">
+      ${Array.from({length: high / step}, (_, i) => `<span class="grid" style="bottom:${(i + 1) * step / high * 100}%"><span>$${(i + 1) * step}</span></span>`).join('')}
+      ${columns.map((c, i) => `<span class="col" data-i="${i}">${c.cost ? `<i style="height:${c.cost / high * 100}%"></i>` : ''}${i % every || i > n - 3 && n > 8 ? '' : `<span class="at" style="left:0">${c.short}</span>`}</span>`).join('')}</div><div class="tip" id="tip" hidden aria-live="polite"></div></div>
+    <div class="inner"><div><h3>By model</h3>${bars(Object.entries(by).sort((a, b) => b[1] - a[1]), v => usd(v))}</div><div><h3>By who spent it</h3>${bars([['Workers', lead], ['Their subagents', helped]], v => usd(v))}</div></div></div>`)
+}
+
+function breaks(list) {
+  const paused = list.filter(t => t.pause), cut = list.filter(t => t.brake), mine = own.filter(([ago]) => ago < Math.min(days, known())), lost = paused.map(t => t.pause.lost), stuck = paused.filter(t => t.is === 'failed').length
+  return panel('Interruptions', `<div class="body"><div class="counts">
+      <div><span class="soft small">Stopped by the brake</span><span class="value">${cut.length + mine.length}</span><span class="soft small">${several(cut.length, 'task')}, ${several(mine.length, 'session')} of yours${repo ? ' in any repo' : ''}</span></div>
+      <div><span class="soft small">Tasks paused</span><span class="value">${paused.length} <small>of ${list.length}</small></span><span class="soft small">${paused.length ? `They stood still for ${time(sum(lost))} in all, ${time(Math.max(...lost))} at most` : 'Nothing stood still'}</span></div></div>
+    <div class="inner"><div><h3>Why tasks paused</h3>${bars(WHY.map((w, n) => [w, paused.filter(t => t.pause.why === n).length]), v => v)}</div>
+      <div><h3>What came of it</h3>${table(['', 'Paused', 'Stopped'], [['Went on', paused.length - stuck, mine.filter(m => m[1]).length + cut.length], ['Left as it was', stuck, mine.filter(m => !m[1]).length]])}</div></div></div>`)
+}
+
+function repos(list) {
+  return panel('How it went, by repo', table(['Repo', 'Tasks', 'Checks passed', 'Failed', 'Not run', 'Decisions per task', 'You changed', 'Conflicts', 'Finished to merged'], Object.keys(REPOS).map(r => [r, list.filter(t => t.repo === r)]).filter(r => r[1].length).map(([r, of]) =>
+    [r, of.length, sum(of, t => t.passed), sum(of, t => t.broke), sum(of, t => t.skipped), (sum(of, t => t.decided) / of.length).toFixed(1), sum(of, t => t.changed), sum(of, t => t.conflict), time(middle(of.filter(t => t.is === 'merged').map(t => t.wait)))]), 'padded'))
+}
+
+const brake = () => { seed = 5; const dots = Array.from({length: 60}, () => [60 + any() * 920, 128 - any() * any() * 78])
+  return panel('The brake in the last 30 days', `<div class="body"><p class="small soft">This panel is there today and stays as it is. It always covers 30 days and all repos.</p><svg class="dots" viewBox="0 0 1000 150" role="img" aria-label="A dot for each session, and a cross for each that was stopped"><path class="base" d="M40 132H1000"/><path class="limit" d="M40 40H1000"/>${dots.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4"/>`).join('')}${[[180, 30], [420, 24], [610, 32], [880, 28]].map(([x, y]) => `<path d="M${x - 5} ${y - 5}l10 10M${x + 5} ${y - 5}l-10 10"/>`).join('')}</svg></div>`) }
+
+function draw() {
+  const state = $('state').value, had = state === 'none' ? [] : state === 'few' ? tasks.filter(t => t.ago < known()) : tasks, list = had.filter(t => t.ago < days && (!repo || t.repo === repo))
+  const filters = `<div class="filters"><span class="seg" role="group" aria-label="Time">${[[7, '7 days'], [30, '30 days'], [56, '8 weeks']].map(([d, n]) => `<button data-days="${d}" aria-pressed="${days === d}">${n}</button>`).join('')}</span>
+    <select id="repo" aria-label="Repo"><option value="">All repos</option>${Object.keys(REPOS).map(r => `<option ${r === repo ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`
+  const body = !had.length ? '<p>No task has finished yet. The figures begin with the first one.</p>' + brake() : !list.length ? '<p>No task fits this choice.</p>' + brake()
+    : tiles(list) + work(list) + `<div class="two">${costs(list)}${breaks(list)}</div>` + repos(list) + brake()
+  $('main').innerHTML = `<h1>Statistics</h1>${had.length ? filters : ''}${body}`
+  const cols = $('cols')
+  if (!cols) return
+  let at = -1
+  const show = i => { at = i; for (const c of cols.querySelectorAll('.col')) c.classList.toggle('on', +c.dataset.i === i); const tip = $('tip'), c = columns[i]; tip.hidden = !c
+    if (c) { tip.innerHTML = `<p class="soft">${c.name}</p><p><b>${usd(c.cost, true)}</b><span class="soft">${several(c.runs, 'run')}</span></p>`; tip.style.top = '0'; const x = 40 + (i + .5) / columns.length * cols.clientWidth; tip.style.left = `${x > cols.clientWidth / 2 ? x - 204 : x + 14}px` } }
+  cols.onpointermove = e => { const c = e.target.closest('.col'); if (c) show(+c.dataset.i) }
+  cols.onpointerleave = cols.onblur = () => show(-1)
+  cols.onkeydown = e => { const by = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (by) { e.preventDefault(); show(Math.max(0, Math.min(columns.length - 1, at < 0 ? by < 0 ? columns.length - 1 : 0 : at + by))) } }
+}
+$('main').onclick = e => {
+  const d = e.target.closest('button')?.dataset
+  if (!d) return
+  const [key, to] = Object.entries(d)[0]
+  if (d.days) days = +d.days
+  if (d.whose) whose = d.whose
+  draw()
+  document.querySelector(`[data-${key}="${to}"]`)?.focus()
+}
+$('main').onchange = e => { if (e.target.id === 'repo') { repo = e.target.value; draw(); $('repo').focus() } }
+$('state').onchange = draw
+$('theme').onclick = () => { const now = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = now === 'dark' ? 'light' : 'dark' }
+draw()
+}
+</script>
+</body>
+</html>
