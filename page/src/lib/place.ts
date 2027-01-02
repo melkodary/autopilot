@@ -6,6 +6,8 @@ export const editAt = (id: string) => `/edit/${encodeURIComponent(id)}`
 export const decisionsAt = (id: string, n?: number) => `/decisions/${encodeURIComponent(id)}${n ? `/${n}` : ''}`
 export const changesAt = (id: string, part?: string) => `/add/${encodeURIComponent(id)}${part ? `/${part}` : ''}`  // the form of a new task that makes the changes to this one, or only a `part` of them
 export const nextAt = (id: string) => `/next/${encodeURIComponent(id)}`  // the form of the task that comes after this research or spec
+export const readyAt = (id: string) => `/ready/${encodeURIComponent(id)}`  // the form of a ready-made task
+export const adjustAt = (id: string) => `/adjust/${encodeURIComponent(id)}`  // the form of a new task, filled in from a ready-made one
 export const mockupAt = (id: string, pr: string, n = 1) => `/mockup/${encodeURIComponent(id)}/${pr}/${n}`  // the number of the PR, and which of its mockups
 export const sessionAt = (id: string, agent?: string) => `/session/${encodeURIComponent(id)}${agent ? `/${encodeURIComponent(agent)}` : ''}`  // what a worker wrote and ran, or its subagent
 export const usedAt = (id: string) => `/used/${encodeURIComponent(id)}`  // where its time went, and what it took from the Mac

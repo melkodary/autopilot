@@ -11,7 +11,7 @@ from base import PATHS
 from test_sessions import Listed, id_of
 
 HOUR = 3600
-IMPORTS = ("import abilities, actions, adopted, always, brake, data, github, history, merging, meter, nights, sessions, store, tasks, ui; "
+IMPORTS = ("import abilities, actions, adopted, agent, always, brake, data, github, history, merging, meter, nights, sessions, store, tasks, ui; "
            "act = lambda path, **sent: (actions.ACTIONS[path](sent), sent.get('answer')); ")
 
 
@@ -111,7 +111,7 @@ class Adopting(Listed):
         before = file.read_bytes(), file.stat().st_mtime_ns, sorted((self.dir / "transcripts").rglob("*"))
         self.assertEqual(self.adopt(), "one-export-the-orders-as-csv")
         [line] = self.lines()
-        self.assertEqual({k: v for k, v in line.items() if k != "at"}, {"type": "claim", "origin": "adopted", "task": "one-export-the-orders-as-csv", "repo": "one", "session": id_of(0)})
+        self.assertEqual({k: v for k, v in line.items() if k != "at"}, {"type": "claim", "origin": "adopted", "agent": "claude", "task": "one-export-the-orders-as-csv", "repo": "one", "session": id_of(0)})
         self.own()
         self.assertEqual((file.read_bytes(), file.stat().st_mtime_ns, sorted((self.dir / "transcripts").rglob("*"))), before)
         rows = {s["name"]: s["adopted"] for s in self.page()["sessions"]}
@@ -219,7 +219,7 @@ class Adopting(Listed):
         self.opened({"name": "Mine"})
         self.add("t")
         self.did(0, 1, minutes=1)
-        self.python("brake.connect(True)")
+        self.python("agent.of().connect(True)")
         self.watch()
         self.says("you're working")
         self.stays_adopted()
@@ -253,8 +253,8 @@ class Adopting(Listed):
         self.adopt()
         mine = self.own()["one-mine"]
         self.assertEqual((mine["cost"], mine["agents"]), (7, 2))
-        said = self.python(f"(lambda f, file: [f.read()[{id_of(0)!r}].cost, (at := f.sums.reader.read_to[file]) == file.stat().st_size, file.open('a').write(file.read_text().splitlines()[0].replace('\"a\"', '\"b\"') + chr(10)) > 0, "
-                           f"f.read()[{id_of(0)!r}].cost, f.sums.reader.read_to[file] > at])(adopted.Files(), adopted.Path({str(file)!r}))")
+        said = self.python(f"(lambda f, file: [f.read()[{id_of(0)!r}].cost, (at := f.sums.reader.lines.read_to[file]) == file.stat().st_size, file.open('a').write(file.read_text().splitlines()[0].replace('\"a\"', '\"b\"') + chr(10)) > 0, "
+                           f"f.read()[{id_of(0)!r}].cost, f.sums.reader.lines.read_to[file] > at])(adopted.Files(), adopted.Path({str(file)!r}))")
         self.assertEqual(said, [7, True, True, 10, True])
 
     def test_a_copy_and_its_original_share_what_both_hold(self):

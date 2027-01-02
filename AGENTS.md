@@ -49,5 +49,5 @@ loads the owner's Mac. This holds too where a spec says to verify with that comm
 After changing `agents/guard.py` or
 `agents/worker-settings.json`, also try the hook live: in a throwaway repo, run
 `claude -p --permission-mode auto` with `--settings` set to what
-`PYTHONPATH=core python3 -c "import worker; print(worker.worker_settings())"` prints, and ask for `git push --dry-run origin HEAD:main`. The refusal must contain
+`PYTHONPATH=core python3 -c "import agent; print(agent.of().guard('none'))"` prints, and ask for `git push --dry-run origin HEAD:main`. The refusal must contain
 "Autopilot rule:". Any other refusal doesn't prove the hook ran.

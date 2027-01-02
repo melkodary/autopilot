@@ -17,6 +17,10 @@ export const find = (q: Queue | null, id: string | undefined) => q && id ? place
 /** Whether the address of this task still shows it. One that is in a group, or was done in one, is found through that. */
 export const isInQueue = (q: Queue, id: string) => !!(find(q, id) ?? find(q, q.inside[id]))
 
+/** Whether the server can change the ready-made tasks. One from before an update can't. */
+export const canChangeMade = (q: Queue | null) => q?.ready_made?.removed !== undefined
+export const madeOf = (q: Queue | null, id: string | undefined) => canChangeMade(q) ? q!.ready_made!.all.find(m => m.id === id) : undefined
+
 /** The tasks of a group, or nothing if it isn't one, or is done. */
 export const membersOf = (t: {group?: true | Member[]} | undefined) => Array.isArray(t?.group) ? t.group : null
 

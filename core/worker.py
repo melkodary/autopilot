@@ -1,7 +1,5 @@
 """Runs one task: starts its Claude session, watches over it, and writes down how it ended."""
-import json
 import os
-import re
 import signal
 import subprocess
 import sys
@@ -9,7 +7,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import agent
 import auto_merge
+import brake
 import costs
 import decisions
 import fits
@@ -30,10 +30,8 @@ import together
 import usage
 
 GRACE = 10  # seconds a worker gets to clean up before it is killed
-WAIT = 60 * 60  # seconds Claude Code waits for agents in the background once a worker has nothing else to do. By itself it stops them after 10 minutes
 IN_TURN = 120  # seconds to wait while another task is being started
 LOOK = min(2, float(os.environ.get("AUTOPILOT_TICK", 2)))  # seconds between looks at whether a worker should pause
-USAGE_LIMIT = re.compile(r"\b(usage|session|weekly|5-hour|rate)[ _]limit|hit your [\w\s-]*limit", re.I)
 
 
 def text(what):
@@ -118,7 +116,7 @@ def tidy(config):
     """The same, for who has both locks already."""
     gone = history.crashed()
     for claim in gone:
-        stop_session(claim["session"])
+        stop_session(claim["session"], agent.behind(claim))
         # The owner wanted it paused, so it must not start again by itself.
         asked = store.asked(claim["session"]), store.stop_now(claim["session"])
         pause = any(file.exists() for file in asked) and "model" in claim
@@ -126,7 +124,7 @@ def tidy(config):
             file.unlink(missing_ok=True)
         cwd = Path(config["root"]) / claim["repo"]
         branch = github.own_branch(cwd, claim["branch"])
-        result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types", "ready_made", "ready_mades", "sig", "auto_merge") if k in claim},
+        result = {"type": "result", **{k: claim[k] for k in ("agent", "task", "task_type", "repo", "version", "session", "base", "round", "group", "types", "ready_made", "ready_mades", "sig", "auto_merge") if k in claim},
                 **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
                    else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
                 "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
@@ -140,15 +138,12 @@ def tidy(config):
     return gone
 
 
-def stop_session(session):
+def stop_session(session, by):
     """Ends the worker with this session id, if it still runs, and what it started."""
-    # Its name follows the id, which tells it from the owner looking into the same session.
-    worker = re.compile(rf"--(session-id|resume) {re.escape(session)} --name autopilot: ")
-
     def workers():
         rows = (line.split(None, 2) for line in shell.run("ps", "-axww", "-o", "pid=,pgid=,command=")[1].splitlines())
         # A worker leads its own group. Anything else that only mentions the id is left alone.
-        return [int(r[1]) for r in rows if len(r) == 3 and r[0] == r[1] and worker.search(r[2])]
+        return [int(r[1]) for r in rows if len(r) == 3 and r[0] == r[1] and by.runs(r[2], session)]
 
     started = [group for worker in workers() for group in groups_under(worker)]
     for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -186,12 +181,6 @@ def keep_awake():
         pass
 
 
-def worker_settings(session="none"):
-    """The settings as text, with the real places of the guard, and of this session's pause file and the owner's note to it."""
-    places = {"AUTOPILOT": str(store.ROOT), "PAUSE": str(store.PAUSES / session), "NOTE": str(store.note(session))}
-    return re.sub("AUTOPILOT|PAUSE|NOTE", lambda m: places[m[0]], (store.ROOT / "agents" / "worker-settings.json").read_text())
-
-
 def stop(worker):
     """End the worker and what it started: ask first, then kill. Returns what it printed."""
     started, out = groups_under(worker.pid), None
@@ -211,15 +200,6 @@ def stop(worker):
     return out or ""
 
 
-def has_report(out):
-    """Whether this is the answer of a worker that came to its end by itself."""
-    try:
-        data = json.loads(out)
-        return bool(data.get("structured_output")) and not data.get("is_error")
-    except (ValueError, AttributeError):
-        return False
-
-
 class Paused(str):
     """Why a worker was paused."""
 
@@ -233,31 +213,28 @@ class Runaway(str):
 
 
 def launch(kind, hours, pause, sampler):
-    """Run the worker to its end, or until it pauses, and measure it. Returns (its report or None, the models used, what
-    went wrong or None). What went wrong is a Paused, a Cut, a Runaway or a Lost, if it was that."""
+    """Run the worker to its end, or until it pauses, and measure it. Returns (its report or None, the models used, what went wrong
+    or None, whether that is a usage limit). What went wrong is a Paused, a Cut, a Runaway or a Lost, if it was that."""
     task = kind.task
-    task["session_cost"] = 0  # as long as Claude isn't started
+    task["session_cost"] = 0  # as long as the agent isn't started
     if why := kind.get_ready():
-        return None, [], why
+        return None, [], why, False
     # Changes that were sent to a finished session are reported on the whole PR, whatever was in it.
     form = SOLVED if kind.conflict else report_of([m["id"] for m in task["group"]]) if task["group"] and not kind.round else REPORT
-    cmd = [*shell.claude(), "--json-schema", json.dumps(form),
-           "--model", task["model"], "--effort", task["effort"],
-           "--resume" if kind.resumes else "--session-id", kind.session, "--name", f"autopilot: {task['id']}",
-           *([] if kind.resumes else ["--worktree", kind.tree.name]),  # a resumed session goes back to its own
-           "--permission-mode", "auto", "--permission-prompts", "none",
-           "--settings", worker_settings(kind.session), "--strict-mcp-config",
-           # Claude Code takes up the hooks of whatever is checked out, and runs them.
-           *(["--setting-sources", "user"] if kind.foreign else [])]
+    by = agent.of()
+    cmd = by.work(agent.Job(session=kind.session, resumes=kind.resumes, name=task["id"], form=form, model=task["model"], effort=task["effort"],
+                            worktree=None if kind.resumes else kind.tree.name, foreign=kind.foreign))
     try:
         p = subprocess.Popen(cmd, cwd=kind.repo, text=True, start_new_session=True,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             env=shell.clean_env() | {"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": str(WAIT * 1000)})
+                             env=by.env(worker=True))
     except OSError as err:  # a failure, not a stop: trying again and again would not help
-        return None, [], f"the worker can't start: {err}"
+        return None, [], f"the worker can't start: {err}", False
     del task["session_cost"]
     sampler.begin(p.pid)
     said, end = kind.message(), time.monotonic() + hours * 3600 - kind.seconds
+    if not said:  # it goes on with the step it paused at, which may take long and comes before any new request
+        pause.brake.patience = 3 * brake.BLIND
     try:
         while True:
             try:
@@ -267,40 +244,35 @@ def launch(kind, hours, pause, sampler):
                 said = None  # it has that already
             if time.monotonic() >= end:
                 stop(p)
-                return None, [], f"stopped after {hours} hours"
+                return None, [], f"stopped after {hours} hours", False
             if pause.now.exists():  # before the two below, which can take most of a minute
                 out, err = stop(p), ""
-                if has_report(out):  # it was just done
+                if by.result(out, err, p.returncode, kind.resumes).report:  # it was just done
                     break
-                return None, [], Cut(store.BY_OWNER)
+                return None, [], Cut(store.BY_OWNER), False
             if why := pause.brake.look():
                 stop(p)
-                return None, [], Runaway(why)
+                return None, [], why if isinstance(why, brake.Blind) else Runaway(why), False
             pause.look()
             sampler.look()
     except BaseException:
         stop(p)
         raise
-    try:
-        data = json.loads(out)
-    except ValueError:
-        why = (err or out).strip()[-500:] or f"exit code {p.returncode}"
-        if not kind.resumes:
-            return None, [], why
-        if "No conversation found" in why or not follow_up.remembered(kind.session):
-            return None, [], kinds.Gone(why)
-        return None, [], kinds.Killed(f"its worker was ended from outside ({signal.Signals(-p.returncode).name})") if p.returncode < 0 and kind.starts_over else kinds.Lost(why)
-    models = sorted(data.get("modelUsage", {}))
-    task["session_cost"] = data.get("total_cost_usd")  # the session's total so far. What this run cost is in its `spent` line
-    if data.get("stop_reason") == "tool_deferred":
-        return None, models, Paused(pause.why or "a hook asked for it")
-    if data.get("stop_reason") == "tool_deferred_unavailable":
-        return None, models, kinds.Lost(str(data.get("result"))[-500:])
-    # An API error, such as a usage limit, can still exit 0: is_error is what tells.
-    if data.get("is_error"):
-        return None, models, str(data.get("result") or data.get("subtype"))[-500:]
-    report = data.get("structured_output")
-    return report, models, None if report else "the worker gave no report"
+    said = by.result(out, err, p.returncode, kind.resumes)
+    models, error = list(said.models), said.error
+    task["session_cost"] = said.cost  # the session's total so far. What this run cost is in its `spent` line
+    if said.paused:
+        error = Paused(pause.why or "a hook asked for it")
+    elif said.lost:
+        if not said.answered and (said.gone or not follow_up.remembered(kind.session)):
+            error = kinds.Gone(error)
+        elif not said.answered and p.returncode < 0 and kind.starts_over:
+            error = kinds.Killed(f"its worker was ended from outside ({signal.Signals(-p.returncode).name})")
+        else:
+            error = kinds.Lost(error)
+    elif not said.report and not error:
+        error = "the worker gave no report"
+    return said.report, models, error, said.limited
 
 
 def end_on_signals():
@@ -332,7 +304,7 @@ def pick(run, skip, only):
             return found
 
 
-def how_it_ended(report, error, broke, by_owner, starts_over):
+def how_it_ended(report, error, limited, broke, by_owner, starts_over):
     """(its status, what went wrong or None, whether the owner cut it off before its next step)"""
     # Only a stop is free. A mistake would come back, so it has to count as a failure.
     if report:
@@ -348,7 +320,7 @@ def how_it_ended(report, error, broke, by_owner, starts_over):
     if isinstance(broke, (SystemExit, KeyboardInterrupt)) or isinstance(error, kinds.Killed):
         status = "stopped"
     else:
-        status = "limited" if USAGE_LIMIT.search(error) else "failed"
+        status = "limited" if limited else "failed"
     if by_owner and status != "failed":
         return "paused", error, True  # it must not start again by itself
     return status, error, False
@@ -361,7 +333,7 @@ def work(run, skip=(), only=None):
     if by_hand:  # before the locks: these two can take a minute, and another start would have to wait for them
         together.go_on(config)
         stacking.catch_up(config)  # `watch` does this itself, all the time, but it may be off
-        read = usage.reading()
+        read = usage.reading() if usage.followed(config) else None
     start = store.take_lock(IN_TURN, store.START)  # until the claim is written
     if not start:
         return {"next": None, "reason": "another task is still starting. Try again in a moment" if by_hand else "another run is at work"}
@@ -413,7 +385,7 @@ def run_task(config, run, task, read, start, own):
         pause.check(read)
         if pause.full:
             raise store.Refused(f"{task['id']} can't run now: it would pause at once, because {pause.full}")
-    same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": kind.session}
+    same = {"agent": agent.of().name, "task": task["id"], "repo": task["repo"], "version": task["version"], "session": kind.session}
     if task.get("type"):
         same["task_type"] = task["type"]  # `type` says what kind of line this is
     if task.get("ready_made"):
@@ -428,12 +400,12 @@ def run_task(config, run, task, read, start, own):
         if made := {m["id"]: m["ready_made"] for m in task["group"] if m.get("ready_made")}:
             same["ready_mades"] = made
     same |= kind.marks
-    broke, begun, sampler = None, time.monotonic(), sampling.Sampler(kind.session, config["features"]["measure"])
+    broke, limited, begun, sampler = None, False, time.monotonic(), sampling.Sampler(kind.session, config["features"]["measure"])
     kind.begin(claim := {"type": "claim", "origin": "worker", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds, "clock": begun, "notes": True})
     start.close()  # the next one can be chosen now
     keep_awake()
     try:
-        report, models, error = launch(kind, config["limits"]["worker_hours"], pause, sampler)
+        report, models, error, limited = launch(kind, config["limits"]["worker_hours"], pause, sampler)
     except BaseException as err:  # stopped from outside, or a mistake in this script
         report, models, error, broke = None, [], str(err) or repr(err), err
     by_owner = pause.asked.exists() or isinstance(error, Cut)  # "Don't pause" may have been pressed while it was being ended
@@ -445,7 +417,7 @@ def run_task(config, run, task, read, start, own):
     lost, killed = isinstance(error, kinds.Gone) and kind.starts_over, isinstance(error, kinds.Killed)
     if isinstance(kind, kinds.Again) and isinstance(error, kinds.Lost) and not lost:
         error = str(error)  # its session is there, so this was its one attempt. Else it would try for ever
-    status, error, cut = how_it_ended(report, error, broke, by_owner, kind.starts_over)
+    status, error, cut = how_it_ended(report, error, limited, broke, by_owner, kind.starts_over)
     alone = bool(report and auto_merge.of_run(claim))  # it may merge without the owner, so the report doesn't say where its work is
     branch = github.own_branch(kind.repo, kind.left_on, report["branch"] if report and not alone else None)
     link = github.PR_URL.search(report["pr"]) if report else None

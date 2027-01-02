@@ -6,11 +6,11 @@ import {To} from '../parts/Basics'
 import {Icon, type IconName} from '../parts/Icon'
 import {waitingIdeas} from '../parts/ideas'
 import {NightLine} from '../parts/Side'
-import {find, member, rows} from '../tasks'
+import {canChangeMade, find, member, rows} from '../tasks'
 
-const PLACES: [place: string, to: string, name: string, icon: IconName][] = [['home', '/', 'Overview', 'overview'], ['queue', '/queue', 'Queue', 'queue'], ['ideas', '/ideas', 'Ideas', 'ideas'], ['nights', '/nights', 'Nights', 'dark'],
+const PLACES: [place: string, to: string, name: string, icon: IconName][] = [['home', '/', 'Overview', 'overview'], ['queue', '/queue', 'Queue', 'queue'], ['ready', '/ready', 'Ready-made', 'ready'], ['ideas', '/ideas', 'Ideas', 'ideas'], ['nights', '/nights', 'Nights', 'dark'],
   ['stats', '/stats', 'Statistics', 'stats'], ['sessions', '/sessions', 'Sessions', 'sessions'], ['room', '/room', 'Room to run', 'room'], ['settings', '/settings', 'Settings', 'settings']]
-const UNDER: Record<string, string> = {add: 'queue', next: 'queue', edit: 'queue', decisions: 'queue', mockup: 'queue', brake: 'room'}  // the screens that belong to another place
+const UNDER: Record<string, string> = {add: 'queue', adjust: 'queue', next: 'queue', edit: 'queue', decisions: 'queue', mockup: 'queue', brake: 'room'}  // the screens that belong to another place
 
 // How many tasks run, if several do, how many need you, how many are in the queue, how many ideas wait, how many sessions are open, and the fullest limit.
 function Told({place}: {place: string}) {
@@ -36,7 +36,8 @@ function useIsOfNight(session: string | undefined) {
 
 export function Menu() {
   const [, screen, id] = useLocation().pathname.split('/').map(part => { try { return decodeURIComponent(part) } catch { return part } }), nights = useNights(), ofSession = screen === 'session' || screen === 'used', ofNight = useIsOfNight(ofSession ? id : undefined)
+  const queue = useQueue(), places = PLACES.filter(([place]) => place !== 'ready' || !queue || canChangeMade(queue))
   const open = ofSession ? ofNight ? 'nights' : 'queue' : UNDER[screen] ?? (screen || 'home'), night = screen === 'nights' && (id || nights?.[0]?.id)
-  return <nav id="menu" aria-label="Sections">{PLACES.map(([place, to, name, what]) => <To key={place} id={`menu-${place}`} to={to} className="place" aria-current={place === open ? 'page' : undefined}><Icon what={what} /><span className="grow">{name}</span><Told place={place} /></To>)}
+  return <nav id="menu" aria-label="Sections">{places.map(([place, to, name, what]) => <To key={place} id={`menu-${place}`} to={to} className="place" aria-current={place === open ? 'page' : undefined}><Icon what={what} /><span className="grow">{name}</span><Told place={place} /></To>)}
     {nights?.length ? <div className="recent"><h2>Recent nights</h2>{nights.slice(0, 3).map(n => <NightLine key={n.id} n={n} id={`menu-night-${n.id}`} className="place night" on={n.id === night} />)}</div> : null}</nav>
 }

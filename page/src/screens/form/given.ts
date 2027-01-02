@@ -1,14 +1,17 @@
-// What the form of a new task is filled in with: from the changes the owner wants to a finished task, or as the step after one.
+// What the form of a new task is filled in with: from the changes the owner wants to a finished task, as the step after one, or from a ready-made one.
 import {askedOf, nextAdded, nextText} from '../../api/actions'
 import {marksNow} from '../../api/queries'
 import type {Night, Queue} from '../../api/server'
-import {changesAt, decisionsAt, nextAt, taskAt} from '../../lib/place'
+import {adjustAt, changesAt, decisionsAt, nextAt, taskAt} from '../../lib/place'
+import {day} from '../../lib/text'
 import {asText, finished, goesOn, those} from '../../parts/decisions'
 import {placeOf} from '../../parts/Sent'
 import {holder, isUnread, offered, picked, stepName} from '../../parts/steps'
 import {drafts} from '../../state'
+import {madeOf} from '../../tasks'
 
-export type Given = {repo: string, name: string, type: string, sources: string, task: string, after?: string, stack?: boolean, changes: object | null}
+export type Given = {repo: string, name: string, type: string, sources: string, task: string, after?: string, stack?: boolean, changes: object | null,
+  model?: string, effort?: string, of?: string}  // `of` tells which text of a ready-made one it is
 /** `at` is its address, `back` where it comes from, and `added` is called once it is in the queue. */
 export type From = {at: string, given: Given | null, says: string, back: [to: string, name: string], none: string, added?: () => void}
 
@@ -33,3 +36,12 @@ export const fromChanges = (q: Queue | null, nights: Night[] | null, id: string,
   none: 'There is nothing to change here, or it is in a new task already.'})
 export const fromNext = (q: Queue | null, id: string): From => ({at: nextAt(id), given: q && asStep(q, id), says: `Filled in from “${stepName(q, id)}”.`, back: [taskAt(id), 'See the task'],
   none: 'This can’t be queued from here now. It may be in the queue already.', added: () => nextAdded(id)})
+
+/** The day that the name of a task made from a ready-made one ends with, such as “2 jan”. */
+export const today = () => day(Date.now()).toLowerCase()
+/** For this one time: what comes of it says nothing of the ready-made one. Without a `repo` it gets the first, as a new task does. */
+export function fromMade(q: Queue | null, id: string, repo: string): From {
+  const m = madeOf(q, id)
+  return {at: adjustAt(id), given: m ? {repo: repo || q!.form.repos[0], name: `${m.name} ${today()}`, type: m.type, sources: m.sources, task: m.task, ...m.model ? {model: m.model} : {}, ...m.effort ? {effort: m.effort} : {}, changes: null, of: m.stamp} : null,
+    says: `Filled in from “${m?.name ?? id}”.`, back: ['/ready', 'See the ready-made tasks'], none: 'There is no ready-made task at this address, or its file can’t be used.'}
+}

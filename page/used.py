@@ -12,6 +12,7 @@ import statistics
 import time
 from datetime import datetime
 
+import agent
 import costs
 import history
 import sampling
@@ -20,7 +21,7 @@ import store
 import transcript
 from common import title
 from session import TEST, BUILD, EDIT, READ, CI, OTHER, STARTS, ms, when
-from spent import cached, model_name, on
+from spent import model_name, on
 
 TESTS, EDITING, READING, OTHERS, AGENTS, WAITS, THINKS = "tests", "editing", "reading", "other", "agents", "waiting", "thinking"
 KINDS = {TEST: TESTS, BUILD: TESTS, EDIT: EDITING, READ: READING, CI: WAITS, OTHER: OTHERS}
@@ -231,16 +232,16 @@ def now_of(samples, runs, at_work):
 
 # What it cost
 
-def spent_by(runs, path):
+def spent_by(runs):
     """[what is saved of each run, or what its files say now, or None]."""
-    saved, files, found = store.spent(), None, []
+    saved, prices, found = store.spent(), store.load_config().get("prices"), []
     for run in runs:
         line = saved.get(costs.key(run))
-        if not line and path:
+        if not line:
             try:
-                files = files or costs.files(path, cached)
-                line = costs.part(*files, datetime.fromisoformat(run.claim["at"]), run.went_on and datetime.fromisoformat(run.went_on))
-            except costs.UNKNOWN:
+                recorded = agent.behind(run.claim).recorded(run.claim["session"])
+                line = costs.part(*recorded, datetime.fromisoformat(run.claim["at"]), run.went_on and datetime.fromisoformat(run.went_on), prices) if recorded else None
+            except agent.UNKNOWN:
                 line = None
         found.append(line)
     return found
@@ -420,7 +421,7 @@ def used(id, brief=False):
                 "samples": fewer(lately, breaks_of(said.runs) if said else [])}
 
     spans = said.runs if said else intervals(runs, at_work, [s["t"] for s in samples], now)
-    breaks, worked, lines, peak = breaks_of(spans), length(spans), spent_by(runs, path), most(samples, runs)
+    breaks, worked, lines, peak = breaks_of(spans), length(spans), spent_by(runs), most(samples, runs)
     known = [line for line in lines if line]
     every, cache = tokens(known)
     quiet = quietest(said.times, spans) if said else None

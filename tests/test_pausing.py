@@ -352,7 +352,7 @@ class Stopping(Pauses):
         self.assertIsNone(self.press("/tell", words="Only the titles", pause=False))  # in its place
         note, = self.ui(f"__import__('session').notes({session!r})")
         self.assertEqual((note["words"], note["read"]), ("Only the titles", None))
-        hook = self.ui(f"json.loads(__import__('worker').worker_settings({session!r}))")["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        hook = self.ui(f"json.loads(__import__('agent').of().guard({session!r}))")["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
         said = subprocess.run(hook, shell=True, input='{"tool_name": "Read", "tool_input": {}}', capture_output=True, text=True, check=True).stdout
         self.assertIn("Only the titles", json.loads(said)["hookSpecificOutput"]["additionalContext"])
         note, = self.ui(f"__import__('session').notes({session!r})")

@@ -32,7 +32,9 @@ import sys
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent / folder) for folder in ("core", "page")]
+import agent
 import brake
+import claude
 import history
 import readymade
 import store
@@ -65,8 +67,8 @@ def let_go(session):
 def hook(how):
     if how == "on":
         store.refuse_in_worktree()
-    brake.connect(how == "on")
-    return {"hook": how, "in": str(brake.SETTINGS)}
+    agent.of().connect(how == "on")
+    return {"hook": how, "in": str(claude.SETTINGS)}
 
 
 def page(port):

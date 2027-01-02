@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 import adopted
+import agent
 import always
 import asking
 import bell
@@ -106,7 +107,7 @@ def open_sessions():
 
     def shown(s):
         its, called_it = started.get(s["id"]), s["name"]
-        if its and (not called_it or called_it.startswith(sessions.OWN)):
+        if its and (not called_it or called_it.startswith(agent.OWN)):
             called_it = f"{'A question about ' if its.get('asked') else ''}{title(its)}"
         return {k: s[k] for k in ("id", "state", "since", "repo")} | {"name": called_it, "folder": Path(s["cwd"]).name, "task": its and its["task"],
                                                                   "adopted": own.get(s["id"]), "in_task": adopted.in_tasks_folder(s["cwd"])}

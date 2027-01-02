@@ -349,14 +349,14 @@ print(got, len(made), slow.get())"""
 
     def test_reset_times_are_read(self):
         sys.path[:0] = PATHS
-        import usage
+        import claude
         now = datetime(2026, 12, 30, 22, 0, tzinfo=timezone.utc)
         for text, want in (("resets Dec 31 at 12am (UTC)", (2026, 12, 31, 0, 0)), ("resets Jan 2 at 8:30pm (UTC)", (2027, 1, 2, 20, 30)),
                            ("resets Dec 31 at 12pm (Europe/Berlin)", (2026, 12, 31, 11, 0)), ("resets 11pm (UTC)", (2026, 12, 30, 23, 0)),
                            ("resets 1am (UTC)", (2026, 12, 31, 1, 0))):
-            self.assertEqual(usage.reset_time(text, now), datetime(*want, tzinfo=timezone.utc), text)
+            self.assertEqual(claude.reset_time(text, now), datetime(*want, tzinfo=timezone.utc), text)
         for text in ("resets soon", "resets Dec 31 at 8pm (Nowhere/Land)", "resets Foo 31 at 8pm (UTC)"):
-            self.assertIsNone(usage.reset_time(text, now), text)
+            self.assertIsNone(claude.reset_time(text, now), text)
 
     def test_it_starts_again_when_its_files_change(self):
         copy = self.copy()
@@ -516,10 +516,11 @@ print(got, len(made), slow.get())"""
         self.assertEqual(self.states()["t"], "ready")
         self.assertEqual(json.loads(get("/api/queue")[1])["needs"], [])  # not the answer from before
         form = {"repo": "two", "name": "new", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low"}
-        for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form)):
+        for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form), ("/ready-made", {"do": "remove", "id": "doc-survey"})):
             for other in ("http://evil.example", "null", f"http://localhost:{port}", f"https://127.0.0.1:{port}", ""):  # "" is a worker's `curl`
                 self.assertEqual(post(path, body, Origin=other), 403)
             self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
+        self.assertFalse((self.home / "ready-made").exists())
         sent = {"task": "t", "head": "x", "failed": False}
         self.assertEqual([post("/merge", sent, Origin=""), post("/merge", sent, Origin="http://evil.example"), post("/merge", sent)], [403, 403, 409])
         self.assertFalse(json.loads(get("/api/pr?task=t")[1])["can"])

@@ -1,8 +1,9 @@
-// Adding and editing a task.
+// Adding and editing a task. The form of a ready-made one is made of the same pieces.
 import {useLayoutEffect, type ReactNode} from 'react'
 import {flushSync} from 'react-dom'
 import {useParams} from 'react-router'
 import {useChecking, useMarks, useNights, useQueue, useTrouble} from '../../api/queries'
+import {useRepo} from '../../api/ready'
 import type {Queue} from '../../api/server'
 import {$, cameFrom, editAt, go, here, taskAt, type Crumb} from '../../lib/place'
 import {upper} from '../../lib/text'
@@ -13,14 +14,14 @@ import {Screen} from '../../parts/Screen'
 import {NextLines} from '../../parts/Side'
 import {NO_TYPE, TYPES, known, type TypeName} from '../../parts/types'
 import {drafts} from '../../state'
-import {find, member} from '../../tasks'
-import {fromChanges, fromNext, type From} from './given'
-import {canStack, change, choices, forms, make, nowFor, rebase, renewed, submit, titled, touched, write, type Field as Name, type Form, type Slot} from './writing'
+import {canChangeMade, find, member} from '../../tasks'
+import {fromChanges, fromMade, fromNext, type From} from './given'
+import {canStack, change, choices, forms, keepAsMade, make, nowFor, rebase, renewed, submit, titled, touched, write, type Field as Name, type Form, type Slot} from './writing'
 
-const Field = ({of, label, children}: {of: string, label: ReactNode, children: ReactNode}) => <div className="field"><label htmlFor={`f-${of}`}>{label}</label>{children}</div>
-const Hint = ({id, children}: {id?: string, children: ReactNode}) => <span className="small soft" id={id}>{children}</span>
+export const Field = ({of, label, children}: {of: string, label: ReactNode, children: ReactNode}) => <div className="field"><label htmlFor={`f-${of}`}>{label}</label>{children}</div>
+export const Hint = ({id, children}: {id?: string, children: ReactNode}) => <span className="small soft" id={id}>{children}</span>
 
-function Select({f, slot, name, all, ...props}: {f: Form, slot: Slot, name: Name, all: [value: string, name: string][], required?: boolean, 'aria-describedby'?: string}) {
+export function Select({f, slot, name, all, ...props}: {f: Form, slot: Slot, name: Name, all: [value: string, name: string][], required?: boolean, 'aria-describedby'?: string}) {
   return <select id={`f-${name}`} name={name} value={String(f.values[name])} onChange={e => write(slot, name, e.target.value, e.target.selectedOptions[0]?.text)} {...props}>
     {choices(f, name, all).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
 }
@@ -42,15 +43,18 @@ function lists(f: Form, {form, edit}: Queue) {
     earlier: [['', 'Nothing, run it when it’s next'], ...form.earlier.filter(t => t.id !== f.id).map(t => [t.id, t.name])] as [string, string][]}
 }
 
+/** The types, as cards. */
+export const Types = ({f, slot, all, required, children}: {f: Form, slot: Slot, all: TypeName[], required: boolean, children?: ReactNode}) => <fieldset><legend className="sr">What kind of task</legend><div className="types">{all.map(key => <label key={key} className="type">
+  <input type="radio" name="type" value={key} id={`f-type-${key}`} required={required} checked={f.values.type === key} onChange={() => write(slot, 'type', key)} /><span className={`tag ${key}`}><Icon what={key} />{TYPES[key].name}</span><span className="small soft">{TYPES[key].gives}</span></label>)}</div>{children}</fieldset>
+
 /** The types are cards at the top. Then what the task is, and folded under it when and how it runs. */
 function TaskFields({f, slot, queue, filling}: {f: Form, slot: Slot, queue: Queue, filling: boolean}) {
   const {values: v} = f, old = !!f.id && !queue.edit[f.id]?.type, words = TYPES[known(v.type) as TypeName] ?? NO_TYPE, stacks = canStack(f, queue), {models, efforts, earlier} = lists(f, queue)
   const count = v.after.split('\n').length
   const said = `${v.after ? `After ${count > 1 ? `${count} tasks` : textOf(f, 'after', earlier).replace(/, in [^,]*$/, '')}${stacks && v.stack ? ', before it is merged' : ''}` : 'When it’s next'} · ${textOf(f, 'model', models)}, ${textOf(f, 'effort', efforts).toLowerCase()}`
   return <>
-    <fieldset><legend className="sr">What kind of task</legend><div className="types">{(Object.keys(TYPES) as TypeName[]).map(key => <label key={key} className="type">
-      <input type="radio" name="type" value={key} id={`f-type-${key}`} required={!old} checked={v.type === key} onChange={() => write(slot, 'type', key)} /><span className={`tag ${key}`}><Icon what={key} />{TYPES[key].name}</span><span className="small soft">{TYPES[key].gives}</span></label>)}</div>
-      {old && !v.type ? <p className="small soft">Not set: this task is from before there were types. It runs as it always did, so you don’t have to choose.</p> : null}</fieldset>
+    <Types f={f} slot={slot} all={Object.keys(TYPES) as TypeName[]} required={!old}>
+      {old && !v.type ? <p className="small soft">Not set: this task is from before there were types. It runs as it always did, so you don’t have to choose.</p> : null}</Types>
     <div className="panel body stack fields">
       {f.id ? null : <div className="some"><Field of="name" label="Name"><input id="f-name" name="name" maxLength={50} required autoComplete="off" value={v.name} onChange={e => write(slot, 'name', e.target.value)} /></Field>
         <Field of="repo" label="Repo"><Select f={f} slot={slot} name="repo" required all={queue.form.repos.map(r => [r, r])} /></Field></div>}
@@ -67,21 +71,21 @@ function TaskFields({f, slot, queue, filling}: {f: Form, slot: Slot, queue: Queu
 }
 
 /** What is different since it was begun. What is typed stays either way. */
-function News({f, slot, queue, from}: {f: Form, slot: Slot, queue: Queue, from?: From}) {
+export function News({f, slot, queue, from}: {f: Form, slot: Slot, queue: Queue, from?: From}) {
   const now = nowFor(f, queue, from)
   function anew() {
     flushSync(() => forms.set({[slot]: null}))
     ;($('f-task') ?? $('title'))?.focus()
   }
   function mine() {
-    flushSync(() => rebase(f, queue))
+    flushSync(() => rebase(slot, f, queue))
     $('f-task')?.focus()
   }
   const notice = (text: string, button?: ReactNode) => <div className="notice" role="status"><span className="grow">{text}</span>{button}</div>
   if (from) return (now?.stamp ?? 'null') === f.stamp ? null : notice('This is out of date: what it was filled in from is different since you began. What you typed is still here.', <button type="button" className="key" id="f-anew" onClick={anew}>Drop it and fill it in anew</button>)
   if (!f.id) return null
-  return !now ? notice('This task can’t be edited now: it runs, is paused, or is gone. What you typed is still here.')
-    : now.stamp !== f.stamp ? notice('The task was changed elsewhere since you began. What you typed is still here, and can’t be saved over the new one just like that.', <button type="button" className="key" id="f-mine" onClick={mine}>Keep what I typed, take the rest from the new one</button>) : null
+  return !now ? notice(f.made ? 'This ready-made task was removed, or its file can’t be used any more. What you typed is still here.' : 'This task can’t be edited now: it runs, is paused, or is gone. What you typed is still here.')
+    : now.stamp !== f.stamp ? notice(`The ${f.made ? 'file' : 'task'} was changed elsewhere since you began. What you typed is still here, and can’t be saved over the new one just like that.`, <button type="button" className="key" id="f-mine" onClick={mine}>Keep what I typed, take the rest from the new one</button>) : null
 }
 
 function Fields({f, slot, queue, from}: {f: Form, slot: Slot, queue: Queue, from?: From}) {
@@ -97,7 +101,8 @@ function Fields({f, slot, queue, from}: {f: Form, slot: Slot, queue: Queue, from
     {f.id ? <p className="small soft">{fresh}</p> : null}
     {f.problem ? <p className="notice bad" role="alert" id="f-problem">{f.problem}</p> : null}
     <div className="row"><button className="act" id="f-send">{f.sending ? f.id ? 'Saving…' : 'Adding…' : f.id ? 'Save' : 'Add to the queue'}</button><button type="button" className="key" id="f-discard" onClick={discard}>Discard</button>
-      <span className="soft">{f.id ? '' : f.values.after ? 'It waits for that task before it gets a place in line.' : `It would be about number ${queue.tonight.length + 1} in line.`}</span></div></form>
+      <span className="soft">{f.id ? '' : f.values.after ? 'It waits for that task before it gets a place in line.' : `It would be about number ${queue.tonight.length + 1} in line.`}</span></div>
+    {!f.id && canChangeMade(queue) ? <div><button type="button" className="link" style={{minHeight: 40}} id="f-keep" onClick={() => keepAsMade(slot, queue)}>Keep this as a ready-made task</button></div> : null}</form>
 }
 
 /** What is next, with the task being written in its place. */
@@ -114,13 +119,13 @@ function Edited({id}: {id: string}) {
 }
 
 /** The form that is written here, made and kept up to date as it is shown. */
-function useForm(slot: Slot, is: (f: Form) => boolean, from: () => Form | null, renew: (f: Form) => Form) {
+export function useForm(slot: Slot, is: (f: Form) => boolean, from: () => Form | null, renew: (f: Form) => Form) {
   const kept = forms.use(slot), mine = kept && is(kept) ? kept : from(), f = mine && renew(mine)
   useLayoutEffect(() => { if (f && f !== kept) forms.set({[slot]: f}) })
   return f
 }
 /** Another one is written already, and the page keeps only one. */
-function Other({slot, to, text, go: label, drop}: {slot: Slot, to: string, text: string, go: string, drop: string}) {
+export function Other({slot, to, text, go: label, drop}: {slot: Slot, to: string, text: string, go: string, drop: string}) {
   function away() {
     flushSync(() => forms.set({[slot]: null}))
     $('title')?.focus()
@@ -130,19 +135,19 @@ function Other({slot, to, text, go: label, drop}: {slot: Slot, to: string, text:
 
 const ADD: Crumb = ['Add a task', '/add']
 /** Before there is a queue, or nothing. */
-function useNoQueue(id?: string) {
+export function useNoQueue(what: string) {
   const queue = useQueue(), trouble = useTrouble()
-  return queue ? null : trouble ? <Wrong>The queue can’t be read now, and a task can’t be written without it.</Wrong> : <Reading what={id ? 'Edit a task' : 'Add a task'}>Reading the queue…</Reading>
+  return queue ? null : trouble ? <Wrong>The queue can’t be read now, and a task can’t be written without it.</Wrong> : <Reading what={what}>Reading the queue…</Reading>
 }
 
 export function Add() {
-  const queue = useQueue(), none = useNoQueue(), f = useForm('adding', () => true, () => queue && make(queue), f => queue ? renewed(f, queue) : f)
+  const queue = useQueue(), none = useNoQueue('Add a task'), f = useForm('adding', () => true, () => queue && make(queue), f => queue ? renewed(f, queue) : f)
   return <Screen trail={[ADD]} side={<Lands f={queue ? f : null} />}>{none ?? <><Title>Add a task</Title><Fields f={f!} slot="adding" queue={queue!} /></>}</Screen>
 }
 
-/** One that is filled in from a finished task. */
+/** One that is filled in, from a finished task or a ready-made one. */
 function Filled({from}: {from: From}) {
-  const queue = useQueue(), none = useNoQueue(), marks = useMarks(), checking = useChecking(), kept = forms.use('filling'), other = kept && kept.at !== from.at && touched(kept).length > 0 ? kept : null, mine = kept?.at === from.at && touched(kept).length > 0
+  const queue = useQueue(), none = useNoQueue('Add a task'), marks = useMarks(), checking = useChecking(), kept = forms.use('filling'), other = kept && kept.at !== from.at && touched(kept).length > 0 ? kept : null, mine = kept?.at === from.at && touched(kept).length > 0
   const shows = !!queue && !other && (!!from.given || mine)
   const f = useForm('filling', f => !shows || f.at === from.at, () => shows ? make(queue, undefined, from.at) : null, f => shows ? renewed(f, queue, from) : f)
   const main = none ?? (other ? <Other slot="filling" to={other.at!} text="You are writing another task that was filled in, which isn’t added yet. The page keeps one at a time." go="Go to that task" drop="Discard it and write this one" />
@@ -163,8 +168,13 @@ export function AddNext() {
   return <Filled from={fromNext(queue, id!)} />
 }
 
+export function AddAdjusted() {
+  const {id} = useParams(), queue = useQueue()
+  return <Filled from={fromMade(queue, id!, useRepo(queue))} />
+}
+
 export function Edit() {
-  const id = useParams().id!, queue = useQueue(), none = useNoQueue(id), checking = useChecking(), trouble = useTrouble(), kept = forms.use('editing'), task = find(queue, id)?.t ?? member(queue, id)?.m
+  const id = useParams().id!, queue = useQueue(), none = useNoQueue('Edit a task'), checking = useChecking(), trouble = useTrouble(), kept = forms.use('editing'), task = find(queue, id)?.t ?? member(queue, id)?.m
   const other = kept && kept.id !== id && touched(kept).length > 0 ? kept : null, mine = kept?.id === id && touched(kept).length > 0, shows = !!queue && !other && (!!queue.edit[id] || mine)
   const f = useForm('editing', f => !shows || f.id === id, () => shows ? make(queue, id) : null, f => shows ? renewed(f, queue) : f), name = task?.name || queue?.edit[id]?.name || 'A task'
   const main = none ?? (other ? <Other slot="editing" to={editAt(other.id!)} text="You have an edit of another task that isn’t saved. The page keeps one edit at a time." go="Go to that edit" drop="Discard it and edit this one" />
