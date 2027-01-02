@@ -158,7 +158,8 @@ export function find(lines: Command[], typed: string): Command[] {
     const rest = wordsOf(q.slice(plain(named.name!).length)), own = lines.filter(l => l.task === named.task && !l.name && has(l, rest))
     if (own.length) return own.slice(0, MOST)
   }
-  const found = lines.filter(l => !(l.id.startsWith('open-')) && has(l, words))  // the line of a task opens it
+  const all = lines.filter(l => has(l, words)), opens = new Set(all.filter(l => l.name).map(l => l.task))
+  const found = all.filter(l => !(l.id.startsWith('open-') && opens.has(l.task)))  // the line of its task opens it already
   const start = (l: Command) => l.group === 'here' ? 0 : l.name && plain(l.name).startsWith(q.trim()) ? 1 : 2
   return found.sort((a, b) => start(a) - start(b)).slice(0, MOST)
 }

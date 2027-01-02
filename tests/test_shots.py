@@ -1694,6 +1694,44 @@ press('Enter')
 await until(() => $('said').querySelector('button')?.textContent === 'Undo' && !$('row-one-keys'), 'it is removed, with Undo')
 need(posted('/remove') === 1, 'it was not removed once')"""
 
+# A word that only the line "Open …" has finds it, and the chosen line stays chosen when a newer queue moves it.
+HELD = PALETTE + """await palette()
+await type('open keys')
+need(options().join() === 'Open Keys', `for "open keys" it offers ${options()}`)
+await type('open')
+need(options().includes('Open Keys'), `for "open" it offers ${options()}`)
+await type('keys')
+need(!options().includes('Open Keys'), `beside the line of the task there is ${options()}`)
+press('Escape')
+await soon()
+const chosen = () => document.querySelector('#palette-list [aria-selected=true]').dataset.id
+const before = window.fetch
+let runs = ['b'], gone = ''
+window.fetch = async (url, options) => {
+  if (!String(url).endsWith('/api/queue')) return before(url, options)
+  const q = await (await before(url, options)).json()
+  q.runs.unshift(...runs.map(id => ({...q.runs[0], id, name: `Other ${id}`, session: id})))
+  q.runs = q.runs.filter(r => `pause-${r.id}` !== gone)
+  return new Response(JSON.stringify(q))
+}
+await fresh()
+await palette()
+await type('pause other')
+await until(() => options().includes('Pause Other b'), 'the second running task')
+runs = ['c', 'b']
+await fresh()
+await until(() => options().length === 2, 'the third one')
+need(chosen() === 'pause-b', `the chosen line went from pause-b to ${chosen()}`)
+press('ArrowUp')
+await soon()
+press('ArrowDown')
+await soon()
+need(chosen() === 'pause-b', `the arrows chose ${chosen()}`)
+gone = 'pause-b'
+await fresh()
+await until(() => options().length === 1, 'it left')
+need(chosen() === document.querySelector('#palette-list [role=option]').dataset.id, `now ${chosen()} is chosen`)"""
+
 # "Merge" is there only for a PR that was read and can be merged, and asks as its button does.
 MERGE_FOUND = PALETTE + """const merges = async () => { await palette(); await type('merge dark'); const found = options().includes('Merge Dark'); press('Escape'); await soon(); return found }
 $('row-one-dark').focus()
@@ -2014,6 +2052,9 @@ class Shots(unittest.TestCase):
 
     def test_what_is_typed_finds_and_does_it(self):
         self.try_out("/queue", FINDS)
+
+    def test_the_chosen_line_stays_chosen_and_open_is_found(self):
+        self.try_out("/queue", HELD)
 
     def test_merge_is_found_only_for_a_pr_that_can_be_merged(self):
         self.try_out("/queue", MERGE_FOUND)

@@ -53,15 +53,17 @@ function Dialog({label, onKey, children}: {label: string, onKey?: (e: KeyboardEv
 const HEADS: Record<string, string> = {here: 'Here', anywhere: 'Anywhere'}
 function Find() {
   const queue = useQueue(), nights = useNights(), settings = useSettings(), program = useProgram(), task = palette.use('task')
-  const [typed, setTyped] = useState(''), [chosen, choose] = useState(0)
-  const lines = find(commands(queue, nights, settings, program, task), typed), at = Math.min(chosen, Math.max(0, lines.length - 1))
+  const [typed, setTyped] = useState(''), [chosen, choose] = useState<string>()
+  const lines = find(commands(queue, nights, settings, program, task), typed), at = Math.max(0, lines.findIndex(l => l.id === chosen))
+  // The line stays the chosen one when a newer queue moves it, or Enter would do another than the one that was read.
+  if (queue && lines.length && lines[at].id !== chosen) choose(lines[at].id)
   useLayoutEffect(() => { $(`palette-${at}`)?.scrollIntoView({block: 'nearest'}) }, [at])
-  const type = (words: string) => { setTyped(words); choose(0) }
+  const type = (words: string) => { setTyped(words); choose(undefined) }
   const run = (line: Command) => close(line.run)
   function onKey(e: KeyboardEvent) {
     if (e.nativeEvent.isComposing) return
     const line = lines[at]
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') choose((at + (e.key === 'ArrowDown' ? 1 : lines.length - 1)) % Math.max(1, lines.length))
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') choose(lines[(at + (e.key === 'ArrowDown' ? 1 : lines.length - 1)) % Math.max(1, lines.length)]?.id)
     else if (e.key === 'Enter') { if (line && !e.repeat) run(line) }
     else if (e.key === 'Tab') { if (line?.name) type(`${line.name} `) }
     else return
@@ -74,7 +76,7 @@ function Find() {
       aria-activedescendant={lines.length ? `palette-${at}` : undefined} placeholder="Find a task, a setting, or something to do" autoComplete="off" spellCheck={false} value={typed} onChange={e => type(e.target.value)} />
     <ul className={css.list} id="palette-list" role="listbox" aria-label="What can be found and done">
       {lines.flatMap((l, i) => [heading(l, i), <li key={l.id} id={`palette-${i}`} role="option" aria-selected={i === at} data-id={l.id} className={css.option}
-        onMouseMove={() => choose(i)} onMouseDown={e => e.preventDefault()} onClick={() => run(l)}>
+        onMouseMove={() => choose(l.id)} onMouseDown={e => e.preventDefault()} onClick={() => run(l)}>
         <span className={css.text} dir="auto">{l.text}</span>{l.hint && (l.group === 'task' || typed.trim()) ? <span className="small soft">{l.hint}</span> : null}{i === at ? <kbd>↵</kbd> : null}</li>])}
     </ul>
     {lines.length ? null : <p className={css.none}>Nothing found.</p>}
