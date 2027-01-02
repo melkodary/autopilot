@@ -2,7 +2,7 @@
 .top{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:40px;font-size:15px;font-weight:700}
 .brand img{border-radius:8px}
-.now{flex:1 1 260px;min-width:0;color:var(--soft)}
+.now{flex:1 1 200px;min-width:0;color:var(--soft)}
 .now a{color:var(--text);font-weight:500}.now a:hover{text-decoration:underline;text-underline-offset:3px}
 .switch{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--raised);font-weight:500}
 .switch::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green)}

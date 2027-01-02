@@ -1,8 +1,9 @@
-.bell{position:relative;display:inline-flex}
+/* The list hangs from the whole top, so that it is in the window wherever the bell wraps to. */
+.bell{display:inline-flex}
 .ring{position:relative}
 .ring[aria-expanded=true]{border-color:var(--line);background:var(--raised);color:var(--text)}
 .count{position:absolute;top:1px;left:21px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--amber);color:var(--ground);font:500 11px/18px var(--mono);text-align:center}
-.drop{position:absolute;z-index:3;top:calc(100% + 8px);right:0;width:460px;max-height:min(640px,calc(100dvh - 100px));overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 12px 40px var(--shadow)}
+.drop{position:absolute;z-index:3;top:calc(100% + 4px);right:20px;width:460px;max-height:min(640px,calc(100dvh - 100px));overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 12px 40px var(--shadow)}
 .drop:focus{outline:0}
 .drop h2{padding:12px 16px 8px;font-size:13px;color:var(--soft)}
 .drop li{border-top:1px solid var(--line)}
@@ -17,8 +18,7 @@ a.row:hover,button.row:hover{background:var(--raised)}
 .more{grid-column:3/-1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13px;color:var(--soft)}
 .none{padding:16px;color:var(--soft)}
 @media(max-width:700px){
-  .bell{position:static}
-  .drop{left:8px;right:8px;width:auto;top:calc(100% + 4px);max-height:calc(100dvh - 130px)}
+  .drop{left:8px;right:8px;width:auto;max-height:calc(100dvh - 130px)}
   .row{grid-template-columns:8px minmax(0,1fr) auto}
   .row b{grid-column:2/-1;grid-row:2}.row time{grid-column:3;grid-row:1}.more{grid-column:2/-1}
 }

@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -169,6 +170,15 @@ class Bell(Base):
         self.assertEqual(len(self.rows()), 20)
         (self.home / "bell.json").write_text('{"seen": 0}')
         self.assertEqual(len(self.rows()), 24 + 13)  # all that is new
+
+    def test_the_page_starts_without_a_ledger_that_can_be_read(self):
+        (self.home / "ledger.jsonl").write_bytes(b"\xff\n")
+        page = self.start("page", "--port", str(free_port()))
+        self.addCleanup(page.communicate)
+        self.addCleanup(page.terminate)
+        self.assertIn("Autopilot is at", page.stdout.readline())
+        time.sleep(1)
+        self.assertIsNone(page.poll())
 
     def test_only_the_page_marks_it_as_seen_and_the_server_begins_the_file(self):
         self.ran("a")

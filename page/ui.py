@@ -245,7 +245,10 @@ def serve(port):
     print(f"Autopilot is at http://localhost:{port}", flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # as `off` ends it, so that what is below still runs
     server.builder.start()
-    bell.begin()
+    try:
+        bell.begin()
+    except Exception as err:  # such as a ledger that can't be read. The page still has to start, and the bell tries it again
+        print(f"can't tell what was seen at the bell: {err!r}", file=sys.stderr, flush=True)
     try:
         while True:
             threading.Thread(target=server.stop_on_change, daemon=True).start()
