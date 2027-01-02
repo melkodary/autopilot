@@ -6,7 +6,7 @@ right for the look, and this spec for what is counted.
 Statistics shows only the brake. You want to see there what the work cost, where most of it was spent, and how often it
 was paused or stopped by the brake. You chose one page over tabs.
 
-[Keep where each session's time went](2027-01-02-time-split-design.md) has to be merged first: "Where the work went" reads what it saves.
+[Keep where each session's time went](https://github.com/melkodary/autopilot/blob/62dffafcb0b219923f9334026186d3dba8db7584/docs/specs/2027-01-02-time-split-design.md) has to be merged first: "Where the work went" reads what it saves.
 
 ## The agents
 
