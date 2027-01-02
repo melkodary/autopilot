@@ -1111,19 +1111,19 @@ need($('made-repo').value === 'two', 'the overview has another repo')
 await press('change-made')
 await until(() => $('put-back'), 'the list')
 need(text('#main').includes('You removed them all. Put the examples back'), 'the list says so')
-await press('put-back')
-await until(() => names() === 'Dependency check,Doc survey,Stale branches' && !$('put-back'), 'they are back')
 const answered = change => async (...what) => {
   const answer = await plain(...what)
   return String(what[0]).startsWith('/api/queue') ? new Response(JSON.stringify(change(await answer.json())), {headers: answer.headers}) : answer
 }
 window.fetch = answered(q => ({...q, ready_made: {...q.ready_made, broken: [{id: 'notes', problem: 'a build needs a spec'}]}}))
-document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
+await press('put-back')
+await until(() => names() === 'Dependency check,Doc survey,Stale branches,notes' && !$('put-back'), 'they are back')
 await until(() => text('#main').includes('Can’t be used: a build needs a spec') && $('file-notes'), 'the broken one')
 await press('file-notes')
 await until(() => text('#main [role=alert]').includes('There is no ready-made task called notes'), 'why it is not opened')
 window.fetch = answered(({ready_made: {removed, ...rest}, ...q}) => ({...q, ready_made: rest}))
-document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
+await until(() => !$('drop-stale-branches').ariaDisabled, 'it can be removed again')
+$('drop-stale-branches').click()  // which reads the queue again
 await until(() => !$('menu-ready'), 'an older server has no entry')
 need(text('h1') === 'This can’t be shown', 'the list of an older server')"""
 
