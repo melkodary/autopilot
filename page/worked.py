@@ -34,6 +34,12 @@ def entry(config, runs):
             "commands": [{key: c[key] for key in ("name", "ran", "failed", "ms")} for c in used.commands(said.files, said.backgrounds, said.broke, [], said.runs)[:COMMANDS]]}
 
 
+def poorer(new, old):
+    """Whether something of the old entry is missing from the new one, as Claude Code had deleted a part of the session's files when it
+    was read again. Going on only adds time and agents."""
+    return new["worked"] < old["worked"] or not {a["id"] for a in old["agents"]} <= {a["id"] for a in new["agents"]}
+
+
 def save():
     """Adds the sessions that have ended since the last time."""
     config = store.load_config()
@@ -51,7 +57,7 @@ def save():
         except Exception as err:  # only its kind: the message may hold what was read
             print(f"can't keep where the time of session {id} went: {type(err).__name__}", file=sys.stderr, flush=True)
             continue
-        if new:
+        if new and not (id in found and poorer(new, found[id])):
             found[id], added = new, True
     if added:
         store.write_whole(KEPT, json.dumps(found))

@@ -508,7 +508,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 - The most that each session used in any 10 minutes of the last 30 days is in `local/peaks.json`, with its name, for [Statistics](#stopping-what-uses-too-much-too-fast).
   Without it, it is made again from what Claude Code still has.
 - Where the time of each ended session went is in `local/worked.json`: by kind, for each of its agents, and its 30 longest commands. The page’s server
-  adds it while it is on, at once and then every 10 minutes, as Claude Code deletes a session’s files after about 30 days. Nothing removes an entry.
+  adds it while it is on, at once and then every 10 minutes, as Claude Code deletes a session’s files after about 30 days. Nothing removes an entry, and one isn’t replaced by one with less in it.
 - What a worker took of this Mac is in `local/samples/`, one file per session, with the names of programs. Those older than 30 days are removed as a worker starts. The peaks are in the history.
 - The [open sessions](#sessions) in your repos are in `local/sessions.json`, with their names and folders, and since when an adopted one is closed. Of others only the number is there.
 - The last reading of the [ideas](#ideas) is in `local/ideas.json`. Without it the repos are read again.

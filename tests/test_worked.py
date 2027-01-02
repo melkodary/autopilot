@@ -44,6 +44,12 @@ class Worked(Made):
         self.save()
         self.assertEqual(self.kept()["s"]["runs"], 2)
         self.assertGreater(self.kept()["s"]["worked"], entry["worked"])
+        entry = self.kept()["s"]
+        (self.folder / "s/subagents/agent-2.meta.json").unlink()  # deleted before the session's own file
+        self.claim(50)
+        self.ends(10)
+        self.save()
+        self.assertEqual(self.kept()["s"], entry)
 
     def test_what_gets_no_entry(self):
         for session in ("running", "gone", "unknown", "broken", "s"):
