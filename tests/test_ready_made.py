@@ -300,3 +300,137 @@ except store.Refused as err:
         for file in files:
             self.assertTrue(re.search(r'(?m)^gives = "', file.read_text()), file.stem)
         self.assertEqual(self.ui("[m['problem'] for m in readymade.every().values()]"), [None] * 3)
+
+    # The screen that changes them
+
+    def change(self, do, id=None, **sent):
+        """Why the page's press was refused, or None."""
+        return self.ui(f"actions.ACTIONS['/ready-made']({sent | {'do': do} | ({} if id is None else {'id': id})!r})")
+
+    def form(self, id=None, **typed):
+        """What the form sends, with what is typed in it. With an `id` it is filled in from that one."""
+        found = next(m for m in self.ui("data.queue()['ready_made']")["all"] if m["id"] == id) if id else {"name": "", "gives": "", "type": "custom", "task": "Do it.", "sources": "", "model": "", "effort": ""}
+        return {k: v for k, v in found.items() if k not in ("id", "in")} | typed
+
+    def save(self, id=None, **typed):
+        return self.change("save", id, **self.form(id, **typed))
+
+    def mine(self, folder="ready-made"):
+        return sorted(p.stem for p in (self.home / folder).glob("*.toml"))
+
+    def names(self):
+        """In the list, for the panel and for the command, which are the same."""
+        listed = [m["id"] for m in self.call("ready-made")["ready_made"]]
+        self.assertEqual(sorted(m["id"] for m in self.ui("data.queue()['ready_made']")["all"]), sorted(listed))
+        return sorted(listed)
+
+    def test_an_example_that_is_edited_becomes_yours(self):
+        example = (ROOT / "ready-made/doc-survey.toml").read_bytes()
+        id, _ = self.done(only_report=True)
+        self.press(path="/leave", task=id)
+        last = self.where()
+        self.assertEqual(list(last), ["last"])
+        self.assertIsNone(self.save("doc-survey"))
+        self.assertEqual(self.mine(), [])  # nothing was changed, so it goes on following updates
+        text = 'Look at `a\\b` and """this""".\n\n  Then\t"that\\'
+        self.assertIsNone(self.save("doc-survey", name="A survey", task=text + "\n", sources="docs/a.md\n\n https://a.b/c \n", model="sonnet", effort=""))
+        self.assertEqual((self.mine(), (ROOT / "ready-made/doc-survey.toml").read_bytes()), (["doc-survey"], example))
+        now = self.form("doc-survey")
+        self.assertEqual([now[k] for k in ("name", "gives", "type", "task", "sources", "model", "effort")],
+                         ["A survey", "One PR that corrects the docs", "custom", text, "docs/a.md\nhttps://a.b/c", "sonnet", ""])
+        self.assertEqual(self.where(), last)
+        self.assertIsNone(self.save("doc-survey", sources=""))
+        self.press()
+        task, = self.ui("data.queue()")["tonight"]
+        self.assertEqual((task["task"], task["led"].split(",")[0]), (text, "Sonnet"))
+
+    def test_a_new_one_never_takes_a_name_that_is_there(self):
+        self.change("remove", "stale-branches")
+        for name in ("New", "Doc survey", "Stale branches", "Doc survey"):
+            self.assertIsNone(self.save(name=name))
+        self.assertEqual(self.mine(), ["doc-survey-2", "doc-survey-3", "new-2", "stale-branches-2"])
+        for typed, want in (({"name": "!?"}, "Name needs a letter"), ({"name": "x" * 41}, "at most 40"), ({"name": "x", "task": " \n"}, "The text is empty"),
+                            ({"name": "x", "type": "build"}, "A build needs a spec"), ({"name": "x", "model": "gpt"}, "Unknown model")):
+            self.assertIn(want, self.save(**typed))
+        self.assertEqual(len(self.mine()), 4)
+
+    def test_a_file_called_new_has_to_get_another_name(self):
+        self.own("new")
+        self.assertIn("another name than new.toml", self.call("ready-made")["cannot_be_used"][0]["problem"])
+
+    def test_a_removed_example_is_nowhere_until_it_is_put_back(self):
+        self.assertIsNone(self.change("remove", "doc-survey"))
+        self.assertEqual((self.names(), self.ui("data.queue()['ready_made']['removed']")), (["dependency-check", "stale-branches"], 1))
+        self.assertIn("there is no ready-made task called", self.queue())
+        self.assertIsNone(self.change("put back"))
+        self.assertEqual((self.names(), self.mine(), self.mine("ready-made/removed"), self.ui("data.queue()['ready_made']['removed']")), (EXAMPLES, [], [], 0))
+        self.save("doc-survey", task="Mine.")
+        self.own("look")
+        for id in ("doc-survey", "look"):
+            self.assertIsNone(self.change("remove", id))
+        self.assertEqual((self.mine(), self.names()), ([], ["dependency-check", "stale-branches"]))
+        self.assertIsNone(self.change("put back"))
+        self.assertEqual((self.form("doc-survey")["task"], self.mine(), self.mine("ready-made/removed")), ("Mine.", ["doc-survey"], ["look"]))
+
+    def test_nothing_that_was_removed_is_overwritten(self):
+        self.own("look", task="First.")
+        self.change("remove", "look")
+        for n in range(3):  # the same second, or nearly
+            self.own("look", task=f"Again {n}.")
+            self.assertIsNone(self.change("remove", "look"))
+        self.assertEqual(len(self.mine("ready-made/removed")), 4)
+        kept = "".join(p.read_text() for p in (self.home / "ready-made/removed").glob("*.toml"))
+        for text in ("First.", "Again 0.", "Again 1.", "Again 2."):
+            self.assertIn(text, kept)
+        self.assertIn("Again 2.", (self.home / "ready-made/removed/look.toml").read_text())
+        # One of yours by hand counts again while the removed one stays where it is.
+        self.change("remove", "doc-survey")
+        self.own("doc-survey", task="By hand.")
+        self.assertIn("doc-survey", self.names())
+        self.assertIsNone(self.change("put back"))
+        self.assertEqual(self.form("doc-survey")["task"], "By hand.")
+        self.assertIn("doc-survey", self.mine("ready-made/removed"))
+
+    def test_a_name_that_differs_only_in_case_is_the_same_file(self):
+        self.change("remove", "doc-survey")
+        (self.home / "ready-made/removed/doc-survey.toml").write_text('name = "Kept"\ntype = "custom"\ntask = "Kept."\n')
+        self.own("Doc-Survey", task="By hand.")
+        self.assertIsNone(self.change("put back"))
+        self.assertEqual(self.names(), ["Doc-Survey", "dependency-check", "stale-branches"])
+        self.assertEqual((self.form("Doc-Survey")["task"], self.mine("ready-made/removed")), ("By hand.", ["doc-survey"]))
+        (self.home / "ready-made/removed/doc-survey.toml").unlink()
+        self.assertEqual(self.names(), ["Doc-Survey", "dependency-check", "stale-branches"])
+        self.assertIsNone(self.change("remove", "Doc-Survey"))
+        self.assertEqual(self.names(), ["dependency-check", "stale-branches"])
+        self.assertIsNone(self.change("put back"))
+        self.assertEqual((self.mine(), self.form("Doc-Survey")["task"]), (["Doc-Survey"], "By hand."))
+
+    def test_a_file_that_changed_meanwhile_is_not_overwritten(self):
+        typed = self.form("doc-survey", task="Typed.")
+        self.own("doc-survey", task="Elsewhere.")
+        before = (self.home / "ready-made/doc-survey.toml").read_text()
+        self.assertIn("This file was changed elsewhere", self.change("save", "doc-survey", **typed))
+        self.assertEqual((self.home / "ready-made/doc-survey.toml").read_text(), before)
+        self.own("doc-survey", type="build")
+        self.assertIn("This file was changed elsewhere", self.change("save", "doc-survey", **typed))
+        self.change("remove", "doc-survey")
+        self.assertIn("was removed elsewhere", self.change("save", "doc-survey", **typed))
+        self.assertEqual(self.mine(), [])
+
+    def test_only_a_name_in_the_list_is_changed_or_opened(self):
+        opener = self.dir / "bin/open"
+        opener.write_text(f'#!/bin/sh\necho "$@" >> {self.home}/opened\n')
+        opener.chmod(0o755)
+        self.own("x")
+        outside = self.home / "x.toml"
+        (self.home / "ready-made/x.toml").rename(outside)
+        before = outside.read_text()
+        for id in ("../x", str(outside.with_suffix("")), "removed/../../x", "x", "doc-survey.toml", ""):
+            sent = self.form("doc-survey", task="Else.")
+            for do, more in (("save", sent), ("remove", {}), ("open", {})):
+                with self.subTest(f"{do} {id}"):
+                    self.assertTrue(self.change(do, id, **more))
+        self.assertEqual((outside.read_text(), self.mine(), (self.home / "ready-made/removed").exists(), (self.home / "opened").exists()), (before, [], False, False))
+        self.own("a-half", 'name = "x')
+        self.assertIsNone(self.change("open", "a-half"))
+        self.assertEqual((self.home / "opened").read_text().split(), ["-t", str(self.home / "ready-made/a-half.toml")])

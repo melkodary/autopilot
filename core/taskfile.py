@@ -244,12 +244,13 @@ def lead(repo, group, members):
     return model_problem(repo, leads["model"], leads["effort"])
 
 
-def write_task(name, data):
-    def toml(value):
-        if hasattr(value, "isoformat"):  # a date, which TOML writes without quotes
-            return value.isoformat()
-        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+def toml(value):
+    if hasattr(value, "isoformat"):  # a date, which TOML writes without quotes
+        return value.isoformat()
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
+
+def write_task(name, data):
     lines = [f"{key} = {toml(data[key])}" for key in ("type", "repo", "group", "task", "sources", "queued", "after", "stack", "ready_made") if key in data]
     if data.get("orchestrator"):
         lines += ["", "[orchestrator]", *(f"{key} = {toml(value)}" for key, value in data["orchestrator"].items())]
