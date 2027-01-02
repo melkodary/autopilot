@@ -84,6 +84,14 @@ class CantSee(Pauses):
         ran.communicate(timeout=50)
         self.assertEqual(self.ledger()[-1]["status"], "failed")
 
+    def test_a_request_without_an_id_of_its_own_is_not_readable_and_spoils_no_other(self):
+        at = "2027-01-01T00:00:00+00:00"
+        file = self.dir / "transcripts/p/s.jsonl"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("".join(json.dumps({"type": "assistant", "timestamp": at, "message": {"id": id, "model": "claude-opus-5-6", "usage": {"output_tokens": 50000}}}) + "\n"
+                                for id in ("a", None, "", ["x"], "b")))
+        self.assertEqual(self.python("m = brake.Meter(float('inf')); m.look(); print(m.used('s')[0], len(m.requests))"), "2.0 2")
+
     def test_an_error_while_it_looks_counts_as_not_seeing(self):
         said = self.python("""import store
 w = brake.Worker(store.load_config(), 's')

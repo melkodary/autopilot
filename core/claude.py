@@ -93,7 +93,8 @@ class Claude(Agent):
             return failed(str(data.get("result"))[-500:], lost=True, **said)
         # An API error, such as a usage limit, can still exit 0: is_error is what tells.
         if data.get("is_error"):
-            return failed(str(data.get("result") or data.get("subtype"))[-500:], **said)
+            why = str(data.get("result") or data.get("subtype"))[-500:]
+            return failed(why, gone=bool(GONE.search(why)), **said)
         return Result(report=data.get("structured_output"), **said)
 
     # What its files say
@@ -146,7 +147,7 @@ class Claude(Agent):
                     if b'"usage"' in line and b'"assistant"' in line:
                         entry = json.loads(line)
                         at = entry.get("timestamp")
-                        return request(entry | {"message": {"id": None} | entry["message"]}, at and datetime.fromisoformat(at), session)
+                        return request(entry | {"message": entry["message"] | {"id": "last"}}, at and datetime.fromisoformat(at), session)
         except UNKNOWN:  # gone, or cut off where the reading began
             pass
         return None
@@ -322,7 +323,8 @@ def request(entry, at, session, subagent=""):
     hour = (used.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0
     found = Request(message["id"], session, subagent, at, model, used.get("input_tokens") or 0, (used.get("cache_creation_input_tokens") or 0) - hour, hour,
                     used.get("cache_read_input_tokens") or 0, used.get("output_tokens") or 0, used.get("speed") == "fast")
-    if not isinstance(model, str) or not isinstance(found.tokens + 0, (int, float)):
+    # Without an ID of its own, all requests would count as one.
+    if not isinstance(found.id, str) or not found.id or not isinstance(model, str) or not isinstance(found.tokens + 0, (int, float)):
         raise TypeError("not as expected")
     return found
 

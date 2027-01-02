@@ -257,6 +257,15 @@ class Copies(Asking):
         self.assertIn("deleted the session", self.thread(1)[0]["failed"])
         self.assertEqual(len(self.questions()), 1)
 
+    def test_an_answer_that_says_the_copy_is_gone_gets_a_new_copy(self):
+        self.ask(1, "Why?")
+        self.answered(1)
+        self.no_process()
+        self.mode("error:No conversation found with session ID: x")
+        self.ask(1, "Again?")
+        self.until_kept(lambda asked: "failed" in asked[1], "the failure")
+        self.assertEqual(len(self.copies()), 2)
+
     def test_where_it_looks_when_the_worktree_is_gone(self):
         shutil.rmtree(self.tree)
         self.ask(1, "Why?")

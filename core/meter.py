@@ -25,7 +25,7 @@ def own_price(model, prices):
     """What the owner says in config.json that this model costs, such as one behind a gateway, or None. What isn't five amounts is passed
     over: a slip there must not switch the brake off."""
     for name, five in prices.items() if isinstance(prices, dict) else ():
-        if name and name in model and isinstance(five, list) and len(five) == 5 and all(type(p) in (int, float) and 0 < p < math.inf for p in five):
+        if name and name in model and isinstance(five, list) and len(five) == 5 and all(type(p) in (int, float) and 0 < p < 1e6 for p in five):
             return five
     return None
 

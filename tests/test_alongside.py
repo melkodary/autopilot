@@ -379,7 +379,7 @@ class InARow(unittest.TestCase):
         """Whether it waits for a reset."""
         watch = self.always.Watch()
         watch.read_usage = lambda wait: {}
-        return watch.after_a_limit(None) > 0
+        return watch.after_a_limit({"features": {"follow_plan": True}}) > 0
 
     def test_three_at_a_limit_together_are_one(self):
         together = ("a claim", "b claim", "c claim", "a limited", "b limited", "c limited")

@@ -97,7 +97,7 @@ Riskiest first.
 - `core/store.py`: `NOTES`, the folder `notes` in `LOCAL`, made absolute as `PAUSES` is, because the hook runs in the
   worktree. `/tell` makes the folder. A note that waits is the file `NOTES / session`, as JSON:
   `{"at": <ms>, "words": "…"}`. One that was read is `NOTES / f"{session}.{<ms when read>}"`.
-- `agents/worker-settings.json` gives `agents/guard.py` a second place, `'NOTE'`, and `worker.worker_settings` fills it in
+- `agents/worker-settings.json` gives `agents/guard.py` a second place, `'NOTE'`, and `Claude.guard` in `core/claude.py` fills it in
   with `store.NOTES / session`, as it does `PAUSE`. The claim of such a run gets `"notes": true`. A worker from before the
   update has the old settings and the new hook, so the hook must go on as today when it is given no second place.
 - `agents/guard.py`, in this order: the pause, as today. Then its rules, as today. Then, only if nothing was refused, the
@@ -119,7 +119,7 @@ Riskiest first.
 
 - `worked`: milliseconds, the claim's `seconds` and the time since this run began. `left`: what is left of
   `limits.worker_hours`.
-- `cost`: "about $1.80", or "". From `costs.part` over `costs.files`, as `page/spent.py` reads them, from the session's
+- `cost`: "about $1.80", or "". From `costs.part` over `agent.recorded()`, as `page/spent.py` reads them, from the session's
   first claim on, also when it is only counted. Worked out at most every 30 seconds for a session, and "" if it can't be read.
 - `newest` for each of `agents`, which only `now` has: when its file last got a line.
 - `notes`: the last five of this session, oldest first, each `{words, at, read}`, where `read` is null while it waits.
