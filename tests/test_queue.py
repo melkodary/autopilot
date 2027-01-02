@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from base import Base, PATHS, ROOT
+from base import Base, PATHS, PATIENCE, ROOT
 
 
 class Queue(Base):
@@ -472,6 +472,21 @@ class Stopping(Base):
             self.assertFalse(self.alive())
             self.assertEqual(self.ledger()[-1]["status"], "stopped")
         self.assertEqual(self.work(run="next")["attempt"], 1)
+
+    def test_a_stop_that_python_drops_still_ends_the_worker(self):
+        """What a signal raises while an object is cleared away is lost, and the next signals are not listened to."""
+        code = f"""import os, signal, sys; sys.path[:0] = {PATHS}; import autopilot, sampling
+class Cleared:
+    def __del__(self):
+        os.kill(os.getpid(), signal.SIGTERM)
+        [n for n in range(1000)]  # Python hears the signal here
+sampling.Sampler.look = lambda self: Cleared() and None
+autopilot.main()"""
+        p = subprocess.run([sys.executable, "-c", code, "work", "--run", "n"], env=self.env | {"FAKE": "slow"}, capture_output=True, text=True, timeout=PATIENCE)
+        self.assertIn("Exception ignored", p.stderr)
+        self.assertIn("stopped from outside (SIGTERM)", p.stderr.splitlines()[-1])
+        self.assertFalse(self.alive())
+        self.assertEqual(self.ledger()[-1]["status"], "stopped")
 
     def test_a_ledger_that_was_cut_short_is_read_on(self):
         self.work("empty")

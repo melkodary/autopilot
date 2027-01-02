@@ -1453,7 +1453,7 @@ press('z')
 await until(() => $('row-one-keys'), 'Z put it back')
 await go('/features', () => $('f-keys'))
 $('f-keys').click()
-await go('/queue/one-dark', () => $('title'))
+await go('/queue/one-dark', () => text('h1') === 'Dark')
 const count = sent.length
 for (const k of ['j', 'g', 'z', '1', '?']) press(k, {shiftKey: k === '?'})
 await soon()
