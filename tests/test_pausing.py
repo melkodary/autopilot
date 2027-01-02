@@ -1,12 +1,13 @@
 """Pausing a task, and going on with it."""
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
 
-from base import PATHS
+from base import PATHS, PATIENCE
 from test_always import Surviving, Watching
 
 
@@ -38,7 +39,8 @@ class Pauses(Watching):
     def run_again(self):
         """What "Run now" does."""
         ran = self.start("run", "t")
-        self.addCleanup(ran.communicate)
+        self.addCleanup(ran.communicate, timeout=PATIENCE)
+        self.addCleanup(ran.terminate)  # a test that failed never tells its worker to finish
         return ran
 
     def calls(self):
@@ -236,8 +238,10 @@ class StopNow(Pauses):
 
     def test_it_goes_on_in_its_session(self):
         session = self.begin("wait")
+        self.ran.send_signal(signal.SIGSTOP)  # so that both are pressed before it is gone
         self.assertIsNone(self.press("/stop"))
-        self.assertIsNone(self.press("/pause", on=False))  # before it is gone
+        self.assertIsNone(self.press("/pause", on=False))
+        self.ran.send_signal(signal.SIGCONT)
         self.ran.communicate(timeout=50)
         last = self.ledger()[-1]
         self.assertEqual((last["status"], last["by_owner"], last["cut"]), ("paused", True, True))

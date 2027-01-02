@@ -52,8 +52,9 @@ if __name__ == "__main__":
             sys.exit(f"there is no part {sys.argv[2]}")
     elif len(sys.argv) > 1:
         unittest.main()
-    # Every group at the same time: they share nothing.
-    groups = {name: subprocess.Popen([sys.executable, __file__, *tests], stderr=subprocess.PIPE, text=True) for name, tests in dealt(part, parts).items()}
-    for name, group in groups.items():
+    # Every group at the same time: they share nothing. Shots takes the longest by far, so it is three.
+    groups = [(name, subprocess.Popen([sys.executable, __file__, *some], stderr=subprocess.PIPE, text=True))
+              for name, tests in dealt(part, parts).items() for n in range(3 if name == "Shots" else 1) if (some := tests[n::3] if name == "Shots" else tests)]
+    for name, group in groups:
         print(name, group.communicate()[1], sep="\n")
-    sys.exit(any(g.returncode for g in groups.values()))
+    sys.exit(any(group.returncode for _, group in groups))
