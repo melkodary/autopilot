@@ -35,7 +35,8 @@ NOT_RUN = "A PreToolUse hook deferred this call"  # what it gets for the steps b
 GO_THERE = re.compile(r"""\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*""")
 
 # What a command is called, if the worker didn't say. Only what stands where a command begins counts, and not `a|b` in a search. The first that fits is taken.
-BEGINS = r"(?:^|[&;\n(]|\|\||\|(?=\s)|\bdo\s|\bthen\s)\s?(?:\w+=\S*\s+)*(?:(?:timeout|time|nice)\s+(?:[\d.]+\w?\s+)?)?(?:(?:uv|poetry|pipx)\s+run\s+|npx\s+|bunx\s+)?"
+# The empty group is where that part begins.
+BEGINS = r"(?:^|[&;\n(]|\|\||\|(?=\s)|\bdo\s|\bthen\s)\s?()(?:\w+=\S*\s+)*(?:(?:timeout|time|nice)\s+(?:[\d.]+\w?\s+)?)?(?:(?:uv|poetry|pipx)\s+run\s+|npx\s+|bunx\s+)?"
 TEST, BUILD, EDIT, READ, CI, OTHER, STARTS = "test", "build", "edit", "read", "ci", "other", "agent"  # the sorts of steps, for where the time went
 COMMANDS = [(re.compile(BEGINS + rf"(?:{what})(?![\w-])"), line, *sort) for what, line, *sort in (
     (r"gh pr create", "Opening a PR"),
@@ -56,7 +57,18 @@ HEREDOC = re.compile(r"(<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n).*?(?:\n\s*\2\b|\Z)", r
 QUOTED, NOWHERE = re.compile(r'"(?:\\.|[^"\\])*"|\'[^\']*\'', re.S), re.compile(r"\d?>&\d|[\d&]?>\s*/dev/null")
 ONLY_READS = re.compile(r"\s*(?:(?:git )?(?:rg|grep|find)|cat|head|tail|less|ls|sed -n|cd|echo|printf|pwd|wc|sort|uniq|cut|tr|jq|nl|stat|file|tree|which|true)(?![\w-])")
 PREPARES = re.compile(r"(?:set|export|source|\.|cd|mkdir|sleep)\s[^;&|\n]*(?:&&|;|\n)\s*")  # what only comes before the command that matters
-# The name of a command, for how often it ran: its first word, or more of them where that says too little.
+# The name of a command, for how often it ran. It is that of the part that matters: its first word, or more of them where that says too little.
+# First comments go. Then what can't split a command into parts, or is no part of one, is blanked out: what is quoted, arithmetic,
+# `[[ … ]]` and the values of an array.
+COMMENT = re.compile(r"""(\$'(?:\\.|[^'\\])*'|\\.|"(?:\\.|[^"\\])*"|'[^']*')|(?<![^\s;&|()])#[^\n]*""", re.S)
+MASKED = re.compile(r"""\$'(?:\\.|[^'\\])*'|\\.|"(?:\\.|[^"\\])*"|'[^']*'""", re.S)
+NO_PART = re.compile(r"\(\(.{0,200}?\)\)|\[\[.{0,500}?\]\]|(?<!\w)\w+\+?=\([^()]*\)", re.S)  # bounded, as a text can be long
+BACKSLASHED = re.compile(r"(<<-?\s*\\(\w+)[^\n]*\n).*?(?:\n\2(?!\S)|\Z)", re.S)  # a heredoc that HEREDOC doesn't know, for the name only
+BETWEEN = re.compile(r"&&|\|\||\$\(|[;|\n()`]|(?<![<>])&(?!>)")
+LEADS = re.compile(r"\s*(?:[{}!]|then|else|do|if|elif|while|until)(?!\S)")  # words of a loop or a condition, with a command after them
+NO_COMMAND = re.compile(r"(?:for|case|select|done|fi|esac|read|test|\[)(?!\S)|\w+\+?=\S*$")  # or with none, and an assignment alone
+ONLY_PREPARES = re.compile(r"(?:set|unset|export|local|declare|source|\.|cd|pushd|popd|mkdir|mktemp|sleep|wait|trap|shift|break|continue|exit|return|false|:"
+                           r"|date|basename|dirname|realpath|git rev-parse)(?!\S)")
 BEFORE = re.compile(r"""[\s({!]*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+|(?:timeout|time|nice|env|sudo)\s+(?:[\d.]+\w?\s+)?)*""")
 MORE_OF = {"npm", "pnpm", "yarn", "bun", "deno", "npx", "bunx", "git", "gh", "cargo", "go", "swift", "docker", "dotnet", "make", "uv", "poetry", "pipx", "pip", "pip3", "brew", "mvn",
            "gradle", "gradlew", "xcodebuild", "xcrun", "node", "python", "python3", "bash", "sh", "zsh", "ruby", "bundle", "rails", "php", "kubectl", "terraform"}
@@ -122,10 +134,11 @@ def command(text, description):
     hidden = hide(text)
     code = cut(hidden)
     alone = "\n".join(filter(None, map(str.strip, HEREDOC.sub(r"\1", hidden).split("\n"))))
-    alone = alone[BEFORE.match(alone).end():]
+    parts, alone = alone, alone[BEFORE.match(alone).end():]  # `parts` keeps the start, such as `out=$(`, for the name
     fits = [(line, *sort) for what, line, *sort in COMMANDS if what.search(alone)]
     sorts = [sort for _, *of in fits for sort in of]
-    about = next((s for s in (TEST, BUILD, CI) if s in sorts), READ if only_reads(alone) else OTHER), named(alone)
+    about = next((s for s in (TEST, BUILD, CI) if s in sorts), READ if only_reads(alone) else OTHER)
+    about = about, called_after(parts, about)
     if description.strip():
         return one_line(description), code, *about
     if fits:
@@ -140,6 +153,43 @@ def command(text, description):
 def only_reads(text):
     text = NOWHERE.sub("", QUOTED.sub("x", text))
     return ">" not in text and all(ONLY_READS.match(part) for part in re.split(r"&&|\|\||[;|\n]", text) if part.strip())
+
+
+def called_after(text, sort):
+    """The name of the part that makes it a test, a build or a wait for CI. Else of the first that does more than read or prepare,
+    else of the first that reads. `text` is hidden already."""
+    if sort in (TEST, BUILD, CI):
+        # Also without its start, which the sort is decided on: BEGINS can't pass each, such as `env CI=1`.
+        skipped = BEFORE.match(text).end()
+        starts = [at + found.start(1) for what, _, *of in COMMANDS if of == [sort] for at in (0, skipped) if (found := what.search(text[at:]))]
+        if starts and (name := named(NOWHERE.sub(" ", text[min(starts):]))):
+            return name
+    text = COMMENT.sub(lambda m: m[1] or " ", BACKSLASHED.sub(r"\1", text))
+    masked = MASKED.sub(lambda m: "x" * len(m[0]), text)
+    for no_part in (NOWHERE, NO_PART):
+        masked = no_part.sub(lambda m: " " * len(m[0]), masked)
+    reads, at = "", 0
+    depth, waits, busy = 0, False, False  # how deep in loops, and whether one of them waits, or reads too
+    for between in [*BETWEEN.finditer(masked), None]:
+        start, end = at, between.start() if between else len(masked)
+        at = between.end() if between else end
+        part = masked[start:end]
+        while word := LEADS.match(part):
+            depth += word[0].strip() == "do"
+            start, part = start + word.end(), part[word.end():]
+        skipped = BEFORE.match(part).end()
+        start, part = start + skipped, part[skipped:].rstrip()
+        depth -= part.split()[:1] == ["done"]
+        waits = waits or depth > 0 and part.split()[:1] == ["sleep"]
+        if not part or NO_COMMAND.match(part) or ONLY_PREPARES.match(part):
+            continue
+        name = named(NOWHERE.sub(" ", text[start:end]))
+        if name and (">" in part or not ONLY_READS.match(part)):
+            return name
+        reads, busy = reads or name, busy or depth > 0 and name not in ("", "echo", "printf", "true")
+    if waits and not busy:
+        return "a loop"
+    return reads or named(text)
 
 
 def named(text):

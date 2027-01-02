@@ -7,7 +7,7 @@ remove a task, group tasks, merge its PR or a stack of them, keep what you think
 switch the program that starts them, keep how far you looked at the bell, and change its settings, nothing else.
 
 data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py and inside.py what a worker does and did, used.py what it used, climbs.py how close each session is to the brake,
-peaks.py how close they came in the last 30 days, bell.py what happened since you last looked, and actions.py is what its buttons do. This file only serves them.
+peaks.py how close they came in the last 30 days, worked.py keeps where each session's time went, bell.py what happened since you last looked, and actions.py is what its buttons do. This file only serves them.
 """
 import html
 import json
@@ -35,6 +35,7 @@ import say
 import session
 import store
 import used
+import worked
 from actions import ACTIONS
 from data import answers, check, marks
 from queued import would_be
@@ -249,6 +250,7 @@ def serve(port):
     print(f"Autopilot is at http://localhost:{port}", flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # as `off` ends it, so that what is below still runs
     server.builder.start()
+    threading.Thread(target=worked.keep, daemon=True).start()
     try:
         bell.begin()
     except Exception as err:  # such as a ledger that can't be read. The page still has to start, and the bell tries it again
