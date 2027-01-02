@@ -320,7 +320,7 @@ FEATURES = TOOLS + """const at = key => $(`f-${key}`), away = 'features.wait_unt
 }
 await until(() => at(away), 'the switches')
 need(localStorage['feature.explained'] === undefined && !at('explained').checked && document.querySelector('#main .info'), 'the explanations show')
-need(document.querySelectorAll('#main [role=switch]').length === 10 && text('#main').includes('next task') && text('#main').includes('this browser'), `it says ${text('#main')}`)
+need(document.querySelectorAll('#main [role=switch]').length === 11 && text('#main').includes('next task') && text('#main').includes('this browser'), `it says ${text('#main')}`)
 await press(away, false)
 const real = window.fetch
 window.fetch = async (path, how) => how?.method === 'POST' ? new Response('PermissionError: the folder can’t be written', {status: 500}) : real(path, how)
@@ -1545,6 +1545,173 @@ RELOADED = ACTIVITY + """if (!localStorage.seeded) {
 await open()
 need(said().length === 1 && said()[0].includes('Keys') && said()[0].includes('Removed from the queue.') && undo(list()[0]), `the list says ${said()}`)"""
 
+# What the tests of "Find or do anything" and the keys use. Synthetic keys type nothing, so a field is filled instead.
+PALETTE = ACTIVITY + """const press = (k, more = {}) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...more}))
+const palette = async () => { press('k', {metaKey: true}); await soon() }
+const options = () => [...document.querySelectorAll('#palette-list [role=option]')].map(li => li.querySelector('span').textContent)
+const type = async words => { fill($('palette-field'), words); await soon() }
+const closed = () => !document.querySelector('dialog[open]')
+const posted = path => sent.filter(([to]) => to === '/api' + path).length
+"""
+
+# ⌘K opens the field and Esc puts the focus back. A running task is paused by what is typed, and "Stop now" asks first.
+FINDS = PALETTE + """for (const [screen, there] of [['/features', () => $('f-keys')], ['/', () => text('h1') !== 'Features' && $('row-one-dark')], ['/queue', () => text('h1') === 'Queue']]) {
+  await go(screen, there)
+  const row = screen === '/queue' ? $('row-one-keys') : screen === '/' ? $('row-one-dark') : $('f-keys')
+  row.focus()
+  const was = document.activeElement
+  await palette()
+  need(document.activeElement.id === 'palette-field', `${screen}: the focus is on ${document.activeElement.id}`)
+  press('Escape')
+  await soon()
+  need(closed() && document.activeElement === was && location.pathname === screen, `${screen}: Esc left ${document.activeElement.id} at ${location.pathname}`)
+}
+$('row-one-keys').focus()
+await palette()
+need(options()[0] === 'Run Keys now' && $('palette-0').textContent.includes('↵') && $('palette-list').textContent.includes('Here'), `for the row of Keys it offers ${options()}`)
+need(options().includes('Pause Search') && options().includes('Go to Export') && options().includes('Add a task'), `anywhere it offers ${options()}`)
+await type('keys')
+for (let i = options().indexOf('Keys'); i > 0; i--) { press('ArrowDown'); await soon() }
+press('Tab')
+await soon()
+need($('palette-field').value === 'Keys ' && options().includes('Remove Keys') && options().includes('Open Keys') && !options().includes('Pause Search'), `after Tab it offers ${options()}`)
+await type('pau sea')
+need(options()[0] === 'Pause Search', `for "pau sea" it offers ${options()}`)
+press('Enter')
+await until(() => posted('/pause') === 1, 'the pause is sent')
+need(closed() && sent.findLast(([to]) => to === '/api/pause')[1].task === 'two-search', 'another one was paused')
+const asked = []
+window.confirm = text => { asked.push(text); return false }
+await palette()
+await type('stop search')
+need(options()[0] === 'Stop Search now', `it offers ${options()}`)
+press('Enter')
+await soon()
+need(asked[0] === 'Stop Search now? A step in the middle and its agents are lost.' && !posted('/stop'), `asked ${asked}, sent ${sent}`)
+await palette()
+await type('tell search')
+need(options().includes('Tell it: Search'), `with notes on it offers ${options()}`)
+press('Escape')
+await (await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({'features.notes': false})})).text()
+need(await kept('features.notes') === false, 'notes are still on')
+await fresh()
+await palette()
+await type('tell search')
+need(!options().includes('Tell it: Search'), `with notes off it offers ${options()}`)
+press('Escape')
+await palette()
+await type('remove keys')
+need(options()[0] === 'Remove Keys', `it offers ${options()}`)
+press('Enter')
+await until(() => $('said').querySelector('button')?.textContent === 'Undo' && !$('row-one-keys'), 'it is removed, with Undo')
+need(posted('/remove') === 1, 'it was not removed once')"""
+
+# "Merge" is there only for a PR that was read and can be merged, and asks as its button does.
+MERGE_FOUND = PALETTE + """const merges = async () => { await palette(); await type('merge dark'); const found = options().includes('Merge Dark'); press('Escape'); await soon(); return found }
+$('row-one-dark').focus()
+need(!await merges(), 'Merge is offered for a PR that was never read')
+const asked = [], before = window.fetch
+window.confirm = text => { asked.push(text); return false }
+await go('/queue/one-dark', () => $('merge-one-dark'))
+need(await merges(), 'Merge is not offered for a PR that can be merged')
+await palette()
+await type('merge dark')
+press('Enter')
+await soon()
+need(asked.length === 1 && asked[0].includes('into main?') && !posted('/merge'), `asked ${asked}`)
+window.fetch = async (url, options) => String(url).includes('/api/pr?') ? new Response(JSON.stringify({can: false, tone: 'amber', text: 'CI failed.'})) : before(url, options)
+await go('/queue', () => $('row-one-dark'))
+await go('/queue/one-dark', () => text('#main').includes('CI failed.'))
+need(!await merges(), 'Merge is offered for a PR that cannot be merged')"""
+
+# The keys of the queue: J and K, G, and the list of keys with its Esc.
+MOVES = PALETTE + """const rows = () => [...document.querySelectorAll('#main a.line, #main button.line')]
+await until(() => rows().length > 3, 'rows')
+rows()[1].focus()
+press('j')
+need(document.activeElement === rows()[2], `J went to ${document.activeElement.id}`)
+press('k')
+need(document.activeElement === rows()[1], 'K did not go back')
+rows().at(-1).focus()
+press('j')
+need(document.activeElement === rows().at(-1), 'J left the last row')
+$('group-tasks').click()
+await until(() => document.querySelector('#main .box:enabled'), 'the boxes')
+document.querySelector('#main .box:enabled').focus()
+const first = document.activeElement
+press('j')
+need(document.activeElement !== first && document.activeElement.matches('.box'), `J went to ${document.activeElement.outerHTML}`)
+press('Escape')
+await soon()
+press('g')
+await until(() => location.pathname === '/queue/one-export' && text('h1') === 'Export', `G went to ${location.pathname}`)
+press('?', {shiftKey: true})
+await soon()
+need($('keys-list') && text('#keys-list').includes('Opens the first task that needs you'), 'no list of keys')
+press('Escape')
+await soon()
+need(closed() && location.pathname === '/queue/one-export', `Esc went to ${location.pathname}`)
+await go('/add', () => $('f-task'))
+$('f-task').focus()
+for (const k of ['j', 'g', 'z', '1', '?']) need(press(k, {shiftKey: k === '?'}), `${k} was taken from the field`)
+await soon()
+need(closed() && location.pathname === '/add' && document.activeElement.id === 'f-task' && !sent.length, `at ${location.pathname}`)
+await palette()
+need(document.activeElement.id === 'palette-field', 'no palette from a field')
+press('Escape')
+await soon()
+const before = window.fetch
+window.fetch = async (url, options) => {
+  if (!String(url).endsWith('/api/queue')) return before(url, options)
+  const q = await (await before(url, options)).json()
+  q.needs = []
+  q.tonight = Array.from({length: 30}, (_, i) => ({...q.tonight[0], id: `a-${i}`, name: `A task ${i}`}))
+  return new Response(JSON.stringify(q))
+}
+await go('/queue', () => $('row-two-search'))
+await fresh()
+await until(() => $('row-a-0'), 'the 30 tasks')
+press('g')
+await soon()
+need(location.pathname === '/queue', `G went to ${location.pathname}`)
+await palette()
+need(!document.querySelector('[data-id=go-needs]'), 'there is a "Go to" for nothing')
+await type('a')
+need(options().length === 8, `${options().length} lines`)"""
+
+# 1 and 2 on a decision, which Z leaves, and Z on a task that was removed. With the keys switched off they do nothing.
+DECIDES = PALETTE + """await go('/decisions/one-dark/2', () => $('other'))
+need($('other').ariaPressed === 'false', 'it is marked already')
+press('2')
+await until(() => $('other')?.ariaPressed === 'true', 'it is marked')
+const decided = posted('/decide')
+press('z')
+await soon()
+need($('other').ariaPressed === 'true' && posted('/decide') === decided && !posted('/restore'), 'Z took back a mark')
+press('1')
+await until(() => posted('/decide') === decided + 1, 'kept')
+need(sent.findLast(([to]) => to === '/api/decide')[1].mark === 'kept', 'another mark')
+await go('/queue', () => $('row-one-keys'))
+await unfold('one-keys')
+$('remove-one-keys').click()
+await until(() => localStorage.activity?.includes('/remove') && !$('row-one-keys'), 'removed')
+const lines = JSON.parse(localStorage.activity)
+localStorage.activity = JSON.stringify(lines.map(l => ({...l, at: l.at - 120000})))
+dispatchEvent(new StorageEvent('storage', {key: 'activity'}))
+await soon()
+document.activeElement.blur()
+press('z')
+await until(() => $('row-one-keys'), 'Z put it back')
+await go('/features', () => $('f-keys'))
+$('f-keys').click()
+await go('/queue/one-dark', () => $('title'))
+const count = sent.length
+for (const k of ['j', 'g', 'z', '1', '?']) press(k, {shiftKey: k === '?'})
+await soon()
+need(location.pathname === '/queue/one-dark' && closed() && sent.length === count, `at ${location.pathname}`)
+await palette()
+need(document.activeElement.id === 'palette-field', 'no palette')"""
+
 
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
@@ -1744,6 +1911,18 @@ class Shots(unittest.TestCase):
     def test_the_activity_stays_over_a_reload(self):
         code, said, count = self.shoot("/queue", "/", "--look", "dark", "--js", RELOADED)
         self.assertEqual((code, count), (0, 2), said)
+
+    def test_what_is_typed_finds_and_does_it(self):
+        self.try_out("/queue", FINDS)
+
+    def test_merge_is_found_only_for_a_pr_that_can_be_merged(self):
+        self.try_out("/queue", MERGE_FOUND)
+
+    def test_the_keys_move_and_open(self):
+        self.try_out("/queue", MOVES)
+
+    def test_the_keys_decide_and_undo_and_can_be_switched_off(self):
+        self.try_out("/queue", DECIDES)
 
     def test_it_says_what_is_wrong(self):
         with tempfile.TemporaryDirectory() as folder:

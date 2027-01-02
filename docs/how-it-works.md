@@ -387,6 +387,11 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
 - It works on this Mac only, for your own user, and loads its two fonts from Google.
 - Every screen has its own address, such as `/queue/one-dark`. Escape goes one level up, and left and right go to the one before and after
   it in the list at the side.
+- "Find or do anything" at the top, or ⌘K or Ctrl+K, finds a task in the queue or done in the last nights, a screen or a switch by the words
+  you type, and does what the buttons do. It starts with what the open task, or the row with the focus, offers. Nothing is sent that a button
+  wouldn't send, and "Stop now" asks first there.
+- With no field in focus, J and K move between rows, G opens the first task that needs you, 1 and 2 choose on a decision, Z does what the newest
+  "Undo" does, and ? lists the keys. "Keys for actions" under "Features" switches these off; ⌘K works either way.
 - The bell at the top counts what happened since you last opened it: how tasks, groups and changes you sent ended or paused, when autopilot stopped itself, and
   what the brake said of your own sessions. Each has one row, for the latest of it, and a task that runs again has none until that ends. A pause by you has none either. It goes as far back as the nights do.
 - "Activity" at the top lists what the buttons of this page did, and where each is now, such as at work, needs you, or a note that was read.

@@ -3,7 +3,7 @@ import {did, nameOf, refusal} from '../../api/actions'
 import {changed} from '../../api/queries'
 import {post} from '../../api/client'
 import type {Queue} from '../../api/server'
-import {$, go, here, taskAt} from '../../lib/place'
+import {$, go, hasDialog, here, taskAt} from '../../lib/place'
 import {say} from '../../lib/say'
 import {Store} from '../../lib/store'
 
@@ -26,7 +26,7 @@ export function stopTicking() {
   setTimeout(() => $('group-tasks')?.focus())
 }
 addEventListener('keydown', e => {  // before the page goes a level up
-  if (e.key !== 'Escape' || !grouping.get('ticking') || grouping.get('making') || here() !== '/queue' || (e.target as Element).closest?.('input[type=search], select')) return
+  if (e.key !== 'Escape' || hasDialog() || !grouping.get('ticking') || grouping.get('making') || here() !== '/queue' || (e.target as Element).closest?.('input[type=search], select')) return
   e.preventDefault()
   stopTicking()
 }, true)

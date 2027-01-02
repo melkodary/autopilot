@@ -6,7 +6,7 @@ import {read, query} from '../api/client'
 import {useChecking, useClock, useQueue} from '../api/queries'
 import type {Live, Queue} from '../api/server'
 import {activity, canUndo, where, type Line} from '../lib/activity'
-import {$, isForPage, taskAt} from '../lib/place'
+import {$, hasDialog, isForPage, taskAt} from '../lib/place'
 import {To} from '../parts/Basics'
 import {Icon} from '../parts/Icon'
 import {doing} from '../state'
@@ -34,7 +34,7 @@ export function Activity() {
   useEffect(() => {
     if (!open) return
     const key = (e: KeyboardEvent) => {  // before the page's own, which would go up a level
-      if (e.key !== 'Escape' || !isForPage(e) && !(e.target as Element).closest?.('input, textarea, select')) return
+      if (e.key !== 'Escape' || hasDialog() || !isForPage(e) && !(e.target as Element).closest?.('input, textarea, select')) return
       e.preventDefault()
       $('activity')?.focus()
       setOpen(false)

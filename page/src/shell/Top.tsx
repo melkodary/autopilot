@@ -1,14 +1,16 @@
 // The top: the one switch, what autopilot does now, the bell, and dark or light.
-import {Fragment, useState, useSyncExternalStore, type ReactNode} from 'react'
+import {Fragment, useState, type ReactNode} from 'react'
 import {switchAuto} from '../api/actions'
 import {countdown, look, running, upNext, useProgram, useQueue} from '../api/queries'
 import type {Run} from '../api/server'
 import {taskAt} from '../lib/place'
 import {several, since, upper} from '../lib/text'
+import {switchTheme, useTheme} from '../lib/theme'
 import {To} from '../parts/Basics'
 import {Icon} from '../parts/Icon'
 import {Activity} from './Activity'
 import {Bell} from './Bell'
+import {FindField} from './Palette'
 
 /** Whether autopilot starts tasks by itself. Each task has its own buttons to run or pause it. */
 function Switch() {
@@ -48,23 +50,12 @@ function State() {
   return <>Next: <Task t={next} />{soon ? `, ${soon}` : `. ${text}`}</>
 }
 
-// Dark or light: as the Mac is set, until the button says otherwise.
-const system = matchMedia('(prefers-color-scheme:dark)'), themes = new Set<() => void>()
-const tell = () => { for (const one of themes) one() }
-system.onchange = tell
-addEventListener('storage', tell)  // changed in another tab
-const theme = () => localStorage.theme || (system.matches ? 'dark' : 'light')
 function Theme() {
-  const now = useSyncExternalStore(one => { themes.add(one); return () => { themes.delete(one) } }, theme), other = now === 'dark' ? 'light' : 'dark', text = `Switch to ${other} mode`
+  const other = useTheme() === 'dark' ? 'light' : 'dark', text = `Switch to ${other} mode`
   document.documentElement.dataset.theme = localStorage.theme || ''
-  function press() {
-    if (other === (system.matches ? 'dark' : 'light')) localStorage.removeItem('theme')  // back to what the Mac is set to: follow it again
-    else localStorage.theme = other
-    tell()
-  }
-  return <button className="icon" id="theme" title={text} aria-label={text} onClick={press}><Icon what={other} /></button>
+  return <button className="icon" id="theme" title={text} aria-label={text} onClick={switchTheme}><Icon what={other} /></button>
 }
 
 export const Top = () => <header className="top"><To className="brand" id="brand" to="/"><img src="/icon.svg" alt="" width="28" height="28" /><span>Autopilot</span></To>
-  <span id="switch"><Switch /></span><p className="now" id="now"><span><State /></span></p>
+  <span id="switch"><Switch /></span><FindField /><p className="now" id="now"><span><State /></span></p>
   <To className="act" id="add-task" to="/add"><Icon what="add" />Add a task</To><Bell /><Theme /><Activity /></header>
