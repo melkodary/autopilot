@@ -11,7 +11,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-import brake
+import claude
 import history
 import inside
 import store
@@ -539,7 +539,7 @@ def about(config, claim, running=False):
 
 def days_kept():
     try:
-        days = json.loads(brake.SETTINGS.read_text()).get("cleanupPeriodDays")
+        days = json.loads(claude.SETTINGS.read_text()).get("cleanupPeriodDays")
         return days if type(days) in (int, float) and 0 < days < 100_000 else KEPT
     except (OSError, ValueError, AttributeError):
         return KEPT

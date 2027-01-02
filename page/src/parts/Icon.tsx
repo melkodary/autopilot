@@ -3,6 +3,7 @@ const ICONS = {
   add: <path d="M12 5v14M5 12h14"/>,
   overview: <><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></>,
   queue: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>,
+  ready: <path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>,
   ideas: <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>,
   sessions: <><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M13 15h3.5"/></>,
   stats: <path d="M5 20v-8M12 20V4M19 20v-11"/>,

@@ -7,13 +7,13 @@ import json
 import re
 import tomllib
 
+import agent
 import github
 import history
 import say
 import store
 
-MODELS = ("fable", "opus", "sonnet", "haiku")
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+MODELS, EFFORTS = agent.of().MODELS, agent.of().EFFORTS
 LINK = re.compile(r"https?://\S+")
 # What a task can be, and what each gives. Each has its brief in agents/types/.
 TYPES = {"research": "a file in docs/research/ with what was found, and where",
@@ -29,7 +29,7 @@ def models(config):
 
 
 def model_problem(repo, model, effort):
-    if model not in MODELS and not re.fullmatch(r"claude-[a-z0-9.-]+", model):
+    if not agent.of().knows(model):
         return f"unknown model {model}"
     if effort not in EFFORTS:
         return f"unknown effort {effort}"
@@ -244,12 +244,13 @@ def lead(repo, group, members):
     return model_problem(repo, leads["model"], leads["effort"])
 
 
-def write_task(name, data):
-    def toml(value):
-        if hasattr(value, "isoformat"):  # a date, which TOML writes without quotes
-            return value.isoformat()
-        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+def toml(value):
+    if hasattr(value, "isoformat"):  # a date, which TOML writes without quotes
+        return value.isoformat()
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
+
+def write_task(name, data):
     lines = [f"{key} = {toml(data[key])}" for key in ("type", "repo", "group", "task", "sources", "queued", "after", "stack", "ready_made") if key in data]
     if data.get("orchestrator"):
         lines += ["", "[orchestrator]", *(f"{key} = {toml(value)}" for key, value in data["orchestrator"].items())]

@@ -44,7 +44,7 @@ from pathlib import Path
 
 from base import Base, PATHS, ROOT
 
-SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add")
+SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add", "/ready", "/ready/new", "/ready/doc-survey")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 # For each state of the brake, what sessions used: {who: [(minutes ago, dollars, by how many subagents)]}. The task is two-search.
 BRAKES = {"quiet": {"task": [(22, 1, 0), (4, 2, 0), (2, 1.1, 2)], "Checkout ideas": [(47, 2, 0), (6, 1.4, 0)]},
@@ -278,9 +278,9 @@ class Demo(Base):
             session = f"{n:02}e3a75c8-d9cd-43fe-a95a-57d2037a2510"
             write(f"{session}.jsonl", {"type": "user", "cwd": "/a/shop"})
             request(f"{session}.jsonl", days * 24 * 60, dollars)
-        code = f"import sys; sys.path[:0] = {PATHS}; import time, brake; "
+        code = f"import sys; sys.path[:0] = {PATHS}; import time, agent, brake; "
         if self.brake != "hook-off":
-            code += "brake.connect(True); "
+            code += "agent.of().connect(True); "
         if self.brake == "stopped":
             code += ("s = '1d3a75c8-d9cd-43fe-a95a-57d2037a2510'; kept = {'dollars': 21.3, 'agents': 14, 'helped': 17.04}; time.time = lambda now=time.time(): now - 12.9 * 60; "
                      "at = brake.stop(s, 'Checkout ideas', brake.spending(21.3, 14), **kept); brake.note('brake', s, 'Checkout ideas', what='stopped', moment=at, **kept)")

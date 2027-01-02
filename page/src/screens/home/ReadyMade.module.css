@@ -1,15 +1,11 @@
-/* The ready-made tasks: a grid of buttons, and what came of the last press under it. */
-.repo{display:flex;align-items:center;gap:8px;font-weight:400;color:var(--soft)}
-.repo select{min-height:32px;max-width:180px;padding:4px 8px;color:var(--text)}
+/* The ready-made tasks: a grid of buttons, and those that can't be used under it. */
+.change{display:inline-flex;align-items:center;min-height:32px}
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:8px;padding:2px 16px 16px}
 .pick{display:flex;align-items:center;gap:10px;width:100%;height:100%;min-height:56px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--raised);text-align:left}
 .pick:hover{border-color:var(--soft)}
 .pick b,.pick :global(.grow)>span{display:block}.pick>svg{color:var(--soft)}
-.after{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;min-height:48px;padding:6px 16px;border-top:1px solid var(--line)}
-.after>:global(.grow){flex-basis:220px}.after>:global(.link){display:inline-flex;align-items:center;min-height:36px}
 .broken{display:block;padding:12px 16px}
 @media(max-width:700px){
   .picks{grid-template-columns:repeat(2,minmax(0,1fr));padding:2px 12px 12px}
   .pick{align-items:flex-start;padding:8px 10px}.pick>svg{display:none}
-  .after>:global(.grow){flex-basis:100%}
 }
