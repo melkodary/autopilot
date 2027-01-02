@@ -13,8 +13,9 @@ def number(group, key, default, low, high, unit, label, note="", whole=True):
             "unit": unit, "label": label, "note": note, "whole": whole}
 
 
-def tick(group, key, default, label, note):
-    return {"group": group, "kind": TICK, "at": ("features", key), "default": default, "label": label, "note": note}
+def tick(group, key, default, label, note, when):
+    """`when` is from when on a change counts: "next start", "new tasks", "next task" or "now". The page shows it."""
+    return {"group": group, "kind": TICK, "at": ("features", key), "default": default, "label": label, "note": note, "when": when}
 
 
 def choice(key, default, label):
@@ -22,25 +23,28 @@ def choice(key, default, label):
 
 
 SETTINGS = (
+    tick(START, "wait_until_away", True, "Wait until I’m away", "Without this, tasks also start while you work.", "next start"),
+    tick(START, "stack_by_default", False, "Start before the earlier task is merged",
+         "For a task that runs after another in the same repo. You can still choose for each task.", "new tasks"),
     tick(START, "follow_plan", True, "Follow my Claude plan’s limits",
-         "Switch this off if you pay per use or go through a gateway. Then only the dollar limit stops a task that uses too much."),
-    tick(START, "wait_until_away", True, "Wait until I’m away", "Without this, tasks also start while you work."),
+         "Switch this off if you pay per use or go through a gateway. Then only the dollar limit stops a task that uses too much.", "next start"),
     number(START, "owner_away_minutes", 30, 5, 480, "minutes", "I’m away after", "Without using Claude Code on this Mac."),
     number(START, "stop_at_5_hour_percent", 70, 5, 100, "%", "Start below, 5-hour limit"),
     number(START, "stop_at_weekly_percent", 80, 5, 100, "%", "Start below, weekly limit"),
     number(START, "unreviewed_per_repo", 2, 1, 20, "results", "Waiting for my review, per repo", "With this many, that repo’s next tasks wait."),
-    tick(STOP, "pause_when_back", True, "Pause when I’m back and usage is running out",
-         "Only a task that autopilot started, and only if the 5-hour limit would run out before it resets."),
     number(STOP, "pause_at_5_hour_percent", 85, 5, 100, "%", "Pause at, 5-hour limit"),
     number(STOP, "pause_at_weekly_percent", 90, 5, 100, "%", "Pause at, weekly limit"),
     number(STOP, "worker_hours", 4, 0.5, 24, "hours", "Longest a task may work", whole=False),
     number(STOP, "stop_at_dollars_per_10_minutes", 20, 5, 500, "$ in 10 min", "Stop any session that uses",
            "At API prices. Your own sessions too, if their hook is on.", whole=False),
-    tick(WHILE, "measure", True, "Measure CPU and memory", "Of the worker and everything it starts, every 10 seconds."),
+    tick(WHILE, "pause_when_back", True, "Pause when I’m back and usage is running out",
+         "Only a task that autopilot started, and only if the 5-hour limit would run out before it resets.", "next task"),
+    tick(WHILE, "notes", True, "Notes to a running task",
+         "The field “Tell it” on a running task. Off, a running task can only be paused or stopped.", "now"),
+    tick(WHILE, "cost_so_far", True, "Show what it cost so far", "Beside a running task, at API prices.", "now"),
+    tick(WHILE, "measure", True, "Measure CPU and memory", "Of the worker and everything it starts, every 10 seconds.", "next task"),
     choice("model", "opus", "Model"),
-    choice("effort", "high", "Effort"),
-    tick(NEW, "stack_by_default", False, "Start before the earlier task is merged",
-         "For a task that runs after another in the same repo. You can still choose for each task."))
+    choice("effort", "high", "Effort"))
 # The mark for pausing may not be under the one for starting, or a task would start and pause in turns.
 PAIRS = (("stop_at_5_hour_percent", "pause_at_5_hour_percent", "5-hour"), ("stop_at_weekly_percent", "pause_at_weekly_percent", "weekly"))
 

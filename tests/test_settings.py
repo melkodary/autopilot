@@ -53,6 +53,12 @@ class Settings(Base):
         self.assertEqual({s["key"]: s["default"] for s in now}, example)
         self.assertEqual(self.add("t")["effort"], "high")
 
+    def test_every_switch_says_from_when_it_counts(self):
+        switches = self.ui("[s for s in data.all_settings() if s['kind'] == 'tick']")
+        self.assertTrue(switches)
+        for s in switches:
+            self.assertIn(s.get("when"), ("next start", "new tasks", "next task", "now"), s["key"])
+
     def test_stacking_by_default_is_for_the_same_repo_and_can_be_left_out(self):
         self.add("a")
         self.assertFalse(self.add("b", "--after", "a")["stack"])

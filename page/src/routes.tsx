@@ -14,6 +14,7 @@ import {Ideas} from './screens/ideas/Ideas'
 import {Mockup} from './screens/mockups/Mockup'
 import {NightScreen, RanScreen} from './screens/nights/Nights'
 import {Queue} from './screens/queue/Queue'
+import {Features} from './screens/features/Features'
 import {EditMade, NewMade} from './screens/ready/MadeForm'
 import {Ready} from './screens/ready/Ready'
 import {Room} from './screens/room/Room'
@@ -29,7 +30,7 @@ const NotFound = () => <Screen trail={[['Not found', location.pathname]]} side={
 const Shown = ({Is}: {Is: ComponentType}) => partsOf(useLocation().pathname) ? <Is /> : <NotFound />
 
 const SCREENS: Record<string, ComponentType> = {
-  '/': Home, queue: Queue, 'queue/:id': Task, ready: Ready, 'ready/new': NewMade, 'ready/:id': EditMade, ideas: Ideas, nights: NightScreen, 'nights/:id': NightScreen, 'nights/:id/:n': RanScreen, sessions: Sessions, room: Room, brake: Brake, stats: Stats, settings: Settings,
+  '/': Home, queue: Queue, 'queue/:id': Task, ready: Ready, 'ready/new': NewMade, 'ready/:id': EditMade, ideas: Ideas, nights: NightScreen, 'nights/:id': NightScreen, 'nights/:id/:n': RanScreen, sessions: Sessions, room: Room, brake: Brake, stats: Stats, features: Features, settings: Settings,
   add: Add, 'add/:id': AddChanges, 'add/:id/:part': AddChanges, 'adjust/:id': AddAdjusted, 'next/:id': AddNext, 'edit/:id': Edit, 'decisions/:id': Changes, 'decisions/:id/:n': Card,
   'session/:id': Session, 'session/:id/:agent': Session, 'used/:id': Used, 'mockup/:id/:pr/:n': Mockup, '*': NotFound
 }

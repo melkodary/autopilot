@@ -136,6 +136,22 @@ class Session(Made):
         self.assertAlmostEqual(self.live()["worked"] / 1000, 1260, delta=60)
         self.assertAlmostEqual(now["worked"] / 1000, 1800, delta=60)
 
+    def test_notes_and_the_cost_can_be_switched_off(self):
+        self.write({"type": "assistant", "timestamp": self.at(3000), "message": {"id": "a", "model": "claude-opus-5-6", "content": [], "usage": {"output_tokens": 100000}}})
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text() + json.dumps(json.loads(ledger.read_text()) | {"notes": True}) + "\n")
+        self.config["features"] = {"notes": False, "cost_so_far": False}
+        self.save_config()
+        now = self.live()
+        self.assertEqual((now["can_tell"], now["cost"]), (False, ""))
+        said = self.python("import actions; print(actions.tell({'task': 't', 'words': 'Stop there'}))")
+        self.assertEqual(said.strip(), "Notes are switched off.")
+        self.assertFalse((self.home / "notes").exists())
+        self.config["features"] = {"notes": True, "cost_so_far": True}
+        self.save_config()
+        now = self.live()
+        self.assertEqual((now["can_tell"], now["cost"]), (True, "about $2.00"))
+
     def test_what_it_cost_so_far(self):
         def used(ago, dollars, id):  # Opus 5.6 costs $20 per million tokens written
             return {"type": "assistant", "timestamp": self.at(ago), "message": {"id": id, "model": "claude-opus-5-6", "content": [], "usage": {"output_tokens": round(dollars * 50000)}}}

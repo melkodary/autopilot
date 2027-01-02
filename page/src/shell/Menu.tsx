@@ -9,7 +9,7 @@ import {NightLine} from '../parts/Side'
 import {canChangeMade, find, member, rows} from '../tasks'
 
 const PLACES: [place: string, to: string, name: string, icon: IconName][] = [['home', '/', 'Overview', 'overview'], ['queue', '/queue', 'Queue', 'queue'], ['ready', '/ready', 'Ready-made', 'ready'], ['ideas', '/ideas', 'Ideas', 'ideas'], ['nights', '/nights', 'Nights', 'dark'],
-  ['stats', '/stats', 'Statistics', 'stats'], ['sessions', '/sessions', 'Sessions', 'sessions'], ['room', '/room', 'Room to run', 'room'], ['settings', '/settings', 'Settings', 'settings']]
+  ['stats', '/stats', 'Statistics', 'stats'], ['sessions', '/sessions', 'Sessions', 'sessions'], ['room', '/room', 'Room to run', 'room'], ['features', '/features', 'Features', 'features'], ['settings', '/settings', 'Limits and defaults', 'settings']]
 const UNDER: Record<string, string> = {add: 'queue', adjust: 'queue', next: 'queue', edit: 'queue', decisions: 'queue', mockup: 'queue', brake: 'room'}  // the screens that belong to another place
 
 // How many tasks run, if several do, how many need you, how many are in the queue, how many ideas wait, how many sessions are open, and the fullest limit.

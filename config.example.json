@@ -1,7 +1,7 @@
 {
   "root": "~/Projects",
   "orchestrator": { "model": "opus", "effort": "high" },
-  "features": { "follow_plan": true, "wait_until_away": true, "pause_when_back": true, "stack_by_default": false, "measure": true },
+  "features": { "follow_plan": true, "wait_until_away": true, "pause_when_back": true, "stack_by_default": false, "measure": true, "notes": true, "cost_so_far": true },
   "limits": {
     "unreviewed_per_repo": 2,
     "attempts": 2,
