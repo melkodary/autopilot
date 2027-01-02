@@ -37,9 +37,9 @@ class Climbing(Braking):
         """What the brake of the worker itself says of it."""
         return json.loads(self.python(f"import store, time; w = brake.Worker(store.load_config(), 's', {since}); w.looked = -1e9; w.look(); print(w.meter.used('s', w.since)[0])"))
 
-    def highest(self, session, ago=3600, to=0):
-        """The highest point of its line between so many seconds ago, and the last of them."""
-        now = time.time() * 1000
+    def highest(self, session, ago=3600, to=0, now=None):
+        """The highest point of its line between so many seconds ago, and the last of them. `now` is when the test began, where a slow one would miss."""
+        now = (now or time.time()) * 1000
         found = [v for at, v in session["points"] if now - ago * 1000 <= at <= now - to * 1000 and v is not None]
         return max(found, default=None)
 
@@ -177,7 +177,7 @@ class Climbing(Braking):
         self.spend("p/s.jsonl", 5, minutes=1)
         s = self.sessions()["s"]
         self.assertEqual((s["used"], self.its_own()), (14, 14))
-        self.assertEqual((self.highest(s, 290, 245), self.highest(s, 50)), (None, 14))
+        self.assertEqual((self.highest(s, 290, 245, now), self.highest(s, 50)), (None, 14))
 
     def test_a_full_disk_does_not_end_the_brake(self):
         """The log that says so is on the same disk."""
