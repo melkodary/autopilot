@@ -14,7 +14,14 @@
 .card .on{background:var(--raised);border-color:var(--green);color:var(--green);font-weight:600}
 .card .on.change{border-color:var(--amber);color:var(--amber)}
 .talk,.ends{border-top:1px solid var(--line)}
-.talk ol{display:flex;flex-direction:column;gap:14px;max-width:74ch}.talk li>b{display:block;font-size:13px;color:var(--soft)}
+.or{position:relative}
+.talk ol{display:flex;flex-direction:column;gap:8px;max-width:74ch}
+.talk li{max-width:82%;padding:8px 12px;border-radius:12px;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:var(--raised)}
+.it{align-self:flex-start;border:1px solid var(--line)}
+.talk li.took{border-color:var(--green)}.talk li.took>p{margin-top:8px}
+.field{display:flex;align-items:flex-end;gap:8px}
+.field textarea{flex:1;min-width:0;field-sizing:content;min-height:42px}
 .suggests{margin-top:8px}
 .waits{display:flex;align-items:center;gap:8px;color:var(--soft)}
 .ends{display:flex;justify-content:space-between;gap:12px;padding:10px 16px}

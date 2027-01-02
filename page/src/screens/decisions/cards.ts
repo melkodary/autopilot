@@ -55,6 +55,11 @@ export async function decide(c: At, mark: string, want = '', suggested = false) 
 export async function keep(c: At) {
   const kept = markOf(c.session, c.n).mark === 'kept', from = here()
   if (!await decide(c, kept ? 'open' : 'kept') || kept || here() !== from) return
+  onward(c)
+}
+
+/** To the next decision that is open, or to what you want changed. */
+export function onward(c: At) {
   const open = those(c.t, ...OPEN), next = open.find(x => x.n > c.n) ?? open[0]
   go(decisionsAt(c.t.id, next?.n), next ? 'keep' : 'title')
 }
@@ -62,22 +67,24 @@ export async function keep(c: At) {
 export async function own(c: At) {
   const words = typed(c.key)
   if (!words.trim()) return $('want')?.focus()
-  if (await decide(c, 'change', words) && typed(c.key) === words) drafts.put('words', c.key)
+  if (!await decide(c, 'change', words)) return
+  doing.put('notAsked', c.key)
+  if (typed(c.key) === words) drafts.put('words', c.key)
 }
 
-/** Puts what was typed to the session, or an earlier question once more. */
-export async function askSession(c: At, again?: number) {
-  const words = typed(c.key), from = here(), anew = again === undefined
+/** Puts what was typed to the session, or an earlier question once more, or a `quick` one, which leaves the field as it is. */
+export async function askSession(c: At, again?: number, quick?: string) {
+  const words = quick ?? typed(c.key), from = here(), anew = again === undefined, fromField = anew && quick === undefined
   if (doing.get('asked')[c.key]) return
   if (anew && !words.trim()) return $('want')?.focus()
   doing.put('asked', c.key, {q: words, at: Date.now() / 1000, again})  // shown at once: looking at the usage takes seconds
   doing.put('notAsked', c.key)
-  if (anew) drafts.put('words', c.key)
+  if (fromField) drafts.put('words', c.key)
   const {problem, said} = await post('/ask', {...body(c), ...anew ? {words} : {again}})
   doing.put('asked', c.key)
   if (!problem) return marked(c.session, JSON.parse(said))
   doing.put('notAsked', c.key, problem)
-  if (anew) drafts.put('words', c.key, [words, typed(c.key)].filter(Boolean).join('\n\n'))
+  if (fromField) drafts.put('words', c.key, [words, typed(c.key)].filter(Boolean).join('\n\n'))
   if (here() !== from) say(problem)
 }
 

@@ -1,5 +1,5 @@
 // The card of one decision: what was decided and why, what else it could be, and what was asked about it.
-import {Fragment, useEffect, useReducer, type ReactNode} from 'react'
+import {Fragment, useEffect, useReducer, type KeyboardEvent, type ReactNode} from 'react'
 import {flushSync} from 'react-dom'
 import {useParams} from 'react-router'
 import {useMarks, useRunning} from '../../api/queries'
@@ -8,15 +8,19 @@ import {$, here, taskAt} from '../../lib/place'
 import {Button, Refusal, Small, Title, To, Wrong} from '../../parts/Basics'
 import {Chip} from '../../parts/Chip'
 import {Icon} from '../../parts/Icon'
+import {Info} from '../../parts/Info'
 import {Screen} from '../../parts/Screen'
 import {MARKS, answers, isHeld, markOf, waits} from '../../parts/decisions'
 import {doing, drafts} from '../../state'
 import {All, isNew, useFinished, type Found} from './Around'
-import {askSession, at, decide, everyone, isWaiting, keep, own, saw, stopAsking, talks, type At} from './cards'
+import {askSession, at, decide, everyone, keep, onward, own, saw, stopAsking, talks, type At} from './cards'
 import s from './Decisions.module.css'
 
 const Text = ({children}: {children: ReactNode}) => <span className="text" dir="auto">{children}</span>
 const Way = ({tone = '', name, children}: {tone?: string, name: string, children: ReactNode}) => <div className={s.way}><span className={`label ${tone}`}>{name}</span>{children}</div>
+
+/** Questions that go with one press. Those marked need the other way. */
+const QUICK = [['Why this way?', false], ['What would the other way change?', true], ['What could go wrong?', false]] as const
 
 /** Whether the next question reads the whole session again: Claude keeps it for an hour, and a follow-up needs a new copy. */
 function isFirst({t, session}: At) {
@@ -30,13 +34,20 @@ function Waits({c, q}: {c: At, q: Line}) {
   const marks = useMarks(), [, tick] = useReducer((n: number) => n + 1, 0)
   useEffect(() => { const timer = setInterval(tick, 1000); return () => clearInterval(timer) }, [])
   const inFront = !q.began && everyone(marks).some(o => o.began && waits(o) && o !== q), from = q.began && q.began - q.at > 15 ? q.began : q.at  // it may have waited for another one
-  return <li><span className={s.waits}><Icon what="spin" className="spin" /><span>{inFront ? 'Waits for the question before it' : `${isFirst(c) ? 'Reading the session' : 'Answering'}, ${Math.max(0, Math.round(Date.now() / 1000 - from))} s`}</span></span>
+  return <li className={s.it}><span className={s.waits}><Icon what="spin" className="spin" /><span>{inFront ? 'Waits for the question before it' : `${isFirst(c) ? 'Reading the session' : 'Answering'}, ${Math.max(0, Math.round(Date.now() / 1000 - from))} s`}</span></span>
     <p className="small soft">You can go on to the next card. The answer is marked at the side. {q.place === undefined ? null : <button className="link" id={`stop-${q.place}`} onClick={() => stopAsking(c, q.place!)}>Stop</button>}</p></li>
 }
 
-const You = ({children}: {children: string}) => <li><b>You</b><Text>{children}</Text></li>
-const It = ({children}: {children: ReactNode}) => <li><b>The session</b>{children}</li>
+const You = ({children}: {children: string}) => <li className={s.me}><span className="sr">You: </span><Text>{children}</Text></li>
+const It = ({tone = '', children}: {tone?: string, children: ReactNode}) => <li className={`${s.it} ${tone}`}><span className="sr">The session: </span>{children}</li>
+/** What the owner asked for, which marked the decision. What is said of it goes by the mark as it is now. */
+function Took({c, m, q, locked}: {c: At, m: Mark, q: Line, locked: boolean}) {
+  const marked = m.mark === 'change' && m.want === q.change, back = m.mark === 'open'
+  return <It tone={back ? '' : s.took}><div className="row">{back ? null : <span className="green"><Icon what="passed" /></span>}<b>{back ? 'Taken back' : 'Taken as your choice'}</b></div><Text>{q.change}</Text>
+    {marked && !locked ? <p className="row"><button className="key" id={`onward-${q.place}`} onClick={() => onward(c)}>Next decision</button><button className="key" id={`only-asking-${q.place}`} onClick={() => decide(c, 'open')}>I was only asking</button></p> : null}</It>
+}
 function Answered({c, m, q, locked}: {c: At, m: Mark, q: Line, locked: boolean}) {
+  if (q.took) return <Took c={c} m={m} q={q} locked={locked} />
   return <It><Text>{q.a}</Text>{q.change ? <div className={`${s.way} ${s.suggests}`}><span className="label">It suggests</span><Text>{q.change}</Text>
     {locked || m.mark === 'change' && m.want === q.change ? null : <p className="row"><button className="key" id={`suggested-${q.place}`} onClick={() => decide(c, 'change', q.change, true)}>Do what it suggests</button></p>}</div> : null}</It>
 }
@@ -47,33 +58,49 @@ function useThread(c: At, m: Mark, locked: boolean) {
   const all: Line[] = (m.thread ?? []).map(q => asked && q.place === again ? {...q, failed: '', began: 0, at: asked.at} : q)
   if (asked && again === undefined) all.push(asked)
   const lines: {at: number, key: string, of: ReactNode}[] = all.map(q => ({at: q.at * 1000, key: `${q.place ?? 'new'}`, of: <><You>{q.q}</You>
-    {waits(q as Question) ? <Waits c={c} q={q} /> : q.failed ? <li><p className="red text">{q.failed}</p>{locked || c.t.forgotten ? null : <button className="link" id={`again-${q.place}`} onClick={() => askSession(c, q.place)}>Ask again</button>}</li> : <Answered c={c} m={m} q={q} locked={locked} />}</>}))
+    {waits(q as Question) ? <Waits c={c} q={q} /> : q.failed ? <li className={s.it}><p className="red text">{q.failed}</p>{locked || c.t.forgotten ? null : <button className="link" id={`again-${q.place}`} onClick={() => askSession(c, q.place)}>Ask again</button>}</li> : <Answered c={c} m={m} q={q} locked={locked} />}</>}))
   if (tried) lines.push({at: Date.parse(tried.at) || 0, key: 'tried', of: <><You>{tried.want}</You><It>Not changed. {tried.why}</It></>})
   return lines.sort((a, b) => a.at - b.at)
 }
 
-/** The thread, and the field under it while something can be said. */
-function Talk({c, m, locked}: {c: At, m: Mark, locked: boolean}) {
+/** The talk with the session, and the field under it while something can be said. */
+function Talk({c, m, d, locked}: {c: At, m: Mark, d: Decision, locked: boolean}) {
   const {t, key} = c, asks = !locked && !t.forgotten, lines = useThread(c, m, locked), words = drafts.use('words')[key] ?? '', asking = !!doing.use('asked')[key], refused = doing.use('notAsked')[key]
   if (locked && !lines.length) return null
   const branch = t.hindered?.kind === 'branch', reading = 'reading' in t ? t.reading : null
-  return <div className={`${s.talk} body stack`}><h2 className="label">{locked ? 'What was said' : asks ? 'Ask, or say how you want it' : 'Say how you want it'}</h2>
+  const quick = asks && m.mark === 'open' && !asking && !m.thread?.some(waits)
+  const send = () => void (t.forgotten ? own(c) : askSession(c))
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    send()
+  }
+  return <div className={`${s.talk} body stack`}><div className={`row ${s.or}`}><h2 className="label">{locked ? 'What was said' : asks ? 'Or talk to it' : 'Say how you want it'}</h2>
+    {asks ? <Info>{`A question gets an answer and changes nothing. A request becomes your choice for this decision, and you can take it back. The first message reads the whole session again${reading ? `, about $${reading.toFixed(2)} at API prices` : ''}. More within an hour cost a few cents.`}</Info> : null}</div>
     {lines.length ? <ol>{lines.map(l => <Fragment key={l.key}>{l.of}</Fragment>)}</ol> : null}
-    {locked ? null : <><textarea id="want" rows={2} dir="auto" aria-label={asks ? 'Your question, or how you want it' : 'How you want it'} placeholder={asks ? 'Such as: what if two people edit it at once?' : 'Such as: only show it to the owner'}
-      value={words} onChange={e => drafts.put('words', key, e.target.value)} />
+    {locked ? null : <>{quick ? <div className="row">{QUICK.filter(([, needs]) => !needs || d.other_way).map(([text], i) => <button key={text} className="key pill" id={`quick-${i}`} onClick={() => askSession(c, undefined, text)}>{text}</button>)}</div> : null}
+      <div className={s.field}><textarea id="want" rows={1} dir="auto" aria-label={asks ? 'Your question, or how you want it' : 'How you want it'} placeholder={asks ? 'Ask, or say how you want it' : 'Such as: only show it to the owner'}
+        value={words} onChange={e => drafts.put('words', key, e.target.value)} onKeyDown={onKey} />
+        {asks ? <button className="act" id="ask" aria-disabled={asking ? 'true' : undefined} onClick={send}>Send</button> : <button className="key" id="own" onClick={send}>Do it like this</button>}</div>
       <Refusal text={refused} />
-      <div className="row">{asks ? <button className="key" id="ask" aria-disabled={asking ? 'true' : undefined} onClick={() => askSession(c)}>Ask the session</button> : null}<button className="key" id="own" onClick={() => own(c)}>Do it like this</button></div>
+      {asks && refused && words.trim() ? <p><button className="link" id="own" onClick={() => own(c)}>Do it like this</button></p> : null}
       {t.forgotten ? <Small>You can’t ask about this any more. Claude Code deleted the session, as it does after 30 days unless you set another time. You can still say how you want it, and queue that as a new task.</Small> : <>
         {!branch && answers(m).at(-1)?.blind ? <Small>Its worktree and its branch are gone. The session still knows what it did, but can only look at the files in your checkout.</Small> : null}
-        {branch ? <Small>Its branch is gone, here and on GitHub. The session still knows what it did, but can’t look at the PR’s files.</Small> : null}
-        {isFirst(c) && !isWaiting(c.session) && !asking ? <Small>{`The first question reads the whole session again${reading ? `, about $${reading.toFixed(2)} at API prices` : ''}. More within an hour cost a few cents.`}</Small> : null}</>}</>}
+        {branch ? <Small>Its branch is gone, here and on GitHub. The session still knows what it did, but can’t look at the PR’s files.</Small> : null}</>}</>}
     {locked ? <Refusal text={refused} /> : null}</div>
 }
+
+const openedWith = new Map<string, string | undefined>()  // what each editor showed when it was opened
 
 /** What else it could be, or what will be. */
 function Answer({c, m, d}: {c: At, m: Mark, d: Decision}) {
   const {t, key} = c, edited = drafts.use('edits')[key]
+  useEffect(() => {  // a choice may arrive while the editor is open: one that wasn't typed in gives way to it
+    const from = openedWith.get(key)
+    if (edited !== undefined && edited === from && m.want !== from) drafts.put('edits', key, undefined)
+  })
   function edit(on: boolean) {
+    openedWith.set(key, m.want)
     flushSync(() => drafts.put('edits', key, on ? m.want : undefined))
     $(on ? 'editor' : 'edit-want')?.focus()
   }
@@ -112,7 +139,7 @@ function One({found: {t, lines}, n}: {found: Found, n: number}) {
   <article className="panel" key={c.key} data-card={c.key}>
     <div className={`${s.card} stack`}><div className="row"><span className="mono small">{`Decision ${n} of ${t.decisions.length}`}</span><Chip tone={tone}>{word}</Chip>{isNew(t, n) ? <Chip tone="blue">New</Chip> : null}{d.size ? <span className="small soft">{`a ${d.size} change`}</span> : null}</div>
       <Title>{d.what}</Title>{d.why ? <p className={s.why}>{d.why}</p> : null}<Answer c={c} m={m} d={d} /><Buttons c={c} m={m} d={d} /><Refusal text={refused} /></div>
-    <Talk c={c} m={m} locked={locked} />
+    <Talk c={c} m={m} d={d} locked={locked} />
     <div className={s.ends}><To id="previous" to={all[n - 1]} className="key"><Icon what="back" />Previous</To><To id="next" to={all[n + 1]} className="key">Next<Icon what="go" /></To></div></article></>
 }
 

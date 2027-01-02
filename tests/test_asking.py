@@ -131,6 +131,67 @@ class Answers(Asking):
         self.assertEqual(self.marks(), {"1": "change", "2": "kept", "3": "change"})
 
 
+class Choices(Asking):
+    def taken(self, number, words="ok, do that", mode="choice"):
+        """The line of the thread, once it is answered."""
+        self.mode(mode)
+        answered = sum("a" in q for q in self.thread(number))
+        self.assertIsNone(self.ask(number, words))
+        self.until(lambda: sum("a" in q for q in self.thread(number)) > answered, "the answer")
+        return self.thread(number)[-1]
+
+    def mark(self, number):
+        return self.ui(f"data.marks({self.session!r})")[self.session][str(number)]
+
+    def test_a_request_marks_the_decision_and_a_question_does_not(self):
+        self.assertNotIn("took", self.taken(2, "Why?", mode=""))
+        self.assertEqual(self.mark(2)["mark"], "open")
+        self.assertNotIn("took", self.taken(2, mode="choice-empty"))
+        self.assertEqual(self.mark(2)["mark"], "open")
+        self.ui(f"__import__('decisions').decide('t', {self.session!r}, 2, 'kept')")
+        self.assertTrue(self.taken(2)["took"])
+        self.assertEqual((self.mark(2)["mark"], self.mark(2)["want"]), ("change", "Do so"))
+        self.assertIn("The owner says:", self.questions()[-1]["said"])
+
+    def test_a_request_that_was_stopped_or_overtaken_by_sending_marks_nothing(self):
+        for number, end in ((1, lambda: self.ui(f"actions.ACTIONS['/stop-asking']({self.sent(1) | {'place': 0}!r})")), (2, self.send)):
+            self.mode("wait-choice")
+            (self.home / "answering").unlink(missing_ok=True)
+            before = self.marks().get(str(number), "open")
+            self.assertIsNone(self.ask(number, "ok, do that"))
+            self.wait_for("answering")
+            end()
+            self.no_process()
+            self.assertEqual(self.thread(number)[-1]["failed"], "You stopped it.")
+            self.assertEqual(self.marks().get(str(number), "open"), before)
+
+    def test_a_mark_made_while_it_answers_stays(self):
+        self.mode("wait-choice")
+        self.assertIsNone(self.ask(2, "ok, do that"))
+        self.wait_for("answering")
+        self.ui(f"__import__('decisions').decide('t', {self.session!r}, 2, 'kept')")
+        (self.home / "reply").touch()
+        self.answered(1)
+        self.assertNotIn("took", self.thread(2)[0])
+        self.assertEqual(self.mark(2)["mark"], "kept")
+
+    def test_of_two_requests_in_a_row_both_are_taken(self):
+        self.mode("wait-choice")
+        self.assertIsNone(self.ask(2, "ok, do that"))
+        self.assertIsNone(self.ask(2, "and that"))
+        (self.home / "reply").touch()
+        self.answered(2)
+        self.assertEqual([q.get("took") for q in self.thread(2)], [True, True])
+        self.assertNotIn("was", self.thread(2)[1])
+
+    def test_one_that_cannot_be_marked_only_suggests(self):
+        code = (f"actions.asking.decisions.decide('t', {self.session!r}, 2, 'change', 'Mine'), "
+                f"actions.asking.decisions.hand_over('t', {self.session!r}, {{'2': 'Mine'}}, lambda: 'new')")
+        self.ui(f"[{code}][1]")
+        self.assertNotIn("took", self.taken(2))
+        self.assertEqual((self.mark(2)["mark"], self.mark(2)["want"]), ("task", "Mine"))
+
+
 class Unanswered(Asking):
     def spend(self, session, dollars, minutes=0):
         at = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - minutes * 60 + 1))

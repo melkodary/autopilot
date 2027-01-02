@@ -268,10 +268,16 @@ anything else in a PR, queue a new task that links it.
 
 A worker decides what its task left open. On a finished task, "Go through them" shows those decisions one by one:
 
-- **"Keep it"** goes on to the next open one. **"Do it the other way"** takes the other choice the worker named, and "Do it like this"
-  takes your own words. Reports from before this have no other choice to take.
-- **"Ask the session"** sends a question to a copy of the session that made the PR. It can only read files, so nothing changes until you
-  send a change. You can go on meanwhile: the side says "Answer" when it is there. If the answer suggests a change, "Do what it suggests" takes it.
+- **"Keep it"** goes on to the next open one. **"Do it the other way"** takes the other choice the worker named. Reports from before
+  this have no other choice to take.
+- **"Or talk to it"** has one field: ask, or say how you want it. "Send" or Enter sends it to a copy of the session that made the PR,
+  and Shift with Enter makes a new line. The copy can only read files, so nothing changes until you send your changes. You can go on
+  meanwhile: the side says "Answer" when it is there. Some quick questions are above the field while the decision is open.
+- **A question gets an answer**, and the decision stays as it was. If the answer suggests a change, "Do what it suggests" takes it.
+- **A request is "Taken as your choice"**: the decision is marked to change, to the session's wording of it, also if you had marked it
+  before. "I was only asking" opens it again. In doubt it counts as a question.
+- **Where nothing can be asked**, your own words can still be marked: with "Do it like this" once Claude Code has deleted the session,
+  or with the link of that name under a refusal.
 - **"What you want changed"** lists the changes. They all go to the session that made the PR, which adds them to it. "Make them now" is
   like "Run now", also next to other tasks. "Queue them" waits like any task, but goes before new ones and doesn't wait for your reviews.
 - **While they wait, are made or are paused**, the PR can't be merged here and the decisions can only be read. "Take them back" keeps
@@ -286,8 +292,9 @@ A worker decides what its task left open. On a finished task, "Go through them" 
 
 A decision you leave open stays as it is.
 
-**What a question costs.** The first one reads the whole session again, and the card says about how much that is at API prices. More
-within an hour cost a few cents, because the same copy answers them. After changes were made, the next question needs a new copy.
+**What a message costs.** The first one reads the whole session again, and the ⓘ beside "Or talk to it" says about how much that is
+at API prices. More within an hour cost a few cents, because the same copy answers them. After changes were made, the next one needs
+a new copy.
 
 - It is answered while a task runs too, and also over the marks for starting. Over a mark for pausing, or when your usage can't be read, it isn't sent.
 - Questions are answered one at a time. One ends after 5 minutes, or when you press "Stop" or send changes. "Ask again" asks it once more.

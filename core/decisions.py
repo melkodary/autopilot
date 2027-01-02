@@ -114,13 +114,18 @@ def decide(task, session, number, mark, want=""):
     if mark == "change" and not want.strip():
         raise store.Refused("say how you want it")
     with changing(session) as kept:
-        refuse_sent(task, "marked")
-        if new := kept.get(str(number), {}).get("task"):
-            raise store.Refused(f"the task {new} makes this change already. Edit or remove that one")
-        kept.pop(str(number), None)
-        if mark != "open":
-            kept[str(number)] = {"mark": mark} | ({"want": want.strip()} if mark == "change" else {})
+        put(task, kept, number, mark, want)
     return kept
+
+
+def put(task, kept, number, mark, want=""):
+    """The marking itself, for one who is changing what is kept."""
+    refuse_sent(task, "marked")
+    if new := kept.get(str(number), {}).get("task"):
+        raise store.Refused(f"the task {new} makes this change already. Edit or remove that one")
+    kept.pop(str(number), None)
+    if mark != "open":
+        kept[str(number)] = {"mark": mark} | ({"want": want.strip()} if mark == "change" else {})
 
 
 def hand_over(task, session, asked, add):

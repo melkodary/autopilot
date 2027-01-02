@@ -58,14 +58,15 @@ if "--tools" in a:  # a copy that answers a question
         folder = os.environ["AUTOPILOT_TRANSCRIPTS"] + "/p/"
         open(folder + copy + ".jsonl", "w").write(open(folder + of + ".jsonl").read())
     open(home + "/answering", "w").write(str(os.getpid()))
-    while mode == "wait" and os.path.isdir(home) and not os.path.exists(home + "/reply"):
+    while "wait" in mode and not mode.startswith("error:") and os.path.isdir(home) and not os.path.exists(home + "/reply"):
         time.sleep(0.05)
     if mode.startswith("dies:"):
         sys.exit(mode[5:])
     if mode.startswith("error:"):
         print(json.dumps({"is_error": True, "result": mode[6:]}))
     else:
-        print(json.dumps({"structured_output": {"answer": "To " + said.splitlines()[-1], "change": "Do so"}}))
+        print(json.dumps({"structured_output": {"answer": "To " + said.splitlines()[-1], "change": "" if "empty" in mode else "Do so",
+                                                "took": "choice" if "choice" in mode else "answer"}}))
     sys.exit()
 
 def spend():

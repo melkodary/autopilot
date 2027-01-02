@@ -146,6 +146,7 @@ class Demo(Base):
         self.open_sessions()
         if self.brake:
             self.spend()
+        self.talked(self.ledger("claim"))
         (self.home / "bell.json").write_text(json.dumps({"seen": self.lines_until("one-dark")}))  # so that the bell has something new, and something from before
 
     def lines_until(self, task):
@@ -179,6 +180,15 @@ class Demo(Base):
         code = (f"import sys; sys.path[:0] = {PATHS}; import json, sessions, store; sessions.look(); "
                 f"store.write_whole(sessions.KEPT, json.dumps(sessions.kept() | {{'at': {time.time() + 3600}}} | {changed!r}))")
         subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+
+    def talked(self, claims):
+        """What was said about the first decision of the dark mode: a question, and a request that was taken as a choice."""
+        session, want = next(c["session"] for c in claims if c["task"] == "one-dark"), "Follow the system, and remember the button\u2019s choice on each device."
+        (self.home / "decisions").mkdir(exist_ok=True)
+        (self.home / f"decisions/{session}.json").write_text(json.dumps({"decisions": {"1": {"mark": "change", "want": want}}, "asked": [
+            {"number": 1, "at": at, "began": at, "answered": at + 1, "seen": True, "q": q, "a": a, "change": change, **more} for at, q, a, change, more in (
+                (1, "What does it change for phones?", "Nothing they would notice. A phone set to dark opens the page dark.", "", {}),
+                (3, "ok, but remember the choice for each device", "You want the button\u2019s choice kept on each device.", want, {"took": True}))]}))
 
     def remember(self):
         """What Claude Code keeps of the sessions. The running one waits for its tests, with two subagents at work."""
