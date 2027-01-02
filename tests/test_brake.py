@@ -28,15 +28,15 @@ class Braking(Watching):
             f.write(more + line + "\n")
 
     def python(self, code):
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import always, brake, actions, data; {code}"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import agent, always, brake, actions, data; {code}"
         return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip()
 
     def used(self, session):
-        return json.loads(self.python("m = brake.Meter(); m.look(brake.owner.TRANSCRIPTS.glob('**/*.jsonl')); "
+        return json.loads(self.python("m = brake.Meter(); m.look(); "
                                       f"print(json.dumps(m.used({session!r})))"))
 
     def connect(self):
-        self.python("brake.connect(True)")
+        self.python("agent.of().connect(True)")
 
     def stopped(self):
         return sorted(p.name for p in (self.home / "stopped").glob("[!.]*"))
@@ -69,13 +69,12 @@ class Braking(Watching):
             f.write((json.dumps({"type": "user", "timestamp": "2026-01-01T00:00:00Z", "x": "y" * 1000}) + "\n") * 3000)
         self.spend("p/s.jsonl", 2)
         self.spend("p/s.jsonl", 1, more="{}\n" * 700_000)  # nothing in the last part says when it was
-        said = self.python("p = brake.owner.TRANSCRIPTS / 'p/s.jsonl'; m = brake.Meter(); m.look([p]); a = m.used('s'); n = m.reader.read_to[p]; "
-                           "f = p.open('a'); f.write('{\"type\": '); f.flush(); m.look([p]); print(a, m.used('s'), n == m.reader.read_to[p])")
+        said = self.python("import transcript; p = transcript.of('s'); m = brake.Meter(); m.look(['s']); a = m.used('s'); n = m.reader.lines.read_to[p]; "
+                           "f = p.open('a'); f.write('{\"type\": '); f.flush(); m.look(['s']); print(a, m.used('s'), n == m.reader.lines.read_to[p])")
         self.assertEqual(said, "(3.0, 0) (3.0, 0) True")
 
     def test_models_differ_and_an_unknown_one_counts_as_the_dearest(self):
-        said = self.python("print([round(brake.cost({'model': m, 'usage': {'output_tokens': 1000000, 'cache_creation_input_tokens': 1000000, "
-                           "'cache_creation': {'ephemeral_1h_input_tokens': 1000000}}})) for m in ('claude-opus-5-6', 'claude-fable-5-2', 'claude-new-9')])")
+        said = self.python("print([round(brake.cost(agent.Request('r', 's', '', None, m, 0, 0, 1000000, 0, 1000000))) for m in ('claude-opus-5-6', 'claude-fable-5-2', 'claude-new-9')])")
         self.assertEqual(said, "[28, 56, 70]")
 
     def test_the_owners_session_is_stopped_until_they_let_it_go_on(self):
@@ -153,17 +152,17 @@ class Braking(Watching):
         self.assertTrue(file.is_symlink())
         now["hooks"]["PreToolUse"][1]["hooks"].append({"type": "command", "command": "mine too"})  # in the same group
         real.write_text(json.dumps(now))
-        self.python("brake.connect(False)")
+        self.python("agent.of().connect(False)")
         left = json.loads(real.read_text())
         self.assertEqual(left["hooks"]["PreToolUse"].pop()["hooks"], [{"type": "command", "command": "mine too"}])
         self.assertEqual(left, mine)
         real.write_text("{broken")
-        self.assertIn("JSONDecodeError", self.python("\ntry: brake.connect(True)\nexcept ValueError as err: print(repr(err))"))
+        self.assertIn("JSONDecodeError", self.python("\ntry: agent.of().connect(True)\nexcept ValueError as err: print(repr(err))"))
         self.assertEqual(real.read_text(), "{broken")
 
     def test_a_hook_that_looks_elsewhere_or_is_off_does_not_count(self):
         self.connect()
-        file, on = self.dir / "settings.json", "print(brake.connected())"
+        file, on = self.dir / "settings.json", "print(agent.of().connected())"
         good = file.read_text()
         self.assertEqual(self.python(on), "True")
         for bad in (good.replace(str(self.home), "/old"), json.dumps(json.loads(good) | {"disableAllHooks": True})):
@@ -172,7 +171,7 @@ class Braking(Watching):
 
     def test_a_stopped_session_that_goes_on_is_told_and_an_old_one_is_forgotten(self):
         self.connect()
-        said = self.python("brake.stop('s', 'S', 'x'); brake.stop('old', 'Old', 'x'); f = brake.STOPPED / 'old'; "
+        said = self.python("brake.stop('s', 'S', 'x'); brake.stop('old', 'Old', 'x'); f = brake.store.STOPPED / 'old'; "
                            "f.write_text(json.dumps(json.loads(f.read_text()) | {'at': 1})); print('ok')")
         self.assertEqual(said, "ok")
         time.sleep(0.1)

@@ -121,7 +121,7 @@ class Climbing(Braking):
         self.assertEqual([e["forgotten"] for e in self.ledger("let_go")], [False])
         self.spend("p/s.jsonl", 2)
         s = self.sessions()["s"]
-        own = self.python("o = brake.Others(print); o.meter.look(brake.transcripts()); print(o.meter.used('s', o.since()['s'])[0])")
+        own = self.python("o = brake.Others(print); o.meter.look(); print(o.meter.used('s', o.since()['s'])[0])")
         self.assertEqual((s["used"], s["stopped"], self.highest(s), [d for _, d in s["stops"]], float(own)), (2, None, 21, [21], 2))
 
     def test_the_line_keeps_the_climb_and_the_cross_after_it_went_on(self):
@@ -139,7 +139,7 @@ class Climbing(Braking):
 
     def test_one_that_is_left_stays_as_it_was_and_has_no_line(self):
         self.watching()
-        self.python("s = brake.stop('s', 'S', 'x', dollars=21.0, agents=2, helped=3.0); f = brake.STOPPED / 's'; f.write_text(json.dumps(json.loads(f.read_text()) | {'at': s - 7200}))")
+        self.python("s = brake.stop('s', 'S', 'x', dollars=21.0, agents=2, helped=3.0); f = brake.store.STOPPED / 's'; f.write_text(json.dumps(json.loads(f.read_text()) | {'at': s - 7200}))")
         self.python("brake.stop('old', 'Old', 'it used $25')")
         self.spend("p/t.jsonl", 1)
         found = self.sessions()
@@ -209,7 +209,7 @@ print(looks)""")
         self.assertEqual((said, self.stopped()), ("2 ['A session']", ["b"]))
 
     def test_one_that_is_forgotten_is_written_down_as_that(self):
-        self.python("brake.stop('old', 'Old', 'x'); f = brake.STOPPED / 'old'; f.write_text(json.dumps(json.loads(f.read_text()) | {'at': 1})); brake.Others(print).look()")
+        self.python("brake.stop('old', 'Old', 'x'); f = brake.store.STOPPED / 'old'; f.write_text(json.dumps(json.loads(f.read_text()) | {'at': 1})); brake.Others(print).look()")
         self.assertEqual([(e["session"], e["forgotten"]) for e in self.ledger("let_go")], [("old", True)])
 
     def test_while_autopilot_does_not_run_only_tasks_and_stopped_ones_are_listed(self):
@@ -247,8 +247,8 @@ print(looks)""")
     def test_a_name_is_kept_and_only_what_is_new_is_read(self):
         self.spend("p/s.jsonl", 1, more='{"cwd": "/a/blog"}\n{broken "cwd"\n')
         file = self.dir / "transcripts/p/s.jsonl"
-        said = self.python(f"t = brake.Titles(); a = t.of('s'); n = t.known['s'][1]; f = open({str(file)!r}, 'a'); f.write('{{\"type\": \"custom-title\", \"customTitle\": '); f.flush(); "
-                           "b = t.of('s'); m = t.known['s'][1]; f.write('\"New\"}\\n'); f.flush(); print([a, n == m, b, t.of('s'), t.of('none')])")
+        said = self.python(f"t = agent.of(); called = lambda s: brake.called(*t.title(s)); a = called('s'); n = t.titles['s'][1]; f = open({str(file)!r}, 'a'); f.write('{{\"type\": \"custom-title\", \"customTitle\": '); f.flush(); "
+                           "b = called('s'); m = t.titles['s'][1]; f.write('\"New\"}\\n'); f.flush(); print([a, n == m, b, called('s'), called('none')])")
         self.assertEqual(said, "['A session in blog', True, 'A session in blog', 'New', 'A session']")
 
     def test_several_can_ask_at_once(self):

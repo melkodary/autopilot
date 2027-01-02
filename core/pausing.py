@@ -31,6 +31,7 @@ def over(limits, used):
 
 class Pause:
     def __init__(self, config, session, by_hand, since=0):
+        self.follows = usage.followed(config)  # as it was when the task started, like the limits
         self.limits, self.file, self.asked = config["limits"], store.PAUSES / session, store.asked(session)
         # One run by hand is meant to run while the owner works.
         self.gives_way = config["features"]["pause_when_back"] and not by_hand
@@ -69,6 +70,8 @@ class Pause:
 
     def check(self, read=None):
         """Reads the usage, or takes what `usage.reading` gave just now."""
+        if not self.follows:
+            return
         began, found = read or usage.reading()
         self.fast = None
         self.wait = CHECK if found else SOON

@@ -22,6 +22,8 @@ def choice(key, default, label):
 
 
 SETTINGS = (
+    tick(START, "follow_plan", True, "Follow my Claude plan’s limits",
+         "Switch this off if you pay per use or go through a gateway. Then only the dollar limit stops a task that uses too much."),
     tick(START, "wait_until_away", True, "Wait until I’m away", "Without this, tasks also start while you work."),
     number(START, "owner_away_minutes", 30, 5, 480, "minutes", "I’m away after", "Without using Claude Code on this Mac."),
     number(START, "stop_at_5_hour_percent", 70, 5, 100, "%", "Start below, 5-hour limit"),

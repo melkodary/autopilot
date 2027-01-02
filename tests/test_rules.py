@@ -208,6 +208,16 @@ class Rules(unittest.TestCase):
             self.assertRegex(names, rf"(?m)^  {kind}: \{{name: '")
             self.assertRegex(icons, rf"(?m)^  {kind}: <")
 
+    def test_only_one_place_knows_claude_code(self):
+        """What it calls its files, its answers and its options is behind the interface in core/agent.py."""
+        its = ("TRANSCRIPTS", "CLAUDE_CODE_", '"cost-state"', "AUTOPILOT_CLAUDE", "structured_output", "tool_deferred", "--resume", '/usage"')
+        files = self.files("core/*.py")
+        self.assertIn("core/claude.py", files)
+        for name, text in files.items():
+            if name not in ("core/claude.py", "core/transcript.py"):
+                found = {word for word in its if word in text} - ({"AUTOPILOT_CLAUDE"} if name == "core/always.py" else set())  # it passes that on
+                self.assertEqual(found, set(), name)
+
     def test_the_page_never_puts_text_in_as_html(self):
         """Names and texts come from tasks and PRs."""
         files = self.files("page/src", "page/index.html")

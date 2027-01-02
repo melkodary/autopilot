@@ -9,22 +9,16 @@ good one. Of the sessions elsewhere only the number is kept.
 import json
 import os
 import re
-import signal
-import subprocess
 import time
-from contextlib import suppress
 from pathlib import Path
 
+import agent
 import history
-import shell
 import store
 
 KEPT = store.LOCAL / "sessions.json"
 CHECK = float(os.environ.get("AUTOPILOT_SESSIONS", 30))  # seconds between looks
-PATIENCE = 20  # seconds the command gets
 OLD = 120  # seconds: after that nobody knows what the sessions do. The page has the same
-OWN = "autopilot: "  # how the name of each session begins that autopilot starts itself
-USAGE = f"{OWN}usage"  # the one that only reads the usage, and is gone in seconds
 ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I)
 STATES = {"busy": "Working", "working": "Working", "waiting": "Waits for you", "blocked": "Waits for you", "idle": "Idle", "done": "Idle"}
 
@@ -40,7 +34,7 @@ def keep_looking():
 
 
 def look():
-    listed, why = read()
+    listed, why = agent.of().open_sessions()
     found = None if why else sort_out(listed)
     if listed and found["unread"] == len(listed):
         why = "None of the sessions in it could be read"
@@ -60,37 +54,6 @@ def is_sure(kept):
     return not is_old(kept) and not kept.get("failed") and not kept.get("unread")
 
 
-def read():
-    """(the list, None), or (None, why it can't be read)."""
-    try:
-        p = subprocess.Popen([os.environ.get("AUTOPILOT_CLAUDE", "claude"), "agents", "--json"], env=shell.clean_env(), text=True, errors="replace",
-                             start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    except OSError as err:
-        return None, f"Claude Code can't be started: {err.strerror or err}"
-    with p:
-        try:
-            out, wrong = p.communicate(timeout=PATIENCE)
-        except subprocess.TimeoutExpired:
-            return None, f"It took over {PATIENCE:g} seconds"
-        finally:
-            if p.returncode is None:
-                with suppress(OSError):  # it ended just now
-                    os.killpg(p.pid, signal.SIGKILL)  # with what it started
-    # What it prints may be a list in an unknown form, with sessions outside the repos. So only its errors are repeated.
-    if p.returncode:
-        return None, first_line(wrong) or f"It ended with exit code {p.returncode}"
-    try:
-        if isinstance(listed := json.loads(out), list):
-            return listed, None
-    except ValueError:
-        pass
-    return None, "It didn't give a list"
-
-
-def first_line(text):
-    return next((line.strip()[:200] for line in text.splitlines() if line.strip()), "")
-
-
 def sort_out(listed):
     """What to keep of them."""
     config, started = store.load_config(), set(autopilots())  # a session's line is there before it starts
@@ -105,7 +68,7 @@ def sort_out(listed):
         id, name, since = entry.get("sessionId"), entry.get("name"), entry.get("startedAt")
         id = id if isinstance(id, str) and ID.fullmatch(id) else None
         name = name.strip() if isinstance(name, str) else ""
-        if name == USAGE and id not in started:
+        if name == agent.USAGE and id not in started:
             continue
         folder = Path(cwd).resolve()
         repo = next((repos[place] for f in (folder, *folder.parents) if (place := on_disk(f)) in repos), None)

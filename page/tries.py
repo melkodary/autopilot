@@ -1,8 +1,8 @@
 """Every run that each task had, for the side of its screen. All of it is in the ledger, so also those from before the nights that the page keeps."""
 import history
-import owner
 import say
 import store
+import transcript
 from common import ms, when
 from session import one_line
 
@@ -10,7 +10,7 @@ from session import one_line
 def tries(config):
     """{task: its runs, the latest first}. A run of a group is one of each task in it, and what it cost is the group's."""
     found, begun, saved = {}, set(), store.spent()
-    now, there = {c["session"] for c in history.running(config)}, {p.stem for p in owner.TRANSCRIPTS.glob("*/*.jsonl")}
+    now, there = {c["session"] for c in history.running(config)}, {p.stem for p in transcript.TRANSCRIPTS.glob("*/*.jsonl")}
     for n, run in enumerate(runs := history.runs()):
         c, r = run.claim, run.result or {}
         works = not r and c["session"] in now and not any(later.claim["session"] == c["session"] for later in runs[n + 1:])

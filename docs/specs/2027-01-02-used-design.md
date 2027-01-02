@@ -10,7 +10,7 @@ session implementation took most of the time, tests?" Today the page knows what 
 It doesn't say where the time went, which commands were slow or kept failing, or what the run took from the Mac.
 
 [A running task, live](2027-01-02-live-design.md) has to be merged first, or this starts from its PR: it makes the live
-panel that phase 2 adds to. If [one interface to the agent](2027-01-01-agent-interface-design.md) was built before this,
+panel that phase 2 adds to. If [one interface to the agent](https://github.com/melkodary/autopilot/blob/068a21caa23e32904fabc073daed9c9a9c0418cd/docs/specs/2027-01-01-agent-interface-design.md) was built before this,
 some names below have moved behind its `Agent`: do the same at their new places.
 
 ## The agents

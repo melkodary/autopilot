@@ -1,4 +1,4 @@
-"""The other programs autopilot calls: git, gh and Claude Code."""
+"""The other programs autopilot calls: git and gh."""
 import json
 import os
 import re
@@ -44,15 +44,6 @@ def gh(repo, *args):
         return run("gh", *args, cwd=repo)
     except OSError:  # not installed, or not on this PATH
         return 127, ""
-
-
-def claude():
-    return [os.environ.get("AUTOPILOT_CLAUDE", "claude"), "-p", "--output-format", "json"]
-
-
-def clean_env():
-    """Without the settings of the Claude session this may be running in."""
-    return {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
 
 
 NODE = 22, 22  # the oldest that the page's packages work with

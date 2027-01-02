@@ -185,6 +185,14 @@ class Sending(Following):
         self.assertEqual(self.states()["t"], "ready")
         self.assertIn("wait for your review", self.states()["v"])
 
+    def test_a_ledger_from_before_it_named_the_agent(self):
+        ledger = self.home / "ledger.jsonl"
+        self.assertEqual({e["agent"] for kind in ("claim", "result") for e in self.ledger(kind)}, {"claude"})
+        ledger.write_text("".join(json.dumps({k: v for k, v in json.loads(line).items() if k != "agent"}) + "\n" for line in ledger.read_text().splitlines()))
+        self.assertIsNone(self.send())
+        self.assertEqual(self.follow()["status"], "done")
+        self.assertIn(self.session, self.calls()[-1]["args"])
+
     def test_what_reading_the_session_again_costs(self):
         self.assertIsNone(self.ui("data.queue()['needs'][0]['reading']"))
         used = {"input_tokens": 5, "cache_creation_input_tokens": 5000, "cache_read_input_tokens": 159995, "output_tokens": 900}

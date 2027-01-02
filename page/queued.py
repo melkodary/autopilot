@@ -111,14 +111,21 @@ def read_queue():
 
 
 def ready_made(config):
-    """The ready-made tasks, with where each is `in` a repo: the `task` that is there now, or when it `last` ran. And those that can't be used."""
+    """The ready-made tasks, with where each is `in` a repo: the `task` that is there now, or when it `last` ran. And those that can't be used,
+    and how many examples were `removed`."""
     made, places = readymade.every(), readymade.places(config)
 
     def where(id, repo):
         place = places.get((id, repo), {})
         return {"task": place["task"]} if "task" in place else {"last": ms(datetime.fromisoformat(place["last"]))} if "last" in place else {}
-    return {"all": [{"id": id, "name": m["name"], "gives": m["gives"], "in": {r["name"]: where(id, r["name"]) for r in config["repos"]}} for id, m in made.items() if not m["problem"]],
-            "broken": [{"id": id, "problem": m["problem"]} for id, m in made.items() if m["problem"]]}
+    return {"all": [{"id": id, **of_made(m), "in": {r["name"]: where(id, r["name"]) for r in config["repos"]}} for id, m in made.items() if not m["problem"]],
+            "broken": [{"id": id, "problem": m["problem"]} for id, m in made.items() if m["problem"]], "removed": len(readymade.removed())}
+
+
+def of_made(m):
+    """What its form and its row show of a ready-made task. An empty model or effort is the owner's default."""
+    return {**{key: m[key] for key in ("name", "gives", "type", "task")}, "sources": "\n".join(m["sources"]),
+            "model": m["orchestrator"].get("model", ""), "effort": m["orchestrator"].get("effort", ""), "stamp": stamp(m["text"])}
 
 
 def own_sessions(config):
