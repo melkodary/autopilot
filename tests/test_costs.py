@@ -291,7 +291,8 @@ class Reading(Watching):
 
     def test_haiku_costs_less_for_a_short_prompt_and_reading_the_cache_differs_by_model(self):
         def cost(model, **used):
-            return float(self.python(f"print(round(brake.cost({{'model': 'claude-{model}', 'usage': {used}}}), 4))"))
+            line = {"message": {"id": "r", "model": f"claude-{model}", "usage": used}}
+            return float(self.python(f"import claude; print(round(brake.cost(claude.request({line}, None, 's')), 4))"))
         million = {"cache_read_input_tokens": 1_000_000}
         self.assertEqual([cost(m, **million) for m in ("sonnet-5-6", "sonnet-5-5", "sonnet-5", "fable-5-1", "fable-5", "fable-5-2")], [.1, .1, .2, .25, 1, .2])
         self.assertEqual(cost("haiku-5-5", input_tokens=50_000, cache_read_input_tokens=50_000, output_tokens=100_000), 0.0555)

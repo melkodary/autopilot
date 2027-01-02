@@ -18,6 +18,7 @@ from pathlib import Path
 
 import shell
 import adopted
+import agent
 import auto_merge
 import costs
 import history
@@ -116,7 +117,7 @@ class Watch:
     @staticmethod
     def over(config, found):
         """The limits that stop every task and are at or over their mark: (name, reset)."""
-        return [(name, found[key][1]) for key, name, setting, _, _ in usage.LIMITS
+        return [(name, found[key][1]) for key, name, setting, _ in usage.LIMITS
                 if key != "fable" and key in found and found[key][0] >= config["limits"][setting]]
 
     def decide(self):
@@ -292,7 +293,7 @@ def unload(name):
 def on():
     store.load_config()  # says what to do if there is none
     store.refuse_in_worktree()
-    if missing := [c for c in ("claude", "gh", "git") if not shutil.which(c)]:
+    if missing := [c for c in (agent.of().PROGRAM, "gh", "git") if not shutil.which(c)]:
         raise store.Refused(f"{missing[0]} isn't on your PATH, and tasks need it")
     kept = {k: os.environ[k] for k in ("PATH", "AUTOPILOT_HOME", "AUTOPILOT_CLAUDE") if k in os.environ}
     AGENTS.mkdir(parents=True, exist_ok=True)

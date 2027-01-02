@@ -248,9 +248,9 @@ class Demo(Base):
             session = f"{n:02}e3a75c8-d9cd-43fe-a95a-57d2037a2510"
             write(f"{session}.jsonl", {"type": "user", "cwd": "/a/shop"})
             request(f"{session}.jsonl", days * 24 * 60, dollars)
-        code = f"import sys; sys.path[:0] = {PATHS}; import time, brake; "
+        code = f"import sys; sys.path[:0] = {PATHS}; import time, agent, brake; "
         if self.brake != "hook-off":
-            code += "brake.connect(True); "
+            code += "agent.of().connect(True); "
         if self.brake == "stopped":
             code += ("s = '1d3a75c8-d9cd-43fe-a95a-57d2037a2510'; kept = {'dollars': 21.3, 'agents': 14, 'helped': 17.04}; time.time = lambda now=time.time(): now - 12.9 * 60; "
                      "at = brake.stop(s, 'Checkout ideas', brake.spending(21.3, 14), **kept); brake.note('brake', s, 'Checkout ideas', what='stopped', moment=at, **kept)")

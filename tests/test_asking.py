@@ -240,6 +240,16 @@ class Copies(Asking):
             self.answered(n)
             self.assertEqual(len(self.copies()), n)
 
+    def test_one_that_dies_gets_no_new_copy_and_its_words_are_shown(self):
+        self.ask(1, "Why?")
+        self.answered(1)
+        self.no_process()
+        self.mode("dies:Segmentation fault")
+        self.ask(1, "Again?")
+        self.until_kept(lambda asked: "failed" in asked[1], "the failure")
+        self.assertEqual(self.thread(1)[1]["failed"], "Segmentation fault")
+        self.assertEqual((len(self.questions()), len(self.copies())), (2, 1))
+
     def test_a_session_that_turns_out_to_be_gone(self):
         (self.home / f"session-{self.session}").unlink()
         self.ask(1, "Why?")

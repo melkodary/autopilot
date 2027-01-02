@@ -8,7 +8,6 @@ They are kept in `local/decisions/<session>.json`, beside what the owner thinks 
 Each question starts a process, which outlives the page. They take turns, and each answers all that is open in its session.
 """
 import fcntl
-import json
 import os
 import re
 import subprocess
@@ -19,6 +18,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+import agent
 import brake
 import decisions
 import follow_up
@@ -38,7 +38,6 @@ ANSWER = worker.fields(
     change=worker.text("only if your answer suggests to change something: that change as one sentence, as an instruction that can be "
                        "carried out as it stands, such as: List them oldest first. Else empty"))
 CUT_OFF = "It was cut off before it could answer."
-GONE = re.compile("No conversation found", re.I)
 
 
 # What the page does
@@ -108,7 +107,7 @@ def threads(session):
 def cut_off(session, seen):
     """What answered these is gone, so those still open get no answer. Its Claude may be left, which nobody watches any more."""
     if copy := decisions.whole(session).get("copy"):
-        worker.stop_session(copy["id"])
+        worker.stop_session(copy["id"], agent.of())
     with decisions.keeping(session) as kept:
         for q, before in zip(kept["asked"], seen, strict=False):
             if decisions.is_open(q) and q == before:  # else it was answered just before, or asked again since
@@ -241,22 +240,22 @@ def answer_one(session, place, q):
     for _ in range(2):
         copy = decisions.whole(session).get("copy") or {}
         if copy:
-            worker.stop_session(copy["id"])  # left by a process that was killed
+            worker.stop_session(copy["id"], agent.of())  # left by a process that was killed
         # After a follow-up the old one doesn't know the changes. One that never answered may hold only a part of the session.
         new = not copy.get("ready") or copy["runs"] != runs or not follow_up.remembered(copy["id"])
         if new:
             copy = {"id": str(uuid.uuid4()), "ready": False, "runs": runs}
             store.append({"type": "copy", "task": result["task"], "session": session, "copy": copy["id"]})
             keep_copy(session, copy)
-        said, error = run(config, result, session, copy["id"], new, message(result, session, q, new, tree), tree or repo,
+        said, wrong = run(config, result, session, copy["id"], new, message(result, session, q, new, tree), tree or repo,
                           lambda: still(session, place, q))
-        if new or not error or not GONE.search(error):
+        if new or not isinstance(wrong, agent.Result) or not wrong.gone:
             break
         keep_copy(session, None)  # only the copy is gone
     if said:
         keep_copy(session, copy | {"ready": True})
         return {"a": said["answer"].strip(), "change": said["change"].strip(), "answered": time.time()} | ({} if tree else {"blind": True})
-    return error and {"failed": in_words(error)}
+    return wrong and {"failed": in_words(wrong)}
 
 
 def keep_copy(session, copy):
@@ -286,13 +285,12 @@ def message(result, session, q, new, tree):
 
 
 def run(config, result, session, copy, new, said, cwd, wanted):
-    """(what it answered or None, what went wrong or None). Both are None if the owner stopped it."""
-    cmd = [*shell.claude(), "--json-schema", json.dumps(ANSWER), *(["--model", result["model"]] if result.get("model") else []), "--effort", "low",
-           *(["--resume", session, "--fork-session", "--session-id", copy] if new else ["--resume", copy]), "--name", "autopilot: a question",
-           "--tools", "Read,Grep,Glob", "--permission-prompts", "none", "--strict-mcp-config"]
+    """(what it answered or None, what went wrong as in_words() takes it, or None). Both are None if the owner stopped it."""
+    by = agent.of()
+    cmd = by.ask(agent.Question(session=session, copy=copy, new=new, form=ANSWER, model=result.get("model")))
     watched = brake.Worker(config, copy, time.time())  # not from before: it holds what the session itself used
     try:
-        p = subprocess.Popen(cmd, cwd=cwd, env=shell.clean_env(), text=True, start_new_session=True,
+        p = subprocess.Popen(cmd, cwd=cwd, env=by.env(), text=True, start_new_session=True,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as err:
         return None, f"Claude Code can't start: {err}"
@@ -316,25 +314,22 @@ def run(config, result, session, copy, new, said, cwd, wanted):
     except BaseException:
         worker.stop(p)
         raise
-    try:
-        data = json.loads(out)
-    except ValueError:
-        return None, (err or out).strip()[-500:] or f"exit code {p.returncode}"
-    if data.get("is_error"):
-        return None, str(data.get("result") or data.get("subtype"))[-500:]
-    found = data.get("structured_output")
-    return (found, None) if found else (None, "It gave no answer.")
+    ended = by.result(out, err, p.returncode, resumes=True)
+    if ended.report:
+        return ended.report, None
+    return None, ended if ended.error else "It gave no answer."
 
 
-def in_words(error):
-    """What went wrong, for the thread."""
-    if GONE.search(error):
+def in_words(wrong):
+    """What went wrong, for the thread: a text, or the agent's Result."""
+    if isinstance(wrong, str):
+        return wrong
+    if wrong.gone:
         return f"{follow_up.FORGOTTEN}, so it can't be asked any more."
-    if not worker.USAGE_LIMIT.search(error):
-        return error
-    now = datetime.now().astimezone()
-    reset = usage.reset_time(error, now)
+    if not wrong.limited:
+        return wrong.error
+    reset = wrong.resets
     if not reset:
-        resets = [at for used, at in (usage.live(now) or {}).values() if used >= 99 and at]
+        resets = [at for used, at in (usage.live(datetime.now().astimezone()) or {}).values() if used >= 99 and at]
         reset = max(resets, default=None)
     return "You hit a usage limit before it could answer." + (f" It resets on {usage.on(reset)}." if reset else "")

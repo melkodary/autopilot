@@ -2,15 +2,13 @@
 worktree if that is gone, and what the session is told.
 """
 import fcntl
-import json
 from pathlib import Path
 
+import agent
 import brake
 import github
-import owner
 import shell
 import store
-import transcript
 
 FORGOTTEN = "Claude Code deleted the session that made this"
 CUT_OFF = "You were cut off while you made these changes. Look at what is there, then finish them and report.\n\n"
@@ -28,8 +26,8 @@ def tree_of(repo, task, session):
 
 
 def remembered(session):
-    """Whether Claude Code still has the session. Without its folder that can't be told, so the run has to find out."""
-    return not owner.TRANSCRIPTS.is_dir() or transcript.of(session) is not None
+    """Whether the agent still has the session. If that can't be told, the run has to find out."""
+    return agent.of().remembers(session) is not False
 
 
 def hindrance(repo, result):
@@ -136,16 +134,9 @@ def solve(sent, pr, sides, cut):
 
 def reading(session):
     """What it costs to read the session again, in dollars at API prices, or None. Its last request tells how long it is."""
-    try:
-        with transcript.of(session).open("rb") as f:
-            f.seek(max(0, f.seek(0, 2) - 1_000_000))
-            for line in reversed(f.read().splitlines()):
-                if b'"usage"' in line and b'"assistant"' in line:
-                    message = json.loads(line)["message"]
-                    used = message["usage"]
-                    tokens = sum(used.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
-                    return round(brake.cost({"model": message.get("model"), "usage": {
-                        "cache_creation_input_tokens": tokens, "cache_creation": {"ephemeral_1h_input_tokens": tokens}}}), 2) or None
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):  # gone, or cut off where the reading began
-        pass
-    return None
+    last = agent.of().last_request(session)
+    if not last:
+        return None
+    again = last._replace(input=0, cache_write=0, cache_write_long=last.input + last.cache_write + last.cache_write_long + last.cache_read, cache_read=0,
+                          output=0, fast=False, cost=None)
+    return round(brake.cost(again), 2) or None

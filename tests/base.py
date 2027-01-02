@@ -60,6 +60,8 @@ if "--tools" in a:  # a copy that answers a question
     open(home + "/answering", "w").write(str(os.getpid()))
     while mode == "wait" and os.path.isdir(home) and not os.path.exists(home + "/reply"):
         time.sleep(0.05)
+    if mode.startswith("dies:"):
+        sys.exit(mode[5:])
     if mode.startswith("error:"):
         print(json.dumps({"is_error": True, "result": mode[6:]}))
     else:

@@ -1,12 +1,12 @@
 """Stops a session that uses up the owner's plan too fast, such as one that starts far too many agents.
 
-Claude Code writes each request's model and tokens to its session's transcript, those of subagents too. Added
+The agent writes down each request's model and tokens, those of subagents too. Added
 up over the last ten minutes at API prices, that tells which session it is, which `claude /usage` can't.
 It is a rough number, and is only meant to tell a runaway from work. In seven weeks of the owner's history,
 nine in ten sessions stayed under $9 in any ten minutes, and $20 would have stopped three of 221.
 
 `autopilot.py work` looks at its own worker, and `watch` at every other session on this Mac. A worker is
-killed. The owner's own session gets a file in `STOPPED`, which agents/stopped.py sees at its next step.
+killed. The owner's own session gets a file in `store.STOPPED`, which agents/stopped.py sees at its next step.
 The page shows how close each session is (page/climbs.py), and how close they came in the last 30 days
 (page/peaks.py), each with a `Meter` of its own.
 """
@@ -19,27 +19,18 @@ import time
 from collections import defaultdict
 from contextlib import suppress
 from datetime import datetime
-from pathlib import Path
 
+import agent
 import meter
-import owner
 import say
 import history
 import store
-import transcript
 
-SETTINGS = Path(os.environ.get("AUTOPILOT_SETTINGS", Path.home() / ".claude" / "settings.json"))
-STOPPED = Path(os.path.abspath(store.LOCAL / "stopped"))  # a file here, named after a session, ends it. It says why.
 ALLOWED = store.LOCAL / "allowed"  # a file here, named after a session: what it used before that doesn't count
 CHECK = float(os.environ.get("AUTOPILOT_BRAKE", 15))  # seconds between looks
 WINDOW, LIMIT = meter.WINDOW, 20  # seconds, and dollars in that time unless config.json says otherwise
 KEPT = 7 * 24 * 3600  # seconds until a stopped session that the owner left is forgotten
-cost, session_of, Meter = meter.cost, meter.session_of, meter.Meter  # adopted.py counts with them too
-
-
-def transcripts():
-    """Every session's and every subagent's."""
-    return (Path(folder, file) for folder, _, files in os.walk(owner.TRANSCRIPTS) for file in files if file.endswith(".jsonl"))
+cost, Meter = meter.cost, meter.Meter  # adopted.py counts with them too
 
 
 def limit(config):
@@ -78,7 +69,7 @@ class Worker:
             return None
         self.looked = time.monotonic()
         try:
-            self.meter.look([*owner.TRANSCRIPTS.glob(f"*/{self.session}.jsonl"), *owner.TRANSCRIPTS.glob(f"*/{self.session}/**/*.jsonl")])
+            self.meter.look([self.session])
             dollars, agents = self.meter.used(self.session, self.since)
             return spending(dollars, agents) if dollars >= self.limit else None
         except Exception as err:
@@ -94,13 +85,13 @@ class Others:
 
     def look(self):
         most = limit(store.load_config())
-        self.meter.look(transcripts())
+        self.meter.look()
         for old in stopped():
             if old["at"] < time.time() - KEPT:
                 let_go(old["session"], forgotten=True)
         already = {s["session"]: s["at"] for s in stopped()}  # before `since`, or one let go right now would be stopped again
         since = self.since()
-        for session in {r[2] for r in self.meter.requests.values()}:
+        for session in {u.session for u in self.meter.requests.values()}:
             start = max(since.get(session, 0), already.get(session, 0))
             dollars, agents = self.meter.used(session, start)
             if dollars < most:
@@ -109,7 +100,7 @@ class Others:
             kept = {"dollars": exact(dollars), "agents": agents, "helped": exact(self.meter.helped(session, start))}
             if session in already:
                 self.warn(session, "goes on", title, f"Still going: {title}", why, kept)
-            elif connected():
+            elif agent.of().connected():
                 moment = stop(session, title, why, **kept)
                 self.notify(f"Stopped: {title}", f"{told('stopped', why)}. To let it go on, open {store.PAGE}")
                 note("brake", session, title, what="stopped", moment=moment, **kept)
@@ -139,44 +130,7 @@ class Others:
     @staticmethod
     def title(session):
         """What the owner calls it, or else its folder."""
-        return Titles().of(session)
-
-
-class Titles:
-    """What the owner calls each session, or else its folder. Remembers that, and then reads only what is new: a transcript can have
-    hundreds of megabytes."""
-
-    def __init__(self):
-        self.known = {}  # {session: (its file, how far that was read, title, folder)}
-
-    def of(self, session):
-        path, at, title, folder = self.known.get(session) or (None, 0, None, None)
-        try:
-            if not path or not path.exists() or path.stat().st_size < at:
-                path, at, title, folder = transcript.of(session), 0, None, None
-            if path:
-                with path.open("rb") as f:
-                    f.seek(at)
-                    for line in f:
-                        if not line.endswith(b"\n"):
-                            break  # it is still being written
-                        at += len(line)
-                        title, folder = named(line, title, folder)
-                self.known[session] = path, at, title, folder
-        except OSError:
-            pass
-        return called(title, folder)
-
-
-def named(line, title, folder):
-    """(what the owner called the session, its folder), with what this line of its file says of them."""
-    if b'"custom-title"' in line or b'"cwd"' in line and not folder:
-        try:
-            entry = json.loads(line)
-            return entry.get("customTitle") or title, folder or os.path.basename(entry.get("cwd") or "")
-        except (ValueError, AttributeError, TypeError):
-            pass
-    return title, folder
+        return called(*agent.of().title(session))
 
 
 def called(title, folder):
@@ -210,8 +164,8 @@ def note(type, session, title, **more):
 def stop(session, title, why, **kept):
     """`kept` is what the page shows of it, as numbers. Returns when that was."""
     at = time.time()
-    STOPPED.mkdir(exist_ok=True)
-    store.write_whole(STOPPED / session, json.dumps({"session": session, "title": title, "used": why, **kept, "at": at, "why":
+    store.STOPPED.mkdir(exist_ok=True)
+    store.write_whole(store.STOPPED / session, json.dumps({"session": session, "title": title, "used": why, **kept, "at": at, "why":
                                  f"Autopilot stopped this session, because {why}. Only the owner can let it go on: with \"Let it go on\" at "
                                  f"{store.PAGE}, or `python3 {shlex.quote(str(store.ROOT / 'autopilot.py'))} let-go`."}))
     return at
@@ -219,7 +173,7 @@ def stop(session, title, why, **kept):
 
 def stopped():
     found = []
-    for file in STOPPED.glob("[!.]*"):
+    for file in store.STOPPED.glob("[!.]*"):
         try:
             found.append(json.loads(file.read_text()))
         except (OSError, ValueError):
@@ -233,10 +187,10 @@ def let_go(session=None, forgotten=False):
     for s in gone:
         ALLOWED.mkdir(exist_ok=True)
         (ALLOWED / s["session"]).touch()
-        (STOPPED / s["session"]).unlink(missing_ok=True)
+        (store.STOPPED / s["session"]).unlink(missing_ok=True)
         moments[s["session"]] = time.time()
     try:
-        STOPPED.rmdir()  # while it is there, every step of every session starts the hook's script
+        store.STOPPED.rmdir()  # while it is there, every step of every session starts the hook's script
     except OSError:
         pass  # another one is still stopped
     for s in gone:  # only now: nothing may keep one of them waiting
@@ -270,48 +224,3 @@ def starts():
     for session, since, until in paused:
         found[session] = {at for at in found[session] if not since <= at < max(until, since + .001)}
     return found
-
-
-# The hook in the owner's own settings
-
-def command():
-    """Does nothing while no session is stopped, or when this checkout is gone. It never fails: python3 exits
-    with 2 for a file it can't read, and that would block every step of every session."""
-    folder, script = shlex.quote(str(STOPPED)), shlex.quote(str(store.ROOT / "agents" / "stopped.py"))
-    return f"if [ -d {folder} ] && [ -f {script} ]; then python3 {script} {folder} || true; fi"
-
-
-def others(group):
-    """The group without autopilot's hook, wherever that points."""
-    return group | {"hooks": [h for h in group.get("hooks", []) if "agents/stopped.py" not in h.get("command", "")]}
-
-
-def connected():
-    """Whether the hook is there, and looks where this autopilot writes."""
-    try:
-        settings = json.loads(SETTINGS.read_text())
-        there = [h.get("command") for g in settings.get("hooks", {}).get("PreToolUse", []) for h in g.get("hooks", [])]
-        return command() in there and not settings.get("disableAllHooks")
-    except (OSError, ValueError):
-        return False
-
-
-def connect(yes):
-    """Adds the hook to the owner's settings for every session, or takes it out. The rest stays as it is."""
-    file = SETTINGS.resolve()  # it may be a link into the owner's dotfiles
-    settings = json.loads(file.read_text()) if file.exists() else {}
-    hooks = settings.setdefault("hooks", {})
-    groups = [left for g in hooks.get("PreToolUse", []) if (left := others(g))["hooks"] or left == g]
-    if yes:
-        groups.append({"hooks": [{"type": "command", "command": command(), "timeout": 10}]})
-    hooks["PreToolUse"] = groups
-    if not groups:
-        del hooks["PreToolUse"]
-    if not hooks:
-        del settings["hooks"]
-    draft = file.with_name(f"{file.name}.autopilot")
-    draft.touch(mode=0o600)
-    draft.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
-    if file.exists():
-        draft.chmod(file.stat().st_mode & 0o777)
-    draft.replace(file)
