@@ -472,7 +472,9 @@ Claude Code keeps only for how long.
   its oldest open step. Without one, it is "Agents" while an agent works, and "Waiting" while only a command in the background runs. So short thoughts beside a working agent count as "Agents".
 - **CPU and memory** are those of the worker and everything it started, measured every 10 seconds. 100% is one core. Memory that programs share counts more than once. "Measure CPU and memory" under “Features” turns
   it off, from the next run on.
-- **A command** has the name of its first word, or of more for `npm`, `git`, `python3` and the like. What only prepares it, such as `mkdir x;`, is passed over. One that begins with anything else is named after that.
+- **A command** has the name of its first word, or of more for `npm`, `git`, `python3` and the like. Of several in one line, it is named after the part
+  that makes it a test, a build or a wait for CI. Else after the first that does more than read or prepare, such as `mkdir x` or `D=$(mktemp -d)`, and else
+  after the first that reads. A loop that only waits is `a loop`. The session’s screen uses these names too.
 - **"Worth a look"** has fixed rules: a command failed 3 times, 10 minutes of waiting for agents or without anything new, steps that autopilot refused, agents that were cut off, and memory over 80% of what the Mac has.
 - **"Against similar tasks"** is beside the middle of the last 12 sessions with the same repo, type and model that got to done, once there are 3. What you sent a session after it was done doesn't count.
 - **Once Claude Code has deleted the session**, only the time, the cost, the agents and the peaks are left.
@@ -505,6 +507,8 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 - Your [notes to running tasks](#telling-a-running-task-something) are in `local/notes/`, and not in the history. Those that were read stay there.
 - The most that each session used in any 10 minutes of the last 30 days is in `local/peaks.json`, with its name, for [Statistics](#stopping-what-uses-too-much-too-fast).
   Without it, it is made again from what Claude Code still has.
+- Where the time of each ended session went is in `local/worked.json`: by kind, for each of its agents, and its 30 longest commands. The page’s server
+  adds it while it is on, at once and then every 10 minutes, as Claude Code deletes a session’s files after about 30 days. Nothing removes an entry.
 - What a worker took of this Mac is in `local/samples/`, one file per session, with the names of programs. Those older than 30 days are removed as a worker starts. The peaks are in the history.
 - The [open sessions](#sessions) in your repos are in `local/sessions.json`, with their names and folders, and since when an adopted one is closed. Of others only the number is there.
 - The last reading of the [ideas](#ideas) is in `local/ideas.json`. Without it the repos are read again.
@@ -534,7 +538,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 
 In `page/`, `building.py` builds the page, `ui.py` serves it, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for how its cost is worded), `queued.py` (the queue and
-its form), `cards.py` (what needs you, and what was done), `tries.py` (the runs of each task), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `used.py` (what it used, which `screens/used/` draws), `climbs.py` (how close each session is to the brake, which `screens/brake/` draws) and
+its form), `cards.py` (what needs you, and what was done), `tries.py` (the runs of each task), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `used.py` (what it used, which `screens/used/` draws), `worked.py` (what is kept of where each session's time went), `climbs.py` (how close each session is to the brake, which `screens/brake/` draws) and
 `peaks.py` (how close they came in the last 30 days, which `screens/stats/` draws). `bell.py` has what happened since you last looked. `common.py` has what these share. `peer.py` tells whether you are the one who asks.
 
 `page/src/` runs in the browser: `screens/` has a folder for each screen, `parts/` what several of them show, `shell/` the menu and the top bar, and `api/` what it asks the server.

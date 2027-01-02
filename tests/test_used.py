@@ -187,7 +187,9 @@ class Used(Made):
         calls = {"npm test -- a": ("test", "npm test"), "cd /x && A='b c' npm run build": ("build", "npm run build"), "timeout 60 python3 tests/a.py": ("test", "python3 tests/a.py"),
                  "npx tsc --noEmit": ("test", "npx tsc"), "gh pr checks --watch": ("ci", "gh pr"), "git -C /x status": ("other", "git status"), "git -c a=b commit -m x": ("other", "git commit"),
                  "python3 -m pytest x": ("test", "python3 -m pytest"), "python3 -c 'print(1)'": ("other", "python3 -c"), "rg 'a|b' src | head -5": ("read", "rg"), "cat a > b": ("other", "cat"),
-                 "ls x 2>/dev/null; wc -l y": ("read", "ls"), "cat a && ./deploy": ("other", "cat"), "# why\n./x.sh a": ("other", "./x.sh"), "make": ("other", "make"), "set -e\nexport A=b && mkdir x; npm test": ("test", "npm test"), "mkdir x": ("other", "mkdir"), "": ("read", "")}
+                 "ls x 2>/dev/null; wc -l y": ("read", "ls"), "cat a && ./deploy": ("other", "./deploy"),
+                 "cat a; npm test": ("test", "npm test"), "for f in a b; do ./x.sh $f; done": ("other", "./x.sh"), "until grep -q x y; do sleep 5; done": ("other", "a loop"),
+                 "out=$(./run.sh); echo $out": ("read", "./run.sh"), "# why\n./x.sh a": ("other", "./x.sh"), "make": ("other", "make"), "set -e\nexport A=b && mkdir x; npm test": ("test", "npm test"), "mkdir x": ("other", "mkdir"), "": ("read", "")}
         said = json.loads(self.python(f"print(json.dumps([session.called('Bash', {{'command': c, 'description': 'Look'}}, '/t')[2:] for c in {list(calls)!r}]))"))
         self.assertEqual({c: tuple(s) for c, s in zip(calls, said, strict=True)}, calls)
 
