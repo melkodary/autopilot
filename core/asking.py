@@ -174,6 +174,7 @@ def answer(session):
         while not my_turn(turn):
             if not any(decisions.is_open(q) for q in decisions.whole(session).get("asked", [])):
                 return {"answered": 0}  # all were stopped while they waited
+            worker.end_if_told()
             time.sleep(LOOK)
         with decisions.keeping(session) as kept:
             for q in kept.get("asked", []):
@@ -337,6 +338,7 @@ def run(config, result, session, copy, new, said, cwd, wanted):
                 break
             except subprocess.TimeoutExpired:
                 said = None  # it has that already
+            worker.end_if_told()
             if not wanted():
                 worker.stop(p)
                 return None, None

@@ -1296,7 +1296,7 @@ need(undo(list()[0]) && said()[0].includes('Tnine') && said()[1].includes('Telev
 
 # What the tests of "Find or do anything" and the keys use. Synthetic keys type nothing, so a field is filled instead.
 PALETTE = ACTIVITY + """const press = (k, more = {}) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...more}))
-const palette = async () => { press('k', {metaKey: true}); await soon() }
+const palette = async () => { press('k', {metaKey: true}); await until(() => document.activeElement.id === 'palette-field', 'the palette is open'); await soon() }
 const options = () => [...document.querySelectorAll('#palette-list [role=option]')].map(li => li.querySelector('span').textContent)
 const type = async words => { fill($('palette-field'), words); await soon() }
 const closed = () => !document.querySelector('dialog[open]')

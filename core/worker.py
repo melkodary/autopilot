@@ -230,18 +230,19 @@ def launch(kind, hours, pause, sampler):
                              env=by.env(worker=True))
     except OSError as err:  # a failure, not a stop: trying again and again would not help
         return None, [], f"the worker can't start: {err}", False
-    del task["session_cost"]
-    sampler.begin(p.pid)
-    said, end = kind.message(), time.monotonic() + hours * 3600 - kind.seconds
-    if not said:  # it goes on with the step it paused at, which may take long and comes before any new request
-        pause.brake.patience = 3 * brake.BLIND
     try:
+        del task["session_cost"]
+        sampler.begin(p.pid)
+        said, end = kind.message(), time.monotonic() + hours * 3600 - kind.seconds
+        if not said:  # it goes on with the step it paused at, which may take long and comes before any new request
+            pause.brake.patience = 3 * brake.BLIND
         while True:
             try:
                 out, err = p.communicate(said, timeout=max(0, min(LOOK, end - time.monotonic())))
                 break
             except subprocess.TimeoutExpired:
                 said = None  # it has that already
+            end_if_told()
             if time.monotonic() >= end:
                 stop(p)
                 return None, [], f"stopped after {hours} hours", False
@@ -275,17 +276,27 @@ def launch(kind, hours, pause, sampler):
     return said.report, models, error, said.limited
 
 
+told = []  # why this process has to end, once it was stopped from outside
+
+
 def end_on_signals():
-    """A stop from outside ends the worker too, and is written down."""
+    """A stop from outside ends the worker too, and is written down. Python drops what is raised while it clears an object away, and then
+    this goes on as if nothing was said. So whatever waits for a worker asks end_if_told() too."""
     signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
     def interrupted(number, frame):
         for sig in signals:
             signal.signal(sig, signal.SIG_IGN)
-        sys.exit(f"stopped from outside ({signal.Signals(number).name})")
+        told.append(f"stopped from outside ({signal.Signals(number).name})")
+        end_if_told()
 
     for sig in signals:
         signal.signal(sig, interrupted)
+
+
+def end_if_told():
+    if told:
+        sys.exit(told[0])
 
 
 def pick(run, skip, only):
