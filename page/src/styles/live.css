@@ -7,4 +7,15 @@
 .step{display:flex;align-items:baseline;gap:4px 12px;padding:9px 16px}
 .step .who{display:flex;flex-wrap:wrap;gap:0 10px;flex:0 1 190px;min-width:0}
 .step .took{white-space:nowrap}
-.secrets{padding:12px 16px}
+.secrets{padding:12px 16px}.secrets p{flex-basis:180px}
+.now-panel .facts,.tell,.ends{padding:12px 16px;border-top:1px solid var(--line)}
+.tell{padding:0}.tell .head{border-top:0}.tell>.body:only-child{padding-top:14px}
+.now-panel .facts{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}
+.note{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-left:2px solid var(--line);white-space:pre-line}
+.tell .act kbd{border-color:currentColor;color:inherit}
+/* Beside the queue it is narrow: what explains opens to the left, and who is at work stands over what they do. */
+#side .now-panel .info span{left:auto;right:-12px}
+#side .step:has(.who){flex-wrap:wrap}#side .step .who{flex-basis:100%}
+#side .tell .head{gap:4px 8px}#side .tell .seg button{padding:0 7px}
+/* What a running task is at needs room. Where that is short, what it took goes under it. */
+.running button.line{flex-wrap:wrap;row-gap:0}.running button.line>.grow{flex-basis:230px}.running .meta{margin-left:auto}.running .meta .last{width:auto}

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for workers: refuses pushes to the default branch, and merges. It also pauses a worker.
+"""PreToolUse hook for workers: refuses pushes to the default branch, and merges. It also pauses a worker, and hands it
+what the owner tells it.
 
 It reads the command the way a shell does, so text inside a commit message or a PR body is left alone, and what
 runs inside a "$(...)" is not. It catches a worker that forgets or misreads the rule. It is not a sandbox: a script
@@ -8,12 +9,15 @@ the worker writes and runs is not seen here. A command that it can't read at all
 To pause, it defers the main session's next step once the file it is given exists. Claude then ends,
 and the same session can go on later with that step. Subagents go on, or their work would be lost,
 and so does the report.
+
+A note is the second file it is given. The main session gets its words before its next step, which goes on as usual.
 """
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 
 DEFAULT = ("main", "master")
 SHELLS = ("sh", "bash", "zsh", "dash", "ksh", "fish")
@@ -30,6 +34,9 @@ API_VALUES = ("-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--h
               "--hostname", "--cache", "-p", "--preview", "-R", "--repo")
 API_FIELDS = ("-f", "--raw-field", "-F", "--field", "--input")
 API_MERGES = re.compile(r"/merges?\b|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|\bupdateRefs?\b")
+
+
+NOTE = "A note from the owner, who is watching this run. Take it into account from here on, and say in your report what you did about it:"
 
 
 def refuse(why, instead=MERGES):
@@ -400,9 +407,23 @@ class Shell:
             refuse(ON_MAIN)
 
 
+def hand_over(file):
+    """Gives the worker the owner's note, if there is one. A mistake here must not block the step."""
+    try:
+        read = f"{file}.{time.time_ns() // 1_000_000}"
+        os.rename(file, read)  # first, so that of two steps at once only one hands it over
+        with open(read, encoding="utf-8") as f:
+            words = json.load(f)["words"]
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": f"{NOTE}\n\n{words}"}}), flush=True)
+    except Exception:  # mostly there is none
+        pass
+
+
 if __name__ == "__main__":
     data = json.load(sys.stdin)
-    if sys.argv[1:] and os.path.exists(sys.argv[1]) and not data.get("agent_id") and data.get("tool_name") != "StructuredOutput":
+    pause, note = [*sys.argv[1:3], None, None][:2]  # a worker from before an update gives no note
+    own = not data.get("agent_id") and data.get("tool_name") != "StructuredOutput"
+    if pause and own and os.path.exists(pause):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "defer"}}))
         sys.exit()
     command = data.get("tool_input", {}).get("command")
@@ -411,3 +432,7 @@ if __name__ == "__main__":
             Shell(data.get("cwd") or os.getcwd()).run(command)
         except Exception as err:  # Claude Code runs the command if a hook crashes
             refuse(f"it can't read this command ({type(err).__name__}).", "Split it into simpler ones.")
+    # Once "Pause" is pressed a note waits too, until the worker goes on: the file above comes up to some seconds later.
+    # Right after an update an older program leaves the word NOTE there, which could be a file of the repo.
+    if note and os.path.isabs(note) and own and not os.path.exists(f"{pause}.asked"):
+        hand_over(note)

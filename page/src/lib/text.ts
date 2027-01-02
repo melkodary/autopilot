@@ -11,6 +11,8 @@ export function moment(m: number) {
 }
 
 export const length = (ms: number) => { const m = Math.round(ms / 6e4); return (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min' }
+/** The same in fewer letters, such as 3 h 46. */
+export const brief = (ms: number) => { const m = Math.round(ms / 6e4); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` }
 export const since = (from: number) => length(Math.max(0, Date.now() - from))
 // How long since then, in one number.
 export function age(from: number) {

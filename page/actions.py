@@ -28,6 +28,9 @@ import together
 from data import answers, choices, marks
 from queued import about, editable, of_made, spec_reader, stamp
 
+GONE = "That task isn't running any more."
+LONGEST_NOTE = 2000  # characters
+
 
 def open_task(task_id):
     """Opens the task and the notes it names, all as text."""
@@ -298,13 +301,62 @@ def pause(task_id, yes):
     now = history.running_task(store.load_config(), task_id)
     answers["/queue"].forget()
     if not now:
-        return "That task isn't running any more."
+        return GONE
     file = store.asked(now["session"])
     if yes:
         file.parent.mkdir(exist_ok=True)
         file.touch()
     else:
         file.unlink(missing_ok=True)
+    return None
+
+
+def stop(task_id):
+    """Ends this running task at once. It then waits as a paused one does."""
+    now = history.running_task(store.load_config(), task_id)
+    answers["/queue"].forget()
+    if not now:
+        return GONE
+    store.PAUSES.mkdir(exist_ok=True)
+    store.asked(now["session"]).touch()  # first, so that what comes of it counts as the owner's
+    if now.get("notes"):  # else its program is from before an update, and only knows how to pause it
+        store.stop_now(now["session"]).touch()
+    return None
+
+
+def tell(sent):
+    """Leaves a note for the worker of this running task, which reads it before its next step. With `pause` it pauses there
+    first, and reads it as it goes on."""
+    config, words = store.load_config(), str(sent["words"]).strip()
+    now = history.running_task(config, sent["task"])
+    if not now:
+        return GONE
+    if not words:
+        return "There is nothing to tell it."
+    if len(words) > LONGEST_NOTE:
+        return f"A note can have {LONGEST_NOTE:,} characters, and this one has {len(words):,}."
+    if not now.get("notes"):
+        return "This task started before notes could be sent."
+    if sent.get("pause"):  # first, or it would read the note before it hears of the pause
+        pause(sent["task"], True)
+    store.NOTES.mkdir(exist_ok=True)
+    file = store.note(now["session"])
+    store.write_whole(file, json.dumps({"at": round(time.time() * 1000), "words": words}))
+    if not history.running_task(config, sent["task"]) and sent["task"] not in history.paused():  # it ended just now, so nobody would read it
+        file.unlink(missing_ok=True)
+        return GONE
+    return None
+
+
+def untell(sent):
+    """Takes back the note that waits."""
+    now = history.running_task(store.load_config(), sent["task"])
+    if not now:
+        return GONE
+    try:
+        store.note(now["session"]).unlink()
+    except FileNotFoundError:
+        return "It has read that already."
     return None
 
 
@@ -321,4 +373,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/undo": lambda sent: change(tasks.undo, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task, "/ready-made": ready_made,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: change(auto_merge.switch, name=sent["task"], on=bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/adopt": adopt, "/put-away": lambda sent: change(adopted.put_away, task=sent["task"]), "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/looked": lambda sent: looked(int(sent["upto"])), "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: change(auto_merge.switch, name=sent["task"], on=bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/adopt": adopt, "/put-away": lambda sent: change(adopted.put_away, task=sent["task"]), "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/looked": lambda sent: looked(int(sent["upto"])), "/pause": lambda sent: pause(sent["task"], sent["on"]), "/stop": lambda sent: stop(sent["task"]), "/tell": tell, "/untell": untell, "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

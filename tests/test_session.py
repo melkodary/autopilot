@@ -119,6 +119,57 @@ class Session(Made):
         self.assertEqual((now["line"], self.ago(now["from"]), self.ago(now["ended"])), ("Thinking, or writing its next step", 12, 12))
         self.assertEqual([(s["line"], s["how"], s["took"]) for s in now["steps"]][-1], ("Running the tests", "failed", 60000))
 
+    def test_what_is_known_of_the_run(self):
+        now = self.live()
+        self.assertEqual((now["state"], now["cost"], now["notes"], now["stopping"], now["can_tell"]), ("starting", "", [], False, False))
+        self.assertAlmostEqual(now["worked"] / 1000, 3600, delta=60)
+        self.assertAlmostEqual((now["worked"] + now["left"]) / 1000, 4 * 3600, delta=1)
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text() + json.dumps(json.loads(ledger.read_text()) | {"at": self.at(600), "seconds": 1200, "notes": True}) + "\n")
+        (self.home / "pause").mkdir()
+        (self.home / "pause/s.now").touch()
+        now = self.live()
+        self.assertEqual((now["stopping"], now["can_tell"]), (True, True))
+        slept = [json.loads(line) for line in ledger.read_text().splitlines()]
+        slept[-1]["clock"] = time.monotonic() - 60  # the Mac slept for the rest of the ten minutes
+        ledger.write_text("".join(json.dumps(e) + "\n" for e in slept))
+        self.assertAlmostEqual(self.live()["worked"] / 1000, 1260, delta=60)
+        self.assertAlmostEqual(now["worked"] / 1000, 1800, delta=60)
+
+    def test_what_it_cost_so_far(self):
+        def used(ago, dollars, id):  # Opus 5.6 costs $20 per million tokens written
+            return {"type": "assistant", "timestamp": self.at(ago), "message": {"id": id, "model": "claude-opus-5-6", "content": [], "usage": {"output_tokens": round(dollars * 50000)}}}
+        self.write(used(3000, 1, "a"), used(2900, .5, "b"))
+        self.agent("1", "Builder", used(2800, .3, "c"))
+        self.assertEqual(self.live()["cost"], "about $1.80")
+        # It was paused, and Claude Code said what it cost until then. What it used since is on top.
+        self.write({"type": "cost-state", "totalCostUSD": 2.0})
+        self.claim(600)
+        self.write(used(300, .25, "d"))
+        self.assertEqual(self.live()["cost"], "about $2.25")
+        said = self.python("first = session.live('s')['cost']\nwith open(session.transcript.of('s'), 'a') as f: f.write('x\\n')\n"
+                           "session.sessions['s'].cost = 'kept'; print(first, session.live('s')['cost'])")
+        self.assertEqual(said.strip(), "about $2.25 kept")  # for some seconds
+        self.write({"type": "assistant", "timestamp": self.at(200), "message": {"id": "e", "content": []}})
+        self.assertEqual(self.live()["cost"], "")  # without its tokens
+
+    def test_when_an_agent_had_something_new(self):
+        self.write(self.step(700, "1", "Agent", description="Reviewer"), self.result(700, "1", isAsync=True))
+        self.agent("1", "Reviewer", self.step(540, "a", "Read", file_path="a.ts"))
+        self.write(self.step(5, "2", "Read", file_path="b.ts"))
+        now = self.live()
+        self.assertEqual(([self.ago(a["newest"]) for a in now["agents"]], self.ago(now["newest"])), ([540], 5))
+
+    def test_the_last_five_notes_come_with_when_each_was_read(self):
+        folder = self.home / "notes"
+        folder.mkdir()
+        for n in range(6):
+            (folder / f"s.{n}5").write_text(json.dumps({"at": n * 10, "words": f"{n}"}))
+        (folder / "s").write_text(json.dumps({"at": 99, "words": "waits"}))
+        for name in ("s2", "s.x", "s.7"):  # of another session, and what can't be read
+            (folder / name).write_text("{" if name == "s.7" else json.dumps({"at": 100, "words": "no"}))
+        self.assertEqual([(n["words"], n["read"]) for n in self.live()["notes"]], [("2", 25), ("3", 35), ("4", 45), ("5", 55), ("waits", None)])
+
     def test_only_the_last_five_steps_show_and_several_at_once_are_counted(self):
         for n in range(7):
             self.write(self.step(90 - n, str(n), "Read", file_path=f"{self.tree}/src/{n}.ts"), self.result(80, str(n)))

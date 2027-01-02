@@ -6,7 +6,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "hooks": [{ "type": "command", "command": "python3 'AUTOPILOT/agents/guard.py' 'PAUSE'" }]
+        "hooks": [{ "type": "command", "command": "python3 'AUTOPILOT/agents/guard.py' 'PAUSE' 'NOTE'" }]
       }
     ]
   }

@@ -7,6 +7,7 @@ import json
 import re
 import shlex
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -16,10 +17,11 @@ import inside
 import store
 import transcript
 from hide import hide
-from spent import model_name
+from spent import model_name, so_far
 
 LONGEST = 100  # characters of a line
-LAST = 5  # steps that show
+LAST = 5  # steps that show, and notes
+COUNTED = 30  # seconds until what a session cost so far is worked out again
 LONG_THOUGHT = 30  # seconds from which on a thought has a line of its own
 FORGET = 600  # seconds
 KEPT = 30  # days until Claude Code deletes a session, unless the owner set another time
@@ -235,6 +237,14 @@ class Session:
         self.path, self.tree, self.lock = path, tree, threading.Lock()
         self.reader, self.main, self.agents = transcript.Reader(), File(path, tree), {}  # {the small file of a subagent: what its own says}
         self.timer = None
+        self.cost, self.counted = "", None  # what it cost so far, and when that was worked out
+
+    def so_far(self, began):
+        """What it cost until now. `began` is when each of its runs did."""
+        if self.counted is None or time.monotonic() - self.counted >= COUNTED:
+            self.cost = so_far(self.path.stem, began)
+            self.counted = time.monotonic()
+        return self.cost
 
     def now(self, went_on):
         """What it does now. `went_on` is when each run in this session began, the latest at the end."""
@@ -248,7 +258,7 @@ class Session:
         for meta, about, file in working:
             stopped = stopped_at(meta, about, over)
             if not ended(file, stopped):  # what it was at when it was stopped is over, also if it went on since
-                agents.append({"id": meta.name, "role": one_line(about["description"]), "on": one_line(model_name(str(about.get("model") or ""))),
+                agents.append({"id": meta.name, "role": one_line(about["description"]), "on": one_line(model_name(str(about.get("model") or ""))), "newest": ms(file.newest),
                                **doing(file, [*went_on, stopped] if stopped > since else went_on)})
         commands = [(task, step) for task, step in self.main.background.items() if task not in over and step.at >= since]
         ends = [(s.ended, file is not self.main) for file in files for s in file.steps if s.ended and s.ended >= since]
@@ -443,12 +453,30 @@ def live(id):
     claims = [c for c in store.events("claim") if c["session"] == id]
     if not claims:
         return None
-    path = transcript.of(claims[-1]["session"])
+    path, known = transcript.of(claims[-1]["session"]), of_run(claims[-1])
     if not path:
-        return {"state": "starting"}
+        return {"state": "starting", "cost": "", **known}
     session = opened(path, claims[-1])
     with session.lock:
-        return session.now([when(c) for c in claims])
+        return {**session.now([when(c) for c in claims]), "cost": session.so_far([datetime.fromisoformat(c["at"]) for c in claims]), **known}
+
+
+def of_run(claim):
+    """What autopilot itself knows of the run that began with this claim."""
+    clock = time.monotonic() - claim.get("clock", float("inf"))  # stands still while the Mac sleeps, as the time a worker gets does
+    worked = claim.get("seconds", 0) + (clock if clock >= 0 else time.time() - when(claim))
+    return {"worked": ms(worked), "left": ms(max(0, store.load_config()["limits"]["worker_hours"] * 3600 - worked)), "notes": notes(claim["session"]),
+            "stopping": store.stop_now(claim["session"]).exists(), "can_tell": bool(claim.get("notes"))}
+
+
+def notes(id):
+    """What the owner told this session lately, the oldest first, and when it read each."""
+    found = []
+    for file in [store.note(id), *store.NOTES.glob(f"{id}.*")]:
+        read, said = file.name.removeprefix(id).removeprefix("."), store.read_json(file)
+        if isinstance(said, dict) and {"at", "words"} <= said.keys() and (not read or read.isdigit()):
+            found.append({"words": said["words"], "at": said["at"], "read": int(read) if read else None})
+    return sorted(found, key=lambda note: note["at"])[-LAST:]
 
 
 def cut_off(id):

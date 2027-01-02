@@ -12,6 +12,7 @@ import {Chip, KindTag} from '../../parts/Chip'
 import {Beside, Gone, Needed} from '../../parts/Front'
 import {GoOnPanel} from '../../parts/GoOn'
 import {ComesBack, ItsTasks, ThisGroup, takeOut, type Group} from '../../parts/Group'
+import {Live} from '../../parts/Live'
 import {MergedNote, became} from '../../parts/Merge'
 import {NextPanels} from '../../parts/Next'
 import {Fold, MockupButton, PrLink, Report, RunPanels, SessionPanel, details, reported, runList, spent, type Part} from '../../parts/Report'
@@ -21,11 +22,10 @@ import {Screen} from '../../parts/Screen'
 import {SentOn, useSent, type SentTask} from '../../parts/Sent'
 import {TasksList, TriesPanel, taskLines} from '../../parts/Side'
 import {StackPanel, StackTag} from '../../parts/Stack'
-import {EditLink, MergeSwitch, PauseButton, Remove, Spinning, TaskButton, TaskRefusal, Tools, goOn, useNextTo} from '../../parts/TaskButtons'
+import {EditLink, MergeSwitch, PauseButton, Remove, Spinning, TaskButton, TaskRefusal, Tools, goOn, runWord, useNextTo} from '../../parts/TaskButtons'
 import {doing, view} from '../../state'
 import {find, member, membersOf, runsOf, type NeedRow, type Placed} from '../../tasks'
 import {startTicking} from '../queue/ticked'
-import {Live} from './Live'
 
 /** When a paused task goes on: what the program waits for now. */
 function goesOn(t: Paused, queue: Queue, program: Program | null) {
@@ -81,7 +81,7 @@ function Tabs({t}: {t: Run}) {
   const said = useLive(t.session, shown)  // asked only while it is on the screen
   // The queue knows the run as soon as it starts. The nights add what it cost, how it was split and who it started.
   const run = {...now, repo: t.repo, from: t.from, to: now?.to ?? 0, status: 'Running', type: now?.type || t.type || '', lead: now?.lead || t.led || ''}
-  return <Report of={t.id} parts={[t.session ? {what: 'now', name: 'Now', inside: <Live key={t.session} session={t.session} said={said} />} : null, {what: 'details', name: 'Details', inside: <>
+  return <Report of={t.id} parts={[t.session ? {what: 'now', name: 'Now', inside: <Live key={t.session} t={t} said={said} />} : null, {what: 'details', name: 'Details', inside: <>
     <Facts of={[['Started', `${date(t.from)}, ${clock(t.from)}, ${since(t.from)} ago${now?.by_hand ? ', by hand' : ''}`], ['Runs next to', nextTo], ...runList(run).filter(([name]) => name !== 'Ran'), ...written(t)]} />
     {all.filter(r => r !== now).map(r => <Folded key={`${r.from} ${r.task}`} t={r} />)}</>}]} />
 }
@@ -102,8 +102,9 @@ function NeedScreen({t}: {t: NeedRow}) {
 }
 function RunScreen({t}: {t: Run}) {
   const list = useRunning()
-  return <><Lead t={t} word={t.pausing ? 'Pausing' : 'Running'} tone="green"><Said text={t.task} /><div className="row">{t.pausing ? null : <Spinning id={t.id}>Running</Spinning>}<PauseButton t={t} /><MergeSwitch t={t} /><TaskRefusal id={t.id} /></div><BrakeMeter session={t.session} />
-    <Small>{t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}`
+  return <><Lead t={t} word={runWord(t)} tone="green"><Said text={t.task} /><div className="row">{t.pausing || t.stopping ? null : <Spinning id={t.id}>Running</Spinning>}<PauseButton t={t} /><MergeSwitch t={t} /><TaskRefusal id={t.id} /></div><BrakeMeter session={t.session} />
+    <Small>{t.stopping ? 'It is being ended. Its work and its session are kept, and it then waits until you run it again.'
+      : t.pausing ? `It pauses at its next step${t.group ? ', once the task it is on is done' : ''}. Agents it started finish first. ${t.asked ? 'It then waits until you run it again.' : 'It goes on by itself later, unless you keep it paused.'}`
       : `It can’t be changed while it runs. Pausing keeps its work, and it stays paused until you run it again.${goOn(list, t.id)}`}</Small></Lead>
     <Tabs t={t} /><Inside t={t} fixed /><Phases plan={t.plan} /></>
 }

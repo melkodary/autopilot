@@ -54,7 +54,8 @@ interface Session { session: string, command: string, kept: number | null }
 
 export interface Item extends Basics, Written, OfGroup, Tried { id: string, note: string, ready: boolean, able: boolean, unfit: string | null }
 export interface Paused extends Item { by_owner: boolean, waits: boolean }
-export interface Run extends Basics, Written, OfGroup, Session, Tried { id: string, of: string, from: number, pausing: boolean, asked: boolean }
+export interface Run extends Basics, Written, OfGroup, Session, Tried { id: string, of: string, from: number, pausing: boolean, asked: boolean
+  stopping?: boolean }  // whether "Stop now" was pressed. Not from the server before an update
 export interface Need extends Finished, Omit<OfGroup, 'group'> {
   group?: true | Member[], task: string, repo: string, name: string, title: string, pr: string | null, at: number | null, kind: string, text: string
   hint?: string, misfit?: string, recommend?: string, stuck?: boolean, go_on?: GoOn, session?: string, hindered?: Hindered | null, next?: Step[], led?: string, task_text?: string
@@ -158,11 +159,15 @@ export interface Stats { reading: boolean, failed: boolean, days: number, at: nu
 interface Doing { line: string, code: string, more: number, from: number, unsure: boolean }
 type How = 'cut' | 'held' | 'running' | 'passed' | 'failed'
 export interface Now extends Doing {
-  state: 'now', agents: (Doing & {id: string, role: string, on: string})[], commands: {id: string, line: string, code: string, from: number}[]
+  state: 'now', agents: (Doing & {id: string, role: string, on: string, newest?: number})[], commands: {id: string, line: string, code: string, from: number}[]
   steps: {n: number, at: number, line: string, code: string, how: How, took: number | null}[]
   newest: number, ended: number | null, by_agent: boolean, again: boolean
 }
-export type Live = Now | {state: 'starting' | 'unread'}
+export interface Told { words: string, at: number, read: number | null }  // a note from the owner. `read` is null while it waits
+// What is known of its run whatever it does: how long it `worked`, what is `left` of the longest it may, and what its session cost so far. `can_tell`
+// is whether it reads notes. Not from the server before an update, nor when the session can't be read.
+interface OfRun { worked: number, left: number, cost: string, notes: Told[], stopping: boolean, can_tell: boolean }
+export type Live = (Now | {state: 'starting' | 'unread'}) & Partial<OfRun>
 
 // Everything it wrote and ran.
 export interface Agent { id: string, role: string, on: string, steps: number, how: 'ended' | 'working' | 'cut', took: number }

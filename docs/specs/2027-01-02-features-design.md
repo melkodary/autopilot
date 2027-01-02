@@ -8,7 +8,7 @@ In the owner's words: "I like the idea of features being turned on an off for in
 what can be switched is three ticks among the numbers of the settings screen, which take effect only after "Save settings",
 and what the new specs add can't be switched at all.
 
-[A running task, live](2027-01-02-live-design.md) and [what a run used](2027-01-02-used-design.md) have to be merged first,
+[A running task, live](https://github.com/melkodary/autopilot/blob/57339188801a22d6550bbba29fcbc453ac0740f5/docs/specs/2027-01-02-live-design.md) and [what a run used](2027-01-02-used-design.md) have to be merged first,
 or this starts from their PR: four of the switches are for what they make.
 
 ## The agents

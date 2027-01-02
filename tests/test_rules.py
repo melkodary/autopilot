@@ -143,6 +143,76 @@ class GuardPauses(Base):
         self.assertEqual((ask("Read", agent_id="a"), ask("Bash", agent_id="a")), ((0, None), (2, None)))
 
 
+class GuardNotes(Base):
+    """The owner's note reaches the worker itself, and never stands in the way of a step."""
+    WORDS = "Check the \u201ctitles\u201d too"
+
+    def setUp(self):
+        super().setUp()
+        self.pause, self.note = self.home / "s", self.home / "it's notes" / "s"
+        self.note.parent.mkdir()
+
+    def write(self, text=None):
+        self.note.write_text(json.dumps({"at": 1, "words": self.WORDS}) if text is None else text)
+
+    def ask(self, *places, tool="Read", command=None, **who):
+        call = json.dumps({"cwd": str(self.root), "tool_name": tool, "tool_input": {"command": command} if command else {}, **who})
+        p = subprocess.run([sys.executable, ROOT / "agents" / "guard.py", *(places or (self.pause, self.note))], input=call, env=self.env, capture_output=True, text=True)
+        return p.returncode, json.loads(p.stdout)["hookSpecificOutput"] if p.stdout else None, p.stderr
+
+    def waits(self):
+        return [p.name for p in self.note.parent.iterdir()] == ["s"]
+
+    def test_it_is_handed_over_once(self):
+        self.write()
+        code, said, _ = self.ask(tool="Bash", command="echo hi")
+        self.assertEqual((code, said.keys()), (0, {"hookEventName", "additionalContext"}))  # no word on whether the step may run
+        self.assertTrue(said["additionalContext"].startswith("A note from the owner") and said["additionalContext"].endswith(self.WORDS))
+        self.assertRegex([p.name for p in self.note.parent.iterdir()][0], r"^s\.\d{13}$")
+        self.assertEqual(self.ask(), (0, None, ""))
+
+    def test_of_several_steps_at_once_one_hands_it_over(self):
+        self.write()
+        with ThreadPoolExecutor(6) as pool:
+            said = list(pool.map(lambda _: self.ask(), range(6)))
+        self.assertEqual(({code for code, *_ in said}, len([s for _, s, _ in said if s])), ({0}, 1))
+
+    def test_when_it_goes_on_waiting(self):
+        self.write()
+        self.assertEqual(self.ask(agent_id="a"), (0, None, ""))
+        self.assertEqual(self.ask(tool="StructuredOutput"), (0, None, ""))
+        code, said, err = self.ask(tool="Bash", command="git push origin main")
+        self.assertEqual((code, said), (2, None))
+        self.assertIn("Autopilot rule:", err)
+        asked = self.home / "s.asked"
+        asked.touch()
+        self.assertEqual(self.ask(), (0, None, ""))
+        self.pause.touch()
+        self.assertEqual(self.ask()[1]["permissionDecision"], "defer")
+        self.assertTrue(self.waits())
+        self.assertEqual(self.ask(self.pause)[1]["permissionDecision"], "defer")  # of a worker from before notes
+        self.pause.unlink()
+        self.assertEqual(self.ask(self.pause), (0, None, ""))
+        self.assertEqual(self.ask(self.pause, tool="Bash", command="git push origin main")[0], 2)
+        self.assertTrue(self.waits())
+
+    def test_a_place_that_was_not_filled_in_is_left_alone(self):
+        """Right after an update, an older program starts a worker with the new settings."""
+        call = json.dumps({"tool_name": "Read", "tool_input": {}})
+        (self.root / "NOTE").write_text("the repo's own")
+        subprocess.run([sys.executable, ROOT / "agents" / "guard.py", self.pause, "NOTE"], input=call, env=self.env, cwd=self.root, text=True, check=True)
+        self.assertEqual((self.root / "NOTE").read_text(), "the repo's own")
+
+    def test_a_note_that_cannot_be_read_blocks_nothing(self):
+        for text in ("", "{", "[]", "{}"):
+            self.write(text)
+            self.assertEqual(self.ask(), (0, None, ""), text)
+        self.write()
+        self.note.parent.chmod(0o500)
+        self.addCleanup(self.note.parent.chmod, 0o700)
+        self.assertEqual(self.ask(), (0, None, ""))
+
+
 class Sizes(Base):
     def test_docs_over_their_limit_fail(self):
         repo = self.dir / "docs-repo"

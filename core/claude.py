@@ -72,9 +72,9 @@ class Claude(Agent):
         return kept | ({"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": str(WAIT * 1000)} if worker else {})
 
     def guard(self, session):
-        """The settings as text, with the real places of the guard and of this session's pause file."""
-        places = {"AUTOPILOT": str(store.ROOT), "PAUSE": str(store.PAUSES / session)}
-        return re.sub("AUTOPILOT|PAUSE", lambda m: places[m[0]], (store.ROOT / "agents" / "worker-settings.json").read_text())
+        """The settings as text, with the real places of the guard, and of this session's pause file and the owner's note to it."""
+        places = {"AUTOPILOT": str(store.ROOT), "PAUSE": str(store.PAUSES / session), "NOTE": str(store.note(session))}
+        return re.sub("AUTOPILOT|PAUSE|NOTE", lambda m: places[m[0]], (store.ROOT / "agents" / "worker-settings.json").read_text())
 
     def runs(self, command, session):
         # Its name follows the id, which tells it from the owner looking into the same session.

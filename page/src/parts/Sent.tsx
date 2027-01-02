@@ -7,7 +7,7 @@ import {clock, several, since} from '../lib/text'
 import {Small, To} from './Basics'
 import type {Decided} from './decisions'
 import {PrLink, MockupButton} from './Report'
-import {PauseButton, RunButton, TakeBack, TaskRefusal, goOn, useNextTo} from './TaskButtons'
+import {PauseButton, RunButton, TakeBack, TaskRefusal, goOn, runWord, useNextTo} from './TaskButtons'
 
 export type SentTask = Decided & {sent?: Sent['sent'], hindered?: {kind: string, text: string} | null}
 /** Whether only a new task can make the changes: the session can't go on. Else what stands in the way is for the owner to solve. */
@@ -38,7 +38,7 @@ function starts(t: SentTask, queue: Queue, program: Program | null) {
 /** What is said of changes that wait, are being made or are paused, and the same for solving conflicts. */
 export function useSent(t: SentTask): {state: string, name: string, text: string, tools: ReactNode, foot: ReactNode} {
   const queue = useQueue()!, program = useProgram(), nextTo = useNextTo(t), run = running(queue).find(r => r.id === t.id), paused = queue.paused.find(p => p.id === t.id), it = !!t.sent?.conflict, refusal = <TaskRefusal id={t.id} />
-  if (run) return {state: run.pausing ? 'Pausing' : 'Running', name: it ? 'Its conflicts are being resolved' : 'Your changes are being made', text: `Started at ${clock(run.from)}, ${since(run.from)} ago. The same session${t.pr ? ', in the same PR' : ''}.`, tools: <><PauseButton t={run} />{refusal}</>,
+  if (run) return {state: runWord(run), name: it ? 'Its conflicts are being resolved' : 'Your changes are being made', text: `Started at ${clock(run.from)}, ${since(run.from)} ago. The same session${t.pr ? ', in the same PR' : ''}.`, tools: <><PauseButton t={run} />{refusal}</>,
     foot: nextTo ? <>Runs next to {nextTo}.{goOn(running(queue), t.id)}</> : ''}
   const back = <TakeBack t={t} />
   if (t.hindered) return {state: 'Waiting', name: it ? 'Its conflicts wait' : 'Your changes wait', text: isAnew(t) ? it ? `${t.hindered.text}. Take it back.${['merged', 'closed'].includes(t.hindered.kind) ? '' : ' Then queue a task that links this PR.'}` : placeOf(t, queue)[0] : `${t.hindered.text}. Then ${it ? 'it goes on by itself' : 'they go on by themselves'}.`,

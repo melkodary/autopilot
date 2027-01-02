@@ -27,6 +27,7 @@ import argparse
 import base64
 import contextlib
 import fcntl
+import itertools
 import json
 import os
 import re
@@ -192,7 +193,7 @@ class Demo(Base):
 
     def remember(self):
         """What Claude Code keeps of the sessions. The running one waits for its tests, with two subagents at work."""
-        folder, now = self.dir / "transcripts" / "a-project", time.time()
+        folder, now, numbers = self.dir / "transcripts" / "a-project", time.time(), itertools.count()
         folder.mkdir(parents=True)
 
         def write(file, *lines):
@@ -200,7 +201,8 @@ class Demo(Base):
             (folder / file).write_text("".join(json.dumps(line) + "\n" for line in lines))
 
         def line(ago, kind, *content, **more):
-            return {"type": kind, "timestamp": datetime.fromtimestamp(now - ago, timezone.utc).isoformat(), "message": {"content": list(content)}, **more}
+            said = {"id": f"m{next(numbers)}", "model": "claude-opus-5-6", "usage": {}} if kind == "assistant" and not self.brake else {}  # what the brake counts is said in `spend`
+            return {"type": kind, "timestamp": datetime.fromtimestamp(now - ago, timezone.utc).isoformat(), "message": {**said, "content": list(content)}, **more}
 
         def step(ago, id, tool, **asked):
             return line(ago, "assistant", {"type": "tool_use", "id": id, "name": tool, "input": asked})
@@ -221,6 +223,7 @@ class Demo(Base):
             write(f"{stuck}/subagents/agent-v.meta.json", {"description": "Reviewer", "model": "opus", "toolUseId": "1"})
             write(f"{stuck}/subagents/agent-v.jsonl", step(0, "a", "Bash", command="git diff origin/main...HEAD"))
         running = claims["two-search"]  # that of two-flaky is gone
+        self.began_earlier(running, 14)
         write(f"{running}.jsonl", line(0, "user", {"type": "text", "text": "# Worker brief\n\nSearch in the titles too."}), line(0, "assistant", {"type": "text", "text": "A builder takes the sync while I do the menu. A tester checks the cache alone."}),
               step(0, "1", "Read", file_path="src/search/store.ts"), result(0, "1"),
               *(part for n, role in ((2, "Builder"), (3, "Tester")) for part in (step(0, str(n), "Agent", description=role), result(0, str(n), isAsync=True))),
@@ -229,7 +232,24 @@ class Demo(Base):
               line(0, "assistant", {"type": "thinking", "thinking": ""}, thinkingDurationMs=46000), step(0, "6", "Bash", command="cd /tmp && SEARCH_TOKEN=made-up npm test -- --run src/search"))
         for n, (role, model, tool, path) in enumerate((("Builder", "sonnet", "Edit", "src/search/sync.ts"), ("Tester", "haiku", "Read", "src/search/cache.test.ts")), 2):
             write(f"{running}/subagents/agent-{n}.meta.json", {"description": role, "model": model, "toolUseId": str(n)})
-            write(f"{running}/subagents/agent-{n}.jsonl", step(0, "a", tool, file_path=path))
+            write(f"{running}/subagents/agent-{n}.jsonl", step(540 if role == "Tester" else 0, "a", tool, file_path=path))
+        if not self.brake:  # what it cost so far, from before the ten minutes that the brake counts
+            with (folder / f"{running}.jsonl").open("a") as f:
+                f.write(json.dumps(line(800, "assistant") | {"message": {"id": "spent", "model": "claude-opus-5-6", "content": [], "usage": {"output_tokens": 90000}}}) + "\n")
+
+    def began_earlier(self, session, minutes):
+        """As if the task with this session had run for so long, and the owner had told it something since. All that was before it moves
+        along, or another repo would be next."""
+        file, now = self.home / "ledger.jsonl", datetime.now(timezone.utc)
+        lines = [json.loads(line) for line in file.read_text().splitlines()]
+        for e in lines:
+            for name in {"at", "since"} & e.keys():
+                e[name] = (datetime.fromisoformat(e[name]) - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+            e.pop("clock", None)
+        file.write_text("".join(json.dumps(e) + "\n" for e in lines))
+        sent = round(now.timestamp() * 1000) - 300_000
+        (self.home / "notes").mkdir(exist_ok=True)
+        (self.home / f"notes/{session}.{sent + 9000}").write_text(json.dumps({"at": sent, "words": "Search the titles in lower case too."}))
 
     def spend(self):
         """Has sessions use what this state of the brake says."""

@@ -32,9 +32,9 @@ class Started:
         return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
 
     def settings(self, session):
-        """The guard, with its real place and that of the session's pause file."""
+        """The guard, with its real place and those of the session's pause file and the owner's note to it."""
         return {"disableAllHooks": False, "permissions": {"deny": ["Bash(gh pr merge *)", "Bash(gh workflow run *)", "Bash(gh release *)"]},
-                "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": f"python3 '{ROOT}/agents/guard.py' '{self.home}/pause/{session}'"}]}]}}
+                "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": f"python3 '{ROOT}/agents/guard.py' '{self.home}/pause/{session}' '{self.home}/notes/{session}'"}]}]}}
 
     def started(self):
         """The arguments of each start after the program's name. Its form and its settings are read, as only what they say counts."""
