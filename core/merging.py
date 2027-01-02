@@ -20,7 +20,6 @@ SEEN = "number,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,me
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 ORIGIN = "refs/remotes/origin/main"
 SAME = "Nothing in your checkout changed."
-WAYS = {"merge": "mergeCommitAllowed", "rebase": "rebaseMergeAllowed", "squash": "squashMergeAllowed"}  # the first two keep the commits
 
 
 @contextmanager
@@ -68,7 +67,7 @@ def checks(rollup):
 
 def allowed(repo, home):
     """Which of WAYS GitHub lets into main: by the repo's settings, and by the rules for main as far as they can be read."""
-    name, ways = home["nameWithOwner"], {way for way, key in WAYS.items() if home.get(key)}
+    name, ways = home["nameWithOwner"], {way for way, key in github.WAYS.items() if home.get(key)}
     rules = ask(repo, "api", f"repos/{name}/rules/branches/main")
     for rule in rules if isinstance(rules, list) else []:
         if rule.get("type") == "required_linear_history":
@@ -124,10 +123,6 @@ def worked_on(config, result):
     return None
 
 
-def read_home(repo):
-    return ask(repo, "repo", "view", "--json", ",".join(("nameWithOwner", "viewerDefaultMergeMethod", *WAYS.values())))
-
-
 def read_pr(repo, link):
     """What GitHub says of this PR, or None."""
     for wait in (1, 1, 2, 0):
@@ -167,7 +162,7 @@ def fit(pr):
     return {"can": True, "text": text, "tone": {"none": "soft", "passed": "green", "running": "amber", "failed": "red"}[how], "failed": how == "failed", "checks": ended}
 
 
-def about(config, task, given=None):
+def about(config, task, given=None, seen=None, fresh=False):
     """What the page shows of this task's PR: {can, text, tone}, and `again` if it may be different in a moment.
     If it can be merged, also its number and head, how it is merged, and whether a check failed. Of a group, `way` says what
     that does to its commits. `conflict` is there if it
@@ -175,15 +170,16 @@ def about(config, task, given=None):
     together.py has the same for a stack.
 
     `given` stands in for the task's result here and below, for a PR of a session that the owner adopted. adopted.as_result() makes it. Nobody
-    can be sent its conflicts, so `conflict` is never there."""
+    can be sent its conflicts, so `conflict` is never there. `seen` is {link: what read_pr() said of it just now}, only for what is shown, and `fresh` is
+    for a merge, as for github.read_home()."""
     result = given or history.last_results().get(task)
     if not result or result["status"] != "done" or not github.PR_URL.fullmatch(result.get("pr") or ""):
         return no("This task has no finished PR to merge.")
     if why := worked_on(config, result):
         return no(why, again=result["pr"].lower() in history.being_merged())
     repo = Path(config["root"]) / result["repo"]
-    home = read_home(repo)
-    pr = home and read_pr(repo, result["pr"])
+    home = github.read_home(repo, fresh)
+    pr = home and ((seen or {}).get(result["pr"]) or read_pr(repo, result["pr"]))
     if not pr:
         return no("GitHub can\u2019t be read now.", again=True)
     if elsewhere(home, pr):
@@ -231,7 +227,7 @@ def check(config, task, head, failed, how=None, against=None, given=None):
     """What about() says, if it can be merged as the page showed it: this commit, `failed` whether it showed a failed check
     too, and `how` the way it named. `against` is given if it merges by itself: it gets what about() says now, and returns why
     not, or None. Else it raises Refused."""
-    pr = about(config, task, given)
+    pr = about(config, task, given, fresh=True)
     if not pr["can"]:
         raise store.Refused(f"Not merged. {pr['text'] or 'It goes into another PR, so merge that one first.'}")
     if pr["head"] != head:

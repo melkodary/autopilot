@@ -70,6 +70,19 @@ class AutoMerge(Merging):
 
 
 class MergesByItself(AutoMerge):
+    def test_it_asks_little_while_it_waits_and_reads_the_pr_again_before_it_merges(self):
+        def asked():
+            """What one look asks GitHub, in its order."""
+            count = "setattr(merging.shell, 'gh', (lambda real: lambda repo, *args: asked.append(' '.join(args[:2])) or real(repo, *args))(merging.shell.gh))"
+            return self.ui(f"(lambda asked: [{count}, auto_merge.look(store.load_config(), lambda *a: None), asked][2])([])")
+        self.github(pr={"statusCheckRollup": [{"name": "ci", "status": "IN_PROGRESS"}]})
+        self.assertEqual(asked(), ["repo view", "pr view"])
+        self.github(pr={"statusCheckRollup": [GREEN]})
+        before = asked()
+        before = before[:before.index("api -X")]
+        self.assertEqual((before.count("repo view"), before.count("pr view")), (3, 3))  # to see it, in the lock, and after it asked about stacks
+        self.assertEqual(before[len(before) - 1 - before[::-1].index("pr view"):], ["pr view", "pr list", "api -i"])
+
     def test_one_look_merges_it_and_says_so(self):
         more = {"left": ["Look"], "checks": [{"what": "x", "result": "failed", "note": ""}], "noticed": ["y"], "decisions": [{"what": "z", "size": "large"}]}
         self.rewrite(lambda e: e | {"misfit": "Odd.", "report": e["report"] | more} if e["type"] == "result" else e)  # none of it holds it back
@@ -158,7 +171,7 @@ class MergesByItself(AutoMerge):
 
     def test_it_looks_again_inside_the_lock(self):
         """What changes after the first look: each is done by the second time that the PR is read."""
-        again = "(lambda real, calls: setattr(merging, 'about', lambda *a: (calls.append(1), len(calls) == 2 and {}, real(*a))[2]))(merging.about, [])"
+        again = "(lambda real, calls: setattr(merging, 'about', lambda *a, **how: (calls.append(1), len(calls) == 2 and {}, real(*a, **how))[2]))(merging.about, [])"
         for change in ("auto_merge.turn_off('t')", "store.CONTROLS.write_text('{\"held\": true}')"):
             with self.subTest(change):
                 self.assertEqual(self.look(again.format(change)), [])

@@ -18,6 +18,9 @@ MERGED = store.LOCAL / "merged.json"
 SEEN = store.LOCAL / "seen.json"  # {the link of a PR: what GitHub last said of it}. Only for the page to show
 FOUND = store.LOCAL / "found.json"  # {repo: {branch: the link of its PR}}, where the result doesn't name it. Only for that too
 GIT = store.LOCAL / "git.json"  # what git answered when the page last worked out the queue, so that it can show that without git
+WAYS = {"merge": "mergeCommitAllowed", "rebase": "rebaseMergeAllowed", "squash": "squashMergeAllowed"}  # the first two keep the commits
+HOME = 60  # seconds that what read_home() read is good for
+homes = {}  # {repo: (when, what it read)}
 writing = threading.Lock()
 here = threading.local()  # the reading that this thread is in
 
@@ -140,13 +143,25 @@ def look_for_pr(repo, branch):
         return False, None
 
 
+def read_home(repo, fresh=False):
+    """The name of this checkout's repo on GitHub and how PRs are merged there, or None. It hardly ever changes, so what is only shown or
+    waits has it from up to a minute ago. What merges or pushes needs it `fresh`."""
+    when, home = homes.get(str(repo), (0, None))
+    if home and not fresh and time.monotonic() - when < HOME:
+        return home
+    code, out = shell.gh(repo, "repo", "view", "--json", ",".join(("nameWithOwner", "viewerDefaultMergeMethod", *WAYS.values())))
+    try:
+        home = json.loads(out) if code == 0 else None
+    except ValueError:
+        home = None
+    if home:
+        homes[str(repo)] = time.monotonic(), home
+    return home
+
+
 def is_ours(repo, pr):
     """Whether the PR is in the GitHub repo of this checkout. Not if that can't be told."""
-    code, name = shell.gh(repo, "repo", "view", "--json", "nameWithOwner")
-    try:
-        ours = json.loads(name)["nameWithOwner"] if code == 0 else None
-    except (ValueError, KeyError):
-        return False
+    ours = (read_home(repo, fresh=True) or {}).get("nameWithOwner")
     return bool(ours) and ours.lower() == ANY_PR.search(pr)[1].lower()
 
 
