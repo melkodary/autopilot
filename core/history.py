@@ -208,14 +208,16 @@ def line_by_line(log=None):
         yield found, on
 
 
+def at_the_end():
+    """The same after the last line."""
+    return [([], False), *line_by_line()][-1]
+
+
 def in_a_row():
     """What ended since `on` or the owner's last `go-on`, as lists: a result, and after a failure or a limit also those of
     runs that had begun before it. They ran beside it, so they say nothing new. Nothing is beside one that ended well.
     Which was first goes by the ledger's order: its times are whole seconds. A stopped or paused run says nothing either way."""
-    found = []
-    for found, _ in line_by_line():
-        pass
-    return found
+    return at_the_end()[0]
 
 
 def too_many(found, on):
@@ -230,10 +232,7 @@ def too_many(found, on):
 
 def stopped_itself():
     """Why nothing starts until the owner says `go-on`, or None."""
-    last = [], False
-    for last in line_by_line():
-        pass
-    return too_many(*last)
+    return too_many(*at_the_end())
 
 
 def stops(log):
