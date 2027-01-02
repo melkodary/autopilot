@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import abilities
+import again
 import auto_merge
 import decisions
 import follow_up
@@ -10,6 +11,7 @@ import history
 import look
 import onward
 import say
+import session
 import stacking
 import store
 from common import PARTS, group_sections, ms, name, sections, title, when
@@ -52,8 +54,8 @@ def where(repo, result):
     return stacked(repo, result) if result.get("pr") else f"On the branch {result['branch']}." if result.get("branch") else ""
 
 
-def cards(config, queued):
-    """What needs the owner, what was merged or closed lately, the merged research and specs whose next step is offered, what became of
+def cards(config, queued, seen):
+    """`seen` is the look that gave what is `queued`. What needs the owner, what was merged or closed lately, the merged research and specs whose next step is offered, what became of
     each finished task: {task: merged, open or closed}, and the finished ones whose changes were sent: {task: its card}."""
     root, states, needs, recent, offered = Path(config["root"]), {t["id"]: t["state"] for t in queued}, [], [], []
     steps, later = onward.Steps(config), {}  # and when something was last done with a finished task
@@ -114,6 +116,10 @@ def cards(config, queued):
             if ended:
                 card["next"] = steps.after(r)
             needs.append(card | need(look.Kind.DONE if ended else states[r["task"]].kind, r, report, root / r["repo"]))
+            if not ended:
+                needs[-1]["go_on"] = going_on(seen, states_of[r["task"]], r)
+                if needs[-1]["go_on"]["can"] and needs[-1]["kind"] == "Question":
+                    needs[-1]["hint"] = ""  # the answer can be given on the card
             if ended and (told["cards"] or r.get("pr")):
                 needs[-1] |= {"session": r["session"], **can_go_on(root / r["repo"], r)}
     # Merged or put away on this page: it may have finished long before.
@@ -162,6 +168,19 @@ def can_go_on(repo, result):
     """Whether changes, or its conflicts, can go to the session of this open result: why not, or None."""
     can = abilities.going_on(repo, result)
     return {"hindered": hindered(can.kind, can.why) if can.can == abilities.LOST else None}
+
+
+def going_on(seen, t, r):
+    """Whether this task, which waits for the owner, can go on in the session of its last run: why not, or what autopilot would tell it and what reading
+    it again costs."""
+    if why := seen.no_going_on(t):
+        return {"can": False, "why": again.sentence(why), "note": "", "reading": None, "session": None}
+    try:
+        cut = session.cut_off(r["session"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):  # Claude Code may change what it keeps
+        cut = []
+    kept = again.commits(seen.root / r["repo"], seen.refs[r["repo"]], r)
+    return {"can": True, "why": None, "note": again.note(r, kept, cut), "reading": follow_up.reading(r["session"]), "session": r["session"]}
 
 
 def need(kind, r, report, repo):

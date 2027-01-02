@@ -8,8 +8,8 @@ The owner wants "more control of sessions created or running" and "better interf
 task is a row that says "Running, for 14 min". What it does shows only on its own screen. The owner can ask it to pause,
 which waits for its next step and for its agents, and can say nothing to it.
 
-[Going on in the same session](2027-01-01-go-on-design.md) has to be merged first, or this starts from its PR: it makes the
-ⓘ part, `page/src/parts/Info.tsx`, that this uses. If [one interface to the agent](2027-01-01-agent-interface-design.md)
+[Going on in the same session](https://github.com/melkodary/autopilot/blob/db19a531bee3bbd5c04a17952eb39cdd47ba12dd/docs/specs/2027-01-01-go-on-design.md)
+made the ⓘ part, `page/src/parts/Info.tsx`, that this uses. If [one interface to the agent](https://github.com/melkodary/autopilot/blob/068a21caa23e32904fabc073daed9c9a9c0418cd/docs/specs/2027-01-01-agent-interface-design.md)
 was built before this, some names below have moved behind its `Agent`: do the same at their new places.
 
 ## The agents
@@ -97,7 +97,7 @@ Riskiest first.
 - `core/store.py`: `NOTES`, the folder `notes` in `LOCAL`, made absolute as `PAUSES` is, because the hook runs in the
   worktree. `/tell` makes the folder. A note that waits is the file `NOTES / session`, as JSON:
   `{"at": <ms>, "words": "…"}`. One that was read is `NOTES / f"{session}.{<ms when read>}"`.
-- `agents/worker-settings.json` gives `agents/guard.py` a second place, `'NOTE'`, and `worker.worker_settings` fills it in
+- `agents/worker-settings.json` gives `agents/guard.py` a second place, `'NOTE'`, and `Claude.guard` in `core/claude.py` fills it in
   with `store.NOTES / session`, as it does `PAUSE`. The claim of such a run gets `"notes": true`. A worker from before the
   update has the old settings and the new hook, so the hook must go on as today when it is given no second place.
 - `agents/guard.py`, in this order: the pause, as today. Then its rules, as today. Then, only if nothing was refused, the
@@ -119,7 +119,7 @@ Riskiest first.
 
 - `worked`: milliseconds, the claim's `seconds` and the time since this run began. `left`: what is left of
   `limits.worker_hours`.
-- `cost`: "about $1.80", or "". From `costs.part` over `costs.files`, as `page/spent.py` reads them, from the session's
+- `cost`: "about $1.80", or "". From `costs.part` over `agent.recorded()`, as `page/spent.py` reads them, from the session's
   first claim on, also when it is only counted. Worked out at most every 30 seconds for a session, and "" if it can't be read.
 - `newest` for each of `agents`, which only `now` has: when its file last got a line.
 - `notes`: the last five of this session, oldest first, each `{words, at, read}`, where `read` is null while it waits.

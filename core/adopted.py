@@ -6,24 +6,21 @@ anew. store.events() leaves these lines out, so nothing takes such a session for
 
 `watch` looks every few minutes whether one is over, and then writes its result, which keeps what would go once Claude Code deletes the session.
 """
-import json
 import math
 import os
-import re
 import threading
 import time
 from pathlib import Path
 from typing import NamedTuple
 
+import agent
 import github
 import history
 import meter
-import owner
 import sessions
 import shell
 import store
 import tasks
-import transcript
 
 CHECK = float(os.environ.get("AUTOPILOT_ADOPTED", 300))  # seconds between looks whether one is over
 DAY = 24 * 3600  # seconds that one is closed before it can be over: a restart of the Mac closes one that goes on later
@@ -41,36 +38,8 @@ class Told(NamedTuple):
     used: float = 0  # when its file last changed
 
 
-class Sessions(meter.Meter):
-    """Adds up whole sessions, and notes the PRs and the branch that their files name on the way, so that each file is read once."""
-
-    def __init__(self):
-        super().__init__(math.inf)
-        self.links, self.named = {}, {}  # {session: {its PRs' links in small letters: as they are}} and {session: the last line with its branch}
-
-    def seen(self, line, path):
-        session = meter.session_of(path)
-        if b'"pr-link"' in line:
-            try:
-                entry = json.loads(line)
-                link = entry.get("prUrl") if entry.get("type") == "pr-link" else None
-                if isinstance(link, str) and github.PR_URL.fullmatch(link):
-                    self.links.setdefault(session, {}).setdefault(link.lower(), link)
-            except (ValueError, AttributeError):
-                pass
-        if path.stem == session and re.search(rb'"gitBranch":\s*"', line):  # a subagent may be on another one
-            self.named[session] = line
-
-    def branch(self, session):
-        try:
-            found = json.loads(self.named[session]).get("gitBranch")
-        except (KeyError, ValueError, AttributeError):
-            return None
-        return ("" if found == "HEAD" else found) if isinstance(found, str) else None  # HEAD: it was on no branch
-
-
 class Files:
-    """One `Sessions` for all that are adopted. It starts anew when another one is adopted or is over: a request that several have counts for
+    """One `Meter` for all that are adopted. It starts anew when another one is adopted or is over: a request that several have counts for
     the one whose file is the oldest, and not for the one that was adopted first."""
 
     def __init__(self):
@@ -81,16 +50,20 @@ class Files:
         with self.lock:
             mine = {a["session"] for a in history.adopted().values()}
             if mine != self.of:
-                self.of, self.sums = mine, Sessions()
-            there = {s: transcript.of(s) for s in mine}
-            self.sums.look([p for s, file in there.items() if file for p in (file, *owner.TRANSCRIPTS.glob(f"*/{s}/**/*.jsonl"))])
-            return {s: self.told(s, file) for s, file in there.items()}
+                self.of, self.sums = mine, meter.Meter(math.inf, work=True)
+            self.sums.look(mine)
+            return {s: self.told(s) for s in mine}
 
-    def told(self, session, file):
-        if not file:
-            return Told(False if owner.TRANSCRIPTS.is_dir() else None)
+    def told(self, session):
+        changed = agent.of().changed(session)
+        if changed is None:
+            return Told(False if agent.of().remembers(session) is False else None)
+        links = {}
+        for link in self.sums.reader.links(session):
+            if github.PR_URL.fullmatch(link):
+                links.setdefault(link.lower(), link)
         dollars, agents = self.sums.used(session)
-        return Told(True, round(dollars, 4), agents, tuple(self.sums.links.get(session, {}).values()), self.sums.branch(session), file.stat().st_mtime)
+        return Told(True, round(dollars, 4), agents, tuple(links.values()), self.sums.reader.branch(session), changed)
 
 
 files = Files()
@@ -221,7 +194,7 @@ def adopt(session):
     if in_tasks_folder(found["cwd"]):
         raise store.Refused("it is in the folder of an autopilot task, so it can't be adopted")
     name = name_for([e for e in store.events("claim", adopted=True) if e.get("origin") == "adopted"], found)
-    store.append({"type": "claim", "origin": "adopted", "task": name, "repo": found["repo"], "session": session})
+    store.append({"type": "claim", "origin": "adopted", "agent": agent.of().name, "task": name, "repo": found["repo"], "session": session})
     return name
 
 
@@ -229,7 +202,7 @@ def adopt(session):
 def end(claim, why, still=lambda: True, **more):
     """Writes the result of this one, unless it is over by now, or not `still` so."""
     if history.adopted().get(claim["task"], {}).get("at") == claim["at"] and still():
-        store.append({"type": "result", "origin": "adopted", **{k: claim[k] for k in ("task", "repo", "session")}, "status": "over", "why": why, **more})
+        store.append({"type": "result", "origin": "adopted", **{k: claim[k] for k in ("agent", "task", "repo", "session") if k in claim}, "status": "over", "why": why, **more})
 
 
 def put_away(task):

@@ -23,20 +23,7 @@ KEPT = store.LOCAL / "peaks.json"  # {session: {"at": when, "used": dollars, "ag
 PAUSE = 15  # seconds between two readings
 WRITTEN = 120  # seconds that a request's lines may still be coming after it was made, and count for more
 
-
-class Month(brake.Meter):
-    """Also notes what each session is called, as it reads it anyway."""
-
-    def __init__(self):
-        super().__init__(DAYS * 86400 + brake.WINDOW)  # the first 10 minutes of the 30 days need those before them
-        self.names = {}  # {session: (title, folder)}
-
-    def seen(self, line, path):
-        if path.stem == brake.session_of(path):  # a subagent's file has no name of the session
-            self.names[path.stem] = brake.named(line, *self.names.get(path.stem, (None, None)))
-
-
-meter = Month()
+meter = brake.Meter(DAYS * 86400 + brake.WINDOW)  # the first 10 minutes of the 30 days need those before them
 one_at_a_time = threading.Lock()  # of those who start a reading
 reading, done, failed = None, 0, False  # the thread, when its last reading ended, and whether that failed
 current = None  # what the last reading found
@@ -50,7 +37,7 @@ def load():
 
 
 def highest(requests, starts, since, after):
-    """(dollars, when, subagents) of the 10 minutes in which `requests`, as (when, cost, path), used the most. Each counts from the
+    """(dollars, when, subagents) of the 10 minutes in which `requests`, as (when, cost, subagent), used the most. Each counts from the
     latest start before its end. Only those that end with a request from `since` on and after `after`. None if there is none."""
     requests, starts = sorted(requests, key=lambda r: r[0]), sorted(starts)
     best, first, total = None, 0, 0
@@ -67,7 +54,7 @@ def highest(requests, starts, since, after):
         return None
     total, when, first, last = best
     within = requests[first:last + 1]
-    return brake.exact(max(0, total)), when, len({path for _, _, path in within if path.stem != brake.session_of(path)})
+    return brake.exact(max(0, total)), when, len({subagent for _, _, subagent in within if subagent})
 
 
 def look():
@@ -75,18 +62,18 @@ def look():
     made since it was kept, or just before and maybe not written to the end: else a fork would be charged for what it copied once the first session is gone."""
     global current
     began = time.time()
-    meter.look(brake.transcripts())
+    meter.look()
     since, starts, questions = began - DAYS * 86400, brake.starts(), {e["copy"] for e in store.events("copy")}
     requests = defaultdict(list)
-    for when, cost, session, path in meter.requests.values():
-        requests[session].append((when, cost, path))
+    for used in meter.requests.values():
+        requests[used.session].append((used.at, used.cost, used.subagent))
     on_disk = load()
     found = {s: e for s, e in (current or on_disk).items() if e["at"] >= since and s not in questions}
     for session, mine in requests.items():
         if session in questions:
             continue
         old = found.get(session)
-        said, folder = meter.names.get(session, (None, None))
+        said, folder = meter.reader.names.get(session, (None, None))
         # A long file may be read from past the line with its title, so a kept name counts for more than the folder's.
         name = said or (old["name"] if old and old["name"] != "A session" else brake.called(None, folder))
         best = highest(mine, starts[session], since, old["kept"] - WRITTEN if old else 0)

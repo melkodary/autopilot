@@ -19,7 +19,7 @@ function useMay(): [tone: string, says: string, why: string] | null {
   if (!program || !usage) return null
   // The limits that hold new tasks back now. The Fable one only counts while a task that uses Fable is next.
   const full = usage.limits.filter(l => l.warning && (l.key !== 'fable' || queue?.fable_next)), many = list.length > 1, them = many ? 'them' : 'it', next = upNext(queue), why = program.text ? `${program.text}.` : ''
-  if (list.length) return ['green', many ? `${list.length} tasks run now` : 'A task runs now', `${program.auto ? `The next one starts by itself after ${them}, if every limit is still below its amber mark.` : `Nothing starts by itself after ${them}.`} “Run now” on a task starts it next to ${them}.`]
+  if (list.length) return ['green', many ? `${list.length} tasks run now` : 'A task runs now', `${program.auto ? `The next one starts by itself after ${them}${usage.plan === false ? '' : ', if every limit is still below its amber mark'}.` : `Nothing starts by itself after ${them}.`} “Run now” on a task starts it next to ${them}.`]
   if (!program.on) return ['soft', 'Nothing starts by itself', 'Autopilot is not set up to start tasks. “Run now” on a task still starts it.']
   if (!program.auto) return ['soft', 'Nothing starts by itself', `${why || 'Autopilot is switched off.'} “Run now” on a task still starts it.`]
   if (full.length) return ['amber', 'No new task starts now', full.map(l => l.warning).join(' ')]
@@ -72,11 +72,11 @@ function Brakes() {
   {all.length > MOST ? <p className="foot-note"><button className="link" id="brake-all" aria-expanded={every} onClick={() => showEvery(!every)}>{every ? 'Show fewer' : `Show ${all.length - MOST} quieter`}</button></p> : null}</Panel>
 }
 
-const None = ({usage}: {usage: Usage | null}) => <Panel className="body"><p>{usage ? 'Usage unknown. Claude Code can’t say it now, and there is no reading from a last run.' : missing(usage)}</p></Panel>
+const None = ({usage}: {usage: Usage | null}) => <Panel className="body"><p>{usage && usage.plan !== false ? 'Usage unknown. Claude Code can’t say it now, and there is no reading from a last run.' : missing(usage)}</p></Panel>
 export function Room() {
   const usage = useUsage()
   return <Screen trail={[['Room to run', '/room']]} side={<><May /><BrakeDoes /><AllSettings /></>}>
-    <div className="stack"><Title>Room to run</Title><p className="soft">How much of your Claude plan is used. No new task starts past the <span className="amber">amber</span> mark, and a running task pauses at the <span className="red">red</span> one.</p>
+    <div className="stack"><Title>Room to run</Title>{usage?.plan === false ? null : <p className="soft">How much of your Claude plan is used. No new task starts past the <span className="amber">amber</span> mark, and a running task pauses at the <span className="red">red</span> one.</p>}
       {isLast(usage) ? <p>{`Can’t read your usage now. This is from the last run, ${usage!.saved}.`}</p> : null}</div>
     {missing(usage) ? <None usage={usage} /> : usage!.limits.map(l => <Card key={l.key} l={l} />)}<Brakes /></Screen>
 }

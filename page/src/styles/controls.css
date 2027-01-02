@@ -5,6 +5,19 @@
 .act:hover{filter:brightness(1.08)}
 .key[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--ground)}
 .key.danger{color:var(--red)}
+/* Two or more ways, of which one is chosen. */
+.seg{display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--ground)}
+.seg button{min-height:32px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--soft);font-weight:500}
+.seg [aria-pressed=true]{background:var(--raised);color:var(--text)}
+/* What explains, behind an i. */
+.info{position:relative;display:inline-grid;place-items:center;width:20px;height:20px;padding:0;border:1px solid var(--edge);border-radius:50%;background:none;color:var(--soft);font:600 11px var(--mono)}
+.info span{display:none;position:absolute;z-index:4;top:26px;left:-12px;width:280px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow);color:var(--text);font:400 13px/1.45 Inter,system-ui,sans-serif;text-align:left}
+.info:hover span,.info:focus span{display:block}
+/* The whole note shows, however narrow the screen. */
+#told{field-sizing:content;min-height:72px}
+.row:empty{display:none}
+/* An answer that can be a whole sentence. */
+.advice{max-width:100%;padding:8px 14px;text-align:left}.advice small{flex:none;font-weight:400}
 .pill{min-height:36px;border-radius:999px}
 [aria-disabled=true]{opacity:.6;cursor:default}
 .act[aria-disabled=true]{opacity:1;border-color:var(--line);background:var(--line);color:var(--soft);filter:none}

@@ -10,7 +10,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-import brake
+import claude
 import history
 import inside
 import store
@@ -258,6 +258,13 @@ class Session:
                 "steps": [about_step(n, s, self.main, went_on) for n, s in list(enumerate(self.main.steps))[-LAST:]],
                 "newest": ms(max(since, *(f.newest for f in files))), "ended": last[0] and ms(last[0]), "by_agent": last[1], "again": len(went_on) > 1}
 
+    def cut_off(self, went_on):
+        """What the subagents are called that never answered, of those at work since then."""
+        self.main.read(self.reader)
+        found, over = self.working(went_on), self.over()
+        agents = [about_agent(meta, about, file, stopped_at(meta, about, over), went_on, False) for meta, about, file in found]
+        return [a["role"] for a in agents if a["how"] == "cut"]
+
     def over(self):
         """{what ran in the background, or the step that began it: when it ended}, by all of its files."""
         over = {}
@@ -444,6 +451,18 @@ def live(id):
         return session.now([when(c) for c in claims])
 
 
+def cut_off(id):
+    """What the subagents are called that the task's last run in this session started and that never answered. What it did before a pause is part
+    of that run."""
+    claims = [c for c in store.events("claim") if c["session"] == id]
+    path = claims and transcript.of(id)
+    if not path:
+        return []
+    session = opened(path, claims[-1])
+    with session.lock:
+        return session.cut_off(when(next(c for c in claims if c.get("version") == claims[-1].get("version"))))
+
+
 def whole(id, agent, after):
     """Everything that the worker with this session wrote and ran, or its subagent. None if there is no such one."""
     runs = [r for r in history.runs() if r.claim["session"] == id]
@@ -492,7 +511,7 @@ def about(config, claim, running=False):
 
 def days_kept():
     try:
-        days = json.loads(brake.SETTINGS.read_text()).get("cleanupPeriodDays")
+        days = json.loads(claude.SETTINGS.read_text()).get("cleanupPeriodDays")
         return days if type(days) in (int, float) and 0 < days < 100_000 else KEPT
     except (OSError, ValueError, AttributeError):
         return KEPT

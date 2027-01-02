@@ -9,27 +9,28 @@ import {membersOf, type NeedRow, type Placed} from '../tasks'
 import {Small, To} from './Basics'
 import {failedText} from './decisions'
 import {InShort, Mind, type Group} from './Group'
+import {Answer, StuckButtons} from './GoOn'
 import {Icon} from './Icon'
 import {MergeParts, MergedNote, TypeLines} from './Merge'
 import {NextFront} from './Next'
 import {MockupButton, PrLink} from './Report'
 import {SentOn} from './Sent'
-import {BreakUp, EditLink, MergeSwitch, TakeBack, TaskButton, TaskRefusal, Tools, useBeside} from './TaskButtons'
+import {MergeSwitch, TakeBack, TaskButton, TaskRefusal, Tools, useBeside} from './TaskButtons'
 
 export const Note = ({children}: {children: ReactNode}) => children ? <Small>{children}</Small> : null
 /** What runs now, next to which this one can. */
 export const Beside = ({t}: {t: Item}) => <Note>{useBeside(t)()}</Note>
 
-/** What a task needs the owner for, and what can be done about it. `links` go beside its buttons. */
-export function Needed({n, links}: {n: NeedRow, links?: ReactNode}) {
+/** What a task needs the owner for, and what can be done about it. `links` go beside its buttons, and `own` is whether this is its own screen. */
+export function Needed({n, links, own}: {n: NeedRow, links?: ReactNode, own?: boolean}) {
   const failed = failedText(n), merges = n.kind === 'Review' && n.pr, pr = <><PrLink t={n} className={merges ? 'key' : undefined} /><MockupButton t={n} /></>
   return <>{n.ask ? <><p className="label amber">It asks</p><p className="mid" dir="auto">{n.ask}</p></> : null}{n.text ? <p className={n.ask ? 'soft' : ''}>{n.text}</p> : null}
     {n.came ? <p className="small"><b className="blue">{n.came.text}</b><span className="soft"> · {since(n.came.at)} ago</span></p> : null}
     {failed ? <div className="row"><p className="small red">{failed}</p>{n.sent?.conflict ? <TakeBack t={n} /> : null}</div> : null}
-    {n.recommend ? <p><b className="amber">It recommends: </b>{n.recommend}</p> : null}
+    {n.recommend && !n.go_on?.can ? <p><b className="amber">It recommends: </b>{n.recommend}</p> : null}
+    <Answer n={n} />
     {merges ? <MergeParts t={n} links={<>{pr}{links}</>} /> : <div className="row">{n.kind === 'To read' ? <TaskButton what="passed" t={n} className="act" onClick={() => act('/leave', n.id)}>Got it</TaskButton> : null}{pr}
-      {n.stuck ? <>{n.group ? null : <EditLink t={n} className="act">Edit the task</EditLink>}<TaskButton what="retry" t={n} className={n.group ? 'act' : 'key'} onClick={() => act('/retry', n.id)}>Try again</TaskButton>{n.group ? <EditLink t={n} className="key">Edit</EditLink> : null}
-        <TaskButton what="open" t={n} onClick={() => act('/open', n.id)}>Open its files</TaskButton>{n.group ? <BreakUp t={n} /> : null}</> : null}<MergeSwitch t={n} />{links}<TaskRefusal id={n.id} /></div>}
+      {n.stuck ? <StuckButtons n={n} own={own} /> : null}<MergeSwitch t={n} />{links}{own && n.go_on && !n.group ? null : <TaskRefusal id={n.id} />}</div>}
     {merges ? null : <TypeLines t={n} />}<Note>{n.hint}</Note></>
 }
 

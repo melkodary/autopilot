@@ -11,7 +11,7 @@ from shots import SCREENS, find_browser
 
 # For each screen: the menu's entry that is marked, and the headings of the side's panels. A run and what was done are only there if there are any.
 PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run|Brake(|Recently done)?'], queue: ['menu-queue', 'Quick controls|Room to run|Brake'],
-  'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run|Brake'], sessions: ['menu-sessions', 'Room to run'],
+  'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(Tries|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run|Brake'], sessions: ['menu-sessions', 'Room to run'],
   'session/': ['menu-queue', 'Who worked in it|Open a copy in Claude Code|This task’s other sessions'],
   room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], stats: ['menu-stats', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next'], ready: ['menu-ready', 'Quick controls|Room to run'], 'ready/': ['menu-ready', 'Ready-made tasks']}
 const at = location.pathname.slice(1)
@@ -88,6 +88,56 @@ $('row-one-keys').click()
 await soon()
 $('remove-one-keys').click()
 await until(() => !$('row-one-keys'), 'Remove works on the row')"""
+
+# A task that failed goes on in its session, one whose session is gone starts over, and a question is answered where it is asked.
+GOES_ON = TOOLS + """const sent = [], real = window.fetch
+window.fetch = (url, options) => { if (options?.method === 'POST') sent.push([new URL(url, location).pathname, options.body]); return real(url, options) }
+const off = id => $(id).getAttribute('aria-disabled') === 'true'
+const last = path => JSON.parse(sent.findLast(([to]) => to === '/api' + path)?.[1] ?? '{}')
+const type = (field, words) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, words); field.dispatchEvent(new Event('input', {bubbles: true})) }
+$('row-one-stuck').click()
+await until(() => $('go-on-one-stuck'), 'the way to go on')
+need($('retry-one-stuck'), 'Try again is gone')
+$('go-on-one-stuck').click()
+await until(() => document.activeElement?.id === 'go-on', 'the panel has the focus')
+need($('told').value.includes('Reviewer, was cut off') && $('told').value.includes('2 commits'), `it is told: ${$('told').value}`)
+need(text('#main').includes('at API prices') && $('try-1'), 'the price of reading it again or its tries are missing')
+type($('told'), '')
+await soon()
+need(off('now-one-stuck'), 'nothing to say can be sent')
+$('way-over').click()
+await soon()
+need($('told').value === '' && !off('now-one-stuck'), 'starting over needs words')
+type($('told'), 'Only the names.')
+$('way-same').click()
+await soon()
+type($('told'), 'Finish it.')
+await soon()
+$('queue-one-stuck').click()
+await until(() => text('#main').includes('In the session of its last run'), 'it says where it goes on')
+need(last('/retry').words === 'Finish it.' && last('/retry').session, `sent ${JSON.stringify(last('/retry'))}`)
+await go('/queue/two-flaky', () => $('way-same'))
+need(off('way-same') && text('#main').includes('have its session any more'), 'it does not say why it starts over')
+type($('told'), 'Look at the clock.')
+await soon()
+$('queue-two-flaky').click()
+await until(() => !$('way-over'), 'it is queued')
+need(last('/retry').words === 'Look at the clock.' && last('/retry').session === null, `sent ${JSON.stringify(last('/retry'))}`)
+await go('/queue', () => $('row-one-export'))
+$('row-one-export').click()
+await until(() => $('advice-one-export'), 'its advice as a button')
+need(!$('retry-one-export')?.classList.contains('act'), 'Try again comes first')
+$('reply-one-export').click()
+await until(() => document.activeElement?.tagName === 'TEXTAREA', 'the field has the focus')
+need(off('send-one-export'), 'an empty answer can be sent')
+type($('reply-one-export'), 'Only for admins.')
+await soon()
+await go('/queue/one-export', () => $('told'))
+need($('reply-one-export').value === 'Only for admins.' && $('told').value.includes('Only for admins.'), 'going on now leaves the typed answer out')
+$('send-one-export').click()
+await until(() => !$('advice-one-export'), 'it was answered')
+need(last('/retry').words.includes('May the export hold e-mail addresses?') && last('/retry').words.includes('Only for admins.'), `sent ${last('/retry').words}`)
+need(!sent.some(([to]) => to === '/api/run'), 'something started at once')"""
 
 # The rows of Next are dragged and moved by key, also while one is unfolded, on the queue and on the overview.
 DRAGS = TOOLS + """const order = () => [...document.querySelectorAll('#tonight > li')].map(li => li.dataset.to).join()
@@ -1374,6 +1424,10 @@ class Shots(unittest.TestCase):
 
     def test_a_row_unfolds_in_place(self):
         self.try_out("/", UNFOLDS)
+
+    def test_a_task_goes_on_in_its_session(self):
+        code, said, count = self.shoot("--stuck", "/queue", "--look", "dark", "--js", GOES_ON)
+        self.assertEqual((code, count), (0, 1), said)
 
     def test_rows_are_dragged_on_the_queue(self):
         self.try_out("/queue", DRAGS)

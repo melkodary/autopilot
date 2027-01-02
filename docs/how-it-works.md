@@ -132,7 +132,7 @@ With the switch on, the next task starts once nothing else runs, also none that 
   transcripts, [not what was said](#what-it-reads-of-your-sessions). You can also let tasks start while you work.
 - **Your usage is under the marks for starting**: 70% of the 5-hour limit and 80% of the weekly one. Tasks led by
   Fable also wait at 80% of the weekly Fable limit. That mark is only in `local/config.json`, as
-  `stop_at_fable_weekly_percent`.
+  `stop_at_fable_weekly_percent`. [Without a plan](#without-a-claude-plan), none of this is looked at.
 - **Its sources are on `main`**, on GitHub if the repo has a remote. This is about files. A link never makes a task wait.
 - **The tasks in its `after` are done and merged**, or it may [start from their open PR](#stacked-prs).
 - **Fewer than two results in its repo wait for your review.** Without a PR, a branch counts as merged once
@@ -195,7 +195,7 @@ The page shows how close each session is. The limit is a setting, and a worker t
   "Room to run" lists each session that used something in the last 10 minutes, and a running task that is close says so on its screen.
 - **The Brake screen** has a line for each session of the last hour: what it used in the 10 minutes before each moment. So a line falls by
   itself 10 minutes after the use. A red cross is where one was stopped.
-- **What counts begins anew** when changes are sent to a task, when its run ended, and when your session was stopped or let go on. A paused task that
+- **What counts begins anew** when changes are sent to a task, when one that ended goes on in its session, when its run ended, and when your session was stopped or let go on. A paused task that
   goes on counts from its beginning.
 - **While autopilot isn't running**, your own sessions aren't shown, because nothing would stop them. One that is stopped already still is.
 - Dollars are rounded down.
@@ -209,6 +209,25 @@ The page shows how close each session is. The limit is a setting, and a worker t
   10 minutes of each session are kept, because Claude Code deletes sessions. A kept dot only goes up.
 - A stop of your own session from before autopilot wrote them down has no cross. Above "nine in ten" the dollars are rounded up.
 
+**When a worker's use can't be read**, the brake can't hold. So a worker that has worked for 10 minutes without one request whose tokens
+could be read is stopped, and counts as failed. One readable request is enough for the rest of the run. A paused task that goes on with the step it
+paused at has 30 minutes. Your own sessions have no such check.
+
+## Without a Claude plan
+
+If you pay per use, or go through an AI gateway, switch "Follow my Claude plan's limits" off in the settings. Then `claude /usage` is never
+asked, and no percentage makes a task wait or pause. Waiting until you are away, the brake, the longest time and the hour's wait after a task hit a usage
+limit stay. A task that runs already keeps the setting it started with.
+
+For a gateway:
+
+- Put `ANTHROPIC_BASE_URL` and the key under `env` in `~/.claude/settings.json`. Variables from your shell don't reach autopilot once macOS runs it.
+- If it has model names of its own, set `ANTHROPIC_DEFAULT_OPUS_MODEL` and the like there too. Tasks go on saying `opus`.
+- Give what those models cost in `local/config.json`, in dollars per million tokens: input, written to the cache for 5 minutes, for an hour, read from
+  it, output. Such as `"prices": {"corp/big-one": [4, 5, 8, 0.2, 20]}`. The first name that is part of the model's name counts, before the built-in prices.
+  One that isn't five numbers above 0 is passed over, and a model that no name fits counts as the dearest.
+- It has to pass on how many tokens each request used. Without that, every worker is stopped after 10 minutes, as above.
+
 ## When something goes wrong
 
 - **A task fails twice**: it waits for you. `attempts` in `local/config.json` sets how often it may try. Hitting
@@ -216,8 +235,17 @@ The page shows how close each session is. The limit is a setting, and a worker t
 - **Two failures in a row, or three usage limits in a row**: autopilot stops starting tasks, and tells you. Its switch on
   the page, or `python3 autopilot.py go-on`, starts it again. Tasks that ran at the same time count as one: after a failure or
   a limit, only a task that began later says anything new, whether it ends well or not.
-- **A task has a question**: add your answer to the task with Edit, and it runs again.
-- **A fresh start**: "Try again" or editing the task gives it one. Changing what is in its sources, such as its spec, doesn't.
+- **A task has a question**: answer it where it is asked, by pressing what it advises or with "Answer…". Its session gets the answer, and goes on
+  when it is next. Once that can't go on, add your answer to the task with Edit.
+- **"Go on from there"** lets a task that failed, was partly done, was stopped for using too much or has a question go on in the same session and
+  branch. It is told how its last run ended, which of its agents were cut off and how many commits it has, and you can change that text. Going on
+  reads the whole session again first, and the page says about how much that costs at API prices. It gets one attempt: if it fails again, it waits for you. If it is
+  ended from outside, it goes on in that session once more.
+- **It starts over instead** if Claude Code doesn't have the session any more, its worktree or branch is gone, or its PR was merged or closed.
+  The page says which. A group always starts over.
+- **A fresh start**: "Try again", "Start over" or editing the task gives it one. It is told which branches hold earlier work, how the last run ended, and what you
+  added. Changing what is in its sources, such as its spec, doesn't give it one.
+- **"Tries"** at the side of a task lists its runs: how each ended and why, how long it took, what it cost, and whether it went on in the session before it.
 - **A partly done task** doesn't release the tasks that wait for it. Take it out of their `after` if what it
   built is enough.
 
@@ -348,7 +376,7 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
   or read its data. It also can't store anything, ask with the browser's own dialogs, or load files that lie beside it.
   Once you click in it, it gets the keys, so Escape no longer closes it. "Close" does.
 - What you type or change stays until you send or discard it, but not when the tab is closed or reloaded.
-- It reads your usage from `claude /usage`, and shows what the last run saved when it can't.
+- It reads your usage from `claude /usage`, and shows what the last run saved when it can't. With your plan's limits switched off it shows none.
 - It starts again by itself when its Python files change, once the requests it is answering are done, or after a minute.
   Until you refresh, an open tab keeps the old version and says that there is a new one.
 - Run details, on a night's task and on the same task in the queue ("Details" while it runs), show the cost, the subagents and why the work was split that way. The cost is what the API would charge, not a bill. The reason for the split is the worker's own account. All
@@ -424,7 +452,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 - Besides `/queue`, three [skills](../skills) work in any repo: `write-spec` for a spec that says who should build and review it, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
 - Finished tasks move to `local/queue/finished/`, and removed ones to `local/queue/removed/`.
-- The history is `local/ledger.jsonl`: one line per start, per result, per run for what it cost, per merge on the page or by itself, each time "Merge by itself" is switched on or off, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, each time you send changes or conflicts to a session, or take them back, and each time your own session was stopped or reported for using too much too fast, or let go on. A line with `"origin": "adopted"` is about a session of yours: that you adopted it, that it is over, or that one of its PRs was merged. Only what asks for those lines gets them.
+- The history is `local/ledger.jsonl`: one line per start, per result, per run for what it cost, per merge on the page or by itself, each time "Merge by itself" is switched on or off, per "Try again" with what you told its session, per "Got it", "Leave it", "Not now" or "Bring it back", per copy of a session that answers questions, each time you send changes or conflicts to a session, or take them back, and each time your own session was stopped or reported for using too much too fast, or let go on. A line with `"origin": "adopted"` is about a session of yours: that you adopted it, that it is over, or that one of its PRs was merged. Only what asks for those lines gets them.
 - PRs known to be merged are in `local/merged.json`, so GitHub isn't asked about them again.
 - The page shows the queue from what GitHub last said of each PR, in `local/seen.json` and `local/found.json`, and what git last said, in `local/git.json`. It asks GitHub about a task only when you open it. So a PR that you merge on GitHub counts as open until then, or until autopilot looks for a task to start in the same repo, which always asks GitHub.
 - The most that each session used in any 10 minutes of the last 30 days is in `local/peaks.json`, with its name, for [Statistics](#stopping-what-uses-too-much-too-fast).
@@ -441,8 +469,10 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 `autopilot.py` has the commands and starts everything else. Each file says at its top what it is for. In `core/`:
 
 - **What the rest builds on**: `store.py` (what is kept in `local/`), `history.py` (what the ledger says
-  of each run, task and follow-up), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
-- **What it reads**: `taskfile.py` (also the types and their rules), `plan.py` (the agents a spec names), `github.py`, `owner.py` (whether you are working), `transcript.py` (Claude Code's files of a session), `usage.py` (your plan), `sessions.py` (what is open now), `meter.py` (what sessions used, and the prices)
+  of each run, task and follow-up), `settings.py`, `shell.py` (git and gh), `say.py` (wording)
+- **The agent**: `agent.py` (what autopilot needs of an agent's command line, with what every agent must have), `claude.py` (Claude Code's commands, answers and
+  settings) and `transcript.py` (its files of a session). Nothing else in `core/` knows how Claude Code looks
+- **What it reads**: `taskfile.py` (also the types and their rules), `plan.py` (the agents a spec names), `github.py`, `owner.py` (whether you are working), `usage.py` (your plan), `sessions.py` (what is open now), `meter.py` (what sessions used, and the prices)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
   group's run hands back), `readymade.py` (the ready-made tasks, and where each is for a repo)
 - **PRs**: `stacking.py`, `merging.py`, `together.py` (a stack in one go), `stacks.py` (GitHub's calls for that), `auto_merge.py` (merges the tasks that you don't want to review)
@@ -450,12 +480,12 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)
 - **Your own sessions as tasks**: `adopted.py`, and `abilities.py` (what a task can do on the page, also a worker's)
-- **A run**: `worker.py`, `kinds.py` (what differs between a new task, a paused one and a follow-up), `fits.py` (whether the result fits its type), `pausing.py`, `brake.py` (stops what uses too much too fast), `costs.py` (saves what a run cost)
+- **A run**: `worker.py`, `kinds.py` (what differs between a new task, one that goes on and a follow-up), `fits.py` (whether the result fits its type), `again.py` (what a session is told that goes on after its run ended), `pausing.py`, `brake.py` (stops what uses too much too fast), `costs.py` (saves what a run cost)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
 In `page/`, `building.py` builds the page, `ui.py` serves it, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for how its cost is worded), `queued.py` (the queue and
-its form), `cards.py` (what needs you, and what was done), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `climbs.py` (how close each session is to the brake, which `screens/brake/` draws) and
+its form), `cards.py` (what needs you, and what was done), `tries.py` (the runs of each task), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `climbs.py` (how close each session is to the brake, which `screens/brake/` draws) and
 `peaks.py` (how close they came in the last 30 days, which `screens/stats/` draws). `bell.py` has what happened since you last looked. `common.py` has what these share. `peer.py` tells whether you are the one who asks.
 
 `page/src/` runs in the browser: `screens/` has a folder for each screen, `parts/` what several of them show, `shell/` the menu and the top bar, and `api/` what it asks the server.

@@ -70,6 +70,7 @@ class Look:
         self.root, self.limits = Path(config["root"]), config["limits"]
         self.tasks, self.now = taskfile.load_tasks(config), {c["task"] for c in history.running(config)}
         self.claims, self.results, self.last = store.events("claim"), store.events("result"), history.last_results()
+        self.retried = history.retried()
         self.retries = Counter(r["task"] for r in store.events("retry"))
         ended = {r.claim["session"]: r.result for r in history.runs()}  # how each session's latest run ended, or None
         self.excused = {s for s, r in ended.items() if r and r["status"] in history.FREE}
@@ -132,6 +133,9 @@ class Look:
         tries = self.add_attempts(t, ref)
         if t.get("paused"):
             return self.goes_on(t)
+        self.add_again(t)
+        if t.get("again"):  # it has begun, so it needs nothing that a fresh start waits for
+            return self.ended(t, tries) or self.open_elsewhere(t) or self.in_line(t)
         absent = self.absent(self.root / t["repo"], ref, [s for s in t["sources"] if not taskfile.LINK.fullmatch(s)])
         missing = self.missing(self.root / t["repo"], ref, absent)
         if "members" in t:
@@ -149,6 +153,9 @@ class Look:
             return found
         if absent and (not below or self.absent(self.root / t["repo"], t["base"]["head"], absent)):
             return missing
+        return self.in_line(t)
+
+    def in_line(self, t):
         t["able"] = True
         return self.too_many_reviews(t) or State(Kind.READY, "ready")
 
@@ -168,6 +175,43 @@ class Look:
                   "model": last.get("model") or t["model"], "effort": last.get("effort") or t["effort"]} | ({"paused": held} if held else {})
         elif held and held["version"] == t["version"]:  # else its file was changed by hand, which gives the session up
             t |= {"paused": held, "model": held["model"], "effort": held["effort"], "base": held.get("base")}
+
+    def to_go_on(self, t):
+        """The owner's last "Try again", if that was to go on in its session and the task is still as it was then."""
+        asked = self.retried.get(t["id"])
+        return asked if asked and asked.get("session") and asked.get("version") == t["version"] else None
+
+    def add_again(self, t):
+        """It goes on in the session of its last run, as the owner asked, until that gives a result. A run that was only stopped or paused
+        on the way changes nothing. One that found its session or its worktree gone does: then it starts over."""
+        asked, last = self.to_go_on(t), self.last.get(t["id"])
+        since = [r for r in self.results if r["task"] == t["id"] and r["version"] == t["version"]]
+        if asked and last and last["session"] == asked["session"] and not any(r.get("lost") or r["status"] not in history.FREE for r in since) and not self.over(last):
+            t |= {"again": {"session": asked["session"], "words": asked.get("words") or "", "branch": last["branch"]},
+                  "model": last.get("model") or t["model"], "effort": last.get("effort") or t["effort"], "base": last.get("base")}
+
+    def open_elsewhere(self, t):
+        """Its worktree is gone and its branch is open in another one, which only the owner can change."""
+        found = follow_up.hindrance(self.root / t["repo"], self.last[t["id"]])
+        return waits(found[1]) if found and found[0] == "switch" else None
+
+    def over(self, result):
+        """Why nothing more can be added to what this run left: its PR, or its branch. Or None."""
+        now, repo, branch = self.reviewed(result), self.root / result["repo"], result.get("branch")
+        if now == "open":
+            return None
+        if result.get("pr") or branch and self.refs[result["repo"]] == "origin/main" and github.unnamed_pr(repo, branch):
+            return f"Its PR is {now}"
+        return None if now == "merged" else "Its branch is gone"  # a branch without commits of its own counts as merged
+
+    def no_going_on(self, t):
+        """Why a task that waits for the owner can't go on in the session of its last run, or None."""
+        last = self.last.get(t["id"])
+        if "group" in t or last and (last.get("of") or "group" in last):
+            return "A group starts over"
+        if not last or not follow_up.remembered(last["session"]):
+            return "Claude Code doesn't have its session any more"
+        return self.over(last) or (follow_up.hindrance(self.root / t["repo"], last) or (None, None))[1]
 
     @staticmethod
     def goes_on(t):
@@ -238,9 +282,9 @@ class Look:
                 return State(Kind(result["status"]), f"{result['status']}, waiting for you to edit it or try again")
             if result["status"] == "runaway":
                 return State(Kind.RUNAWAY, "runaway, waiting for you to try again")
-        if [r.get("orphan") for r in self.results if r["task"] == t["id"] and r["version"] == t["version"]][-2:] == [True] * 2:
+        if [bool(r.get("orphan") or r.get("killed")) for r in self.results if r["task"] == t["id"] and r["version"] == t["version"]][-2:] == [True] * 2:
             return State(Kind.ORPHANED, "failed to end twice, waiting for you")
-        if tries >= self.limits["attempts"]:
+        if tries >= (1 if self.to_go_on(t) else self.limits["attempts"]):  # one that went on and failed waits for the owner
             return State(Kind.FAILED, f"failed {tries} times, waiting for you")
         return None
 
@@ -279,7 +323,7 @@ class Look:
         own = {m[0] for s in t["sources"] if (m := github.PR_URL.match(s))}
         # A stack is one thing to review, so joining it adds none.
         there, lowest_of = self.open_results[t["repo"]], {}
-        joins = {there[self.bottom(t["repo"], t["base"]["task"])[0]]} if t.get("base") else set()
+        joins = {there[self.bottom(t["repo"], t["base"]["task"])[0]]} if t.get("base") and t["base"]["task"] in there else set()
         for i, pr in there.items():
             low = there[self.bottom(t["repo"], i)[0]]
             if low != pr or pr not in lowest_of:  # a review of a stacked PR doesn't know the stack

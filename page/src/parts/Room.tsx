@@ -21,7 +21,7 @@ export function Meter({l, className = ''}: {l: Limit, className?: string}) {
 }
 
 /** Why there are no limits to show, or nothing. */
-export const missing = (usage: Usage | null) => !usage ? 'Reading usage…' : usage.limits.length ? '' : 'Usage unknown'
+export const missing = (usage: Usage | null) => !usage ? 'Reading usage…' : usage.plan === false ? 'Plan limits are switched off in Settings. The dollar limit still holds.' : usage.limits.length ? '' : 'Usage unknown'
 export const isLast = (usage: Usage | null) => !!usage?.limits.length && !usage.live
 
 const Marks = ({l}: {l: Limit}) => { const {stop, pause} = useMarksOf(l); return <>Starts below {stop}%{pause ? `, pauses at ${pause}%` : ''}</> }
