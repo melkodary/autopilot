@@ -242,7 +242,8 @@ if sys.argv[1:3] == ["api", "graphql"] and "MERGED_EVENT" in sys.argv[-1]:  # wh
         sys.exit("HTTP 502")
     url = sys.argv[sys.argv.index("-F") + 1].removeprefix("url=")
     went = json.load(open(home + "/went.json")) if os.path.exists(home + "/went.json") else {}
-    print(json.dumps({"data": {"resource": {"timelineItems": {"nodes": [{"mergeRefName": went.get(url, (prs[url] + ["main"])[2])}]}}}}))
+    merges = [] if "no-event" in more else [{"mergeRefName": went.get(url, (prs[url] + ["main"])[2])}]
+    print(json.dumps({"data": {"resource": {"timelineItems": {"nodes": merges}}}}))
     sys.exit()
 if sys.argv[1:3] == ["api", "graphql"]:  # the files in some folders of main, or when some files were last changed
     name = os.path.basename(os.getcwd())

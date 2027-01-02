@@ -218,20 +218,23 @@ def ask_pr(repo, pr):
                 "commit": (found["mergeCommit"] or {}).get("oid"), "at": found["mergedAt"] or "", "fork": found["isCrossRepository"], "head": found["headRefOid"]}
     except (ValueError, KeyError):
         return None
-    if view["state"] == "merged" and view["into"] != "main" and not (view := view | {"into": went_into(repo, pr)})["into"]:
+    if view["state"] == "merged" and view["into"] != "main" and not (view := view | {"into": went_into(repo, pr, view["into"])})["into"]:
         return None  # what is kept of a merged one is never asked about again
     remember(pr, view)
     return view
 
 
-def went_into(repo, pr):
+def went_into(repo, pr, named):
     """The branch that this merged PR went into, or None if that can't be read. Of one that was merged in a stack, GitHub goes on
-    naming the branch below as its base, and only the merge itself says main."""
+    naming the branch below as its base, and only the merge itself says main. If GitHub knows of no merge, it is the base that it `named`."""
     code, out = shell.gh(repo, "api", "graphql", "-F", f"url={pr}", "-f", "query=query($url:URI!){resource(url:$url){... on PullRequest{"
                          "timelineItems(last:1,itemTypes:MERGED_EVENT){nodes{... on MergedEvent{mergeRefName}}}}}}")
     try:
-        return json.loads(out)["data"]["resource"]["timelineItems"]["nodes"][0]["mergeRefName"] if code == 0 else None
-    except (ValueError, KeyError, TypeError, IndexError):
+        if code:
+            return None
+        merges = json.loads(out)["data"]["resource"]["timelineItems"]["nodes"]
+        return merges[0]["mergeRefName"] if merges else named
+    except (ValueError, KeyError, TypeError):
         return None
 
 

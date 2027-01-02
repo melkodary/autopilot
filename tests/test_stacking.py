@@ -429,6 +429,14 @@ class StackKeptUp(Stacking):
         self.assertEqual(self.states()["c"], "ready")
         self.assertEqual(self.ui("[data.check('b'), [n['task'] for n in data.queue()['needs']], data.queue()['became']['b']][1:]"), [[], "merged"])
 
+    def test_a_merged_pr_without_a_merge_event_is_still_read(self):
+        self.build("a")
+        self.build("b")
+        self.squash("b", into=self.open["a"][0], keep=True)
+        (self.home / "github.json").write_text(json.dumps({"no-event": True}))
+        self.assertIn("gets to main with that one", self.hint("b"))
+        self.assertEqual(json.loads((self.home / "merged.json").read_text())[self.pr["b"]]["into"], self.open["a"][0])
+
 
 class StackOddly(Stacking):
     def test_the_pr_below_is_closed(self):
