@@ -532,6 +532,12 @@ print(got, len(made), slow.get())"""
         self.assertEqual({t["id"] for t in json.loads(get("/api/queue")[1])["tonight"]}, {"t", "two-new"})
         self.assertEqual(post("/remove", {"task": "t"}), 200)
         self.assertEqual({t["id"] for t in json.loads(get("/api/queue")[1])["tonight"]}, {"two-new"})
+        kept = (self.home / "config.json").read_text()
+        self.home.chmod(0o500)  # a switch that can't be saved
+        self.addCleanup(self.home.chmod, 0o700)
+        self.assertEqual(post("/settings", {"features.wait_until_away": False}), 500)
+        self.assertEqual((self.home / "config.json").read_text(), kept)
+        self.home.chmod(0o700)
 
     def test_other_users_of_this_mac_are_refused(self):
         code = f"""import os, sys; sys.path[:0] = {PATHS}; import socket, peer

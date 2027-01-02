@@ -8,7 +8,7 @@ The owner finds that the page lacks "connectivity or control", and wants "more i
 button answers with one line at the bottom that is gone after 6 seconds. Whether the task that was asked to run did start,
 and what was removed by a slip of the hand, is nowhere.
 
-[Features](2027-01-02-features-design.md) has to be merged first, or this starts from its PR: both add to the top of the
+[Features](https://github.com/melkodary/autopilot/blob/022c14aed29df720dec2dcf8f1d361fe7f208dd1/docs/specs/2027-01-02-features-design.md) has to be merged first, or this starts from its PR: both add to the top of the
 page and to `page/src/api/actions.ts`.
 
 ## The agents

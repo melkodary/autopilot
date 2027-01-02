@@ -14,7 +14,7 @@ PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run|Brake(|R
   'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(Tries|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run|Brake'], sessions: ['menu-sessions', 'Room to run'],
   'session/': ['menu-queue', 'Who worked in it|Open a copy in Claude Code|This task’s other sessions'],
   'used/': ['menu-queue', '(Worth a look|)?(Against similar tasks|)?On this Mac, then'],
-  room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], stats: ['menu-stats', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next'], ready: ['menu-ready', 'Quick controls|Room to run'], 'ready/': ['menu-ready', 'Ready-made tasks']}
+  room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], stats: ['menu-stats', ''], features: ['menu-features', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next'], ready: ['menu-ready', 'Quick controls|Room to run'], 'ready/': ['menu-ready', 'Ready-made tasks']}
 const at = location.pathname.slice(1)
 const need = (ok, what) => { if (!ok) throw new Error(`${at || 'the overview'}: ${what}`) }
 if (at.startsWith('mockup/')) {  // it gets all the room there is
@@ -24,12 +24,12 @@ if (at.startsWith('mockup/')) {  // it gets all the room there is
 }
 const [marked, side] = SIDES[at] || SIDES[at.split('/')[0] + '/']
 const places = [...document.querySelectorAll('#menu > a')].map(a => a.textContent.replace(/[\\d%].*/, '').trim())
-need(places.join('|') === 'Overview|Queue|Ready-made|Ideas|Nights|Statistics|Sessions|Room to run|Settings', `the menu has ${places}`)
+need(places.join('|') === 'Overview|Queue|Ready-made|Ideas|Nights|Statistics|Sessions|Room to run|Features|Limits and defaults', `the menu has ${places}`)
 const open = [...document.querySelectorAll('#menu [aria-current=page]')].map(a => a.id)
 need(open.join() === marked, `the menu marks ${open}`)
 const heads = [...document.querySelectorAll('#side .head h2')].map(h => h.textContent).join('|')
 need(new RegExp(`^(${side.replaceAll('|', '\\\\|')})$`).test(heads), `the side has ${heads}`)
-need(at === 'stats' ? !$('side').getClientRects().length : document.querySelector('#side .panel'), 'the side is empty')
+need(at === 'stats' || at === 'features' ? !$('side').getClientRects().length : document.querySelector('#side .panel'), 'the side is empty')
 need(!document.querySelector('.tile, #gear'), 'a tile or the gear is still there')
 need($('add-task').nextElementSibling === $('bell').parentElement && $('bell').parentElement.nextElementSibling === $('theme'), 'the bell and the theme button are not right of "Add a task"')
 need(getComputedStyle(document.body).fontFamily.startsWith('Inter'), 'the text is not in Inter')
@@ -298,18 +298,59 @@ await go('/queue', () => $('group-needs'))
 at(away).focus()
 at(away).dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
 await until(() => location.pathname === '/', 'Escape on a switch closes the screen')
-await go('/settings', () => $(`t-${away}`))
-need(!$(`t-${away}`).checked, 'the settings screen shows it on')
-$('t-features.pause_when_back').click()
+await go('/settings', () => $(`t-${model}`))
+need(!document.querySelector('#main [type=checkbox]'), 'the settings screen has a switch')
+const effort = 'orchestrator.effort', was = $(`t-${effort}`).value
+fill($(`t-${effort}`), 'low')
 await go('/', () => at(away))
-const held = at('features.pause_when_back')
-need(held.disabled && !held.checked && held.closest('label').textContent.includes('Changed in the settings, not saved yet'), 'it does not say that it waits')
+const held = at(effort)
+need(held.disabled && held.value === 'low' && held.closest('label').textContent.includes('Changed in the settings, not saved yet'), 'it does not say that it waits')
 at(away).click()
 await until(() => text('#said') === 'Saved.', 'it says Saved again')
-need(await kept(away) === true && await kept('features.pause_when_back') === true, 'more than the one was sent')
-await go('/settings', () => $(`t-${away}`))
-need($(`t-${away}`).checked && !$('t-features.pause_when_back').checked && text('.foot').includes('1 change,'), 'the settings screen lost one of both')
+need(await kept(away) === true && await kept(effort) === was, 'more than the one was sent')
+await go('/settings', () => $(`t-${effort}`))
+need($(`t-${effort}`).value === 'low' && text('.foot').includes('1 change,'), 'the settings screen lost it')
 $('discard').click()"""
+
+# The features: a switch saves at once and goes back if it can't, and those of this browser change what the page shows.
+FEATURES = TOOLS + """const at = key => $(`f-${key}`), away = 'features.wait_until_away', press = async (key, on) => {
+  at(key).click()
+  for (let i = 0; i < 600 && await kept(key) !== on; i++) await new Promise(done => setTimeout(done, 100))  // "Saved." may still be there from the last one
+  need(await kept(key) === on && at(key).checked === on, `${key} was not saved`)
+}
+await until(() => at(away), 'the switches')
+need(localStorage['feature.explained'] === undefined && !at('explained').checked && document.querySelector('#main .info'), 'the explanations show')
+need(document.querySelectorAll('#main [role=switch]').length === 10 && text('#main').includes('next task') && text('#main').includes('this browser'), `it says ${text('#main')}`)
+await press(away, false)
+const real = window.fetch
+window.fetch = async (path, how) => how?.method === 'POST' ? new Response('PermissionError: the folder can’t be written', {status: 500}) : real(path, how)
+at(away).click()
+await until(() => text('#said') === 'Not saved. PermissionError: the folder can’t be written', 'it says why')
+await until(() => !at(away).checked, 'it goes back')
+window.fetch = real
+at('explained').click()
+await soon()
+need(localStorage['feature.explained'] === 'on' && !document.querySelector('.info') && text('#main .explained').length > 0, 'the notes are not on the page')
+need([...document.querySelectorAll('#main .explained')].every(e => e.getClientRects().length), 'a note does not show')
+at('explained').click()
+await soon()
+need(document.querySelector('#main .info') && !document.querySelector('.explained'), 'the notes stay')
+for (const key of ['features.notes', 'features.cost_so_far']) await press(key, false)
+at('beside').click()
+await go('/', () => $('quick-features.wait_until_away'))
+need(!$('quick-features.wait_until_away').checked, 'the quick control is on')
+await go('/queue', () => $('row-two-search'))
+await until(() => /\\d+ left/.test($('row-two-search').textContent), 'the row knows its run')
+need(!$('now-panel') && !$('live-two-search') && !$('row-two-search').textContent.includes('$'), `the queue says ${$('row-two-search').textContent}`)
+await go('/queue/two-search', () => $('now-panel'))
+await until(() => text('#now-panel').includes('May work'), 'the run is read')
+need(!text('#now-panel').includes('Tell it') && !text('#now-panel').includes('Used so far') && !text('#now-panel').includes('before notes'), `the panel says ${text('#now-panel')}`)
+need(document.querySelector('#now-panel .amber')?.textContent.includes('Nothing new'), 'no agent is quiet')
+await go('/features', () => at('quiet'))
+at('quiet').click()
+await go('/queue/two-search', () => $('now-panel'))
+await until(() => text('#now-panel').includes('May work'), 'the run is read again')
+need(!document.querySelector('#now-panel .amber'), 'it still says that an agent is quiet')"""
 
 # The marks of a limit are fields on its card.
 MARKS = TOOLS + """const key = 'limits.pause_at_5_hour_percent', field = (k = key) => $(`mark-${k}`)
@@ -1492,6 +1533,9 @@ class Shots(unittest.TestCase):
 
     def test_a_quick_control_saves_at_once(self):
         self.try_out("/", QUICK)
+
+    def test_a_feature_is_switched_at_once(self):
+        self.try_out("/features", FEATURES)
 
     def test_a_mark_is_changed_on_its_card(self):
         self.try_out("/room", MARKS)

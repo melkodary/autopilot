@@ -1,7 +1,8 @@
 # How autopilot works
 
 What it does by itself, and why a task may wait, pause or stop. The [README](../README.md) has the setup and the
-commands. The numbers here are the defaults. Most are settings: “Settings” in the page’s menu changes them.
+commands. The numbers here are the defaults. Most are settings: “Limits and defaults” in the page’s menu changes
+them, and what is on or off is switched under “Features”, where a switch works at once.
 
 ## What to queue
 
@@ -228,7 +229,7 @@ paused at has 30 minutes. Your own sessions have no such check.
 
 ## Without a Claude plan
 
-If you pay per use, or go through an AI gateway, switch "Follow my Claude plan's limits" off in the settings. Then `claude /usage` is never
+If you pay per use, or go through an AI gateway, switch "Follow my Claude plan's limits" off under “Features”. Then `claude /usage` is never
 asked, and no percentage makes a task wait or pause. Waiting until you are away, the brake, the longest time and the hour's wait after a task hit a usage
 limit stay. A task that runs already keeps the setting it started with.
 
@@ -459,7 +460,7 @@ Claude Code keeps only for how long.
 
 - **Where the time went**: at each moment the worker is in one of seven: tests and builds, editing, reading, other commands, agents, waiting or thinking. What counts is
   its oldest open step. Without one, it is "Agents" while an agent works, and "Waiting" while only a command in the background runs. So short thoughts beside a working agent count as "Agents".
-- **CPU and memory** are those of the worker and everything it started, measured every 10 seconds. 100% is one core. Memory that programs share counts more than once. "Measure CPU and memory" in the settings turns
+- **CPU and memory** are those of the worker and everything it started, measured every 10 seconds. 100% is one core. Memory that programs share counts more than once. "Measure CPU and memory" under “Features” turns
   it off, from the next run on.
 - **A command** has the name of its first word, or of more for `npm`, `git`, `python3` and the like. What only prepares it, such as `mkdir x;`, is passed over. One that begins with anything else is named after that.
 - **"Worth a look"** has fixed rules: a command failed 3 times, 10 minutes of waiting for agents or without anything new, steps that autopilot refused, agents that were cut off, and memory over 80% of what the Mac has.

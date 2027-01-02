@@ -3,6 +3,7 @@ import {flushSync} from 'react-dom'
 import {countdown, running, upNext, useLive, useNights, useProgram, useRunning} from '../api/queries'
 import type {Program, Queue, Run} from '../api/server'
 import {useSeconds} from '../hooks/useSeconds'
+import {useFeature} from '../lib/features'
 import {$, taskAt} from '../lib/place'
 import {brief, clock, lasted, length, several, since} from '../lib/text'
 import {doing, view} from '../state'
@@ -48,11 +49,11 @@ const RunningRow = ({t, full, live}: {t: Run, full: boolean, live?: boolean}) =>
 
 /** `full` is for the overview. */
 export function RunningPanel({list, full = false}: {list: Run[], full?: boolean}) {
-  const auto = !!useProgram()?.auto, all = useRunning(), n = all.length, chosen = view.use('live'), shown = all.find(t => t.id === chosen) ?? all[0]
+  const auto = !!useProgram()?.auto, beside = useFeature('beside'), all = useRunning(), n = all.length, chosen = view.use('live'), shown = all.find(t => t.id === chosen) ?? all[0]
   if (!list.length) return null
   if (full && n === 1) return <Largest t={list[0]} />
   return <Panel><div className="head"><h2 id="group-running" tabIndex={-1}>Running</h2><Count>{list.length}</Count>{auto ? <span className="soft push">Nothing else starts by itself while any of them runs</span> : null}</div>
-    <ul className="lines">{list.map(t => <RunningRow key={t.id} t={t} full={full} live={full || n < 2 ? undefined : t === shown} />)}</ul></Panel>
+    <ul className="lines">{list.map(t => <RunningRow key={t.id} t={t} full={full} live={full || n < 2 || !beside ? undefined : t === shown} />)}</ul></Panel>
 }
 
 /** When a task that is next gets its turn: after the one before it, after all that run, or the countdown for the first one.

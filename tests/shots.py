@@ -44,7 +44,7 @@ from pathlib import Path
 
 from base import Base, PATHS, ROOT
 
-SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/used/two-search", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add", "/ready", "/ready/new", "/ready/doc-survey")
+SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/used/two-search", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/features", "/settings", "/add", "/ready", "/ready/new", "/ready/doc-survey")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 # For each state of the brake, what sessions used: {who: [(minutes ago, dollars, by how many subagents)]}. The task is two-search.
 BRAKES = {"quiet": {"task": [(22, 1, 0), (4, 2, 0), (2, 1.1, 2)], "Checkout ideas": [(47, 2, 0), (6, 1.4, 0)]},

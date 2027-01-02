@@ -520,7 +520,8 @@ def live(id):
         return {"state": "starting", "cost": "", **known}
     session = opened(path, claims[-1])
     with session.lock:
-        return {**session.now([when(c) for c in claims]), "cost": session.so_far([datetime.fromisoformat(c["at"]) for c in claims]), **known}
+        cost = session.so_far([datetime.fromisoformat(c["at"]) for c in claims]) if store.load_config()["features"]["cost_so_far"] else ""
+        return {**session.now([when(c) for c in claims]), "cost": cost, **known}
 
 
 def of_run(claim):
@@ -528,7 +529,7 @@ def of_run(claim):
     clock = time.monotonic() - claim.get("clock", float("inf"))  # stands still while the Mac sleeps, as the time a worker gets does
     worked = claim.get("seconds", 0) + (clock if clock >= 0 else time.time() - when(claim))
     return {"worked": ms(worked), "left": ms(max(0, store.load_config()["limits"]["worker_hours"] * 3600 - worked)), "notes": notes(claim["session"]),
-            "stopping": store.stop_now(claim["session"]).exists(), "can_tell": bool(claim.get("notes"))}
+            "stopping": store.stop_now(claim["session"]).exists(), "can_tell": bool(claim.get("notes")) and store.load_config()["features"]["notes"]}
 
 
 def notes(id):

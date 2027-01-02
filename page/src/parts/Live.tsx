@@ -3,6 +3,8 @@ import type {ReactNode} from 'react'
 import {useLive, useRunning, useUsedLately} from '../api/queries'
 import type {Live as Said, Run} from '../api/server'
 import {useSeconds} from '../hooks/useSeconds'
+import {useSetting} from '../api/settings'
+import {useFeature} from '../lib/features'
 import {sessionAt, taskAt, usedAt} from '../lib/place'
 import {SECRETS, brief, clock, lasted, length} from '../lib/text'
 import {view} from '../state'
@@ -16,6 +18,7 @@ import {SoFar} from './Time'
 const QUIET = 'A long command or a long answer is quiet too, so this can be fine. What a command prints shows when it ends.'
 const UNREAD = 'What it does now can’t be read. Claude Code may have changed how it keeps its sessions. The task goes on as usual.'
 const STUCK = 'An agent that is quiet this long may be stuck, or in a long command. You can tell the worker to check on it, or stop the task. Its work is kept.'
+const STUCK_UNTOLD = 'An agent that is quiet this long may be stuck, or in a long command. You can stop the task. Its work is kept.'
 const STOPS = 'Pause waits for its next step and lets its agents finish, which can take minutes. Stop now ends it at once: a step in the middle and its agents are lost. Both keep its work and its session.'
 const LONG = 300000  // without anything new, from which on that is said
 const nothingNew = (still: number) => `Nothing new for ${Math.floor(still / 60000)} min`
@@ -26,8 +29,8 @@ const Code = ({text}: {text: string}) => text ? <span className="under mono soft
 
 /** An agent that may be stuck. */
 function Quiet({newest}: {newest?: number}) {
-  const still = newest ? Date.now() - newest : 0
-  return still >= LONG ? <span className="row small amber">{nothingNew(still)}<Info>{STUCK}</Info></span> : null
+  const said = useFeature('quiet'), notes = useSetting('features.notes'), still = newest ? Date.now() - newest : 0
+  return said && still >= LONG ? <span className="row small amber">{nothingNew(still)}<Info>{notes?.value === false ? STUCK_UNTOLD : STUCK}</Info></span> : null
 }
 
 export function Live({t, said}: {t: Run, said: Said | null}) {
@@ -55,7 +58,7 @@ export function Live({t, said}: {t: Run, said: Said | null}) {
 
 /** The same beside the queue, of the first running task or the one that was chosen. */
 export function LivePanel() {
-  const list = useRunning(), chosen = view.use('live'), t = list.find(r => r.id === chosen) ?? list[0]
-  return t?.session ? <Beside key={t.session} t={t} /> : null
+  const beside = useFeature('beside'), list = useRunning(), chosen = view.use('live'), t = list.find(r => r.id === chosen) ?? list[0]
+  return beside && t?.session ? <Beside key={t.session} t={t} /> : null
 }
 const Beside = ({t}: {t: Run}) => <Panel><Head name={t.name}><span className="push"><To id="open-live" to={taskAt(t.id)}>Open</To></span></Head><Live t={t} said={useLive(t.session, true)} /></Panel>

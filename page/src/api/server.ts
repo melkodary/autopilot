@@ -109,7 +109,7 @@ export interface Usage {
 
 export type Value = string | number | boolean
 export interface Setting {
-  key: string, value: any, group: string, kind: 'number' | 'tick' | 'choice', at: string[], default: Value, label: string, note: string, options: string[] | null
+  key: string, value: any, group: string, kind: 'number' | 'tick' | 'choice', at: string[], default: Value, label: string, note: string, options: string[] | null, when?: 'next start' | 'new tasks' | 'next task' | 'now'
   low?: number, high?: number, unit?: string, whole?: boolean
 }
 

@@ -14,5 +14,5 @@ function Control({of, name}: {of: string, name: string}) {
     {s.kind === 'tick' ? <input type="checkbox" className="tick" role="switch" id={id} disabled={s.unsaved} checked={!!s.value} onChange={e => saveSetting(of, e.target.checked)} />
       : <select id={id} disabled={s.unsaved} value={String(s.value)} onChange={e => saveSetting(of, e.target.value)}>{s.options?.map(o => <option key={o} value={o}>{upper(o)}</option>)}</select>}</label></li> : null
 }
-export const QuickPanel = () => useSettings() ? <Panel className="quick"><Head name="Quick controls"><To id="all-settings" to="/settings" className="push">All settings</To></Head>
+export const QuickPanel = () => useSettings() ? <Panel className="quick"><Head name="Quick controls"><To id="all-settings" to="/settings" className="push">Limits and defaults</To></Head>
   <ul className="lines">{QUICK.map(([key, name]) => <Control key={key} of={key} name={name} />)}</ul></Panel> : null

@@ -1,25 +1,28 @@
 // What the owner tells a running task: a field, when its worker reads that, and the notes it got.
 import {useLayoutEffect, useRef, useState} from 'react'
 import {tell, untell} from '../api/actions'
-import {queueNow, running} from '../api/queries'
+import {queueNow, running, settingsNow} from '../api/queries'
 import type {Live, Run} from '../api/server'
 import {clock} from '../lib/text'
 import {doing, drafts, mayBeUnsent} from '../state'
 import {Button, Refusal, Small} from './Basics'
 import {Info} from './Info'
+import {useSetting} from '../api/settings'
 
 // What is typed for a run that is over can't be sent any more.
-mayBeUnsent(() => running(queueNow()).some(t => drafts.get('notes')[t.session]?.trim()))
+// With notes switched off there is no field, so what was typed there can't be lost by leaving.
+mayBeUnsent(() => settingsNow()?.find(s => s.key === 'features.notes')?.value !== false && running(queueNow()).some(t => drafts.get('notes')[t.session]?.trim()))
 
 export function Tell({t, said}: {t: Run, said: Live}) {
   const [pause, setPause] = useState(false), typed = drafts.use('notes')[t.session] ?? '', busy = !!doing.use('telling')[t.session], refused = doing.use('notTold')[t.session]
-  const notes = said.notes ?? [], waits = notes.find(n => n.read === null), read = notes.filter(n => n.read !== null), field = useRef<HTMLTextAreaElement>(null), back = useRef<HTMLButtonElement>(null), pressed = useRef(false)
+  const notes = said.notes ?? [], waits = notes.find(n => n.read === null), read = notes.filter(n => n.read !== null), on = useSetting('features.notes')?.value, field = useRef<HTMLTextAreaElement>(null), back = useRef<HTMLButtonElement>(null), pressed = useRef(false)
   // The field and the note take each other's place, and the focus goes along.
   useLayoutEffect(() => {
     if (pressed.current) (waits ? back : field).current?.focus()
     pressed.current = false
   }, [!waits])
-  if (!said.can_tell) return said.can_tell === false ? <div className="tell body"><Small>This task started before notes could be sent.</Small></div> : null
+  if (on === false) return null
+  if (!said.can_tell) return said.can_tell === false && on ? <div className="tell body"><Small>This task started before notes could be sent.</Small></div> : null
   const off = busy || !typed.trim()
   async function press(what: Promise<boolean>) {
     pressed.current = true

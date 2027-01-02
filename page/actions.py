@@ -328,6 +328,8 @@ def tell(sent):
     """Leaves a note for the worker of this running task, which reads it before its next step. With `pause` it pauses there
     first, and reads it as it goes on."""
     config, words = store.load_config(), str(sent["words"]).strip()
+    if not config["features"]["notes"]:
+        return "Notes are switched off."
     now = history.running_task(config, sent["task"])
     if not now:
         return GONE
