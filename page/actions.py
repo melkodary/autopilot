@@ -297,7 +297,8 @@ def stop(task_id):
         return GONE
     store.PAUSES.mkdir(exist_ok=True)
     store.asked(now["session"]).touch()  # first, so that what comes of it counts as the owner's
-    store.stop_now(now["session"]).touch()
+    if now.get("notes"):  # else its program is from before an update, and only knows how to pause it
+        store.stop_now(now["session"]).touch()
     return None
 
 

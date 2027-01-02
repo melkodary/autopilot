@@ -171,7 +171,7 @@ until you run it. Until then you can only run or remove it. A pause isn't a fail
 longest a task may work. One that hits a usage limit as it goes on stays paused, with its session. If the session is
 lost, the task starts again on its branch.
 
-**"Stop now"** ends a running task within seconds, and everything it started. A step in the middle and agents at work are lost, and so is a
+**"Stop now"** ends a running task and everything it started, mostly within seconds. While your usage is being read it can take a minute. A step in the middle and agents at work are lost, and so is a
 report it hasn't handed back yet. Its commits and files stay. It then waits for you as after "Pause", and is told that it was cut off when it goes on.
 
 ## Telling a running task something

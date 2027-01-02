@@ -130,6 +130,10 @@ class Session(Made):
         (self.home / "pause/s.now").touch()
         now = self.live()
         self.assertEqual((now["stopping"], now["can_tell"]), (True, True))
+        slept = [json.loads(line) for line in ledger.read_text().splitlines()]
+        slept[-1]["clock"] = time.monotonic() - 60  # the Mac slept for the rest of the ten minutes
+        ledger.write_text("".join(json.dumps(e) + "\n" for e in slept))
+        self.assertAlmostEqual(self.live()["worked"] / 1000, 1260, delta=60)
         self.assertAlmostEqual(now["worked"] / 1000, 1800, delta=60)
 
     def test_what_it_cost_so_far(self):

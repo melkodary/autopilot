@@ -201,7 +201,7 @@ class Demo(Base):
             (folder / file).write_text("".join(json.dumps(line) + "\n" for line in lines))
 
         def line(ago, kind, *content, **more):
-            said = {"id": f"m{next(numbers)}", "model": "claude-opus-5-6", "usage": {}} if kind == "assistant" else {}
+            said = {"id": f"m{next(numbers)}", "model": "claude-opus-5-6", "usage": {}} if kind == "assistant" and not self.brake else {}  # what the brake counts is said in `spend`
             return {"type": kind, "timestamp": datetime.fromtimestamp(now - ago, timezone.utc).isoformat(), "message": {**said, "content": list(content)}, **more}
 
         def step(ago, id, tool, **asked):
@@ -238,12 +238,14 @@ class Demo(Base):
                 f.write(json.dumps(line(800, "assistant") | {"message": {"id": "spent", "model": "claude-opus-5-6", "content": [], "usage": {"output_tokens": 90000}}}) + "\n")
 
     def began_earlier(self, session, minutes):
-        """As if the task with this session had run for so long, and the owner had told it something since."""
+        """As if the task with this session had run for so long, and the owner had told it something since. All that was before it moves
+        along, or another repo would be next."""
         file, now = self.home / "ledger.jsonl", datetime.now(timezone.utc)
         lines = [json.loads(line) for line in file.read_text().splitlines()]
         for e in lines:
-            if e["type"] == "claim" and e["session"] == session:
-                e["at"] = (now - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+            for name in {"at", "since"} & e.keys():
+                e[name] = (datetime.fromisoformat(e[name]) - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+            e.pop("clock", None)
         file.write_text("".join(json.dumps(e) + "\n" for e in lines))
         sent = round(now.timestamp() * 1000) - 300_000
         (self.home / "notes").mkdir(exist_ok=True)

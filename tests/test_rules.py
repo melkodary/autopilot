@@ -196,6 +196,13 @@ class GuardNotes(Base):
         self.assertEqual(self.ask(self.pause, tool="Bash", command="git push origin main")[0], 2)
         self.assertTrue(self.waits())
 
+    def test_a_place_that_was_not_filled_in_is_left_alone(self):
+        """Right after an update, an older program starts a worker with the new settings."""
+        call = json.dumps({"tool_name": "Read", "tool_input": {}})
+        (self.root / "NOTE").write_text("the repo's own")
+        subprocess.run([sys.executable, ROOT / "agents" / "guard.py", self.pause, "NOTE"], input=call, env=self.env, cwd=self.root, text=True, check=True)
+        self.assertEqual((self.root / "NOTE").read_text(), "the repo's own")
+
     def test_a_note_that_cannot_be_read_blocks_nothing(self):
         for text in ("", "{", "[]", "{}"):
             self.write(text)

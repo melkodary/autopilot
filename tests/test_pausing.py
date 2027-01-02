@@ -313,6 +313,34 @@ class Stopping(Pauses):
         self.ui("__import__('worker').tidy_up(__import__('store').load_config()) and None")
         self.assertEqual((self.ledger()[-1]["status"], self.ledger()[-1]["by_owner"], self.left()), ("paused", True, []))
 
+    def test_a_press_while_the_result_is_written_counts(self):
+        """And a note from then goes with the run."""
+        code = (f"import sys, json; sys.path[:0] = {PATHS}; import worker, actions, store\n"
+                "real = worker.github.find_pr\n"
+                "def late(*args):\n"
+                "    for path in json.loads(sys.argv[1]): assert actions.ACTIONS[path]({'task': 't', 'words': 'x'}) is None\n"
+                "    return real(*args)\n"
+                "worker.github.find_pr = late; worker.run_now('t')")
+        for fake, paths, status, by_owner in (("error:You've hit your session limit", ["/stop"], "paused", True), ("error:nothing works", ["/tell", "/stop"], "failed", None)):
+            with self.subTest(fake):
+                self.fake(fake)
+                subprocess.run([sys.executable, "-c", code, json.dumps(paths)], env=self.env, check=True, capture_output=True)
+                last = self.ledger()[-1]
+                self.assertEqual((last["status"], last.get("by_owner"), self.left(), self.left("notes")), (status, by_owner, [], []))
+                if by_owner:
+                    self.assertIn("seconds", last)
+                    self.call("remove", "t")
+                    self.add("t")
+
+    def test_a_worker_from_before_the_update_only_pauses(self):
+        session = self.begin("steps")
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text().replace(', "notes": true', ""))
+        self.assertIsNone(self.press("/stop"))
+        self.assertNotIn(f"{session}.now", self.left())
+        self.ran.communicate(timeout=50)
+        self.assertEqual(self.ledger()[-1]["status"], "paused")
+
     def test_nothing_is_written_for_a_task_that_does_not_run(self):
         for path in ("/stop", "/tell", "/untell"):
             self.assertEqual(self.press(path, words="x"), "That task isn't running any more.")

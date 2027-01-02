@@ -463,7 +463,8 @@ def live(id):
 
 def of_run(claim):
     """What autopilot itself knows of the run that began with this claim."""
-    worked = claim.get("seconds", 0) + time.time() - when(claim)
+    clock = time.monotonic() - claim.get("clock", float("inf"))  # stands still while the Mac sleeps, as the time a worker gets does
+    worked = claim.get("seconds", 0) + (clock if clock >= 0 else time.time() - when(claim))
     return {"worked": ms(worked), "left": ms(max(0, store.load_config()["limits"]["worker_hours"] * 3600 - worked)), "notes": notes(claim["session"]),
             "stopping": store.stop_now(claim["session"]).exists(), "can_tell": bool(claim.get("notes"))}
 

@@ -426,7 +426,7 @@ def run_task(config, run, task, read, start, own):
             same["ready_mades"] = made
     same |= kind.marks
     broke, begun = None, time.monotonic()
-    kind.begin(claim := {"type": "claim", "origin": "worker", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds, "notes": True})
+    kind.begin(claim := {"type": "claim", "origin": "worker", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds, "clock": begun, "notes": True})
     start.close()  # the next one can be chosen now
     keep_awake()
     try:
@@ -472,9 +472,12 @@ def run_task(config, run, task, read, start, own):
         result["killed"] = True
     if status == "done" and not kind.round:  # a follow-up keeps what its first result said
         result |= fits.look(kind.repo, task, result)
-    if "seconds" not in result:  # its session doesn't go on, so nobody would read it
-        store.note(kind.session).unlink(missing_ok=True)
+    if (pause.asked.exists() or pause.now.exists()) and result["status"] in ("paused", "stopped", "limited"):  # pressed since it ended: it must not start by itself
+        result = {"seconds": round(kind.seconds + time.monotonic() - begun), "cut": result["status"] != "paused"} | result | {"status": "paused", "error": store.BY_OWNER, "by_owner": True}
     store.append({"type": "result", **result})
+    pause.clear()
+    if "seconds" not in result:  # its session doesn't go on, so nobody would read it. After the result, so that none comes later
+        store.note(kind.session).unlink(missing_ok=True)
     Path(own.name).unlink(missing_ok=True)
     if grouped:
         finish_group(task, report)

@@ -433,5 +433,6 @@ if __name__ == "__main__":
         except Exception as err:  # Claude Code runs the command if a hook crashes
             refuse(f"it can't read this command ({type(err).__name__}).", "Split it into simpler ones.")
     # Once "Pause" is pressed a note waits too, until the worker goes on: the file above comes up to some seconds later.
-    if note and own and not os.path.exists(f"{pause}.asked"):
+    # Right after an update an older program leaves the word NOTE there, which could be a file of the repo.
+    if note and os.path.isabs(note) and own and not os.path.exists(f"{pause}.asked"):
         hand_over(note)
