@@ -57,7 +57,7 @@ export function GoOnPanel({t}: {t: NeedRow}) {
       {it.can ? null : <p className="small amber">{it.why}</p>}
       <label className="label" htmlFor="told">{same ? 'What it is told. Change it as you like' : 'What you want to add. It goes with the task'}</label>
       <textarea id="told" rows={same ? 5 : 3} dir="auto" value={words} onChange={e => drafts.put('told', draft, e.target.value)} />
-      <div className="row"><Button className="act" id={`now-${t.id}`} off={off} onClick={() => send(true)}><Busy busy={starting} what="run" />{starting ? 'Starting…' : same ? 'Go on now' : 'Start now'}</Button>
+      <div className="row"><Button className={same && t.kind === 'Question' ? 'key' : 'act'} id={`now-${t.id}`} off={off} onClick={() => send(true)}><Busy busy={starting} what="run" />{starting ? 'Starting…' : same ? 'Go on now' : 'Start now'}</Button>
         <Button className="key" id={`queue-${t.id}`} off={off} onClick={() => send(false)}>Queue it</Button><TaskRefusal id={t.id} /></div>
       <Small>{same ? `First it reads the whole session again${it.reading ? `, about $${it.reading.toFixed(2)} at API prices` : ''}.`
         : 'A new session begins in a new worktree. It is told which branches hold earlier work, and how the last run ended.'}</Small>

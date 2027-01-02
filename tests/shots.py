@@ -10,6 +10,7 @@
   python3 tests/shots.py --file docs/specs/mockups/x.html a file instead of the page, such as a mockup
   python3 tests/shots.py --merged /queue                  on other tasks: research and specs that were merged, and one to review
   python3 tests/shots.py --stacked /queue                 on three PRs that are built on each other, and one on its own
+  python3 tests/shots.py --stuck /queue/one-stuck         with a task that failed and can go on in its session
   python3 tests/shots.py --adopted /sessions /queue       with sessions of the owner's that they adopted: two open, one closed and one over
   python3 tests/shots.py --brake stopped / /brake         with sessions that used something: none close to the brake (quiet), one close, one
                                                           stopped, one over it with the hook off, or while autopilot isn't running
@@ -42,7 +43,7 @@ from pathlib import Path
 
 from base import Base, PATHS, ROOT
 
-SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/queue/one-stuck", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add")
+SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 # For each state of the brake, what sessions used: {who: [(minutes ago, dollars, by how many subagents)]}. The task is two-search.
 BRAKES = {"quiet": {"task": [(22, 1, 0), (4, 2, 0), (2, 1.1, 2)], "Checkout ideas": [(47, 2, 0), (6, 1.4, 0)]},
@@ -81,6 +82,7 @@ KEYS = """# Shortcut keys
 
 class Demo(Base):
     """A queue with a task in most of the states there are."""
+    stuck = False
     brake = None  # one of BRAKES, or sessions used nothing
 
     def runTest(self):
@@ -124,8 +126,9 @@ class Demo(Base):
         self.limit(attempts=1)
         self.add("two-flaky", repo="two", task="Find out why the tests fail now and then.", type="research")
         self.call("run", "two-flaky", FAKE="empty")
-        self.add("one-stuck", task="Sort the list by any of its columns.", type="build")
-        self.call("run", "one-stuck", FAKE="error:stopped after 4 hours")
+        if self.stuck:
+            self.add("one-stuck", task="Sort the list by any of its columns.", type="build")
+            self.call("run", "one-stuck", FAKE="error:stopped after 4 hours")
         self.add("one-keys", "--model", "sonnet", "--effort", "medium", task="Add shortcut keys for search and for going back.", type="build", source="docs/specs/keys.md")
         self.by_itself("one-keys")
         self.add("two-offline", "--after", "one-dark", repo="two", task="Show the last data without a connection.", type="spec")
@@ -200,13 +203,13 @@ class Demo(Base):
         write(f"{claims['one-dark']}/subagents/agent-r.jsonl", line(1100, "user", {"type": "text", "text": "Review the change on this branch."}), step(1090, "a", "Bash", command="git diff origin/main...HEAD"),
               result(1089, "a"), line(1000, "assistant", {"type": "text", "text": "One chart is hard to read by night."}), step(990, "b", "SubagentHandback", report="One chart."), result(990, "b"))
         write(f"{claims['one-export']}.jsonl", {"type": "a-new-kind"})
-        # It can go on: its reviewer was cut off, and its branch has commits.
-        stuck = claims["one-stuck"]
-        write(f"{stuck}.jsonl", line(0, "user", {"type": "text", "text": "# Worker brief\n\nSort the list."}), step(0, "1", "Agent", description="Reviewer"), result(0, "1", isAsync=True),
-              line(0, "assistant", {"type": "text", "text": "It is built. I wait for the review."}) | {"message": {"id": "m1", "model": "claude-opus-5-6", "content": [{"type": "text", "text": "It is built. I wait for the review."}],
-                                                                                                             "usage": {"input_tokens": 4, "cache_read_input_tokens": 64000, "output_tokens": 30}}})
-        write(f"{stuck}/subagents/agent-v.meta.json", {"description": "Reviewer", "model": "opus", "toolUseId": "1"})
-        write(f"{stuck}/subagents/agent-v.jsonl", step(0, "a", "Bash", command="git diff origin/main...HEAD"))
+        if self.stuck:  # its reviewer was cut off, and its branch has commits
+            stuck = claims["one-stuck"]
+            write(f"{stuck}.jsonl", line(0, "user", {"type": "text", "text": "# Worker brief\n\nSort the list."}), step(0, "1", "Agent", description="Reviewer"), result(0, "1", isAsync=True),
+                  line(0, "assistant", {"type": "text", "text": "It is built. I wait for the review."}) | {"message": {"id": "m1", "model": "claude-opus-5-6", "content": [{"type": "text", "text": "It is built. I wait for the review."}],
+                                                                                                                 "usage": {"input_tokens": 4, "cache_read_input_tokens": 64000, "output_tokens": 30}}})
+            write(f"{stuck}/subagents/agent-v.meta.json", {"description": "Reviewer", "model": "opus", "toolUseId": "1"})
+            write(f"{stuck}/subagents/agent-v.jsonl", step(0, "a", "Bash", command="git diff origin/main...HEAD"))
         running = claims["two-search"]  # that of two-flaky is gone
         write(f"{running}.jsonl", line(0, "user", {"type": "text", "text": "# Worker brief\n\nSearch in the titles too."}), line(0, "assistant", {"type": "text", "text": "A builder takes the sync while I do the menu. A tester checks the cache alone."}),
               step(0, "1", "Read", file_path="src/search/store.ts"), result(0, "1"),
@@ -329,6 +332,11 @@ def develop(url):
 
 def decided(*all):
     return [{"what": what, "why": why, "other_way": other, "size": "small", "if_you_disagree": "The menu."} for what, why, other in all]
+
+
+class Stuck(Demo):
+    """With a task that failed and can go on in its session."""
+    stuck = True
 
 
 class Adopted(Demo):
@@ -583,6 +591,7 @@ def main():
     p.add_argument("--to", type=Path, help="the folder for the screenshots. Left out, a new temporary one")
     p.add_argument("--merged", action="store_true", help="on a queue with merged research and specs")
     p.add_argument("--stacked", action="store_true", help="on a queue with PRs that are built on each other")
+    p.add_argument("--stuck", action="store_true", help="with a task that failed and can go on in its session")
     p.add_argument("--adopted", action="store_true", help="with sessions of the owner's that they adopted")
     p.add_argument("--brake", choices=BRAKES, help="how close sessions are to the brake")
     p.add_argument("--stay", action="store_true", help="only serve the page, until this is stopped")
@@ -592,7 +601,7 @@ def main():
     program = find_browser()
     if not program and not (a.stay or a.dev):
         sys.exit("No browser found. Set AUTOPILOT_BROWSER to the program of Chrome or one like it.")
-    demo, bad = (Merged if a.merged else Stacked if a.stacked else Adopted if a.adopted else Demo)(), False
+    demo, bad = (Merged if a.merged else Stacked if a.stacked else Adopted if a.adopted else Stuck if a.stuck else Demo)(), False
     demo.brake = a.brake
     try:
         if a.file:

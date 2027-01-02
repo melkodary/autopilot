@@ -81,7 +81,7 @@ Riskiest first.
   ⓘ. `Answered` shows a line with `took` as the table above says. "I was only asking" is `decide(c, 'open')`.
 - **`page/src/api/server.ts`**: `took` on a line of the thread.
 - The ⓘ is the part `page/src/parts/Info.tsx`, a button that shows its text on hover and on focus, as in the mockup.
-  [Go on in the same session](2027-01-01-go-on-design.md) uses the same part: whichever is built first makes it.
+  It is there already, from [Go on in the same session](https://github.com/melkodary/autopilot/blob/db19a531bee3bbd5c04a17952eb39cdd47ba12dd/docs/specs/2027-01-01-go-on-design.md).
 
 ## Not in this spec
 
