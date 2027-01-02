@@ -516,10 +516,11 @@ print(got, len(made), slow.get())"""
         self.assertEqual(self.states()["t"], "ready")
         self.assertEqual(json.loads(get("/api/queue")[1])["needs"], [])  # not the answer from before
         form = {"repo": "two", "name": "new", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low"}
-        for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form)):
+        for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form), ("/ready-made", {"do": "remove", "id": "doc-survey"})):
             for other in ("http://evil.example", "null", f"http://localhost:{port}", f"https://127.0.0.1:{port}", ""):  # "" is a worker's `curl`
                 self.assertEqual(post(path, body, Origin=other), 403)
             self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
+        self.assertFalse((self.home / "ready-made").exists())
         sent = {"task": "t", "head": "x", "failed": False}
         self.assertEqual([post("/merge", sent, Origin=""), post("/merge", sent, Origin="http://evil.example"), post("/merge", sent)], [403, 403, 409])
         self.assertFalse(json.loads(get("/api/pr?task=t")[1])["can"])

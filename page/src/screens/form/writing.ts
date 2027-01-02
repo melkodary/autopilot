@@ -4,7 +4,7 @@ import {post} from '../../api/client'
 import {changed, load, showQueue} from '../../api/queries'
 import {showMade} from '../../api/ready'
 import type {Item, MadeText, Queue} from '../../api/server'
-import {$, ask, go, here, taskAt} from '../../lib/place'
+import {$, ask, go, here, readyAt, taskAt} from '../../lib/place'
 import {say} from '../../lib/say'
 import {Store} from '../../lib/store'
 import {upper} from '../../lib/text'
@@ -17,7 +17,7 @@ export type Field = keyof Values
 export type Form = {
   n: number, id?: string, at?: string, group: boolean, made: boolean  // which one it is: the task that is edited, or the address of what it is filled in from. `made` is a ready-made one
   values: Values, base: Partial<Values> | null, labels: Partial<Record<Field, string>>  // `base` is what it was given, for the fields it has
-  named: boolean, stamp?: string, of?: string, changes?: object | null, open: boolean, sending: boolean, problem: string
+  named: boolean, stamp?: string, of?: string, picked?: boolean, changes?: object | null, open: boolean, sending: boolean, problem: string
 }
 export type Slot = 'adding' | 'editing' | 'filling' | 'making' | 'changing'
 export const forms = new Store<Record<Slot, Form | null>>({adding: null, editing: null, filling: null, making: null, changing: null})
@@ -70,7 +70,9 @@ export const nowFor = (f: Form, q: Queue, from?: From) => f.made ? ofMade(q, f.i
 export function renewed(f: Form, q: Queue, from?: From): Form {
   // What a ready-made one is filled in for, such as the repo, can change while its text is the same. Then that follows.
   const now = nowFor(f, q, from), anew = f.id || from ? now && (!f.base || !touched(f).length || !!f.of && from?.given?.of === f.of) : true
-  return !now || !anew || now.stamp === f.stamp ? f : withName({...fill(f, now.given), stamp: now.stamp, of: from?.given?.of, changes: from?.given?.changes})
+  if (!now || !anew || now.stamp === f.stamp) return f
+  const next = withName({...fill(f, now.given), stamp: now.stamp, of: from?.given?.of, changes: from?.given?.changes})
+  return f.of && f.picked ? {...next, values: {...next.values, repo: f.values.repo}} : next  // also if it was the given one for a while
 }
 /** Keeps what was typed here, and takes the rest from the task as it is now. */
 export function rebase(slot: Slot, f: Form, q: Queue) {
@@ -84,6 +86,7 @@ export function write<K extends Field>(slot: Slot, k: K, value: Values[K], label
   if (!f) return
   const next: Form = {...f, values: {...f.values, [k]: value}, labels: {...f.labels, [k]: label}}
   if (k === 'name') next.named = value !== ''
+  if (k === 'repo') next.picked = true
   forms.set({[slot]: k === 'name' || f.group ? next : withName(next)})
 }
 export const change = (slot: Slot, now: Partial<Form>) => { const f = forms.get(slot); if (f) forms.set({[slot]: {...f, ...now}}) }
@@ -158,9 +161,16 @@ export async function submitMade(slot: Slot) {
   }
   const saved: MadeText = JSON.parse(said), more = mine && JSON.stringify(now.values) !== sent  // more was typed since, which isn't sent
   showMade(saved)
-  say('Saved.')
+  say(more ? 'Saved, without what you typed since.' : 'Saved.')
   void changed()
-  if (more) return forms.set({[slot]: {...fill({...now, id: saved.id}, textOf(saved)), stamp: saved.stamp, sending: false}})
+  if (more) {  // it goes on as an edit of what was saved. Every field stays as it is now, also one that was put back
+    const goesOn: Form = {...now, id: saved.id, base: textOf(saved), stamp: saved.stamp, sending: false}
+    if (f.id) return forms.set({[slot]: goesOn})
+    if (touched(forms.get('changing')).length) return change(slot, {sending: false})  // another edit is there, so this stays a new one
+    forms.set({changing: goesOn})
+    if (here() === at) go(readyAt(saved.id))
+    return forms.set({making: null})
+  }
   if (here() === at) go('/ready')
   if (mine) forms.set({[slot]: null})
 }

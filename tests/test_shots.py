@@ -1239,6 +1239,39 @@ link('Gone').click()
 await until(() => text('#title') === 'Export' && location.pathname.startsWith('/nights/'), 'its run on that night')"""
 
 
+# What is typed while a ready-made task is being saved, and a repo that is chosen in "Adjust first".
+MADE_LATE = MADE_TOOLS + """let answer
+const counted = window.fetch
+const held = () => { window.fetch = async (...what) => { const said = await plain(...what); if (what[1]?.method === 'POST') await new Promise(done => { answer = done }); return said } }
+const save = async meanwhile => { answer = null; held(); await press('f-send'); await until(() => answer, 'it is sent'); meanwhile(); await soon(); answer(); window.fetch = counted }
+await press('new-made')
+await until(() => text('h1') === 'New ready-made task', 'a new one')
+fill($('f-name'), 'Alpha'); fill($('f-gives'), 'A list'); fill($('f-task'), 'Do alpha.')
+await soon()
+await save(() => { fill($('f-gives'), ''); fill($('f-task'), 'Do more.') })
+await until(() => text('h1') === 'Edit “Alpha”', 'it goes on as an edit')
+need($('f-gives').value === '' && $('f-task').value === 'Do more.', 'what was typed or cleared since is gone')
+await go('/ready', () => $('new-made'))
+await press('new-made')
+await until(() => text('h1') === 'New ready-made task', 'another new one')
+need($('f-name').value === '' && $('f-task').value === '', 'the saved one is in the form of a new one')
+await go('/ready/alpha', () => $('f-task')?.value === 'Do more.')
+await save(() => fill($('f-task'), 'Do alpha.'))
+await until(() => text('#f-send') === 'Save' && !$('f-problem'), 'it is saved')
+await fresh()
+need($('f-task').value === 'Do alpha.', 'the text that was put back is replaced')
+await press('f-send')
+await until(() => $('change-alpha'), 'the list')
+need((await made()).all.find(m => m.id === 'alpha').task === 'Do alpha.', 'the text is not as it was typed')
+const choose = async repo => { await go('/ready', () => $('made-repo')); fill($('made-repo'), repo); await soon(); await press('adjust-alpha'); await until(() => $('f-repo'), 'the form') }
+await choose('one')
+fill($('f-task'), 'For two.'); fill($('f-repo'), 'two')
+await soon()
+await choose('two')
+await choose('one')
+need($('f-repo').value === 'two' && $('f-task').value === 'For two.', 'the repo that was chosen in the form is another one')"""
+
+
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
     def shoot(self, *args):
@@ -1284,6 +1317,9 @@ class Shots(unittest.TestCase):
 
     def test_ready_made_tasks_are_changed_on_their_screen(self):
         self.try_out("/ready", MADE)
+
+    def test_what_is_typed_while_a_ready_made_task_is_saved_stays(self):
+        self.try_out("/ready", MADE_LATE)
 
     def test_ready_made_tasks_are_removed_and_put_back(self):
         self.try_out("/ready", MADE_GONE)

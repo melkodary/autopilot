@@ -391,6 +391,20 @@ except store.Refused as err:
         self.assertEqual(self.form("doc-survey")["task"], "By hand.")
         self.assertIn("doc-survey", self.mine("ready-made/removed"))
 
+    def test_a_name_that_differs_only_in_case_is_the_same_file(self):
+        self.change("remove", "doc-survey")
+        (self.home / "ready-made/removed/doc-survey.toml").write_text('name = "Kept"\ntype = "custom"\ntask = "Kept."\n')
+        self.own("Doc-Survey", task="By hand.")
+        self.assertIsNone(self.change("put back"))
+        self.assertEqual(self.names(), ["Doc-Survey", "dependency-check", "stale-branches"])
+        self.assertEqual((self.form("Doc-Survey")["task"], self.mine("ready-made/removed")), ("By hand.", ["doc-survey"]))
+        (self.home / "ready-made/removed/doc-survey.toml").unlink()
+        self.assertEqual(self.names(), ["Doc-Survey", "dependency-check", "stale-branches"])
+        self.assertIsNone(self.change("remove", "Doc-Survey"))
+        self.assertEqual(self.names(), ["dependency-check", "stale-branches"])
+        self.assertIsNone(self.change("put back"))
+        self.assertEqual((self.mine(), self.form("Doc-Survey")["task"]), (["Doc-Survey"], "By hand."))
+
     def test_a_file_that_changed_meanwhile_is_not_overwritten(self):
         typed = self.form("doc-survey", task="Typed.")
         self.own("doc-survey", task="Elsewhere.")

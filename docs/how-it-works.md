@@ -33,7 +33,7 @@ A text that you queue again and again, such as a check of the dependencies, can 
 which queues it for the repo you chose there. "Ready-made" in the menu has them all, to queue, adjust, edit, remove and make them.
 
 - **The files**: the examples are in [`ready-made/`](../ready-made), and yours go in `local/ready-made/`, one `.toml` file for each. Yours counts where both folders have
-  the same file name. The page writes them, and you can also do it by hand:
+  the same file name. The page writes them, and you can also do it by hand, under any name but `new.toml`:
 
   ```toml
   name = "Dependency check"               # at most 40 characters
@@ -47,7 +47,7 @@ which queues it for the repo you chose there. "Ready-made" in the menu has them 
   effort = "medium"
   ```
 
-- **Changing them**, at `/ready`. An example that you edit gets a file of yours, so a later version's text doesn't reach it. A new name doesn't rename the file. If the file was
+- **Changing them**, at `/ready`. An example that you edit gets a file of yours, so a later version's text doesn't reach it. A new name doesn't rename the file, and saving drops the comments in it. If the file was
   changed elsewhere since you began, saving is refused and what you typed stays.
 - **"Adjust first"** opens "Add a task", filled in for this one time. What comes of it is an ordinary task without `ready_made`, so "Last ran" doesn't count it. The other way round,
   "Keep this as a ready-made task" under "Add a task" makes a new one of what you typed there.

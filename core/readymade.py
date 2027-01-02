@@ -60,10 +60,17 @@ def files(folder):
     return {f.stem: f for f in folder.glob("*.toml") if not f.name.startswith(".")}  # an editor's own files
 
 
+def same_as(ids):
+    """Whether a file has one of these names. macOS takes two names that differ only in case for one file."""
+    names = {id.casefold() for id in ids}
+    return lambda id: id.casefold() in names
+
+
 def every():
     """{its id: its fields, or only its file and its `problem`}, in the order of their names."""
-    gone = files(REMOVED)
-    found = {id: read(file) for id, file in ({id: f for id, f in files(EXAMPLES).items() if id not in gone} | files(OWN)).items()}
+    own = files(OWN)
+    hidden = same_as([*files(REMOVED), *own])
+    found = {id: read(file) for id, file in ({id: f for id, f in files(EXAMPLES).items() if not hidden(id)} | own).items()}
     if "new" in found:
         found["new"] = {"file": found["new"]["file"], "problem": "give the file another name than new.toml: the page has its form for a new one at that address"}
     return dict(sorted(found.items(), key=lambda f: (f[1].get("name", f[0]).casefold(), f[0])))
@@ -80,9 +87,9 @@ def one(id):
 
 
 def removed():
-    """The examples that the owner removed and can put back: {id: the file that is kept of it}."""
-    examples, own = files(EXAMPLES), files(OWN)
-    return {id: f for id, f in files(REMOVED).items() if id in examples and id not in own}
+    """The examples that the owner removed and can put back: {the example's id: the file that is kept of it}."""
+    kept, has_own = {id.casefold(): f for id, f in files(REMOVED).items()}, same_as(files(OWN))
+    return {id: kept[id.casefold()] for id in files(EXAMPLES) if id.casefold() in kept and not has_own(id)}
 
 
 def written(data):
@@ -97,9 +104,9 @@ def written(data):
 
 def free_id(base):
     """What the file of a new one is called: `base`, or that with a number if it is taken. One that was removed keeps its name, and `new` is an address of the page."""
-    taken = {"new"} | {id.casefold() for folder in (*FOLDERS, REMOVED) for id in files(folder)}  # macOS takes two names that differ in case for one
+    taken = same_as(["new", *(id for folder in (*FOLDERS, REMOVED) for id in files(folder))])
     id, n = base, 2
-    while id in taken:
+    while taken(id):
         id, n = f"{base}-{n}", n + 1
     return id
 
