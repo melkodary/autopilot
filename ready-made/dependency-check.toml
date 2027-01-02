@@ -1,0 +1,14 @@
+name = "Dependency check"
+gives = "One PR with the safe updates"
+type = "custom"
+task = """
+Check what this repo depends on, and open one PR with the updates that are safe.
+
+Look at known security problems, at packages that are out of date, and at the versions its workflows and images use. For security problems use GitHub's Dependabot alerts if gh can read them, else the package manager's own audit. Say which one you used.
+Put in the PR: each security fix, and the minor and patch updates, as long as no check fails that passed before. Leave out a version that is less than 3 days old, unless it fixes a security problem. Leave major updates out too, also when one is the only fix for a security problem. Name each in `noticed` with what it would break here, those fixes first.
+Leave Dependabot's own PRs as they are. Name the ones that this PR makes unnecessary.
+If there is nothing to update, open no PR and say what you checked.
+"""
+
+[orchestrator]
+effort = "medium"

@@ -13,6 +13,7 @@ import groups
 import history
 import look
 import plan
+import readymade
 import say
 import session
 import shell
@@ -94,7 +95,18 @@ def read_queue():
             "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
             "recent": recent, "onward": offered, "became": became, "sent": sent, "fable_next": any(groups.uses_fable(t) for t in tonight),
             "tonight": [item(t, "" if not t.get("round") else "You sent this. It goes before new tasks" if t["round"].get("conflict") else "You sent these. They go before new tasks") for t in tonight],
-            "waiting": [item(t, why(t)) for t in waiting], "adopted": own_sessions(config)}
+            "waiting": [item(t, why(t)) for t in waiting], "adopted": own_sessions(config), "ready_made": ready_made(config)}
+
+
+def ready_made(config):
+    """The ready-made tasks, with where each is `in` a repo: the `task` that is there now, or when it `last` ran. And those that can't be used."""
+    made, places = readymade.every(), readymade.places(config)
+
+    def where(id, repo):
+        place = places.get((id, repo), {})
+        return {"task": place["task"]} if "task" in place else {"last": ms(datetime.fromisoformat(place["last"]))} if "last" in place else {}
+    return {"all": [{"id": id, "name": m["name"], "gives": m["gives"], "in": {r["name"]: where(id, r["name"]) for r in config["repos"]}} for id, m in made.items() if not m["problem"]],
+            "broken": [{"id": id, "problem": m["problem"]} for id, m in made.items() if m["problem"]]}
 
 
 def own_sessions(config):
@@ -116,7 +128,13 @@ def about(config, t, specs):
         return {}
     built = t["type"] == "build" and not t.get("in_group")
     return {"type": t["type"], "led": led(t), "task": t["instruction"], "sources": t["sources"],
-            "after": [called(config, id) for id in t["after"]], "stack": t["stack"], "auto_merge": t["auto_merge"], "can_merge": auto_merge.can_switch(t), "plan": phases(specs, t) if built else None}
+            "after": [called(config, id) for id in t["after"]], "stack": t["stack"], "auto_merge": t["auto_merge"], "can_merge": auto_merge.can_switch(t), "plan": phases(specs, t) if built else None,
+            "made_from": made_from(t["ready_made"]) if t.get("ready_made") else ""}
+
+
+def made_from(id):
+    """What the ready-made task is called now, or was by its file's name if that is gone."""
+    return readymade.every().get(id, {}).get("name") or say.title(id, "")
 
 
 def spec_reader(config):

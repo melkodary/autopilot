@@ -78,6 +78,8 @@ def of_group(e, name, section):
         "report": own | {"status": section["status"], "built": section.get("built") or "", "question": section.get("question") or {},
                          "checks": report.get("checks") or [], "split": report.get("split"), "noticed": []}}
     found["task_type"] = e.get("types", {}).get(name, "")
+    if made := e.get("ready_mades", {}).get(name):
+        found["ready_made"] = made
     if e.get("only_report") and not blocked:
         found["only_report"] = True
     if blocked:
@@ -104,8 +106,8 @@ def whole(before, e, sent):
     left = {} if sent.get("conflict") else {"conflicts": [c for c in (before.get("report") or {}).get("conflicts") or [] if c["yours"]]}
     new = [d | {"new": True} for d in e["report"].get("decisions") or []]
     changed = sum(bool(said.get(n, {}).get("done")) for n in wanted)
-    kept = {k: before[k] for k in ("misfit", "only_report", "sig", "auto_merge") if k in before}  # said of the task, when it finished
-    grouped = {k: before[k] for k in ("group", "types") if k in before}
+    kept = {k: before[k] for k in ("misfit", "only_report", "sig", "auto_merge", "ready_made") if k in before}  # said of the task, when it finished
+    grouped = {k: before[k] for k in ("group", "types", "ready_mades") if k in before}
     sections = {"tasks": before["report"]["tasks"]} if "tasks" in (before.get("report") or {}) else {}
     # What it made stays what it is, unless this one names another file or other phases.
     made = {k: e["report"].get(k) or (before.get("report") or {}).get(k) for k in ("file", "phases")}

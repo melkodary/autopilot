@@ -18,6 +18,7 @@ import {DonePanel} from '../../parts/Side'
 import {NeedRows} from '../../parts/Stack'
 import {doing} from '../../state'
 import {rows, type Kind, type NeedRow, type Rows} from '../../tasks'
+import {ReadyMadePanel} from './ReadyMade'
 import s from './Home.module.css'
 
 const MOST = 3
@@ -54,5 +55,5 @@ function Next({q}: {q: Rows}) {
 export function Home() {
   const queue = useQueue(), trouble = useTrouble(), q = queue && rows(queue)
   return <Screen side={<><QuickPanel /><RoomPanel /><BrakePanel /><DonePanel /></>}><Title className="sr">Overview</Title>
-    {q ? <><RunningPanel list={q.running} full /><Needs list={q.needs} /><Next q={q} /></> : trouble ? null : <Blank />}</Screen>
+    {q ? <><RunningPanel list={q.running} full /><Needs list={q.needs} /><Next q={q} /><ReadyMadePanel /></> : trouble ? null : <Blank />}</Screen>
 }

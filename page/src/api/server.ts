@@ -37,7 +37,7 @@ export interface Phase { number: number | null, name: string, agents: {work: str
 export interface Plan { phases: Phase[], says: string }
 
 // A task as it was written. Nothing of this is there if its file can't be read.
-interface Written { type?: string, led?: string, task?: string, sources?: string[], after?: string[], stack?: boolean, auto_merge?: boolean, can_merge?: boolean, plan?: Plan | null }
+interface Written { type?: string, led?: string, task?: string, sources?: string[], after?: string[], stack?: boolean, auto_merge?: boolean, can_merge?: boolean, plan?: Plan | null, made_from?: string }
 export interface Member extends Named, Written {}
 interface OfGroup { own_lead?: boolean, queued?: string, group?: Member[], warnings?: string[] }
 interface Basics { repo: string, name: string, changes: number, conflict: boolean }
@@ -57,11 +57,16 @@ export interface Sent extends Finished { id: string, name: string, repo: string,
 interface EditGroup extends Choice { name: string, group: true, type?: never, task: string, best: Choice | null, stamp: string, repo: string }
 interface EditTask extends Choice { group?: never, best?: never, name: string, type: string, task: string, sources: string, after: string, stamp: string, repo: string, stack: boolean }
 
+// The texts that are queued with one press, by the names of their files. `in` is where each is for each repo: the task that is there now, or when it last ran.
+export interface Made extends Named { gives: string, in: {[repo: string]: {task?: string, last?: number}} }
+export interface ReadyMade { all: Made[], broken: {id: string, problem: string}[] }
+
 export interface Queue {
   form: {repos: string[], efforts: string[], chosen: Choice, models: string[], stack: boolean, earlier: (Named & {repo: string})[]}
   inside: {[task: string]: string}, edit: {[task: string]: EditTask | EditGroup}
   needs: Need[], runs: Run[], running: Run | null, paused: Paused[], tonight: Item[], waiting: Item[], recent: Done[], onward: Done[]
   became: {[task: string]: string}, sent: {[task: string]: Sent}, fable_next: boolean, adopted: Adopted[]
+  ready_made?: ReadyMade  // not from the server before an update
 }
 
 export interface Ran extends Omit<Report, 'changes'>, Session {

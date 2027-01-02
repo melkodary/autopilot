@@ -27,6 +27,35 @@ Each task has a type, which says what you get back. The page shows it as a tag.
 - A `custom` task that ends with no PR and no commits has only its report. It waits under "Needs you" as "To read" until
   you press "Got it". Tasks that run after it don't wait for that.
 
+## Ready-made tasks
+
+A text that you queue again and again, such as a check of the dependencies, can be a file. The overview then has a button for it under "Ready-made",
+which queues it for the repo you chose there.
+
+- **The files**: the examples are in [`ready-made/`](../ready-made), and yours go in `local/ready-made/`, one `.toml` file for each. Yours counts where both folders have
+  the same file name. You write and change them by hand:
+
+  ```toml
+  name = "Dependency check"               # at most 40 characters
+  gives = "One PR with the safe updates"  # optional: what the button says you get, at most 60
+  type = "custom"                         # or research, or spec
+  task = """
+  Check what this repo depends on…"""
+  sources = []                            # optional
+
+  [orchestrator]                          # optional, and so is each of the two
+  effort = "medium"
+  ```
+
+- **One at a time for each repo**: while the last one is in the queue, runs or waits for you, its button opens it. After a merge, a close or "Got it" it says when
+  it last ran, and queues again. A PR that you merged on GitHub counts as open until you open its task.
+- **"Undo"** takes it back until it starts.
+- **The task** is an ordinary one, with the text as it was at the press and `ready_made = "<file name>"`. Its line in the ledger has `ready_made` too, and that of
+  a group `ready_mades`, by task.
+- **The command**: `autopilot.py ready-made` lists them, and what is wrong with one that can't be used. `autopilot.py add --repo my-app --ready-made dependency-check` queues one. It
+  also takes `--after`, `--stack`, `--no-stack`, `--model` and `--effort`.
+- The dependency check installs the updates to run the repo's checks, so their install scripts run on this Mac.
+
 ## From research to a spec to a build
 
 Merging research or a spec approves it. The page then offers the next step: "Spec this" for research, "Build this" for a spec. Nothing
@@ -384,6 +413,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 
 - `local/` holds your config, queue and history. Git ignores it, so back it up yourself. Only your user can open it.
 - To add a repo, name it in `local/config.json`.
+- Your own [ready-made tasks](#ready-made-tasks) are in `local/ready-made/`.
 - `~/.claude/skills` holds a link to each skill, so moving autopilot's folder means making those links again.
 - Besides `/queue`, three [skills](../skills) work in any repo: `write-spec` for a spec that says who should build and review it, `docs-guardrails` for turning written
   rules into checks, and `onboard-agentic-repo` for setting a repo up for agents.
@@ -408,7 +438,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
   of each run, task and follow-up), `settings.py`, `shell.py` (git, gh and Claude Code), `say.py` (wording)
 - **What it reads**: `taskfile.py` (also the types and their rules), `plan.py` (the agents a spec names), `github.py`, `owner.py` (whether you are working), `transcript.py` (Claude Code's files of a session), `usage.py` (your plan), `sessions.py` (what is open now), `meter.py` (what sessions used, and the prices)
 - **The queue**: `look.py` (what each task waits for), `tasks.py` (its commands, and what runs next), `groups.py` (what a
-  group's run hands back)
+  group's run hands back), `readymade.py` (the ready-made tasks, and where each is for a repo)
 - **PRs**: `stacking.py`, `merging.py`, `together.py` (a stack in one go), `stacks.py` (GitHub's calls for that), `auto_merge.py` (merges the tasks that you don't want to review)
 - **What comes after merged research and specs**: `onward.py`, and `ideas.py` for all those on `main` that nobody built
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),

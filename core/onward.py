@@ -24,17 +24,6 @@ def has_document(result):
     return any(kind in NEXT for kind in (result.get("task_type"), *(result.get("types") or {}).values()))
 
 
-def outcome(root, refs, result):
-    """merged | open | closed, for a finished result."""
-    repo = result["repo"]
-    if (not result.get("pr") or result.get("base")) and repo not in refs:
-        try:
-            refs[repo] = github.main_ref(root / repo)
-        except (RuntimeError, OSError):
-            return "open"  # can't tell now, so keep showing it
-    return github.review_state(root / repo, refs.get(repo), result)
-
-
 def came_to_nothing(result):
     """With no PR and no changes of its own there was nothing to merge, though its branch is on main."""
     return not result.get("pr") and (result.get("report") or {}).get("changes") == []
@@ -124,7 +113,7 @@ class Steps:
             return "queued"
         if (r.get("of") or r["task"]) in self.sent:
             return "sent"
-        became = outcome(self.root, self.refs, r)
+        became = github.outcome(self.root, self.refs, r)
         if became != "merged" or came_to_nothing(r):
             return "open" if became == "open" else None
         there, file = self.on_main(r["repo"]), self.file(r)
@@ -182,7 +171,7 @@ class Steps:
         for n in map(str, self.numbers(r)):
             if name := kept.get(n, {}).get("task"):
                 found[name] = found.get(name, 0) + 1
-        return {name: (n, outcome(self.root, self.refs, done) if (done := self.last.get(name)) and done["status"] == "done" else "open")
+        return {name: (n, github.outcome(self.root, self.refs, done) if (done := self.last.get(name)) and done["status"] == "done" else "open")
                 for name, n in found.items()}
 
     def reviewed_later(self, r):

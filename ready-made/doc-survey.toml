@@ -1,0 +1,14 @@
+name = "Doc survey"
+gives = "One PR that corrects the docs"
+type = "custom"
+task = """
+Compare this repo's docs with its code, and correct the docs that are wrong, in one PR.
+
+Docs are the README, the guides for people and agents, and help texts. Look for statements that the code contradicts, facts that are written in more than one place and disagree, and paths, links and commands that no longer work. Check a command by reading the code. Don't run it to test it, unless it only reads.
+Leave dated records alone, such as specs, decisions, research and changelogs: they say what was true then. A list that leaves something out is wrong only if it claims to be complete.
+Change docs only, and only what the code proves. Don't restyle, and add no new docs. A mistake in the code goes in `noticed`, and so does a case where you can't tell which side is right.
+If nothing is wrong, open no PR and say what you compared.
+"""
+
+[orchestrator]
+effort = "medium"

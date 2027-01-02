@@ -37,9 +37,9 @@ function goesOn(t: Paused, queue: Queue, program: Program | null) {
 }
 
 const Sources = ({of}: {of: string[]}) => of.map((s, i) => <div key={i} className="mono">{/^https?:/.test(s) ? <Outside id={`source-${i}`} to={s} className="link">{s}</Outside> : s}</div>)
-type Written = {after?: string[], stack?: boolean, sources?: string[]}
+type Written = {after?: string[], stack?: boolean, sources?: string[], made_from?: string}
 /** What only the task says of itself. */
-const written = (t: Written): [string, ReactNode][] => [['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null], ['Sources', t.sources?.length ? <Sources of={t.sources} /> : null]]
+const written = (t: Written): [string, ReactNode][] => [['Runs after', t.after?.length ? t.after.join(', ') + (t.stack ? ', without waiting for the merge' : '') : null], ['Sources', t.sources?.length ? <Sources of={t.sources} /> : null], ['Made from', t.made_from]]
 const About = ({t, state, next}: {t: Item, state: ReactNode, next?: ReactNode}) => <Panel className="body"><Facts of={[['State', state], ['Goes on', next], ...(t.group ? [] : [['Repo', t.repo], ['Led by', t.led]] as [string, ReactNode][]), ...written(t)]} /></Panel>
 
 /** What GitHub is asked about the task that was opened: by its own address, or by that of a task in it. */
@@ -143,7 +143,7 @@ function MemberScreen({of: {kind, t, m, n}}: {of: NonNullable<ReturnType<typeof 
     <Small>{fixed ? `It can’t be changed while its group ${kind === 'paused' ? 'is paused' : 'runs'}.` : 'It runs with its group, so it has no “Run now” of its own. Editing it gives the whole group a fresh start.'}</Small></Lead>
     <Panel className="body"><Facts of={[['State', <>Number {n + 1} of {group.group.length} in <To id="in-group" to={taskAt(t.id)} className="link">{t.name}</To></>], ['Repo', m.repo],
       ['Led by', group.led && <>{group.led}, as its group{m.led && m.led !== group.led ? <small>You set {m.led}. The worker is told, and may use that for an agent it gives this task to.</small> : null}</>],
-      ['Runs after', m.after?.length ? m.after.join(', ') : null], ['Sources', m.sources?.length ? <Sources of={m.sources} /> : null]]} /></Panel></>
+      ['Runs after', m.after?.length ? m.after.join(', ') : null], ['Sources', m.sources?.length ? <Sources of={m.sources} /> : null], ['Made from', m.made_from]]} /></Panel></>
 }
 
 /** One of the owner's own sessions that they adopted. */

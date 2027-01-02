@@ -5,8 +5,8 @@ browser: its screens "Ready-made tasks", "A new one", "Edit one" and "Add a task
 menu and the overview's state "All removed". All tasks in it are invented. It is the
 reference for the look and the place of each part. Where the two differ, this spec is right.
 
-[Ready-made tasks, in one click](2026-12-31-ready-made-tasks-design.md) has to be merged first. It has the panel on the overview, the files and the
-command. There you change a ready-made task by editing its file. This adds a screen for it.
+[Ready-made tasks, in one click](https://github.com/melkodary/autopilot/blob/7150efa24e18bb5abf1b2db0ce4642c0f2363573/docs/specs/2026-12-31-ready-made-tasks-design.md) has to be merged first, in the PR that
+deleted that spec. It has the panel on the overview, the files and the command. There you change a ready-made task by editing its file. This adds a screen for it.
 
 ## The agents
 
