@@ -1497,7 +1497,9 @@ PAUSE_STAYS = ACTIVITY + """await until(() => $('note'), 'the field')
 await open()
 const button = () => document.querySelector('[id$="pause-two-search"]')
 const asked = async () => (await api('/queue')).runs[0].asked
-const press = async on => { const was = sent.length; button().click(); await until(() => sent.length > was && button().textContent.startsWith(on ? 'Don' : 'Pause'), `the button says ${button().textContent}`); await soon() }
+// The server may answer with a queue from just before the press, for some seconds.
+const follows = async on => { for (let i = 0; button().textContent.startsWith('Don') !== on; i++) { need(i < 40, `the button stays ${button().textContent}`); await new Promise(done => setTimeout(done, 1000)); await fresh() } }
+const press = async on => { const was = sent.length; button().click(); await until(() => sent.length > was, 'the press is sent'); await follows(on) }
 const note = async words => {
   const had = line('/tell').length
   $('tell-paused').click()
@@ -1516,7 +1518,7 @@ await until(() => line('/undone').length === 2, 'the pause is taken back')
 await until(() => line('/pause')[0].textContent.includes('taken back') && !counts(), `it says ${said()} ${counts()}`)
 need(!await asked(), 'it is still asked to pause')
 await note('Paused after')
-await until(() => button().textContent.startsWith('Don'), 'the button follows')
+await follows(true)
 await press(false)
 await press(true)
 await back()
