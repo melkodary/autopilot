@@ -72,8 +72,10 @@ def add_task(form):
             decisions.hand_over(changes["task"], changes["session"], changes["asked"], new)
         else:
             new()
-    if "ready_made" in form:
-        return change(add, repo=form["repo"], ready_made=str(form["ready_made"]))
+    if "ready_made" in form:  # never with changes, which hold a lock of their own
+        def made():
+            form["answer"] = tasks.add(form["repo"], ready_made=str(form["ready_made"]))["queued"]
+        return change(made)
     repo, id = form["repo"], tasks.slug(form["name"])
     if id and not id.startswith(f"{tasks.slug(repo)}-"):
         id = f"{repo}-{id}"

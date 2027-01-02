@@ -14,7 +14,7 @@ import s from './ReadyMade.module.css'
 const Face = ({m, under, tone = 'soft'}: {m: Made, under: string, tone?: string}) => <span className="grow"><b>{m.name}</b>{under ? <span className={`small ${tone}`}>{under}</span> : null}</span>
 
 function Pick({m, q, repo}: {m: Made, q: Queue, repo: string}) {
-  const {task, last} = m.in[repo] ?? {}, starting = doing.use('starting'), busy = !!doing.use('making')[`${repo} ${m.id}`], id = `made-${m.id}`
+  const {task, last} = m.in[repo] ?? {}, starting = doing.use('starting'), busy = !!doing.use('making')[`${repo} ${m.id}`], id = `ready-${m.id}`
   if (task) {
     const found = find(q, task), [word, tone] = found ? markOfTask(q, found, starting) : ['In the queue', 'soft']
     return <To id={id} to={taskAt(task)} className={s.pick}><Face m={m} under={typeof word === 'number' ? `Next, number ${word}` : word} tone={tone} /><Icon what="go" /></To>

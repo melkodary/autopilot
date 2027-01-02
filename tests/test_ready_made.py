@@ -141,6 +141,36 @@ class ReadyMade(Base):
             p.communicate()
         self.assertEqual(len(list((self.home / "queue").glob("*.toml"))), 1)
 
+    def test_one_that_ends_during_a_press_is_not_queued_twice(self):
+        """It writes its result and then moves its file, without the lock of a press."""
+        id, _ = self.done()
+        self.ui(f"(store.FINISHED / {id + '.toml'!r}).rename(store.QUEUE / {id + '.toml'!r}) and None")
+        code = f"""import sys; sys.path[:0] = {PATHS}; import decisions, history, store, tasks
+plain, over = store.events, []
+store.events = lambda kind=None, **more: [e for e in plain(kind, **more) if over or e['type'] != 'result']
+def then_it_ends(read):  # after the first of the two readings
+    def reads(*args):
+        found = read(*args)
+        if not over:
+            over.append(1)
+            decisions.put_away({id!r})
+        return found
+    return reads
+history.last_results, tasks.readymade.queued = then_it_ends(history.last_results), then_it_ends(tasks.readymade.queued)
+try:
+    print(tasks.add('one', ready_made='doc-survey'))
+except store.Refused as err:
+    print(err)"""
+        self.assertIn("is there for one already", subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+
+    def test_a_press_keeps_what_git_last_said(self):
+        self.add("one-a")
+        self.ui("data.queue()")
+        before = (self.home / "git.json").read_text()
+        self.assertGreater(len(before), 10)
+        self.press()
+        self.assertEqual((self.home / "git.json").read_text(), before)
+
     def test_one_at_a_time_for_each_repo(self):
         self.limit(attempts=1)
         id = self.queue()["queued"]
@@ -179,6 +209,11 @@ class ReadyMade(Base):
         self.assertEqual(again, f"{id}-2")
         self.assertRegex(self.ui("data.queue()")["tonight"][0]["name"], r"^Doc survey \d+ \w+ 2$")
         self.call("remove", again)
+        (self.home / "files").write_text('{"y.txt": "y"}')
+        closed, _ = self.done()
+        self.ends(PR, "CLOSED")
+        self.ui(f"data.check({closed!r})")
+        self.assertIn("queued", self.queue())
         other, _ = self.done("stale-branches", only_report=True)
         self.assertEqual(self.where("stale-branches"), {"task": other})
         self.assertIn("is there for one already", self.queue("stale-branches"))
@@ -196,7 +231,7 @@ class ReadyMade(Base):
         self.assertEqual(self.press(path="/undo", task=id)[0], "It has started, so it can't be taken back.")
         self.press(path="/pause", task=id, on=True)
         p.communicate()
-        self.assertEqual(self.ledger()[-1]["status"], "paused")
+        self.assertEqual((self.ledger()[-1]["status"], self.ledger()[-1]["ready_made"]), ("paused", "doc-survey"))
         self.assertIn("It has started", self.press(path="/undo", task=id)[0])  # "Remove" would give up what it did
         self.assertEqual(self.where(), {"task": id})
 

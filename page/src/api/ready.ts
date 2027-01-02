@@ -41,7 +41,7 @@ export async function queueMade(m: Made) {
   else if (problem) doing.set({notMade: text})
   else {
     doing.set({made: {id, of: m.id, name: m.name, repo}})
-    focus('made-undo', `made-${m.id}`)
+    focus('made-undo', `ready-${m.id}`)
   }
   await (problem ? load() : changed())  // until then the button would look as if it can be pressed again
   doing.put('making', at)
@@ -58,7 +58,7 @@ export async function undoMade() {
     say('Taken back. Nothing is queued.')
     const read = changed(made.id)
     showQueue(q => q.ready_made ? {...q, ready_made: {...q.ready_made, all: q.ready_made.all.map(m => m.in[made.repo]?.task === made.id ? {...m, in: {...m.in, [made.repo]: {}}} : m)}} : q)  // at once: reading it again takes seconds
-    if (shown) focus(`made-${made.of}`, 'made-undo')
+    if (shown) focus(`ready-${made.of}`, 'made-undo')
     await read
   } else {
     await changed()

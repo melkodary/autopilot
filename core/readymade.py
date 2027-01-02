@@ -92,8 +92,9 @@ def places(config):
     """{(ready-made, repo): {"task": the one that is queued, runs or waits for the owner, or its group, "last": when it last ran, as the
     ledger has it}}, each only if there is one. It is meant for a github.reading(shown=True): GitHub is asked nothing."""
     found, refs, root = {}, {}, Path(config["root"])
-    left = {e["session"] for e in store.events("leave")}
     groups = {t["id"]: t["in_group"] for t in taskfile.load_tasks(config) if t.get("in_group")}
+    here = queued()  # before the ledger: a run that ends writes its result first and then moves its file, so it is in one of them
+    left = {e["session"] for e in store.events("leave")}
     for r in history.last_results().values():
         for id in {r.get("ready_made"), *r.get("ready_mades", {}).values()} - {None}:
             place = found.setdefault((id, r["repo"]), {})
@@ -101,14 +102,14 @@ def places(config):
         if r.get("ready_made") and r["status"] == "done" and (
                 r["session"] not in left if r.get("only_report") else github.outcome(root, refs, r) == "open"):
             found[r["ready_made"], r["repo"]]["task"] = r.get("of") or r["task"]
-    for key, task in queued().items():
+    for key, task in here.items():
         found.setdefault(key, {})["task"] = groups.get(task, task)
     return found
 
 
 def refuse_second(config, id, made, repo):
     """One at a time for each repo, or two would make the same changes."""
-    with github.reading(shown=True):
+    with github.reading(shown=True, part=True):
         task = places(config).get((id, repo), {}).get("task")
     if task:
         raise store.Refused(f"\u201c{made['name']}\u201d is there for {repo} already: {task} is in the queue or waits for you")
