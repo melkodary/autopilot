@@ -2,10 +2,10 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 
 /** The box a graph is drawn in, and how wide the graph can be. That is 0 until it is known. */
-export function useGraph() {
+export function useGraph(around = 40) {
   const box = useRef<HTMLDivElement>(null), [wide, setWide] = useState(0)
   useLayoutEffect(() => {
-    const look = () => setWide(Math.max(0, box.current!.clientWidth - 40)), watch = new ResizeObserver(look)
+    const look = () => setWide(Math.max(0, box.current!.clientWidth - around)), watch = new ResizeObserver(look)
     look()
     watch.observe(box.current!)
     return () => watch.disconnect()

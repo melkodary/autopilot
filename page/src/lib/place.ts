@@ -8,6 +8,7 @@ export const changesAt = (id: string, part?: string) => `/add/${encodeURICompone
 export const nextAt = (id: string) => `/next/${encodeURIComponent(id)}`  // the form of the task that comes after this research or spec
 export const mockupAt = (id: string, pr: string, n = 1) => `/mockup/${encodeURIComponent(id)}/${pr}/${n}`  // the number of the PR, and which of its mockups
 export const sessionAt = (id: string, agent?: string) => `/session/${encodeURIComponent(id)}${agent ? `/${encodeURIComponent(agent)}` : ''}`  // what a worker wrote and ran, or its subagent
+export const usedAt = (id: string) => `/used/${encodeURIComponent(id)}`  // where its time went, and what it took from the Mac
 export const nightAt = (night: {id: string}, n?: number) => `/nights/${encodeURIComponent(night.id)}${n ? `/${n}` : ''}`
 
 export const $ = (id: string) => document.getElementById(id)

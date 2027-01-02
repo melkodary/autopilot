@@ -20,6 +20,7 @@ import {Sessions} from './screens/sessions/Sessions'
 import {Settings} from './screens/settings/Settings'
 import {Stats} from './screens/stats/Stats'
 import {Task} from './screens/task/Task'
+import {Used} from './screens/used/Used'
 import {Shell} from './shell/Shell'
 
 const NotFound = () => <Screen trail={[['Not found', location.pathname]]} side={<NightsList />}><Wrong>There is nothing at this address.</Wrong></Screen>
@@ -28,7 +29,7 @@ const Shown = ({Is}: {Is: ComponentType}) => partsOf(useLocation().pathname) ? <
 const SCREENS: Record<string, ComponentType> = {
   '/': Home, queue: Queue, 'queue/:id': Task, ideas: Ideas, nights: NightScreen, 'nights/:id': NightScreen, 'nights/:id/:n': RanScreen, sessions: Sessions, room: Room, brake: Brake, stats: Stats, settings: Settings,
   add: Add, 'add/:id': AddChanges, 'add/:id/:part': AddChanges, 'next/:id': AddNext, 'edit/:id': Edit, 'decisions/:id': Changes, 'decisions/:id/:n': Card,
-  'session/:id': Session, 'session/:id/:agent': Session, 'mockup/:id/:pr/:n': Mockup, '*': NotFound
+  'session/:id': Session, 'session/:id/:agent': Session, 'used/:id': Used, 'mockup/:id/:pr/:n': Mockup, '*': NotFound
 }
 
 export const router = createBrowserRouter([{element: <Shell />, children: Object.entries(SCREENS).map(([path, Is]) => ({path, element: <Shown Is={Is} />}))}])

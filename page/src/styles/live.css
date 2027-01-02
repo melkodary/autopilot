@@ -19,3 +19,13 @@
 #side .tell .head{gap:4px 8px}#side .tell .seg button{padding:0 7px}
 /* What a running task is at needs room. Where that is short, what it took goes under it. */
 .running button.line{flex-wrap:wrap;row-gap:0}.running button.line>.grow{flex-basis:230px}.running .meta{margin-left:auto}.running .meta .last{width:auto}
+/* Where the time went: a colour for each kind, which is always named in words too, and the small lines of CPU and memory. */
+.k-tests{--k:var(--blue)}.k-editing{--k:var(--green)}.k-reading{--k:var(--spec)}.k-other{--k:var(--review)}.k-agents{--k:var(--purple)}.k-thinking{--k:var(--amber)}.k-waiting{--k:var(--edge)}.k-paused{--k:var(--soft)}
+.so-far{border-top:1px solid var(--line)}
+.so-far h3{margin:0;font-size:13px}
+.split{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden}.split i{flex-basis:0;min-width:2px;background:var(--k)}
+.kinds{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;font-size:12px}.kinds span{display:inline-flex;align-items:center;gap:6px}
+.kinds i{flex:none;width:10px;height:10px;border-radius:2px;background:var(--k)}.kinds i.k-paused{width:8px;background:none;border:solid var(--k);border-width:0 2px}
+.sparks{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.spark-line{display:block;width:100%;height:30px;margin-top:4px;stroke-width:1.5}
+.spark-line path{vector-effect:non-scaling-stroke}.spark-line .cpu{stroke:var(--blue)}.spark-line .mb{stroke:var(--purple)}.spark-line .gap{stroke:var(--edge);stroke-dasharray:2 2}

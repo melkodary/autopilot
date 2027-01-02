@@ -13,6 +13,7 @@ from shots import SCREENS, find_browser
 PARTS = """const SIDES = {'': ['menu-home', 'Quick controls|Room to run|Brake(|Recently done)?'], queue: ['menu-queue', 'Search|Subagents at work|Its last five steps|Tell it|Quick controls|Room to run|Brake'],
   'edit/': ['menu-queue', 'Next'], 'queue/': ['menu-queue', '(This group|)?(Tries|)?(This run|)?(Subagents|)?(Session|)?Around it in the queue'], 'decisions/': ['menu-queue', 'Decisions'], ideas: ['menu-ideas', '(Already on their way|)?Where these come from'], nights: ['menu-nights', 'Nights|Room to run|Brake'], sessions: ['menu-sessions', 'Room to run'],
   'session/': ['menu-queue', 'Who worked in it|Open a copy in Claude Code|This task’s other sessions'],
+  'used/': ['menu-queue', '(Worth a look|)?(Against similar tasks|)?On this Mac, then'],
   room: ['menu-room', 'When the brake stops a session'], brake: ['menu-room', 'When the brake stops a session'], stats: ['menu-stats', ''], settings: ['menu-settings', 'Where the marks are now'], add: ['menu-queue', 'Where it lands in Next']}
 const at = location.pathname.slice(1)
 const need = (ok, what) => { if (!ok) throw new Error(`${at || 'the overview'}: ${what}`) }
