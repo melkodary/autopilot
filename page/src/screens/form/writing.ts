@@ -7,7 +7,7 @@ import {$, go, here, taskAt} from '../../lib/place'
 import {say} from '../../lib/say'
 import {Store} from '../../lib/store'
 import {upper} from '../../lib/text'
-import {mayBeUnsent} from '../../state'
+import {forgetTold, mayBeUnsent} from '../../state'
 import type {From, Given} from './given'
 
 export type Values = {name: string, repo: string, type: string, task: string, sources: string, after: string, stack: boolean, model: string, effort: string}
@@ -112,7 +112,10 @@ export async function submit(slot: Slot, q: Queue, from?: From) {
     if (here() !== at) return say(`Not ${f.id ? 'saved' : 'added'}. ${problem}`)
     return void setTimeout(() => $('f-problem')?.scrollIntoView({block: 'center'}))
   }
-  if (f.id) edited(f.id, said)
+  if (f.id) {
+    forgetTold(f.id)
+    edited(f.id, said)
+  }
   say(f.id ? 'Saved.' : 'Added to the queue.')
   void changed()
   if (here() === at) go(taskAt(f.id ?? said))

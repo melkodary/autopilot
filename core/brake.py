@@ -246,13 +246,13 @@ def let_go(session=None, forgotten=False):
 
 def starts():
     """{session: every moment from which what it uses counts anew}, for the page. Others.since() is what the brake goes by, and leaves out a
-    running worker. There it is when changes were sent to it, when its run ended, when it was stopped, and when it was let go on."""
+    running worker. There it is when changes were sent to it, when it went on after it failed, when its run ended, when it was stopped, and when it was let go on."""
     found, ended, paused = defaultdict(set), {}, []
     for r in history.runs():
         session = r.claim["session"]
         if r.resumed:  # its own brake counts from before the pause, so nothing from the end of that run until now is a start any more
             paused.append((session, ended.get(session, 0), datetime.fromisoformat(r.claim["at"]).timestamp()))
-        elif r.claim.get("round"):
+        elif r.claim.get("round") or session in ended:  # changes were sent to it, or the owner had it go on after it failed
             found[session].add(datetime.fromisoformat(r.claim["at"]).timestamp())
         if r.result:
             ended[session] = datetime.fromisoformat(r.result["at"]).timestamp() + 1

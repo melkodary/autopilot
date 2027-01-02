@@ -43,12 +43,13 @@ def open_task(task_id):
     return f"{', '.join(missing)} isn't in your checkout. Pull main in that repo first." if missing else None
 
 
-def try_again(task_id):
+def try_again(task_id, session=None, words=""):
+    """A fresh start, or going on in this session. Either is told these words."""
     # Editing the task already gave it a fresh start: nothing left to do.
-    if any(t["id"] == task_id and t["state"].kind == look.Kind.READY for t in look.look(store.load_config())):
+    if not session and not words.strip() and any(t["id"] == task_id and t["state"].kind == look.Kind.READY for t in look.look(store.load_config())):
         answers["/queue"].forget()
         return None
-    return change(tasks.retry, name=task_id)
+    return change(tasks.retry, name=task_id, session=session, words=words)
 
 
 def change(command, **args):
@@ -294,7 +295,7 @@ def save_settings(changes):
     return None
 
 
-ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"]),
+ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent: try_again(sent["task"], sent.get("session"), str(sent.get("words") or "")),
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/undo": lambda sent: change(tasks.undo, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),

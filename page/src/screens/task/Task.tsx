@@ -10,6 +10,7 @@ import {BrakeMeter} from '../../parts/Brake'
 import {Count, Facts, Head, Outside, Panel, Reading, Small, Title, To, Wrong} from '../../parts/Basics'
 import {Chip, KindTag} from '../../parts/Chip'
 import {Beside, Gone, Needed} from '../../parts/Front'
+import {GoOnPanel} from '../../parts/GoOn'
 import {ComesBack, ItsTasks, ThisGroup, takeOut, type Group} from '../../parts/Group'
 import {MergedNote, became} from '../../parts/Merge'
 import {NextPanels} from '../../parts/Next'
@@ -18,7 +19,7 @@ import {turn} from '../../parts/Running'
 import {RoomPanel} from '../../parts/Room'
 import {Screen} from '../../parts/Screen'
 import {SentOn, useSent, type SentTask} from '../../parts/Sent'
-import {TasksList, taskLines} from '../../parts/Side'
+import {TasksList, TriesPanel, taskLines} from '../../parts/Side'
 import {StackPanel, StackTag} from '../../parts/Stack'
 import {EditLink, MergeSwitch, PauseButton, Remove, Spinning, TaskButton, TaskRefusal, Tools, goOn, useNextTo} from '../../parts/TaskButtons'
 import {doing, view} from '../../state'
@@ -96,7 +97,7 @@ function SentScreen({t}: {t: SentTask & Leading}) {
 }
 function NeedScreen({t}: {t: NeedRow}) {
   const group = membersOf(t) ? t as unknown as Group : null, ran = useRan(t.id)
-  return <><Lead t={t} word={t.kind}>{group ? <Said text={t.task_text} /> : null}</Lead><Panel className="alert body stack"><Needed n={t} /></Panel><StackPanel t={t} />
+  return <><Lead t={t} word={t.kind}>{group ? <Said text={t.task_text} /> : null}</Lead><Panel className="alert body stack"><Needed n={t} own /></Panel><GoOnPanel t={t} /><StackPanel t={t} />
     {group ? <><ItsTasks t={group} stuck /><ComesBack t={group} /></> : null}<Report of={t.id} parts={[...reported(t), ran]} /></>
 }
 function RunScreen({t}: {t: Run}) {
@@ -113,7 +114,7 @@ function PausedScreen({t, queue}: {t: Paused, queue: Queue}) {
 function NextScreen({t, queue}: {t: Item, queue: Queue}) {
   const program = useProgram(), starting = !!doing.use('starting')[t.id], n = queue.tonight.findIndex(x => x.id === t.id) + 1, its = t.group ? turn(t, queue, program) : ''
   return <><Lead t={t} word={starting ? 'Starting' : `Next · number ${n}`} tone="soft"><Said text={t.task} /><Tools t={t} /><Beside t={t} /><Apart t={t} /></Lead><Inside t={t} /><Phases plan={t.plan} />
-    <About t={t} state={starting ? 'Starting' : `Number ${n} in line${its ? `, ${its}` : ''}`} /><RanReport id={t.id} /></>
+    <About t={t} state={starting ? 'Starting' : `Number ${n} in line${its ? `, ${its}` : ''}`} next={t.note ? 'In the session of its last run' : null} /><RanReport id={t.id} /></>
 }
 const WaitingScreen = ({t}: {t: Item}) => <><Lead t={t} word="Waiting" tone="soft"><Said text={t.task} /><Tools t={t} />{t.able ? <Beside t={t} /> : null}<Apart t={t} /></Lead><Inside t={t} /><Phases plan={t.plan} /><About t={t} state={t.note} /><RanReport id={t.id} /></>
 function DoneScreen({t}: {t: (Placed & {kind: 'done'})['t']}) {
@@ -159,7 +160,7 @@ export function Task() {
   // One that was done in a group is on its group's screen.
   const inside = queue?.inside[asked], id = !find(queue, asked) && inside && find(queue, inside) ? inside : asked
   const found = find(queue, id), ran = runsOf(nights, id), group = membersOf(found?.t) ? found!.t as Group : null
-  const side = <>{group ? <ThisGroup t={group} fixed={['running', 'paused'].includes(found!.kind)} /> : null}<RunPanels t={ran[0]} day /><SessionPanel runs={ran.length ? ran : running(queue).filter(t => t.id === id)} /><TasksList id={id} /></>
+  const side = <>{group ? <ThisGroup t={group} fixed={['running', 'paused'].includes(found!.kind)} /> : null}<TriesPanel tries={found?.t.tries} /><RunPanels t={ran[0]} day /><SessionPanel runs={ran.length ? ran : running(queue).filter(t => t.id === id)} /><TasksList id={id} /></>
   if (queue && found) {
     const all = taskLines(queue).map(l => taskAt(l.t.id))
     return <Screen trail={[QUEUE, [found.t.name, taskAt(id)]]} lines={{all, at: all.indexOf(taskAt(id))}} side={side}><Found of={found} queue={queue} /></Screen>

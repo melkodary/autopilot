@@ -8,8 +8,8 @@ The owner wants "more control of sessions created or running" and "better interf
 task is a row that says "Running, for 14 min". What it does shows only on its own screen. The owner can ask it to pause,
 which waits for its next step and for its agents, and can say nothing to it.
 
-[Going on in the same session](2027-01-01-go-on-design.md) has to be merged first, or this starts from its PR: it makes the
-ⓘ part, `page/src/parts/Info.tsx`, that this uses. If [one interface to the agent](2027-01-01-agent-interface-design.md)
+[Going on in the same session](https://github.com/melkodary/autopilot/blob/db19a531bee3bbd5c04a17952eb39cdd47ba12dd/docs/specs/2027-01-01-go-on-design.md)
+made the ⓘ part, `page/src/parts/Info.tsx`, that this uses. If [one interface to the agent](2027-01-01-agent-interface-design.md)
 was built before this, some names below have moved behind its `Agent`: do the same at their new places.
 
 ## The agents

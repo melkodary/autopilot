@@ -1,4 +1,4 @@
-"""The kinds of run: a new task, a paused one that goes on, and the changes the owner sent to a finished one. What differs
+"""The kinds of run: a new task, a paused one that goes on, one that failed and goes on, and the changes the owner sent to a finished one. What differs
 between them is here, and worker.py treats them all the same.
 """
 import time
@@ -7,6 +7,7 @@ from datetime import datetime
 from functools import cached_property
 from pathlib import Path
 
+import again
 import decisions
 import follow_up
 import github
@@ -26,7 +27,15 @@ you: with them, Claude Code would also run the hooks of a branch that you check 
 
 
 class Lost(str):
-    """Why a paused session can't go on."""
+    """Why a session can't go on."""
+
+
+class Gone(Lost):
+    """The same, and it never can: it isn't there any more, or what it worked on."""
+
+
+class Killed(str):
+    """Something ended the worker from outside, and only the worker. Its session is there."""
 
 
 def what_to_do(task):
@@ -59,6 +68,11 @@ def brief(task):
     if task["earlier"]:
         lines += ["", "Earlier attempts left work on these branches, newest first: "
                   + ", ".join(f"`{b}`" for b in task["earlier"])]
+    if last := history.last_end(task["id"]):
+        lines += ["", again.ending(last)]
+    asked = history.retried().get(task["id"], {})
+    if asked.get("words") and not (asked.get("session") and last and (last["session"], last.get("version")) == (asked["session"], asked.get("version"))):  # that run was told
+        lines += ["", "The owner says:", "", asked["words"]]
     for branch, names in (task.get("own") or {}).items():
         lines += ["", f"`{branch}` holds earlier work of {', '.join(f'`{n}`' for n in names)}."]
     for branch, names in (task.get("committed") or {}).items():
@@ -79,7 +93,7 @@ def brief(task):
 
 def kind_of(config, task):
     """What this run of the task is, as tasks.pick() gave it."""
-    kind = FollowUp if task["round"] else GoesOn if task["paused"] else New
+    kind = FollowUp if task["round"] else GoesOn if task["paused"] else Again if task.get("again") else New
     return kind(Path(config["root"]) / task["repo"], task)
 
 
@@ -98,6 +112,7 @@ class New:
         self.tree = follow_up.tree_of(repo, task["id"], self.session)
         self.branch = f"worktree-{self.tree.name}"
         self.left_on = self.held["branch"] if self.held else self.branch  # where the work is, as far as is known
+        self.keeps = bool(self.held)  # whether it goes on in this session after a usage limit
         self.seconds, self.models = (self.held["seconds"], self.held["models"]) if self.held else (0, [])  # from before the pause
 
     def its_session(self):
@@ -139,6 +154,10 @@ class GoesOn(New):
     """A paused task, in the session it has."""
     resumes = True
 
+    def __init__(self, repo, task):
+        super().__init__(repo, task)
+        self.since = history.began(self.session, task["version"]) or 0  # what was used until it failed doesn't count
+
     def its_session(self):
         return self.held["session"]
 
@@ -149,11 +168,33 @@ class GoesOn(New):
 
     def get_ready(self):
         # Without its worktree, Claude would work in the owner's checkout.
-        return None if self.tree.is_dir() else Lost("its worktree is gone")
+        return None if self.tree.is_dir() else Gone("its worktree is gone")
 
     def message(self):
         # Claude goes on with the step it paused at. One that was cut off has no such step, so it needs a word.
         return CUT_OFF if self.held.get("cut") else ""
+
+
+class Again(New):
+    """A task that failed, was partly done or asked something, in the session that it had. The owner says what that is told."""
+    resumes = True
+
+    def __init__(self, repo, task):
+        self.asked = task["again"]
+        super().__init__(repo, task)
+        self.left_on, self.keeps = self.asked["branch"], True
+        # Its brake must not count what the session used before this. That may be why it was stopped.
+        self.since = history.began(self.session, task["version"]) or time.time()
+
+    def its_session(self):
+        return self.asked["session"]
+
+    def get_ready(self):
+        why = follow_up.bring_back(self.repo, self.task["id"], self.session, self.asked["branch"])
+        return Gone(why) if why and why.endswith(" gone") else why  # a branch that is open elsewhere is there
+
+    def message(self):
+        return self.asked["words"]
 
 
 class FollowUp(New):

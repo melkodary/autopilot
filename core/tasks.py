@@ -61,7 +61,7 @@ def pick(run, skip=(), only=None):
                  | {"version": taskfile.version(m["text"], history.retries(m["id"]))} for m in task.get("members") or []]
         return {"next": {k: task[k] for k in ("id", "type", "repo", "instruction", "sources", "model", "effort", "version",
                                               "attempt", "earlier")}
-                | {k: task.get(k) for k in ("paused", "base", "round", "committed", "shared", "ready_made")} | {"group": group}
+                | {k: task.get(k) for k in ("paused", "again", "base", "round", "committed", "shared", "ready_made")} | {"group": group}
                 | {"own": {b: list(names) for b, names in (task.get("own") or {}).items() if b in task["earlier"]}, "sig": "" if "members" in task else auto_merge.of_task(task)}, "held": held}
 
     if only:
@@ -347,14 +347,26 @@ def order(names):
     return {"order": whole}
 
 
-def retry(name):
-    task = next((t for t in look.look(store.load_config()) if t["id"] == name), None)
+@store.alone
+def retry(name, session=None, words=""):
+    """A fresh start, whose brief has the owner's words. With the session of its last run, it goes on in that, which is told only those."""
+    found = look.survey(store.load_config())
+    task = next((t for t in found.tasks if t["id"] == name), None)
     if not task:
         raise store.Refused(f"no task called {name} is in the queue")
     refuse_grouped(task, "retry")
     if task["state"].kind not in look.STUCK:
         raise store.Refused(f"{name} isn't stuck: {task['state']}")
-    store.append({"type": "retry", "task": name})
+    words = words.strip()
+    if session:
+        if why := found.no_going_on(task):
+            raise store.Refused(f"it can't go on in its session. {why}")
+        if found.last[name]["session"] != session:
+            raise store.Refused(f"{name} has run again since. Reload the page")
+        if not words:
+            raise store.Refused("say what the session is told")
+    version = taskfile.version(task["whole"], history.retries(name) + 1)
+    store.append({"type": "retry", "task": name} | ({"session": session} if session else {}) | ({"words": words, "version": version} if words else {}))
     return {"retried": name}
 
 
@@ -416,7 +428,7 @@ def unfit(task):
         return f"can't be used: {state}"
     if state.kind in GROUP_STUCK:
         return f"{GROUP_STUCK[state.kind]}, and has a session of its own"
-    if task.get("round") or task.get("paused"):
+    if task.get("round") or task.get("paused") or task.get("again"):
         return "has a session of its own"
     if state.kind in look.STUCK:
         return f"waits for you: {state}. Try it again or edit it first"

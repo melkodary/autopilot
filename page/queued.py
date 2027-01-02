@@ -21,6 +21,7 @@ import store
 import taskfile
 import tasks
 from cards import cards
+from tries import tries
 from common import basics, called, led, ms, name, title, when
 
 
@@ -39,9 +40,10 @@ def saved_queue():
 def read_queue():
     config = store.load_config()
     specs = spec_reader(config)
-    queued, claims, switched = auto_merge.mark(look.look(config)), history.running(config), auto_merge.lines()
+    seen = look.survey(config)
+    queued, claims, switched = auto_merge.mark(seen.tasks), history.running(config), auto_merge.lines()
     at_work = {c["task"] for c in claims} | {t["id"] for t in queued if t["state"].kind == look.Kind.RUNNING}  # one may have started or ended in between
-    needs, recent, offered, became, sent = cards(config, queued)
+    needs, recent, offered, became, sent = cards(config, queued, seen)
     ready = [t for t in queued if t["state"].kind == look.Kind.READY and t["id"] not in at_work]
     paused = history.first_paused(t for t in queued if t.get("paused") and t["id"] not in at_work)
     tonight = tasks.plan(ready, store.events("claim"), f"{datetime.now():%Y-%m-%d}")
@@ -89,13 +91,23 @@ def read_queue():
     fixed = at_work | {t["id"] for t in queued if t.get("paused") or t.get("round")}  # what these have begun would be lost
     # Where a task that is done as part of a group is shown.
     inside = {task: r["of"] for task, r in last.items() if r.get("of") and r["status"] == "done"}
-    return {"form": form(config, queued, needs), "inside": inside | {t["id"]: t["in_group"] for t in queued if t.get("in_group")},
+    def noted(t):
+        if t.get("again"):
+            return "Goes on in the session of its last run"
+        return "" if not t.get("round") else "You sent this. It goes before new tasks" if t["round"].get("conflict") else "You sent these. They go before new tasks"
+    shown = {"form": form(config, queued, needs), "inside": inside | {t["id"]: t["in_group"] for t in queued if t.get("in_group")},
             "edit": editable(config, [t for t in queued if t["id"] not in fixed and t.get("in_group") not in fixed]),
             "needs": needs, "runs": runs, "running": runs[0] if runs else None,  # `running` is for tabs that were open before an update
             "paused": [item(t, why(t)) | {"by_owner": bool(t["paused"].get("by_owner")), "waits": not tasks.can_start(t)} for t in paused],
             "recent": recent, "onward": offered, "became": became, "sent": sent, "fable_next": any(groups.uses_fable(t) for t in tonight),
-            "tonight": [item(t, "" if not t.get("round") else "You sent this. It goes before new tasks" if t["round"].get("conflict") else "You sent these. They go before new tasks") for t in tonight],
+            "tonight": [item(t, noted(t)) for t in tonight],
             "waiting": [item(t, why(t)) for t in waiting], "adopted": own_sessions(config), "ready_made": ready_made(config)}
+    ran = tries(config)
+    for t in (t for kind in ("needs", "runs", "paused", "recent", "onward", "tonight", "waiting") for t in shown[kind]):
+        t["tries"] = ran.get(t.get("task") if "kind" in t else t["id"], [])
+    for id, t in sent.items():
+        t["tries"] = ran.get(id, [])
+    return shown
 
 
 def ready_made(config):

@@ -14,7 +14,7 @@ class Run(NamedTuple):
     claim: dict
     result: dict | None = None
     changes: dict | None = None  # what the owner sent, if it is a follow-up
-    resumed: bool = False  # whether it went on with a task or a follow-up that had begun before
+    resumed: bool = False  # whether it went on with a task or a follow-up that had begun before. Not if the owner had a failed one go on
     went_on: str | None = None  # when its session went on after it
 
 
@@ -26,11 +26,12 @@ def runs():
             sent[e["session"], e["round"]] = e
         elif e["type"] == "claim":
             session, part = e["session"], (e["session"], e.get("round"))
+            way = part if e.get("round") else (*part, e.get("version"))  # a task that goes on after it failed is a new version, in the same session
             if session in latest:
                 found[latest[session]] = found[latest[session]]._replace(went_on=e["at"])
             latest[session] = len(found)
-            found.append(Run(e, changes=sent.get(part), resumed=part in begun))
-            begun.add(part)
+            found.append(Run(e, changes=sent.get(part), resumed=way in begun))
+            begun.add(way)
         elif e["type"] == "result" and e["session"] in latest:
             found[latest[e["session"]]] = found[latest[e["session"]]]._replace(result=e)
     return found
@@ -45,6 +46,14 @@ def adopted():
         elif e.get("origin") == "adopted" and e["type"] == "result":
             found.pop(e["task"], None)
     return found
+
+
+def last_end(task):
+    """The latest result that says how this task went, for a fresh session. One that only found its session gone says nothing of it."""
+    last = last_results().get(task)
+    if last and last.get("lost"):
+        return next((r for r in reversed(store.events("result")) if r["task"] == task and not r.get("round") and r["status"] not in FREE), last)
+    return last
 
 
 def last_results():
@@ -158,6 +167,19 @@ def sent():
 def retries(task):
     """How often the owner gave it a fresh start."""
     return sum(e["task"] == task for e in store.events("retry"))
+
+
+def retried():
+    """{task: the last time the owner tried it again}. With `session` that is to go on, and `words` is what they said. `version` is the
+    task's since then."""
+    return {e["task"]: e for e in store.events("retry")}
+
+
+def began(session, version):
+    """When this version of the task began, if its session is from an earlier one, which failed. None if it didn't go on like that."""
+    claims = [e for e in store.events("claim") if e["session"] == session]
+    mine = [e["at"] for e in claims if e.get("version") == version]
+    return datetime.fromisoformat(mine[0]).timestamp() if mine and len(mine) < len(claims) else None
 
 
 def paused():

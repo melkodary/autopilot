@@ -31,12 +31,19 @@ export function forget(leaving: boolean) {
 
 export const drafts = new Store({
   answers: {} as Texts,  // {task: what the owner typed about a conflict that was left to them}
+  told: {} as Texts,  // {task, when its last run ended, and whether its session goes on: what that or the new one is told}
+  replies: {} as Texts,  // {task, and when it asked: what is typed as the answer to its question}
   next: {} as Texts, off: {} as Record<string, number[]>,  // {task: what was typed for the next one} and {task: the phases that aren't ticked}, until it is queued
   marks: {} as Texts,  // {setting: what is typed in the field of a mark}
   settings: {} as Record<string, unknown>,  // {setting: what it was changed to}
   words: {} as Texts, back: {} as Texts,  // {decision: what is typed under it} and {decision: the words of theirs that were put back there}
   edits: {} as Texts  // {decision: what it is being changed to}
 })
+
+/** Once a task has left "Needs you", what was typed about its last run can't be sent any more. */
+export function forgetTold(id: string) {
+  for (const all of ['told', 'replies'] as const) for (const key of Object.keys(drafts.get(all))) if (key.startsWith(`${id} `)) drafts.put(all, key)
+}
 
 /** What was unfolded, and the tab that was chosen for each task. They stay over a reload. */
 export const view = new Store({unfolded: kept<string>('unfolded'), tabs: kept<Texts>('tabs') ?? {}, folds: {} as Record<string, boolean>})
@@ -51,7 +58,7 @@ export function chooseTab(of: string, what: string) {
 
 /** What is typed or changed and not sent yet. The page keeps it until then, and asks before it is left. */
 const unsent: (() => boolean)[] = [
-  () => Object.values(drafts.get('answers')).some(w => w.trim()),
+  () => [drafts.get('answers'), drafts.get('told'), drafts.get('replies')].some(all => Object.values(all).some(w => w.trim())),
   () => Object.keys(drafts.get('marks')).length + Object.keys(drafts.get('settings')).length > 0
 ]
 /** Adds something else that may not be sent yet. */
