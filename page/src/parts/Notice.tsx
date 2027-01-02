@@ -37,6 +37,6 @@ export function Notices() {
     {trouble ? <p className="notice bad" role="alert">Can’t load the queue{queue ? ', so this is how it was before' : ''}. {trouble}. Check that “autopilot.py page” is still running, then reload.</p> : null}
     <NotPulled />
     {over && queue?.tonight.length ? <p className="notice">{over}</p> : null}
-    {program?.stopped_sessions?.map(s => <div key={s.session} className="notice bad" role="status"><span className="grow"><b>{s.title}</b> was stopped: {s.used}.</span>
+    {program?.stopped_sessions?.map(s => <div key={s.session} id={`stopped-${s.session}`} tabIndex={-1} className="notice bad" role="status"><span className="grow"><b>{s.title}</b> was stopped: {s.used}.</span>
       <button className="key" id={`let-go-${s.session}`} onClick={() => letGo(s.session)}>Let it go on</button></div>)}</>
 }

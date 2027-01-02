@@ -20,4 +20,5 @@
 .notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .notice::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--amber)}
 .notice.bad::before{background:var(--red)}
+.notice:focus{outline:2px solid var(--green);outline-offset:2px}
 .notice .grow{flex-basis:220px}

@@ -30,7 +30,7 @@ const heads = [...document.querySelectorAll('#side .head h2')].map(h => h.textCo
 need(new RegExp(`^(${side.replaceAll('|', '\\\\|')})$`).test(heads), `the side has ${heads}`)
 need(at === 'stats' ? !$('side').getClientRects().length : document.querySelector('#side .panel'), 'the side is empty')
 need(!document.querySelector('.tile, #gear'), 'a tile or the gear is still there')
-need($('add-task').nextElementSibling === $('theme'), 'the theme button is not right of "Add a task"')
+need($('add-task').nextElementSibling === $('bell').parentElement && $('bell').parentElement.nextElementSibling === $('theme'), 'the bell and the theme button are not right of "Add a task"')
 need(getComputedStyle(document.body).fontFamily.startsWith('Inter'), 'the text is not in Inter')
 if (!at) need(/^\\d+ min ago$/.test(document.querySelector('#main .alert .last').textContent), 'a task that needs you does not say since when')"""
 # Given a running task, some that need you and some that are next, the whole overview shows in a 1280 by 900 window.
@@ -1164,6 +1164,81 @@ await until(() => text('h1') === 'New ready-made task', 'another new one')
 need($('f-task').value === '' && $('f-name').value === '', 'the last one is still in the form')"""
 
 
+# The bell counts what is new, and its list stays as it is while it is open. What the server says of it is made up after the first look.
+BELL = TOOLS + """const list = () => $('bell-list'), heads = () => [...list().querySelectorAll('h2')].map(h => h.textContent).join(), count = () => text('#bell span')
+const rows = () => [...list().querySelectorAll('li')].map(r => r.querySelector('b').textContent)
+const key = (key, at = document.activeElement) => at.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
+const shut = async how => { await until(() => !list(), `${how} closes it`) }
+const was = location.pathname, session = '1d3a75c8-d9cd-43fe-a95a-57d2037a2510'
+need(count() === '5' && $('bell').getAttribute('aria-label') === 'What happened: 5 new', `the bell says ${count()}`)
+$('bell').click()
+await until(() => list() && !count(), 'the count goes')
+need(heads() === 'New,Earlier' && /^Docs cleanup,Checkout ideas,Flaky,Export,Doc survey [^,]*,Dark$/.test(rows().join()), `${heads()}: ${rows()}`)
+need(list().querySelectorAll('ul')[0].children.length === 5, 'not all that is new is under New')
+key('ArrowRight')
+await soon()
+need(list() && location.pathname === was, 'an arrow went to the next task')
+key('Escape')
+await shut('Escape')
+need(location.pathname === was && document.activeElement === $('bell'), 'Escape went up a level, or the focus is not on the bell')
+await until(() => !reads.open, 'the server knows')
+await fresh()
+$('bell').click()
+await until(list, 'it opens again')
+need(heads() === 'Earlier' && text('#bell-list p').startsWith('Nothing new'), `it still has ${heads()}`)
+// Another one ends while it is open, and then it can't be read.
+const before = window.fetch
+let down = false
+const said = await (await before('/api/bell')).json()
+const more = {...said, upto: said.upto + 1, rows: [{...said.rows.find(r => r.name === 'Export'), id: 'x-0', name: 'Late', new: true}, ...said.rows]}
+window.fetch = async (path, ...rest) => path === '/api/bell' ? down ? new Response('down', {status: 500}) : new Response(JSON.stringify(more)) : path === '/api/looked' ? new Response('Done') : before(path, ...rest)
+const shown = rows().join()
+await fresh()
+await until(() => count() === '1', 'it counts the late one')
+need(rows().join() === shown, 'a row moved while it was open')
+$('title').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))
+await shut('a press outside')
+down = true
+await fresh()
+need(count() === '1', 'the count did not stay')
+$('bell').click()
+await until(() => text('#bell-list').includes('can’t be read now'), 'it says that it cannot be read')
+need(count() === '1', 'it counts as seen')
+down = false
+await fresh()
+await until(() => heads() === 'New,Earlier' && rows()[0] === 'Late', 'it shows once it can be read')
+$('theme').focus()
+await shut('the focus elsewhere')
+window.fetch = before
+await fresh()
+$('bell').click()
+await until(list, 'it opens')
+// The stopped session's row goes to its notice, and is only text once that is gone.
+const row = () => [...list().querySelectorAll('li')].find(r => r.textContent.includes('Checkout ideas')).firstChild
+need(row().tagName === 'BUTTON' && row().textContent.includes('Your session. It used $21 of tokens'), row().textContent)
+row().click()
+await shut('a row')
+need(document.activeElement === $(`stopped-${session}`), 'the focus is not on the notice')
+$(`let-go-${session}`).click()
+await until(() => !$(`stopped-${session}`), 'it can go on')
+$('bell').click()
+await until(list, 'it opens')
+need(row().tagName === 'DIV', 'the row can still be pressed')
+// A task that the queue has opens there, and one that it hasn't on its night.
+const link = name => [...list().querySelectorAll('a')].find(a => a.querySelector('b').textContent === name)
+need(link('Dark').getAttribute('href') === '/queue/one-dark', link('Dark').href)
+window.fetch = async (path, ...rest) => path === '/api/bell' ? new Response(JSON.stringify({...said, rows: [{...said.rows.find(r => r.name === 'Export'), task: 'gone', name: 'Gone'}]})) : before(path, ...rest)
+link('Export').click()
+await until(() => location.pathname === '/queue/one-export' && !list(), 'the row opens its task')
+await until(() => document.activeElement === $('title'), 'the screen has the focus')
+await fresh()
+$('bell').click()
+await until(list, 'it opens')
+need(/^\\/nights\\/[\\d-]+\\/3$/.test(link('Gone').getAttribute('href')), link('Gone').getAttribute('href'))
+link('Gone').click()
+await until(() => text('#title') === 'Export' && location.pathname.startsWith('/nights/'), 'its run on that night')"""
+
+
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
     def shoot(self, *args):
@@ -1195,6 +1270,10 @@ class Shots(unittest.TestCase):
 
     def test_the_brake_follows_and_the_rest_works_without_it(self):
         code, said, count = self.shoot("/", "--brake", "stopped", "--look", "dark", "--js", LET_GO)
+        self.assertEqual((code, count), (0, 1), said)
+
+    def test_the_bell_shows_what_happened_and_stays_as_it_is_while_open(self):
+        code, said, count = self.shoot("/queue/one-dark", "--brake", "stopped", "--look", "dark", "--js", BELL)
         self.assertEqual((code, count), (0, 1), said)
 
     def test_ready_made_tasks_are_queued_and_taken_back(self):

@@ -6,8 +6,8 @@ import {dropped} from '../lib/dragging'
 import {say} from '../lib/say'
 import {Store} from '../lib/store'
 import {STOPPED, length} from '../lib/text'
-import {Refused, query, read} from './client'
-import type {Brake, Ideas, Live, Marks, Night, Pr, Program, Queue, Run, Sessions, Setting, Stats, Usage, WouldBe} from './server'
+import {Refused, post, query, read} from './client'
+import type {Bell, Brake, Ideas, Live, Marks, Night, Pr, Program, Queue, Run, Sessions, Setting, Stats, Usage, WouldBe} from './server'
 
 const SECOND = 1000, MINUTE = 60 * SECOND
 
@@ -104,6 +104,22 @@ export const look = () => client.refetchQueries({queryKey: ['program']})
 export const upNext = (q: Queue | null) => q && (q.paused.find(t => !t.by_owner && !t.waits) || q.tonight[0]) || null
 /** While the next task waits only for you to be away: how long that still takes, in whole minutes. Else nothing. */
 export const countdown = (program: Program | null) => program?.starts ? `in ${length(Math.max(1, Math.ceil((program.starts - Date.now()) / 6e4)) * 6e4)}` : ''
+
+// The bell
+
+const BELL = ['bell']
+/** `failed` is whether it can't be read now. What was read before stays. */
+export function useBell() {
+  const {data, isError} = useQuery({queryKey: BELL, queryFn: ({signal}) => read<Bell>('/bell', signal), refetchInterval: 10 * SECOND, retry: false})
+  return {bell: data ?? null, failed: isError}
+}
+/** The owner sees all of this list now. */
+export async function looked(bell: Bell) {
+  void client.cancelQueries({queryKey: BELL})  // it may be from before this
+  client.setQueryData<Bell>(BELL, {...bell, rows: bell.rows.map(r => ({...r, new: false}))})
+  if ((await post('/looked', {upto: bell.upto})).problem) client.setQueryData<Bell>(BELL, bell)
+  void client.refetchQueries({queryKey: BELL})
+}
 
 // The others
 
@@ -237,7 +253,7 @@ export const useLive = (session: string, on: boolean) => useQuery({queryKey: ['l
 
 // Reading all of it again
 
-const ALL = ['queue', 'usage', 'settings', 'marks', 'program', 'sessions', 'nights', 'ideas']
+const ALL = ['queue', 'usage', 'settings', 'marks', 'program', 'sessions', 'nights', 'ideas', 'bell']
 const ofAll = {predicate: ({queryKey: [name]}: {queryKey: readonly unknown[]}) => ALL.includes(String(name))}
 let latest: Promise<void> | null = null
 

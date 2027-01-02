@@ -120,5 +120,5 @@ python3 tests/test_autopilot.py Rules
 ## Not in this spec
 
 Of the mockup's screen: the five switches of assumption 2, "Tell me in the browser when something needs me", which belongs
-to [the bell](2027-01-01-bell-design.md), the chips "new", and "Keys for actions", which
+to [the bell](https://github.com/melkodary/autopilot/blob/7150efa24e18bb5abf1b2db0ce4642c0f2363573/docs/specs/2027-01-01-bell-design.md), the chips "new", and "Keys for actions", which
 [find or do anything](2027-01-02-palette-design.md) adds.

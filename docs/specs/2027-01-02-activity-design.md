@@ -120,5 +120,5 @@ older lines into `localStorage` before the page is read.
 
 ## Not in this spec
 
-What autopilot did by itself while the owner was away: that is [the bell](2027-01-01-bell-design.md). And undoing a mark on
+What autopilot did by itself while the owner was away: that is [the bell](https://github.com/melkodary/autopilot/blob/7150efa24e18bb5abf1b2db0ce4642c0f2363573/docs/specs/2027-01-01-bell-design.md). And undoing a mark on
 a decision, a retry, or a change of the settings.
