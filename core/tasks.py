@@ -158,7 +158,7 @@ def add(repo, id=None, type=None, task="", sources=(), after=(), stack=None, mod
         if given := [name for name, value in (("id", id), ("type", type), ("task", task), ("source", sources)) if value]:
             raise store.Refused(f"a ready-made task has its own {' and '.join(given)}: leave out {' and '.join(f'--{name}' for name in given)}")
         return add_ready_made(repo, ready_made, after, stack, model, effort)
-    if not id:
+    if id is None:
         raise store.Refused("give the task a short name, with --id")
     return write_new(repo, id, type, task, sources, after, stack, model, effort)
 
