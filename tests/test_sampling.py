@@ -15,14 +15,16 @@ if "/usage" in sys.argv:  # asked before it starts
     sys.exit()
 sys.stdin.read()
 child = subprocess.Popen([sys.executable, "-c", """
-import os, time
+import os, sys, time
 held, began, n = bytearray(b"x") * (300 << 20), time.time(), 0
 while True:
     n += 1
     if n % 1_000_000 == 0:
+        if os.getppid() != int(sys.argv[1]):  # the worker was killed, and can't end this one any more
+            break
         with open(os.environ["AUTOPILOT_HOME"] + "/got", "a") as f:
             f.write(f"{100 * time.process_time() / (time.time() - began + .1)}\\n")
-"""])
+""", str(os.getpid())])
 def shows():
     home = os.environ["AUTOPILOT_HOME"]
     if not os.path.exists(home + "/got") or not (got := open(home + "/got").read().split()):
