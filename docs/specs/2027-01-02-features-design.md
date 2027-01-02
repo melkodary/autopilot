@@ -8,7 +8,7 @@ In the owner's words: "I like the idea of features being turned on an off for in
 what can be switched is three ticks among the numbers of the settings screen, which take effect only after "Save settings",
 and what the new specs add can't be switched at all.
 
-[A running task, live](https://github.com/melkodary/autopilot/blob/57339188801a22d6550bbba29fcbc453ac0740f5/docs/specs/2027-01-02-live-design.md) and [what a run used](2027-01-02-used-design.md) have to be merged first,
+[A running task, live](https://github.com/melkodary/autopilot/blob/57339188801a22d6550bbba29fcbc453ac0740f5/docs/specs/2027-01-02-live-design.md) and [what a run used](https://github.com/melkodary/autopilot/blob/57339188801a22d6550bbba29fcbc453ac0740f5/docs/specs/2027-01-02-used-design.md) have to be merged first,
 or this starts from their PR: four of the switches are for what they make.
 
 ## The agents
@@ -75,7 +75,7 @@ for a switch any more, and stays for the two choices.
   when I’m back and usage is running out" to "While a task runs", so that the groups are those of the table. Each `tick`
   gets a `when`, one of "next start", "new tasks", "next task" and "now", which the page
   shows as it is. Two new ones, `features.notes` and `features.cost_so_far`, both on, in the group "While a task runs".
-  `measure` is there from [what a run used](2027-01-02-used-design.md).
+  `measure` is there from [what a run used](https://github.com/melkodary/autopilot/blob/57339188801a22d6550bbba29fcbc453ac0740f5/docs/specs/2027-01-02-used-design.md).
 - `page/actions.py`, `tell`: refuses while `features.notes` is off. `page/session.py`, `live`: `can_tell` is false then,
   and `cost` is "" while `features.cost_so_far` is off.
 - `page/src/screens/features/Features.tsx`, its address in `page/src/routes.tsx` and `page/src/lib/place.ts`, and its line in

@@ -428,6 +428,19 @@ command is quiet. So it says how long nothing new has come, and leaves it to you
 first 40 lines, and up to 200 KB when you ask for the rest. Subagents have a view of their own. What it thought isn't there, because
 Claude Code keeps only for how long.
 
+### What a run used
+
+"What it used", beside "Everything it wrote and ran", is about one session with all its runs, without the time it was paused. It works while the task runs too.
+
+- **Where the time went**: at each moment the worker is in one of seven: tests and builds, editing, reading, other commands, agents, waiting or thinking. What counts is
+  its oldest open step. Without one, it is "Agents" while an agent works, and "Waiting" while only a command in the background runs. So short thoughts beside a working agent count as "Agents".
+- **CPU and memory** are those of the worker and everything it started, measured every 10 seconds. 100% is one core. Memory that programs share counts more than once. "Measure CPU and memory" in the settings turns
+  it off, from the next run on.
+- **A command** has the name of its first word, or of more for `npm`, `git`, `python3` and the like. One that begins with something else, as in `mkdir x; npm test`, is named after that.
+- **"Worth a look"** has fixed rules: a command failed 3 times, 10 minutes of waiting for agents or without anything new, steps that autopilot refused, agents that were cut off, and memory over 80% of what the Mac has.
+- **"Against similar tasks"** is beside the middle of the last 12 sessions with the same repo, type and model that got to done, once there are 3. What you sent a session after it was done doesn't count.
+- **Once Claude Code has deleted the session**, only the time, the cost, the agents and the peaks are left.
+
 ### How the page is built
 
 It is made with React, and Vite turns its files into what the browser loads. Autopilot does that by itself, as the page starts and
@@ -456,6 +469,7 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 - Your [notes to running tasks](#telling-a-running-task-something) are in `local/notes/`, and not in the history. Those that were read stay there.
 - The most that each session used in any 10 minutes of the last 30 days is in `local/peaks.json`, with its name, for [Statistics](#stopping-what-uses-too-much-too-fast).
   Without it, it is made again from what Claude Code still has.
+- What a worker took of this Mac is in `local/samples/`, one file per session, with the names of programs. Those older than 30 days are removed as a worker starts. The peaks are in the history.
 - The [open sessions](#sessions) in your repos are in `local/sessions.json`, with their names and folders, and since when an adopted one is closed. Of others only the number is there.
 - The last reading of the [ideas](#ideas) is in `local/ideas.json`. Without it the repos are read again.
 - Removing `local/merged.json` and `local/seen.json` loses no work, but merged PRs then show as open until you open their tasks.
@@ -477,12 +491,12 @@ whenever its files changed, such as after an update. It takes some seconds, and 
 - **What you said of a worker's decisions**: `decisions.py` (marks, sending and taking back, also of conflicts to resolve), `follow_up.py` (going on in the same session),
   `asking.py` (questions to a copy of it)
 - **Your own sessions as tasks**: `adopted.py`, and `abilities.py` (what a task can do on the page, also a worker's)
-- **A run**: `worker.py`, `kinds.py` (what differs between a new task, one that goes on and a follow-up), `fits.py` (whether the result fits its type), `again.py` (what a session is told that goes on after its run ended), `pausing.py`, `brake.py` (stops what uses too much too fast), `costs.py` (saves what a run cost)
+- **A run**: `worker.py`, `kinds.py` (what differs between a new task, one that goes on and a follow-up), `fits.py` (whether the result fits its type), `again.py` (what a session is told that goes on after its run ended), `pausing.py`, `brake.py` (stops what uses too much too fast), `costs.py` (saves what a run cost), `sampling.py` (measures its CPU and memory)
 - **What keeps running**: `always.py`, `restart.py` (starts it again when its files change)
 
 In `page/`, `building.py` builds the page, `ui.py` serves it, `data.py` has the answers to what it asks for, and `actions.py` is what its
 buttons do. The answers come from `nights.py` (what ran, with `spent.py` for how its cost is worded), `queued.py` (the queue and
-its form), `cards.py` (what needs you, and what was done), `tries.py` (the runs of each task), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `climbs.py` (how close each session is to the brake, which `screens/brake/` draws) and
+its form), `cards.py` (what needs you, and what was done), `tries.py` (the runs of each task), `mockups.py` (the mockups in a PR), `session.py` (what a worker does now, with `hide.py` for what must not show), `used.py` (what it used, which `screens/used/` draws), `climbs.py` (how close each session is to the brake, which `screens/brake/` draws) and
 `peaks.py` (how close they came in the last 30 days, which `screens/stats/` draws). `bell.py` has what happened since you last looked. `common.py` has what these share. `peer.py` tells whether you are the one who asks.
 
 `page/src/` runs in the browser: `screens/` has a folder for each screen, `parts/` what several of them show, `shell/` the menu and the top bar, and `api/` what it asks the server.
