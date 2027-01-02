@@ -131,7 +131,7 @@ class Demo(Base):
             self.add(id, repo="two", task=task)
         self.call("group", "two-blog", "two-empty", "--task", "They share a layout.")
         self.add("two-search", repo="two", task="Search in the titles too.", type="build")
-        self.call("add", "--repo", "one", "--ready-made", "dependency-check")
+        self.call("add", "--repo", "one", "--ready-made", "dependency-check", "--after", "one-dark")
         self.report()
         worker = self.start("run", "two-search", FAKE="wait")
         self.addCleanup(worker.communicate)

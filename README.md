@@ -24,6 +24,7 @@ flowchart LR
 - **Queue anything**: a question to research, an idea to turn into a spec with mockups, an approved spec to build, a PR to
   review and fix, or anything you describe. Say "queue it" in Claude Code, or add it on the page. Once you merged research or a
   spec, one press queues what comes next.
+- **Ready-made tasks**: one press queues a dependency check, a doc survey or a look for stale branches, or [one you wrote yourself](docs/how-it-works.md#ready-made-tasks).
 - **Stays out of your way**: tasks start when you are away and your Claude usage is low, and pause before it runs out.
   A paused task goes on later by itself. "Run now" starts one at once, also next to others.
 - **Stops runaway sessions**: one that uses far too much too fast is stopped, also your own if you want.
