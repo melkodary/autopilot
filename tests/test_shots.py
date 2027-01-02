@@ -218,7 +218,7 @@ last.focus()
 last.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))
 await soon()
 need($(last.id) && document.activeElement.id === last.id, 'the row is out of sight, or lost the focus')
-need(home ? !sent.length && text('#said').startsWith('The overview shows only the first ones.') : rows() === 15 && text('#said') === 'Far 9 is now number 11.', `${rows()} rows, and it says ${text('#said')}`)"""
+need(home ? !sent.length && text('#said').startsWith('The overview shows only the first ones.') : rows() === 15 && text('#said span') === 'Far 9 is now number 11.', `${rows()} rows, and it says ${text('#said')}`)"""
 
 # An answer that the page can't draw takes only the screen away, until there is one that it can. An address that is none is not found.
 BROKEN = TOOLS + """const real = window.fetch, error = console.error
@@ -320,7 +320,7 @@ FEATURES = TOOLS + """const at = key => $(`f-${key}`), away = 'features.wait_unt
 }
 await until(() => at(away), 'the switches')
 need(localStorage['feature.explained'] === undefined && !at('explained').checked && document.querySelector('#main .info'), 'the explanations show')
-need(document.querySelectorAll('#main [role=switch]').length === 10 && text('#main').includes('next task') && text('#main').includes('this browser'), `it says ${text('#main')}`)
+need(document.querySelectorAll('#main [role=switch]').length === 11 && text('#main').includes('next task') && text('#main').includes('this browser'), `it says ${text('#main')}`)
 await press(away, false)
 const real = window.fetch
 window.fetch = async (path, how) => how?.method === 'POST' ? new Response('PermissionError: the folder can’t be written', {status: 500}) : real(path, how)
@@ -1394,6 +1394,452 @@ await choose('two')
 await choose('one')
 need($('f-repo').value === 'two' && $('f-task').value === 'For two.', 'the repo that was chosen in the form is another one')"""
 
+# What the tests of the activity use.
+ACTIVITY = TOOLS + """const list = () => [...document.querySelectorAll('#activity-list li')]
+const said = () => list().map(li => li.textContent)
+const line = path => list().filter(li => li.dataset.path === path)
+const undo = li => li.querySelector('button.key')
+const open = async () => { if (!$('activity-list')) $('activity').click(); await soon() }
+const sent = [], real = window.fetch
+window.fetch = (url, options) => { if (options?.method === 'POST') sent.push([new URL(url, location).pathname, JSON.parse(options.body)]); return real(url, options) }
+const counts = () => $('activity').textContent.replace('Activity', '')
+const api = async path => (await fetch(`/api${path}`)).json()
+const key = (e, key) => e.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
+const unfold = async id => { if ($(`row-${id}`).ariaExpanded !== 'true') $(`row-${id}`).click(); await soon() }
+window.confirm = () => true
+"""
+
+# A removed task is put back, and a refusal is red and offers nothing.
+REMOVED = ACTIVITY + """await open()
+need(text('#activity-list').includes('Nothing yet. What you do on this page shows here.'), 'an empty list says nothing')
+await unfold('one-keys')
+$('remove-one-keys').click()
+await until(() => undo(line('/remove')[0] ?? document.createElement('li')), 'the line of the removal')
+need(text('#said').includes('Removed from the queue.') && $('said').querySelector('button').textContent === 'Undo' && !counts(), `said ${text('#said')}, and ${counts()}`)
+$('said').querySelector('button').click()
+await until(() => $('row-one-keys') && said().length === 2, 'it is back')
+need(said()[0].includes('Keys is back in the queue') && !undo(line('/remove')[0]) && !undo(line('/undone')[0]), `the list says ${said().join(' / ')}`)
+need(sent.findLast(([to]) => to === '/api/restore')[1].file.endsWith('.toml'), 'no file was named')
+const before = window.fetch
+window.fetch = (url, options) => url.includes('/api/remove') ? Promise.resolve(new Response('Not this one.', {status: 409})) : before(url, options)
+await unfold('one-keys')
+$('remove-one-keys').click()
+await until(() => said().length === 3, 'the refusal has a line')
+need(said()[0].includes('Not this one.') && !undo(list()[0]) && !counts() && list()[0].querySelector('.red'), `the line says ${said()[0]}`)"""
+
+# Only the newest change of the order can be undone, and that sends the order from before.
+ORDERED = ACTIVITY + """const ids = () => [...document.querySelectorAll('#tonight > li')].map(li => decodeURIComponent(li.dataset.to.split('/').pop()))
+const first = ids(), move = async () => { const id = ids()[0], was = ids().join(); key($(`move-${id}`), 'ArrowDown'); await until(() => ids().join() !== was, 'it moved') }
+await open()
+await move()
+await until(() => line('/order').length === 1 && undo(line('/order')[0]), 'the first line')
+const between = ids()
+await move()
+await until(() => line('/order').length === 2 && undo(line('/order')[0]), 'the second line')
+need(!undo(line('/order')[1]), 'the older change still has Undo')
+undo(line('/order')[0]).click()
+await until(() => line('/undone').length === 1, 'it is undone')
+const order = sent.findLast(([to]) => to === '/api/order')[1].tasks
+need(order.join() === between.filter(id => order.includes(id)).join(), `sent ${order}, and before it was ${between}`)
+await until(() => ids().join() === between.join(), 'the order from before')"""
+
+# Neither a task that joined a group, nor a group that was broken up, has Undo.
+GROUPED_LINES = ACTIVITY + """$('group-tasks').click()
+await soon()
+$('tick-two-group-blog').click()
+$('tick-two-offline').click()
+await until(() => $('make-group')?.ariaDisabled !== 'true', 'it can be added')
+$('make-group').click()
+await until(() => location.pathname !== '/queue', 'the group opens')
+await open()
+need(line('/group').length === 1 && !undo(line('/group')[0]), `a task that joined a group can be undone: ${said()}`)
+await go('/queue', () => $('group-tasks'))
+await unfold('two-group-blog')
+$('apart-two-group-blog').click()
+await until(() => line('/ungroup').length === 1, 'it is broken up')
+need(!undo(line('/ungroup')[0]) && !undo(line('/group')[0]), 'a group that was broken up can be undone')"""
+
+# A new group is broken up by Undo.
+NEW_GROUP = ACTIVITY + """await unfold('two-group-blog')
+$('apart-two-group-blog').click()
+await until(() => !$('row-two-group-blog') && $('row-two-blog') && $('group-tasks'), 'its tasks are back in line')
+$('group-tasks').click()
+await soon()
+const alone = [...document.querySelectorAll('#main .box:enabled')].map(e => e.id.slice(5)).filter(id => id.startsWith('two-')).slice(0, 2)
+for (const id of alone) { $(`tick-${id}`).click(); await soon() }
+await until(() => $('make-group')?.ariaDisabled !== 'true', `${alone} can be a group`)
+$('make-group').click()
+await until(() => location.pathname !== '/queue', 'the group opens')
+await open()
+await until(() => line('/group').length === 1 && undo(line('/group')[0]), 'its line')
+undo(line('/group')[0]).click()
+await until(() => line('/undone').length === 1 && said()[0].includes('broken up'), `it is broken up: ${said()}`)"""
+
+# A note that paused first is taken back with its pause.
+NOTED = ACTIVITY + """await until(() => $('note'), 'the field')
+await open()
+$('tell-paused').click()
+fill($('note'), 'Look at the cache')
+await soon()
+$('send-note').click()
+await until(() => line('/tell').length === 1 && undo(line('/tell')[0]), 'the line of the note')
+const session = (await api('/queue')).runs[0].session
+await until(() => said()[0].includes('not read yet') && counts() === '1 in progress', `it waits: ${said()[0]} ${counts()}`)
+need((await api('/queue')).runs[0].asked && (await api(`/live?session=${session}`)).notes.some(n => n.read === null), 'the note or the pause is not there')
+undo(line('/tell')[0]).click()
+await until(() => line('/undone').length === 1, 'it is undone')
+need(!(await api('/queue')).runs[0].asked && !(await api(`/live?session=${session}`)).notes.some(n => n.read === null), 'the note or the pause is still there')
+await until(() => $('note')?.value === 'Look at the cache', 'the words are back')
+need(!counts(), `it still says ${counts()}`)"""
+
+# Taking back a note leaves a pause that was pressed before or after it, and a pause that was taken back is in progress no more.
+PAUSE_STAYS = ACTIVITY + """await until(() => $('note'), 'the field')
+await open()
+const button = () => document.querySelector('[id$="pause-two-search"]')
+const asked = async () => (await api('/queue')).runs[0].asked
+// The server may answer with a queue from just before the press, for some seconds.
+const follows = async on => { for (let i = 0; button().textContent.startsWith('Don') !== on; i++) { need(i < 40, `the button stays ${button().textContent}`); await new Promise(done => setTimeout(done, 1000)); await fresh() } }
+const press = async on => { const was = sent.length; button().click(); await until(() => sent.length > was, 'the press is sent'); await follows(on) }
+const note = async words => {
+  const had = line('/tell').length
+  $('tell-paused').click()
+  fill($('note'), words)
+  await soon()
+  $('send-note').click()
+  await until(() => line('/tell').length > had && undo(line('/tell')[0]), 'the line of the note')
+}
+const back = async () => { const had = line('/undone').length; undo(line('/tell')[0]).click(); await until(() => line('/undone').length > had, 'it is taken back') }
+await press(true)
+await note('Paused before')
+await back()
+need(await asked(), 'the pause that was pressed before the note is gone')
+undo(line('/pause')[0]).click()
+await until(() => line('/undone').length === 2, 'the pause is taken back')
+await until(() => line('/pause')[0].textContent.includes('taken back') && !counts(), `it says ${said()} ${counts()}`)
+need(!await asked(), 'it is still asked to pause')
+await note('Paused after')
+await follows(true)
+await press(false)
+await press(true)
+await back()
+need(await asked(), 'the pause that was pressed after the note is gone')"""
+
+# What a later press overtook has no Undo.
+OVERTAKEN = ACTIVITY + """const before = window.fetch
+window.fetch = async (url, options) => {
+  if (!String(url).endsWith('/api/queue')) return before(url, options)
+  const q = await (await before(url, options)).json()
+  q.runs[0].from = Date.now() - 2000
+  return new Response(JSON.stringify(q))
+}
+await fresh()
+const l = (name, path, task, ago, more = {}) => ({id: name, at: Date.now() - ago, path, task, name, text: 'x', undo: {path, body: {}, done: 'back'}, ...more})
+const no = {undo: undefined}
+localStorage.activity = JSON.stringify([l('merges', '/merge-by-itself', 'a', 9000), l('ran', '/run', 'a', 8000, no),
+  l('held', '/pause', 'b', 9000, {on: true}), l('stopped', '/stop', 'b', 8000, no),
+  l('merges-too', '/merge-by-itself', 'c', 9000), l('solved', '/solve', 'c', 8000, no),
+  l('before-the-run', '/pause', 'two-search', 60000, {on: true}), l('lone', '/pause', 'd', 9000, {on: true}),
+  l('first', '/tell', 'e', 9000, {session: 's1'}), l('second', '/tell', 'e', 8000, {session: 's2'})])
+dispatchEvent(new StorageEvent('storage', {key: 'activity'}))
+await open()
+const offered = list().filter(undo).map(li => li.querySelector('a, b').textContent).join()
+need(offered === 'second,lone', `Undo is offered for ${offered}`)"""
+
+# A note that was read has no Undo, and neither has a line whose Undo was refused, so Z goes on to the one before it.
+SPENT = ACTIVITY + """await until(() => $('note'), 'the field')
+const before = window.fetch
+let read = false
+window.fetch = async (url, options) => {
+  if (String(url).includes('/api/untell')) return new Response('It has read that already.', {status: 409})
+  const got = await before(url, options)
+  if (!read || !String(url).includes('/api/live?')) return got
+  const live = await got.json()
+  return new Response(JSON.stringify({...live, notes: live.notes.map(n => n.words === 'One' ? {...n, read: Date.now()} : n)}))
+}
+await open()
+const note = async words => {
+  const had = line('/tell').length
+  fill($('note'), words)
+  await soon()
+  $('send-note').click()
+  await until(() => line('/tell').length > had && undo(line('/tell')[0]), 'the line of the note')
+}
+await note('One')
+read = true
+await until(() => line('/tell')[0].textContent.includes('read ') && !undo(line('/tell')[0]), `a note that was read says ${said()[0]}`)
+await until(() => $('note'), 'the field is back')
+await note('Two')
+undo(line('/tell')[0]).click()
+await until(() => line('/undone').length === 1, 'it is refused')
+need(!undo(line('/tell')[0]), `a refused Undo is still offered, and the list says ${said()[0]}`)"""
+
+# Esc closes the list before it ends the ticking.
+ESCAPED_TICKING = ACTIVITY + """$('group-tasks').click()
+await until(() => document.querySelector('#main .box:enabled'), 'the boxes')
+await open()
+document.querySelector('#main .box:enabled').focus()
+key(document.activeElement, 'Escape')
+await soon()
+need(!$('activity-list') && document.querySelector('#main .box:enabled'), 'Esc ended the ticking and left the list')"""
+
+# Esc closes the list and nothing else.
+ESCAPED = ACTIVITY + """await open()
+key(document.activeElement, 'Escape')
+await soon()
+need(!$('activity-list') && location.pathname === '/queue/one-dark' && document.activeElement.id === 'activity', `at ${location.pathname}`)"""
+
+# A task that was asked to run is in progress until it needs you or is done.
+RUNS_ON = ACTIVITY + """await go('/queue/one-keys', () => $('run-one-keys'))
+$('run-one-keys').click()
+await until(() => counts() === '1 in progress', `it says ${counts()}`)
+await open()
+await until(() => said()[0].includes('at work'), `it says ${said()[0]}`)
+const before = window.fetch
+let ended = 'needs'
+window.fetch = async (url, options) => {
+  if (!String(url).endsWith('/api/queue')) return before(url, options)
+  const q = await (await before(url, options)).json(), now = Date.now()
+  q.runs = q.runs.filter(r => r.id !== 'one-keys')
+  q.running = q.runs[0] ?? null
+  q.tonight = q.tonight.filter(t => t.id !== 'one-keys')
+  const t = {id: 'one-keys', task: 'one-keys', name: 'Keys', repo: 'one', at: now, built: '', text: '', title: 'Keys', how: 'done', kind: 'Review'}
+  if (ended === 'needs') q.needs.push({...q.needs[0], ...t})
+  else q.recent.unshift({...q.recent[0], ...t})
+  return new Response(JSON.stringify(q))
+}
+await fresh()
+await until(() => said()[0].includes('needs you') && !counts(), `it says ${said()[0]} ${counts()}`)
+ended = 'done'
+await fresh()
+await until(() => said()[0].includes('done') && !counts(), `it says ${said()[0]}`)"""
+
+# What is older than a day goes, as does all but the newest 50, and an old line has no Undo. Run on two screens: the first writes, the second reads.
+KEPT = ACTIVITY + """const old = (n, minutes) => ({id: `x${n}`, at: Date.now() - minutes * 60000, path: '/remove', task: `t${n}`, name: `T${n}`, text: 'Removed from the queue.', undo: {path: '/restore', body: {file: 'x.toml'}, done: 'back'}})
+if (!localStorage.seeded) {
+  localStorage.seeded = '1'
+  localStorage.activity = JSON.stringify([old('day', 25 * 60), ...Array.from({length: 49}, (_, i) => old(i, 60)), old('eleven', 11), old('nine', 9)])
+  return
+}
+await open()
+need(said().length === 50 && !text('#activity-list').includes('Tday') && !text('#activity-list').includes('T0Removed') && text('#activity-list').includes('T1'), `${said().length} lines are left`)
+need(undo(list()[0]) && said()[0].includes('Tnine') && said()[1].includes('Televen') && !undo(list()[1]), 'Undo is offered for other than 10 minutes')"""
+
+# After a reload the list is as it was.
+RELOADED = ACTIVITY + """if (!localStorage.seeded) {
+  await unfold('one-keys')
+  $('remove-one-keys').click()
+  await until(() => localStorage.activity?.includes('/remove'), 'the line is kept')
+  localStorage.seeded = '1'
+  return
+}
+await open()
+need(said().length === 1 && said()[0].includes('Keys') && said()[0].includes('Removed from the queue.') && undo(list()[0]), `the list says ${said()}`)"""
+
+# What the tests of "Find or do anything" and the keys use. Synthetic keys type nothing, so a field is filled instead.
+PALETTE = ACTIVITY + """const press = (k, more = {}) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...more}))
+const palette = async () => { press('k', {metaKey: true}); await soon() }
+const options = () => [...document.querySelectorAll('#palette-list [role=option]')].map(li => li.querySelector('span').textContent)
+const type = async words => { fill($('palette-field'), words); await soon() }
+const closed = () => !document.querySelector('dialog[open]')
+const posted = path => sent.filter(([to]) => to === '/api' + path).length
+"""
+
+# ⌘K opens the field and Esc puts the focus back. A running task is paused by what is typed, and "Stop now" asks first.
+FINDS = PALETTE + """for (const [screen, there] of [['/features', () => $('f-keys')], ['/', () => text('h1') !== 'Features' && $('row-one-dark')], ['/queue', () => text('h1') === 'Queue']]) {
+  await go(screen, there)
+  const row = screen === '/queue' ? $('row-one-keys') : screen === '/' ? $('row-one-dark') : $('f-keys')
+  row.focus()
+  const was = document.activeElement
+  await palette()
+  need(document.activeElement.id === 'palette-field', `${screen}: the focus is on ${document.activeElement.id}`)
+  press('Escape')
+  await soon()
+  need(closed() && document.activeElement === was && location.pathname === screen, `${screen}: Esc left ${document.activeElement.id} at ${location.pathname}`)
+}
+$('row-one-keys').focus()
+await palette()
+need(options()[0] === 'Run Keys now' && $('palette-0').textContent.includes('↵') && $('palette-list').textContent.includes('Here'), `for the row of Keys it offers ${options()}`)
+need(options().includes('Pause Search') && options().includes('Go to Export') && options().includes('Add a task'), `anywhere it offers ${options()}`)
+await type('keys')
+for (let i = options().indexOf('Keys'); i > 0; i--) { press('ArrowDown'); await soon() }
+press('Tab')
+await soon()
+need($('palette-field').value === 'Keys ' && options().includes('Remove Keys') && options().includes('Open Keys') && !options().includes('Pause Search'), `after Tab it offers ${options()}`)
+await type('pau sea')
+need(options()[0] === 'Pause Search', `for "pau sea" it offers ${options()}`)
+press('Enter')
+await until(() => posted('/pause') === 1, 'the pause is sent')
+need(closed() && sent.findLast(([to]) => to === '/api/pause')[1].task === 'two-search', 'another one was paused')
+const asked = []
+window.confirm = text => { asked.push(text); return false }
+await palette()
+await type('stop search')
+need(options()[0] === 'Stop Search now', `it offers ${options()}`)
+press('Enter')
+await soon()
+need(asked[0] === 'Stop Search now? A step in the middle and its agents are lost.' && !posted('/stop'), `asked ${asked}, sent ${sent}`)
+await palette()
+await type('tell search')
+need(options().includes('Tell it: Search'), `with notes on it offers ${options()}`)
+press('Escape')
+await (await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({'features.notes': false})})).text()
+need(await kept('features.notes') === false, 'notes are still on')
+await fresh()
+await palette()
+await type('tell search')
+need(!options().includes('Tell it: Search'), `with notes off it offers ${options()}`)
+press('Escape')
+await palette()
+await type('remove keys')
+need(options()[0] === 'Remove Keys', `it offers ${options()}`)
+press('Enter')
+await until(() => $('said').querySelector('button')?.textContent === 'Undo' && !$('row-one-keys'), 'it is removed, with Undo')
+need(posted('/remove') === 1, 'it was not removed once')"""
+
+# A word that only the line "Open …" has finds it, and the chosen line stays chosen when a newer queue moves it.
+HELD = PALETTE + """await palette()
+await type('open keys')
+need(options().join() === 'Open Keys', `for "open keys" it offers ${options()}`)
+await type('open')
+need(options().includes('Open Keys'), `for "open" it offers ${options()}`)
+await type('keys')
+need(!options().includes('Open Keys'), `beside the line of the task there is ${options()}`)
+press('Escape')
+await soon()
+const chosen = () => document.querySelector('#palette-list [aria-selected=true]').dataset.id
+const before = window.fetch
+let runs = ['b'], gone = ''
+window.fetch = async (url, options) => {
+  if (!String(url).endsWith('/api/queue')) return before(url, options)
+  const q = await (await before(url, options)).json()
+  q.runs.unshift(...runs.map(id => ({...q.runs[0], id, name: `Other ${id}`, session: id})))
+  q.runs = q.runs.filter(r => `pause-${r.id}` !== gone)
+  return new Response(JSON.stringify(q))
+}
+await fresh()
+await palette()
+await type('pause other')
+await until(() => options().includes('Pause Other b'), 'the second running task')
+runs = ['c', 'b']
+await fresh()
+await until(() => options().length === 2, 'the third one')
+need(chosen() === 'pause-b', `the chosen line went from pause-b to ${chosen()}`)
+press('ArrowUp')
+await soon()
+press('ArrowDown')
+await soon()
+need(chosen() === 'pause-b', `the arrows chose ${chosen()}`)
+gone = 'pause-b'
+await fresh()
+await until(() => options().length === 1, 'it left')
+need(chosen() === document.querySelector('#palette-list [role=option]').dataset.id, `now ${chosen()} is chosen`)"""
+
+# "Merge" is there only for a PR that was read and can be merged, and asks as its button does.
+MERGE_FOUND = PALETTE + """const merges = async () => { await palette(); await type('merge dark'); const found = options().includes('Merge Dark'); press('Escape'); await soon(); return found }
+$('row-one-dark').focus()
+need(!await merges(), 'Merge is offered for a PR that was never read')
+const asked = [], before = window.fetch
+window.confirm = text => { asked.push(text); return false }
+await go('/queue/one-dark', () => $('merge-one-dark'))
+need(await merges(), 'Merge is not offered for a PR that can be merged')
+await palette()
+await type('merge dark')
+press('Enter')
+await soon()
+need(asked.length === 1 && asked[0].includes('into main?') && !posted('/merge'), `asked ${asked}`)
+window.fetch = async (url, options) => String(url).includes('/api/pr?') ? new Response(JSON.stringify({can: false, tone: 'amber', text: 'CI failed.'})) : before(url, options)
+await go('/queue', () => $('row-one-dark'))
+await go('/queue/one-dark', () => text('#main').includes('CI failed.'))
+need(!await merges(), 'Merge is offered for a PR that cannot be merged')"""
+
+# The keys of the queue: J and K, G, and the list of keys with its Esc.
+MOVES = PALETTE + """const rows = () => [...document.querySelectorAll('#main a.line, #main button.line')]
+await until(() => rows().length > 3, 'rows')
+rows()[1].focus()
+press('j')
+need(document.activeElement === rows()[2], `J went to ${document.activeElement.id}`)
+press('k')
+need(document.activeElement === rows()[1], 'K did not go back')
+rows().at(-1).focus()
+press('j')
+need(document.activeElement === rows().at(-1), 'J left the last row')
+$('group-tasks').click()
+await until(() => document.querySelector('#main .box:enabled'), 'the boxes')
+document.querySelector('#main .box:enabled').focus()
+const first = document.activeElement
+press('j')
+need(document.activeElement !== first && document.activeElement.matches('.box'), `J went to ${document.activeElement.outerHTML}`)
+press('Escape')
+await soon()
+press('g')
+await until(() => location.pathname === '/queue/one-export' && text('h1') === 'Export', `G went to ${location.pathname}`)
+press('?', {shiftKey: true})
+await soon()
+need($('keys-list') && text('#keys-list').includes('Opens the first task that needs you'), 'no list of keys')
+press('Escape')
+await soon()
+need(closed() && location.pathname === '/queue/one-export', `Esc went to ${location.pathname}`)
+await go('/add', () => $('f-task'))
+$('f-task').focus()
+for (const k of ['j', 'g', 'z', '1', '?']) need(press(k, {shiftKey: k === '?'}), `${k} was taken from the field`)
+await soon()
+need(closed() && location.pathname === '/add' && document.activeElement.id === 'f-task' && !sent.length, `at ${location.pathname}`)
+await palette()
+need(document.activeElement.id === 'palette-field', 'no palette from a field')
+press('Escape')
+await soon()
+const before = window.fetch
+window.fetch = async (url, options) => {
+  if (!String(url).endsWith('/api/queue')) return before(url, options)
+  const q = await (await before(url, options)).json()
+  q.needs = []
+  q.tonight = Array.from({length: 30}, (_, i) => ({...q.tonight[0], id: `a-${i}`, name: `A task ${i}`}))
+  return new Response(JSON.stringify(q))
+}
+await go('/queue', () => $('row-two-search'))
+await fresh()
+await until(() => $('row-a-0'), 'the 30 tasks')
+press('g')
+await soon()
+need(location.pathname === '/queue', `G went to ${location.pathname}`)
+await palette()
+need(!document.querySelector('[data-id=go-needs]'), 'there is a "Go to" for nothing')
+await type('a')
+need(options().length === 8, `${options().length} lines`)"""
+
+# 1 and 2 on a decision, which Z leaves, and Z on a task that was removed. With the keys switched off they do nothing.
+DECIDES = PALETTE + """await go('/decisions/one-dark/2', () => $('other'))
+need($('other').ariaPressed === 'false', 'it is marked already')
+press('2')
+await until(() => $('other')?.ariaPressed === 'true', 'it is marked')
+const decided = posted('/decide')
+press('z')
+await soon()
+need($('other').ariaPressed === 'true' && posted('/decide') === decided && !posted('/restore'), 'Z took back a mark')
+press('1')
+await until(() => posted('/decide') === decided + 1, 'kept')
+need(sent.findLast(([to]) => to === '/api/decide')[1].mark === 'kept', 'another mark')
+await go('/queue', () => $('row-one-keys'))
+await unfold('one-keys')
+$('remove-one-keys').click()
+await until(() => localStorage.activity?.includes('/remove') && !$('row-one-keys'), 'removed')
+const lines = JSON.parse(localStorage.activity)
+localStorage.activity = JSON.stringify(lines.map(l => ({...l, at: l.at - 120000})))
+dispatchEvent(new StorageEvent('storage', {key: 'activity'}))
+await soon()
+document.activeElement.blur()
+press('z')
+await until(() => $('row-one-keys'), 'Z put it back')
+await go('/features', () => $('f-keys'))
+$('f-keys').click()
+await go('/queue/one-dark', () => $('title'))
+const count = sent.length
+for (const k of ['j', 'g', 'z', '1', '?']) press(k, {shiftKey: k === '?'})
+await soon()
+need(location.pathname === '/queue/one-dark' && closed() && sent.length === count, `at ${location.pathname}`)
+await palette()
+need(document.activeElement.id === 'palette-field', 'no palette')"""
+
 
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
@@ -1564,6 +2010,62 @@ class Shots(unittest.TestCase):
     def test_sessions_that_were_adopted(self):
         code, said, count = self.shoot("--adopted", "/sessions", "--look", "dark", "--js", ADOPTED)
         self.assertEqual((code, count), (0, 1), said)
+
+    def test_a_removed_task_is_put_back_and_a_refusal_is_red(self):
+        self.try_out("/queue", REMOVED)
+
+    def test_only_the_newest_change_of_the_order_is_undone(self):
+        self.try_out("/queue", ORDERED)
+
+    def test_a_group_that_was_joined_or_broken_up_has_no_undo(self):
+        self.try_out("/queue", GROUPED_LINES)
+
+    def test_a_new_group_is_undone(self):
+        self.try_out("/queue", NEW_GROUP)
+
+    def test_a_note_that_paused_first_is_undone(self):
+        self.try_out("/queue/two-search", NOTED)
+
+    def test_escape_closes_the_activity_and_stays_on_the_screen(self):
+        self.try_out("/queue/one-dark", ESCAPED)
+
+    def test_taking_back_a_note_leaves_the_pause_of_another_press(self):
+        self.try_out("/queue/two-search", PAUSE_STAYS)
+
+    def test_what_a_later_press_overtook_has_no_undo(self):
+        self.try_out("/queue", OVERTAKEN)
+
+    def test_a_read_note_and_a_refused_undo_are_offered_no_more(self):
+        self.try_out("/queue/two-search", SPENT)
+
+    def test_escape_closes_the_activity_before_it_ends_the_ticking(self):
+        self.try_out("/queue", ESCAPED_TICKING)
+
+    def test_what_was_asked_to_run_is_in_progress_until_it_ended(self):
+        self.try_out("/queue", RUNS_ON)
+
+    def test_the_activity_keeps_a_day_and_fifty_lines(self):
+        code, said, count = self.shoot("/", "/queue", "--look", "dark", "--js", KEPT)
+        self.assertEqual((code, count), (0, 2), said)
+
+    def test_the_activity_stays_over_a_reload(self):
+        code, said, count = self.shoot("/queue", "/", "--look", "dark", "--js", RELOADED)
+        self.assertEqual((code, count), (0, 2), said)
+
+    def test_what_is_typed_finds_and_does_it(self):
+        self.try_out("/queue", FINDS)
+
+    def test_the_chosen_line_stays_chosen_and_open_is_found(self):
+        self.try_out("/queue", HELD)
+
+    def test_merge_is_found_only_for_a_pr_that_can_be_merged(self):
+        self.try_out("/queue", MERGE_FOUND)
+
+    def test_the_keys_move_and_open(self):
+        self.try_out("/queue", MOVES)
+
+    def test_the_keys_decide_and_undo_and_can_be_switched_off(self):
+        self.try_out("/queue", DECIDES)
 
     def test_it_says_what_is_wrong(self):
         with tempfile.TemporaryDirectory() as folder:

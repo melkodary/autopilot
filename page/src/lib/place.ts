@@ -78,8 +78,10 @@ export function ask(text: string) {
 }
 
 /** Whether a key is for the page: not in a text field, during a drag, or while the browser asks something. */
-export const isForPage = (e: KeyboardEvent) => !(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dropped() || asking
-  || (e.target as Element).closest?.('input:not(.quick input), textarea, select'))
+export const isForPage = (e: KeyboardEvent, shift = false) => !(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey && !shift || dropped() || asking || hasDialog()
+  || (e.target as Element).closest?.('input:not(.quick input, label.line input[type=checkbox]), textarea, select'))
+/** Whether the palette or the list of keys is open, which have the keys to themselves. */
+export const hasDialog = () => !!document.querySelector('dialog[open]')
 
 history.scrollRestoration = 'manual'
 addEventListener('popstate', () => { if (place) scrolls[place.address] = scrollY }, true)

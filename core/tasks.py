@@ -396,6 +396,29 @@ def remove(name):
     return {"removed": name, "kept_as": str(kept)}
 
 
+@store.alone
+def restore(kept):
+    """Puts a removed task back into the queue, at the end of the line. `kept` is the name of its file in the removed folder."""
+    found = re.fullmatch(r"(.+)-(\d{8}-\d{6})\.toml", kept)
+    file = store.REMOVED / kept
+    if not found or "/" in kept or not file.is_file():
+        raise store.Refused("there is no removed task to put back under that name")
+    name, removed = found[1], datetime.strptime(found[2], "%Y%m%d-%H%M%S").astimezone()
+    # Not by known_tasks(), which would refuse every task that ever ran.
+    claimed = any(name in (c["task"], *c.get("group", {})) and datetime.fromisoformat(c["at"]) >= removed
+                  for c in store.events("claim", adopted=True))
+    if claimed or (store.QUEUE / f"{name}.toml").exists():
+        raise store.Refused(f"a task called {name} is in the queue again")
+    names = line(store.load_config())
+    try:
+        os.link(file, store.QUEUE / f"{name}.toml")  # unlike a rename, it fails if one was written there since the check
+    except FileExistsError:
+        raise store.Refused(f"a task called {name} is in the queue again") from None
+    file.unlink()
+    store.save_order([*(n for n in names if n != name), name])
+    return {"restored": name}
+
+
 def put_out(name):
     """Moves a task's file out of the queue, and returns where it is kept."""
     store.REMOVED.mkdir(exist_ok=True)

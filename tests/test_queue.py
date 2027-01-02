@@ -93,6 +93,35 @@ class Queue(Base):
         self.assertIn("over its usage limit", self.work(skip=("--skip", "fable"))["held"][0])
         self.assertEqual(self.work()["task"], "t")
 
+    def test_a_removed_task_is_put_back_as_it_was(self):
+        def restore(kept):
+            code = f"import sys, json; sys.path[:0] = {PATHS}; import store, tasks\ntry: print(json.dumps(tasks.restore(sys.argv[1])))\nexcept store.Refused as e: print(json.dumps(str(e)))"
+            return json.loads(subprocess.check_output([sys.executable, "-c", code, kept], env=self.env, text=True))
+        self.add("t")
+        self.add("s")
+        text = (self.home / "queue/t.toml").read_text()
+        kept = Path(self.call("remove", "t")["kept_as"]).name
+        for name in ("../queue/s.toml", f"removed/{kept}", "t-20000101-000000.toml", "t.toml", ""):
+            self.assertIn("no removed task", restore(name), name)
+        self.assertEqual(restore(kept), {"restored": "t"})
+        self.assertEqual((self.home / "queue/t.toml").read_text(), text)
+        self.assertEqual(json.loads((self.home / "queue/order.json").read_text()), ["s", "t"])  # at the end of the line
+        kept = Path(self.call("remove", "t")["kept_as"]).name
+        self.add("t", task="Another one.")
+        new = (self.home / "queue/t.toml").read_text()
+        self.assertEqual(restore(kept), "a task called t is in the queue again")
+        self.assertEqual((self.home / "queue/t.toml").read_text(), new)
+        # Nor over one that is written between the look and the move.
+        late = f"import sys; sys.path[:0] = {PATHS}; import store, tasks\nlook = tasks.line\ntasks.line = lambda config: [look(config), (store.QUEUE / 't.toml').write_text('late')][0]\ntry: tasks.restore(sys.argv[1])\nexcept store.Refused as e: print(e)"
+        (self.home / "queue/t.toml").rename(self.home / "aside")
+        self.assertIn("in the queue again", subprocess.check_output([sys.executable, "-c", late, kept], env=self.env, text=True))
+        self.assertEqual((self.home / "queue/t.toml").read_text(), "late")
+        (self.home / "aside").replace(self.home / "queue/t.toml")
+        self.work(run="n")  # the new one runs, and is done
+        self.work(run="n")
+        self.assertFalse((self.home / "queue/t.toml").exists())
+        self.assertEqual(restore(kept), "a task called t is in the queue again")
+
 
 class ByTheOwner(Base):
     """Editing, ordering and running a task by hand."""

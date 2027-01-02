@@ -387,8 +387,18 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
 - It works on this Mac only, for your own user, and loads its two fonts from Google.
 - Every screen has its own address, such as `/queue/one-dark`. Escape goes one level up, and left and right go to the one before and after
   it in the list at the side.
+- "Find or do anything" at the top, or ⌘K or Ctrl+K, finds a task in the queue or done in the last nights, a screen or a switch by the words
+  you type, and does what the buttons do. It starts with what the open task, or the row with the focus, offers. Nothing is sent that a button
+  wouldn't send, and "Stop now" asks first there.
+- With no field in focus, J and K move between rows, G opens the first task that needs you, 1 and 2 choose on a decision, Z does what the newest
+  "Undo" does, and ? lists the keys. "Keys for actions" under "Features" switches these off; ⌘K works either way.
 - The bell at the top counts what happened since you last opened it: how tasks, groups and changes you sent ended or paused, when autopilot stopped itself, and
   what the brake said of your own sessions. Each has one row, for the latest of it, and a task that runs again has none until that ends. A pause by you has none either. It goes as far back as the nights do.
+- "Activity" at the top lists what the buttons of this page did, and where each is now, such as at work, needs you, or a note that was read.
+  It is kept in this browser for a day, at most 50 lines, so it has nothing of another browser or of `autopilot.py`.
+- "Undo", there and in the line at the bottom, is offered for 10 minutes for removing a queued task, a pause, "Merge by itself", a new
+  order of the queue, a new group and a note that wasn't read. A new order and a note have it only on the newest one. A task that is put
+  back is at the end of the line, and has lost its tie to the decision it came from.
 - A build that is queued, running or paused shows its “Phases”: the table of agents in its spec on `main`, in [the form of
   write-spec](../skills/write-spec/SKILL.md#the-agents), with the model and effort of each. It only shows the plan: the
   lead may divide the work otherwise. A build in a group shows none.

@@ -7,7 +7,7 @@ import {load, settingsNow, settled, useSettings} from './queries'
 import type {Setting} from './server'
 
 /** The setting as it is now, with what is on its way or only changed on the settings screen. */
-const asNow = (key: string, settings: Setting[] | null, saving: Record<string, {value: unknown}>, changed: Record<string, unknown>) => {
+export const asNow = (key: string, settings: Setting[] | null, saving: Record<string, {value: unknown}>, changed: Record<string, unknown>) => {
   const s = settings?.find(s => s.key === key), unsaved = key in changed
   return s && {...s, value: unsaved ? changed[key] : saving[key] ? saving[key].value : s.value, unsaved}
 }
