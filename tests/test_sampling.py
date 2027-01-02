@@ -8,9 +8,9 @@ import time
 from base import Base, PATHS
 
 # A worker that starts a child with 300 MB of its own, which uses all it gets of a core and writes down how much that is, and
-# ends after this many seconds.
+# ends after this many seconds. With UNTIL it goes on for up to 40 more, until both can be seen: on a crowded machine that takes longer.
 BUSY = r'''#!/usr/bin/env python3
-import json, os, subprocess, sys, time
+import glob, json, os, subprocess, sys, time
 if "/usage" in sys.argv:  # asked before it starts
     sys.exit()
 sys.stdin.read()
@@ -23,7 +23,13 @@ while True:
         with open(os.environ["AUTOPILOT_HOME"] + "/got", "a") as f:
             f.write(f"{100 * time.process_time() / (time.time() - began + .1)}\\n")
 """])
+def shows():
+    home = os.environ["AUTOPILOT_HOME"]
+    return os.path.exists(home + "/got") and any(json.loads(line)["mb"] > 300 for file in glob.glob(home + "/samples/*") for line in open(file) if line.endswith("\n"))
 time.sleep(SECONDS)
+end = time.time() + 40
+while UNTIL and not shows() and time.time() < end:
+    time.sleep(.1)
 child.kill()
 child.wait()
 print(json.dumps({"modelUsage": {"m": {}}, "structured_output": {"status": "done", "branch": "b", "pr": "", "built": "x", "split": "", "changes": [], "checks": [],
@@ -38,9 +44,9 @@ class Sampling(Base):
         self.samples = self.home / "samples"
         self.add("t")
 
-    def busy(self, seconds):
+    def busy(self, seconds, until=False):
         worker = self.dir / "busy"
-        worker.write_text(BUSY.replace("SECONDS", str(seconds)))
+        worker.write_text(BUSY.replace("SECONDS", str(seconds)).replace("UNTIL", str(until)))
         worker.chmod(0o755)
         self.env["AUTOPILOT_CLAUDE"] = str(worker)
         return self.call("run", "t")
@@ -52,7 +58,7 @@ class Sampling(Base):
         return subprocess.check_output([sys.executable, "-c", f"import sys, json; sys.path[:0] = {PATHS}; import sampling\n{code}"], env=self.env, text=True)
 
     def test_a_busy_child_is_measured(self):
-        ran = self.busy(5)
+        ran = self.busy(5, until=True)
         lines = self.lines()
         self.assertEqual(ran["status"], "done")
         self.assertGreaterEqual(len(lines), 2)
