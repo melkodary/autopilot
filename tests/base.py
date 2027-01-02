@@ -237,6 +237,13 @@ more = json.load(open(home + "/github.json")) if os.path.exists(home + "/github.
 
 def hub(*args, repo="one"):
     return subprocess.check_output(["git", "-C", home + "/../" + repo + ".git", *args], text=True).strip()
+if sys.argv[1:3] == ["api", "graphql"] and "MERGED_EVENT" in sys.argv[-1]:  # where a PR really went
+    if "no-target" in more:
+        sys.exit("HTTP 502")
+    url = sys.argv[sys.argv.index("-F") + 1].removeprefix("url=")
+    went = json.load(open(home + "/went.json")) if os.path.exists(home + "/went.json") else {}
+    print(json.dumps({"data": {"resource": {"timelineItems": {"nodes": [{"mergeRefName": went.get(url, (prs[url] + ["main"])[2])}]}}}}))
+    sys.exit()
 if sys.argv[1:3] == ["api", "graphql"]:  # the files in some folders of main, or when some files were last changed
     name = os.path.basename(os.getcwd())
     open(home + "/asked-github", "a").write(name + "\n")
@@ -268,6 +275,7 @@ def squash(name, number, below, how):
     commit = hub("commit-tree", tree, "-p", "main", *(["-p", head] if how == "merge" else []), "-m", f"#{number}", repo=name)
     hub("update-ref", "refs/heads/main", commit, repo=name)
     pr[1:] = ["MERGED", (pr + ["main"])[2], commit, "2026-01-01T00:00:0%dZ" % (number % 10), head]
+    keep("went.json", kept("went.json") | {f"https://github.com/o/{name}/pull/{number}": "main"})
     return head
 if sys.argv[1:3] == ["api", "-i"]:  # GitHub's stacks, and merging one
     method, path, fields = sys.argv[4], sys.argv[5], sys.argv[8:]
