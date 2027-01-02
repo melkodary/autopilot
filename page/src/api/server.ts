@@ -178,6 +178,24 @@ export interface Whole {
 export type WholeSession = Whole | {state: 'starting' | 'unread' | 'gone'}
 export interface StepHeld { parts: {name: string, text: string, lines: number, more: boolean, cut: boolean}[], not_run: boolean }
 
+// What a session used. All times are milliseconds. What isn't known is null, such as what an older program didn't save.
+export type TimeKind = 'tests' | 'editing' | 'reading' | 'other' | 'agents' | 'waiting' | 'thinking'
+export type Part = [from: number, to: number, kind: TimeKind]
+export type Sample = [t: number, cpu: number, mb: number]  // 100 is one core
+export interface Measured { cpu: number, mb: number, top: {name: string, count: number, cpu: number, mb: number} }  // `top` is the program that used the most CPU
+/** What the live panel shows of it: `samples` are of the last 30 minutes. */
+export interface UsedBrief { state: 'there' | 'gone' | 'starting' | 'unread', time: {kind: TimeKind, ms: number}[], now: Measured | null, samples: Sample[] }
+export interface Spender { who: string, on: string, steps: number | null, time: number | null, tokens: number | null, cost: number | null }  // the first is the worker, whose `who` is empty
+export interface Command { name: string, ran: number, failed: number, ms: number, cpu: number | null, mb: number | null }
+/** Beside the usual of the sessions in `runs`, the latest first. The costs are null where too few are known. */
+export interface Similar { time: number, cost: number | null, usual_time: number, usual_cost: number | null, type: string, repo: string, on: string, runs: string[] }
+export interface Used extends UsedBrief {
+  live: boolean, worked: number, cost: number | null, tokens: number | null, cached: number | null, peak_mb: number | null, quiet: number | null  // `cached` is a share, from 0 to 1
+  lanes: {who: string, on: string, parts: Part[]}[], breaks: [from: number, to: number][]  // the worker first
+  who: Spender[], commands: Command[], look: {text: string, note: string}[], similar: Similar | null
+  mac: {load: number | null, cores: number | null, free_mb: number | null}
+}
+
 // What GitHub says of a PR.
 export interface Pr {
   can: boolean, text: string, tone: string, again?: boolean, conflict?: boolean

@@ -18,6 +18,7 @@ UNKNOWN = (OSError, ValueError, KeyError, TypeError, AttributeError)  # Claude C
 # part of it that is kept for an hour.
 TOLD = {"cost": "costUSD", "in": "inputTokens", "write": "cacheCreationInputTokens", "write_1h": "cacheCreationEphemeral1hInputTokens",
         "read": "cacheReadInputTokens", "out": "outputTokens"}
+TOKENS = ("in", "write", "read", "out")  # those that make up all of them: `write_1h` is a part of `write`
 
 
 class Request(NamedTuple):
@@ -38,6 +39,7 @@ class File(NamedTuple):
 class Agent(NamedTuple):
     about: dict  # its role, kind, model and effort. Empty if it isn't one that the worker started
     file: File
+    id: str = ""  # what Claude Code calls it
 
 
 def request(entry, at):
@@ -94,7 +96,7 @@ def files(path, read=read):
     def born(file):
         stat = file.stat()
         return getattr(stat, "st_birthtime", stat.st_mtime)
-    return read(path), [Agent(about(p), read(p)) for p in sorted(path.with_suffix("").glob("subagents/**/*.jsonl"), key=born)]
+    return read(path), [Agent(about(p), read(p), p.stem.removeprefix("agent-")) for p in sorted(path.with_suffix("").glob("subagents/**/*.jsonl"), key=born)]
 
 
 def part(main, agents, start, end):
@@ -135,12 +137,16 @@ def part(main, agents, start, end):
 
     def spent_by(who):
         return round(sum(r.cost * share(r.model) for whose, r in mine if whose == who), 4)
+
+    def tokens_of(who):
+        return sum(r.tokens[name] for whose, r in mine if whose == who for name in TOKENS)
     at_work = {who for who, _ in mine}
     # One that never got an answer is in the part that it began in.
     listed = [(a.file.began, who, a) for who, a in enumerate(agents, 1) if a.about and a.file.began
               and (who in at_work or not a.file.requests and inside(a.file.began))]
     return {"cost": round(cost, 4), "how": how, "models": {m: of | {"cost": round(of["cost"], 4)} for m, of in models.items()},
-            "lead": spent_by(0), "agents": [{**a.about, "cost": spent_by(who)} for _, who, a in sorted(listed, key=lambda one: one[:2])]}
+            "lead": spent_by(0), "lead_tokens": tokens_of(0),
+            "agents": [{"id": a.id, **a.about, "cost": spent_by(who), "tokens": tokens_of(who)} for _, who, a in sorted(listed, key=lambda one: one[:2])]}
 
 
 def more(now, was):
@@ -188,7 +194,7 @@ def line_of(run, earlier, saved, path, seen):
     """What to save of this run, or None if nothing tells it. `seen` keeps the files of a session that were read already."""
     total = session_cost(run)
     if total == 0:  # Claude wasn't started
-        return {"cost": 0, "how": "told", "models": {}, "lead": 0, "agents": []}
+        return {"cost": 0, "how": "told", "models": {}, "lead": 0, "lead_tokens": 0, "agents": []}
     found, start, end = None, datetime.fromisoformat(run.claim["at"]), run.went_on and datetime.fromisoformat(run.went_on)
     if path:
         try:

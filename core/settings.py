@@ -5,7 +5,7 @@ A setting is one entry in SETTINGS: the page draws it, and `change` checks it, f
 import copy
 
 NUMBER, TICK, CHOICE = "number", "tick", "choice"
-START, STOP, NEW = "When a task may start", "When a running task stops", "New tasks"
+START, STOP, WHILE, NEW = "When a task may start", "When a running task stops", "While a task runs", "New tasks"
 
 
 def number(group, key, default, low, high, unit, label, note="", whole=True):
@@ -34,6 +34,7 @@ SETTINGS = (
     number(STOP, "worker_hours", 4, 0.5, 24, "hours", "Longest a task may work", whole=False),
     number(STOP, "stop_at_dollars_per_10_minutes", 20, 5, 500, "$ in 10 min", "Stop any session that uses",
            "At API prices. Your own sessions too, if their hook is on.", whole=False),
+    tick(WHILE, "measure", True, "Measure CPU and memory", "Of the worker and everything it starts, every 10 seconds."),
     choice("model", "opus", "Model"),
     choice("effort", "high", "Effort"),
     tick(NEW, "stack_by_default", False, "Start before the earlier task is merged",
