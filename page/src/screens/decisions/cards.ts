@@ -1,5 +1,5 @@
 // What is done with the decisions of a finished task: saying what is wanted, asking the session about one, and sending the changes.
-import {alongside, question} from '../../api/actions'
+import {alongside, did, question, refusal} from '../../api/actions'
 import {post} from '../../api/client'
 import {changed, load, marked, marksNow, readMarksOf} from '../../api/queries'
 import type {Mark, Marks, Question, Task} from '../../api/server'
@@ -123,9 +123,12 @@ export async function send(t: SentTask, now: boolean) {
   doing.put('sending', t.id, true)
   if (now) doing.put('starting', t.id, task)
   doing.put('notSent', t.id)
-  const {problem} = await post('/send', {task: t.id, session: t.cards, asked, now})
-  if (problem) doing.put('notSent', t.id, problem)
-  else say(now ? `Your changes are being made now${alongside(t.id)}.` : 'Queued. They go before new tasks.')
+  const at = Date.now(), {problem} = await post('/send', {task: t.id, session: t.cards, asked, now})
+  const text = now ? `Your changes are being made now${alongside(t.id)}.` : 'Queued. They go before new tasks.'
+  if (problem) {
+    refusal('/send', t.id, task.name, at, problem)
+    doing.put('notSent', t.id, problem)
+  } else did({path: '/send', task: t.id, name: task.name, at, text})
   await changed()  // until then its buttons would look as if they can be pressed again
   doing.put('sending', t.id)
   doing.put('starting', t.id)

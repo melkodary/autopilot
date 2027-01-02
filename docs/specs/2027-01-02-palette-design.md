@@ -8,7 +8,7 @@ The owner wants "more intuitive actions" and "more control" without more on the 
 the screen of its task, so pausing a task from elsewhere is a walk of three clicks, and the keyboard only closes a screen
 and goes left and right.
 
-[Activity](2027-01-02-activity-design.md) has to be merged first, or this starts from its PR: the key Z undoes what it
+[Activity](https://github.com/melkodary/autopilot/blob/689fc01c7aec4e4a6994fbc9a0738272b52d646e/docs/specs/2027-01-02-activity-design.md) has to be merged first, or this starts from its PR: the key Z undoes what it
 lists, and both add to the top of the page.
 
 ## The agents
@@ -73,7 +73,7 @@ And beside the tasks: every screen of the menu as "Go to …", "Dark" or "Light"
 | Enter | Opens the row, as today |
 | G | Opens the first task that needs you |
 | 1, 2 | On a decision's screen: "Keep it" and "The other way" |
-| Z | What the newest "Undo" of [the activity](2027-01-02-activity-design.md) does, if it is still offered |
+| Z | What the newest "Undo" of [the activity](https://github.com/melkodary/autopilot/blob/689fc01c7aec4e4a6994fbc9a0738272b52d646e/docs/specs/2027-01-02-activity-design.md) does, if it is still offered |
 | ? | Shows this table, and Esc closes it |
 
 A key that did something says so in the line at the bottom, as its button would.

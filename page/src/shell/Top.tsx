@@ -7,6 +7,7 @@ import {taskAt} from '../lib/place'
 import {several, since, upper} from '../lib/text'
 import {To} from '../parts/Basics'
 import {Icon} from '../parts/Icon'
+import {Activity} from './Activity'
 import {Bell} from './Bell'
 
 /** Whether autopilot starts tasks by itself. Each task has its own buttons to run or pause it. */
@@ -66,4 +67,4 @@ function Theme() {
 
 export const Top = () => <header className="top"><To className="brand" id="brand" to="/"><img src="/icon.svg" alt="" width="28" height="28" /><span>Autopilot</span></To>
   <span id="switch"><Switch /></span><p className="now" id="now"><span><State /></span></p>
-  <To className="act" id="add-task" to="/add"><Icon what="add" />Add a task</To><Bell /><Theme /></header>
+  <To className="act" id="add-task" to="/add"><Icon what="add" />Add a task</To><Bell /><Theme /><Activity /></header>

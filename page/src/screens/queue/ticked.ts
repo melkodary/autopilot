@@ -1,4 +1,5 @@
 // Making a group: the tasks that are ticked for it.
+import {did, nameOf, refusal} from '../../api/actions'
 import {changed} from '../../api/queries'
 import {post} from '../../api/client'
 import type {Queue} from '../../api/server'
@@ -33,15 +34,19 @@ addEventListener('keydown', e => {  // before the page goes a level up
 export async function makeGroup(ids: string[], n: number) {
   if (grouping.get('making')) return
   grouping.set({making: true, refused: ''})
+  const at = Date.now(), called = `${nameOf(ids[0])}, and ${ids.length - 1} more`
   const {problem, said: name} = await post('/group', {tasks: ids})
   if (problem) {
+    refusal('/group', ids[0], called, at, problem)
     grouping.set({making: false, refused: problem})
     if (here() !== '/queue') say(`Not grouped. ${problem}`)
     return void changed()
   }
   grouping.set({ticking: false, ticked: [], making: false})
   void changed()
-  say(`${n} tasks are one group now.`)
+  // One that joined a group that was there has its name, and then it isn't broken up.
+  did({path: '/group', task: name, name: called, at, text: `${n} tasks are one group now.`,
+    undo: ids.includes(name) ? undefined : {path: '/ungroup', body: {task: name}, members: ids, done: 'The group is broken up. Its tasks are back in line.'}})
   if (here() === '/queue') go(taskAt(name))
 }
 /** How a task is ticked, or not any more. */

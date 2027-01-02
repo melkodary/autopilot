@@ -389,6 +389,11 @@ A task with "Merge by itself" has the tag "Auto-merge". Autopilot looks every fi
   it in the list at the side.
 - The bell at the top counts what happened since you last opened it: how tasks, groups and changes you sent ended or paused, when autopilot stopped itself, and
   what the brake said of your own sessions. Each has one row, for the latest of it, and a task that runs again has none until that ends. A pause by you has none either. It goes as far back as the nights do.
+- "Activity" at the top lists what the buttons of this page did, and where each is now, such as at work, needs you, or a note that was read.
+  It is kept in this browser for a day, at most 50 lines, so it has nothing of another browser or of `autopilot.py`.
+- "Undo", there and in the line at the bottom, is offered for 10 minutes for removing a queued task, a pause, "Merge by itself", a new
+  order of the queue, a new group and a note that wasn't read. A new order and a note have it only on the newest one. A task that is put
+  back is at the end of the line, and has lost its tie to the decision it came from.
 - A build that is queued, running or paused shows its “Phases”: the table of agents in its spec on `main`, in [the form of
   write-spec](../skills/write-spec/SKILL.md#the-agents), with the model and effort of each. It only shows the plan: the
   lead may divide the work otherwise. A build in a group shows none.

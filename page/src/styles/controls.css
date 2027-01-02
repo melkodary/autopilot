@@ -33,3 +33,4 @@
 kbd{font:11px var(--mono);padding:1px 6px;border:1px solid var(--line);border-radius:4px;color:var(--soft)}
 #said{position:fixed;z-index:3;left:50%;bottom:20px;translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--raised);box-shadow:0 10px 30px var(--shadow)}
 #said:empty{display:none}
+#said button{min-height:32px;margin-left:12px}

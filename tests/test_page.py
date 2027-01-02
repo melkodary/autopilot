@@ -516,7 +516,7 @@ print(got, len(made), slow.get())"""
         self.assertEqual(self.states()["t"], "ready")
         self.assertEqual(json.loads(get("/api/queue")[1])["needs"], [])  # not the answer from before
         form = {"repo": "two", "name": "new", "task": "x", "sources": "", "after": "", "model": "opus", "effort": "low"}
-        for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/edit", form), ("/ready-made", {"do": "remove", "id": "doc-survey"})):
+        for path, body in (("/add", form), ("/settings", {"limits.worker_hours": 3}), ("/remove", {"task": "t"}), ("/run", {"task": "t"}), ("/order", {"tasks": ["t"]}), ("/restore", {"file": "x"}), ("/edit", form), ("/ready-made", {"do": "remove", "id": "doc-survey"})):
             for other in ("http://evil.example", "null", f"http://localhost:{port}", f"https://127.0.0.1:{port}", ""):  # "" is a worker's `curl`
                 self.assertEqual(post(path, body, Origin=other), 403)
             self.assertEqual(post(path, body, **{"Content-Type": "text/plain"}), 404)
@@ -532,6 +532,11 @@ print(got, len(made), slow.get())"""
         self.assertEqual({t["id"] for t in json.loads(get("/api/queue")[1])["tonight"]}, {"t", "two-new"})
         self.assertEqual(post("/remove", {"task": "t"}), 200)
         self.assertEqual({t["id"] for t in json.loads(get("/api/queue")[1])["tonight"]}, {"two-new"})
+        kept = said[-1]  # the name by which it can be put back
+        self.assertTrue((self.home / "queue/removed" / kept).is_file(), kept)
+        self.assertEqual([post("/restore", {"file": name}) for name in (f"removed/{kept}", "no-such.toml", kept, kept)], [409, 409, 200, 409])
+        self.assertEqual(set(self.states()), {"t", "two-new"})
+        self.assertEqual(post("/remove", {"task": "t"}), 200)
         kept = (self.home / "config.json").read_text()
         self.home.chmod(0o500)  # a switch that can't be saved
         self.addCleanup(self.home.chmod, 0o700)

@@ -4,7 +4,7 @@ import {Outlet, useLocation} from 'react-router'
 import {check, isLoading, load, running, useIdeas, useMarks, useNights, useProgram, useProgramRead, useQueue, useSessions, useSettings, useUsage} from '../api/queries'
 import {dropped} from '../lib/dragging'
 import {partsOf} from '../lib/place'
-import {said} from '../lib/say'
+import {said, say} from '../lib/say'
 import {Wrong} from '../parts/Basics'
 import {Guard} from '../parts/Guard'
 import {Screen} from '../parts/Screen'
@@ -32,5 +32,6 @@ export function Shell() {
   useAll()
   useOpened()
   const {pathname} = useLocation(), broken = (why: string) => <Screen trail={pathname === '/' ? [] : [['Not shown', pathname]]}><Wrong>Something went wrong on this screen: {why}</Wrong></Screen>
-  return <><Guard at={pathname}><Top /></Guard><div className="shell"><Guard at={pathname}><Menu /></Guard><Guard at={pathname} instead={broken}><Outlet /></Guard></div><p id="said" role="status">{said.use('text')}</p></>
+  const text = said.use('text'), undo = said.use('undo')
+  return <><Guard at={pathname}><Top /></Guard><div className="shell"><Guard at={pathname}><Menu /></Guard><Guard at={pathname} instead={broken}><Outlet /></Guard></div><p id="said" role="status">{text ? <><span>{text}</span>{undo ? <button className="key" onClick={() => { say(''); undo() }}>Undo</button> : null}</> : null}</p></>
 }

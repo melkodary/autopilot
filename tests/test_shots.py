@@ -218,7 +218,7 @@ last.focus()
 last.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}))
 await soon()
 need($(last.id) && document.activeElement.id === last.id, 'the row is out of sight, or lost the focus')
-need(home ? !sent.length && text('#said').startsWith('The overview shows only the first ones.') : rows() === 15 && text('#said') === 'Far 9 is now number 11.', `${rows()} rows, and it says ${text('#said')}`)"""
+need(home ? !sent.length && text('#said').startsWith('The overview shows only the first ones.') : rows() === 15 && text('#said span') === 'Far 9 is now number 11.', `${rows()} rows, and it says ${text('#said')}`)"""
 
 # An answer that the page can't draw takes only the screen away, until there is one that it can. An address that is none is not found.
 BROKEN = TOOLS + """const real = window.fetch, error = console.error
@@ -1394,6 +1394,157 @@ await choose('two')
 await choose('one')
 need($('f-repo').value === 'two' && $('f-task').value === 'For two.', 'the repo that was chosen in the form is another one')"""
 
+# What the tests of the activity use.
+ACTIVITY = TOOLS + """const list = () => [...document.querySelectorAll('#activity-list li')]
+const said = () => list().map(li => li.textContent)
+const line = path => list().filter(li => li.dataset.path === path)
+const undo = li => li.querySelector('button.key')
+const open = async () => { if (!$('activity-list')) $('activity').click(); await soon() }
+const sent = [], real = window.fetch
+window.fetch = (url, options) => { if (options?.method === 'POST') sent.push([new URL(url, location).pathname, JSON.parse(options.body)]); return real(url, options) }
+const counts = () => $('activity').textContent.replace('Activity', '')
+const api = async path => (await fetch(`/api${path}`)).json()
+const key = (e, key) => e.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
+const unfold = async id => { if ($(`row-${id}`).ariaExpanded !== 'true') $(`row-${id}`).click(); await soon() }
+window.confirm = () => true
+"""
+
+# A removed task is put back, and a refusal is red and offers nothing.
+REMOVED = ACTIVITY + """await open()
+need(text('#activity-list').includes('Nothing yet. What you do on this page shows here.'), 'an empty list says nothing')
+await unfold('one-keys')
+$('remove-one-keys').click()
+await until(() => undo(line('/remove')[0] ?? document.createElement('li')), 'the line of the removal')
+need(text('#said').includes('Removed from the queue.') && $('said').querySelector('button').textContent === 'Undo' && !counts(), `said ${text('#said')}, and ${counts()}`)
+$('said').querySelector('button').click()
+await until(() => $('row-one-keys') && said().length === 2, 'it is back')
+need(said()[0].includes('Keys is back in the queue') && !undo(line('/remove')[0]) && !undo(line('/undone')[0]), `the list says ${said().join(' / ')}`)
+need(sent.findLast(([to]) => to === '/api/restore')[1].file.endsWith('.toml'), 'no file was named')
+const before = window.fetch
+window.fetch = (url, options) => url.includes('/api/remove') ? Promise.resolve(new Response('Not this one.', {status: 409})) : before(url, options)
+await unfold('one-keys')
+$('remove-one-keys').click()
+await until(() => said().length === 3, 'the refusal has a line')
+need(said()[0].includes('Not this one.') && !undo(list()[0]) && !counts() && list()[0].querySelector('.red'), `the line says ${said()[0]}`)"""
+
+# Only the newest change of the order can be undone, and that sends the order from before.
+ORDERED = ACTIVITY + """const ids = () => [...document.querySelectorAll('#tonight > li')].map(li => decodeURIComponent(li.dataset.to.split('/').pop()))
+const first = ids(), move = async () => { const id = ids()[0], was = ids().join(); key($(`move-${id}`), 'ArrowDown'); await until(() => ids().join() !== was, 'it moved') }
+await open()
+await move()
+await until(() => line('/order').length === 1 && undo(line('/order')[0]), 'the first line')
+const between = ids()
+await move()
+await until(() => line('/order').length === 2 && undo(line('/order')[0]), 'the second line')
+need(!undo(line('/order')[1]), 'the older change still has Undo')
+undo(line('/order')[0]).click()
+await until(() => line('/undone').length === 1, 'it is undone')
+const order = sent.findLast(([to]) => to === '/api/order')[1].tasks
+need(order.join() === between.filter(id => order.includes(id)).join(), `sent ${order}, and before it was ${between}`)
+await until(() => ids().join() === between.join(), 'the order from before')"""
+
+# Neither a task that joined a group, nor a group that was broken up, has Undo.
+GROUPED_LINES = ACTIVITY + """$('group-tasks').click()
+await soon()
+$('tick-two-group-blog').click()
+$('tick-two-offline').click()
+await until(() => $('make-group')?.ariaDisabled !== 'true', 'it can be added')
+$('make-group').click()
+await until(() => location.pathname !== '/queue', 'the group opens')
+await open()
+need(line('/group').length === 1 && !undo(line('/group')[0]), `a task that joined a group can be undone: ${said()}`)
+await go('/queue', () => $('group-tasks'))
+await unfold('two-group-blog')
+$('apart-two-group-blog').click()
+await until(() => line('/ungroup').length === 1, 'it is broken up')
+need(!undo(line('/ungroup')[0]) && !undo(line('/group')[0]), 'a group that was broken up can be undone')"""
+
+# A new group is broken up by Undo.
+NEW_GROUP = ACTIVITY + """await unfold('two-group-blog')
+$('apart-two-group-blog').click()
+await until(() => !$('row-two-group-blog') && $('row-two-blog') && $('group-tasks'), 'its tasks are back in line')
+$('group-tasks').click()
+await soon()
+const alone = [...document.querySelectorAll('#main .box:enabled')].map(e => e.id.slice(5)).filter(id => id.startsWith('two-')).slice(0, 2)
+for (const id of alone) { $(`tick-${id}`).click(); await soon() }
+await until(() => $('make-group')?.ariaDisabled !== 'true', `${alone} can be a group`)
+$('make-group').click()
+await until(() => location.pathname !== '/queue', 'the group opens')
+await open()
+await until(() => line('/group').length === 1 && undo(line('/group')[0]), 'its line')
+undo(line('/group')[0]).click()
+await until(() => line('/undone').length === 1 && said()[0].includes('broken up'), `it is broken up: ${said()}`)"""
+
+# A note that paused first is taken back with its pause.
+NOTED = ACTIVITY + """await until(() => $('note'), 'the field')
+await open()
+$('tell-paused').click()
+fill($('note'), 'Look at the cache')
+await soon()
+$('send-note').click()
+await until(() => line('/tell').length === 1 && undo(line('/tell')[0]), 'the line of the note')
+const session = (await api('/queue')).runs[0].session
+await until(() => said()[0].includes('not read yet') && counts() === '1 in progress', `it waits: ${said()[0]} ${counts()}`)
+need((await api('/queue')).runs[0].asked && (await api(`/live?session=${session}`)).notes.some(n => n.read === null), 'the note or the pause is not there')
+undo(line('/tell')[0]).click()
+await until(() => line('/undone').length === 1, 'it is undone')
+need(!(await api('/queue')).runs[0].asked && !(await api(`/live?session=${session}`)).notes.some(n => n.read === null), 'the note or the pause is still there')
+await until(() => $('note')?.value === 'Look at the cache', 'the words are back')
+need(!counts(), `it still says ${counts()}`)"""
+
+# Esc closes the list and nothing else.
+ESCAPED = ACTIVITY + """await open()
+key(document.activeElement, 'Escape')
+await soon()
+need(!$('activity-list') && location.pathname === '/queue/one-dark' && document.activeElement.id === 'activity', `at ${location.pathname}`)"""
+
+# A task that was asked to run is in progress until it needs you or is done.
+RUNS_ON = ACTIVITY + """await go('/queue/one-keys', () => $('run-one-keys'))
+$('run-one-keys').click()
+await until(() => counts() === '1 in progress', `it says ${counts()}`)
+await open()
+await until(() => said()[0].includes('at work'), `it says ${said()[0]}`)
+const before = window.fetch
+let ended = 'needs'
+window.fetch = async (url, options) => {
+  if (!String(url).endsWith('/api/queue')) return before(url, options)
+  const q = await (await before(url, options)).json(), now = Date.now()
+  q.runs = q.runs.filter(r => r.id !== 'one-keys')
+  q.running = q.runs[0] ?? null
+  q.tonight = q.tonight.filter(t => t.id !== 'one-keys')
+  const t = {id: 'one-keys', task: 'one-keys', name: 'Keys', repo: 'one', at: now, built: '', text: '', title: 'Keys', how: 'done', kind: 'Review'}
+  if (ended === 'needs') q.needs.push({...q.needs[0], ...t})
+  else q.recent.unshift({...q.recent[0], ...t})
+  return new Response(JSON.stringify(q))
+}
+await fresh()
+await until(() => said()[0].includes('needs you') && !counts(), `it says ${said()[0]} ${counts()}`)
+ended = 'done'
+await fresh()
+await until(() => said()[0].includes('done') && !counts(), `it says ${said()[0]}`)"""
+
+# What is older than a day goes, as does all but the newest 50, and an old line has no Undo. Run on two screens: the first writes, the second reads.
+KEPT = ACTIVITY + """const old = (n, minutes) => ({id: `x${n}`, at: Date.now() - minutes * 60000, path: '/remove', task: `t${n}`, name: `T${n}`, text: 'Removed from the queue.', undo: {path: '/restore', body: {file: 'x.toml'}, done: 'back'}})
+if (!localStorage.seeded) {
+  localStorage.seeded = '1'
+  localStorage.activity = JSON.stringify([old('day', 25 * 60), ...Array.from({length: 49}, (_, i) => old(i, 60)), old('eleven', 11), old('nine', 9)])
+  return
+}
+await open()
+need(said().length === 50 && !text('#activity-list').includes('Tday') && !text('#activity-list').includes('T0Removed') && text('#activity-list').includes('T1'), `${said().length} lines are left`)
+need(undo(list()[0]) && said()[0].includes('Tnine') && said()[1].includes('Televen') && !undo(list()[1]), 'Undo is offered for other than 10 minutes')"""
+
+# After a reload the list is as it was.
+RELOADED = ACTIVITY + """if (!localStorage.seeded) {
+  await unfold('one-keys')
+  $('remove-one-keys').click()
+  await until(() => localStorage.activity?.includes('/remove'), 'the line is kept')
+  localStorage.seeded = '1'
+  return
+}
+await open()
+need(said().length === 1 && said()[0].includes('Keys') && said()[0].includes('Removed from the queue.') && undo(list()[0]), `the list says ${said()}`)"""
+
 
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
@@ -1564,6 +1715,35 @@ class Shots(unittest.TestCase):
     def test_sessions_that_were_adopted(self):
         code, said, count = self.shoot("--adopted", "/sessions", "--look", "dark", "--js", ADOPTED)
         self.assertEqual((code, count), (0, 1), said)
+
+    def test_a_removed_task_is_put_back_and_a_refusal_is_red(self):
+        self.try_out("/queue", REMOVED)
+
+    def test_only_the_newest_change_of_the_order_is_undone(self):
+        self.try_out("/queue", ORDERED)
+
+    def test_a_group_that_was_joined_or_broken_up_has_no_undo(self):
+        self.try_out("/queue", GROUPED_LINES)
+
+    def test_a_new_group_is_undone(self):
+        self.try_out("/queue", NEW_GROUP)
+
+    def test_a_note_that_paused_first_is_undone(self):
+        self.try_out("/queue/two-search", NOTED)
+
+    def test_escape_closes_the_activity_and_stays_on_the_screen(self):
+        self.try_out("/queue/one-dark", ESCAPED)
+
+    def test_what_was_asked_to_run_is_in_progress_until_it_ended(self):
+        self.try_out("/queue", RUNS_ON)
+
+    def test_the_activity_keeps_a_day_and_fifty_lines(self):
+        code, said, count = self.shoot("/", "/queue", "--look", "dark", "--js", KEPT)
+        self.assertEqual((code, count), (0, 2), said)
+
+    def test_the_activity_stays_over_a_reload(self):
+        code, said, count = self.shoot("/queue", "/", "--look", "dark", "--js", RELOADED)
+        self.assertEqual((code, count), (0, 2), said)
 
     def test_it_says_what_is_wrong(self):
         with tempfile.TemporaryDirectory() as folder:
