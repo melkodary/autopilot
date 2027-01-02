@@ -2,7 +2,7 @@
 import type {ReactNode} from 'react'
 import type {Ran, Run, Section} from '../api/server'
 import {useMockups} from '../api/queries'
-import {mockupAt, sessionAt} from '../lib/place'
+import {mockupAt, sessionAt, usedAt} from '../lib/place'
 import {say} from '../lib/say'
 import {clock, date, several} from '../lib/text'
 import {chooseTab, view} from '../state'
@@ -99,13 +99,15 @@ export const RunPanels = ({t, day}: {t: Ran | undefined, day?: boolean}) => !t ?
 
 export const copied = (text: string) => navigator.clipboard.writeText(text).then(() => say('Copied. Paste it in a terminal.'), () => say('It couldn’t be copied. Select the command and copy it yourself.'))
 
+const ToUsed = ({t}: {t: Ran | Run}) => <To id={`used-${t.session}`} to={usedAt(t.session)} className="key">What it used<Icon what="go" /></To>
 const Opening = ({t}: {t: Ran | Run}) => <div className="body stack"><p className="mono">{t.session}</p>
   {t.command ? <><To id={`whole-${t.session}`} to={sessionAt(t.session)} className="key">Everything it wrote and ran<Icon what="go" /></To>
+    <ToUsed t={t} />
     <button className="key" id={`copy-${t.session}`} onClick={() => copied(t.command)}>Copy the command to open a copy</button>
     <pre className="code" tabIndex={0} aria-label="The command">{t.command}</pre>
     <Small>Run it in a terminal to ask the copy things. It starts in plan mode, which changes nothing, and the session itself stays as it is.</Small>
     {t.kept ? <Small>Claude Code keeps the session until about {date(t.kept)}.</Small> : null}</>
-    : <Small>Claude Code has deleted it. What it reported and its work are still there.</Small>}</div>
+    : <><Small>Claude Code has deleted it. What it reported and its work are still there.</Small><ToUsed t={t} /></>}</div>
 /** The sessions of these runs, each one once: the way to all of it, how to open a copy, and until when it is there. The first is open, the others are folded. */
 export function SessionPanel({runs}: {runs: (Ran | Run)[]}) {
   const [first, ...others] = [...new Map(runs.filter(t => t.session).map(t => [t.session, t])).values()]

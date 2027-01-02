@@ -28,25 +28,40 @@ KEPT = 30  # days until Claude Code deletes a session, unless the owner set anot
 KNOWN = ("user", "assistant", "attachment", "queue-operation")  # kinds of lines that say the format is still the one we know
 AGENT, REPORT, HANDBACK = ("Agent", "Task"), "StructuredOutput", "SubagentHandback"
 THINKING = "Thinking, or writing its next step"
-ENDED = re.compile(r"\s*<task-notification>.*?<task-id>([^<]+)</task-id>.*?<status>", re.S)
+ENDED = re.compile(r"\s*<task-notification>.*?<task-id>([^<]+)</task-id>.*?<status>(\w*)", re.S)
 IN_BACKGROUND = re.compile(r"(?:Command running in background with ID: |Command did not complete within .{1,60} moved to the background \(ID: )(\w+)")
+REFUSED = "Autopilot rule:"  # what agents/guard.py says of a step that it refuses
 NOT_RUN = "A PreToolUse hook deferred this call"  # what it gets for the steps beside the one it paused at
 GO_THERE = re.compile(r"""\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*""")
 
 # What a command is called, if the worker didn't say. Only what stands where a command begins counts, and not `a|b` in a search. The first that fits is taken.
 BEGINS = r"(?:^|[&;\n(]|\|\||\|(?=\s)|\bdo\s|\bthen\s)\s?(?:\w+=\S*\s+)*(?:(?:timeout|time|nice)\s+(?:[\d.]+\w?\s+)?)?(?:(?:uv|poetry|pipx)\s+run\s+|npx\s+|bunx\s+)?"
-COMMANDS = [(re.compile(BEGINS + rf"(?:{what})(?![\w-])"), line) for what, line in (
+TEST, BUILD, EDIT, READ, CI, OTHER, STARTS = "test", "build", "edit", "read", "ci", "other", "agent"  # the sorts of steps, for where the time went
+COMMANDS = [(re.compile(BEGINS + rf"(?:{what})(?![\w-])"), line, *sort) for what, line, *sort in (
     (r"gh pr create", "Opening a PR"),
-    (r"gh pr checks|gh run watch", "Waiting for the checks of its PR"),
+    (r"gh pr checks|gh run watch", "Waiting for the checks of its PR", CI),
     (r"gh pr (?:view|diff|list)", "Looking at a PR"),
     (r"git (?:-C \S+ )?push", "Pushing its work"),
     (r"git (?:-C \S+ )?commit", "Committing its work"),
     (r"(?:npm|pnpm|yarn|bun|deno) (?:run )?test[\w:-]*|(?:vitest|jest|playwright test|pytest|rspec|phpunit|go test|cargo test|swift test|make test"
-     r"|mvn test|xcodebuild test|(?:\./)?gradlew? test)|python3? (?:-m (?:pytest|unittest)|\S*tests?/\S+\.py|\S*test_\w+\.py)", "Running the tests"),
-    (r"tsc|mypy|pyright|(?:npm|pnpm|yarn|bun) (?:run )?(?:typecheck|type-check)", "Running the type check"),
-    (r"eslint|ruff|biome|(?:npm|pnpm|yarn|bun) (?:run )?lint", "Running the linter"))]
+     r"|mvn test|xcodebuild test|(?:\./)?gradlew? test)|python3? (?:-m (?:pytest|unittest)|\S*tests?/\S+\.py|\S*test_\w+\.py)", "Running the tests", TEST),
+    (r"tsc|mypy|pyright|(?:npm|pnpm|yarn|bun) (?:run )?(?:typecheck|type-check)", "Running the type check", TEST),
+    (r"eslint|ruff|biome|(?:npm|pnpm|yarn|bun) (?:run )?lint", "Running the linter", TEST),
+    (r"(?:npm|pnpm|yarn|bun|deno) (?:run )?build[\w:-]*|(?:vite|next|astro|cargo|go|swift|docker|dotnet|make|xcodebuild) build|webpack|rollup|esbuild|tsup|make all|cmake --build"
+     r"|(?:\./)?gradlew? (?:build|assemble\w*)|mvn (?:package|install|compile)|python3? -m build", "Building it", BUILD))]
+SORTS = {**dict.fromkeys(("Edit", "Write", "MultiEdit", "NotebookEdit"), EDIT), **dict.fromkeys(("Read", "Grep", "Glob", "WebFetch", "WebSearch"), READ), **dict.fromkeys(AGENT, STARTS)}
 SEARCHES, READS = re.compile(r"\s*(?:git )?(?:rg|grep|find)\s"), re.compile(r"\s*(?:cat|head|tail|less|ls|sed -n)(?![\w-]|\s*[<>])")
 HEREDOC = re.compile(r"(<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n).*?(?:\n\s*\2\b|\Z)", re.S)  # a text inside a command, which isn't one
+# What a command only reads with, in each of its parts. What is in quotes, or goes nowhere, says nothing about that.
+QUOTED, NOWHERE = re.compile(r'"(?:\\.|[^"\\])*"|\'[^\']*\'', re.S), re.compile(r"\d?>&\d|[\d&]?>\s*/dev/null")
+ONLY_READS = re.compile(r"\s*(?:(?:git )?(?:rg|grep|find)|cat|head|tail|less|ls|sed -n|cd|echo|printf|pwd|wc|sort|uniq|cut|tr|jq|nl|stat|file|tree|which|true)(?![\w-])")
+PREPARES = re.compile(r"(?:set|export|source|\.|cd|mkdir|sleep)\s[^;&|\n]*(?:&&|;|\n)\s*")  # what only comes before the command that matters
+# The name of a command, for how often it ran: its first word, or more of them where that says too little.
+BEFORE = re.compile(r"""[\s({!]*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+|(?:timeout|time|nice|env|sudo)\s+(?:[\d.]+\w?\s+)?)*""")
+MORE_OF = {"npm", "pnpm", "yarn", "bun", "deno", "npx", "bunx", "git", "gh", "cargo", "go", "swift", "docker", "dotnet", "make", "uv", "poetry", "pipx", "pip", "pip3", "brew", "mvn",
+           "gradle", "gradlew", "xcodebuild", "xcrun", "node", "python", "python3", "bash", "sh", "zsh", "ruby", "bundle", "rails", "php", "kubectl", "terraform"}
+AND_MORE = {"run", "exec", "-m"}  # where the next word is what it does
+TAKES_ONE = {"-C", "--prefix", "--cwd", "--dir", "--filter", "--repo", "-R"}  # options with a value of their own
 
 
 def one_line(text):
@@ -75,11 +90,12 @@ class Step:
         self.ended, self.failed, self.not_run = None, False, False
         self.answered = None  # where in the file its result is
         self.stops = asked.get("task_id") if name == "TaskStop" else None
-        self.line, self.code = called(name, asked, tree)
+        self.refused = False
+        self.line, self.code, self.sort, self.named = called(name, asked, tree)
 
 
 def called(name, asked, tree):
-    """(what a step is called, the command under it or nothing)"""
+    """(what a step is called, the command under it or nothing, its sort, the name of its command or nothing)"""
     def given(key):
         return asked[key] if isinstance(asked.get(key), str) else ""
 
@@ -98,24 +114,55 @@ def called(name, asked, tree):
             "ToolSearch": lambda: "Looking for a tool", "SendMessage": lambda: "Writing to a subagent", "TaskStop": lambda: "Stopping what runs in the background",
             REPORT: lambda: "Writing its report", HANDBACK: lambda: "Handing back its report",
             **dict.fromkeys(AGENT, lambda: f"Starting a subagent: {given('description')}")}.get(name)
-    return one_line(line() if line else given("description") or f"Using {name}"), ""
+    return one_line(line() if line else given("description") or f"Using {name}"), "", SORTS.get(name, OTHER), ""
 
 
 def command(text, description):
     text = GO_THERE.sub("", text, count=1) if GO_THERE.match(text) else text
     hidden = hide(text)
     code = cut(hidden)
-    if description.strip():
-        return one_line(description), code
     alone = "\n".join(filter(None, map(str.strip, HEREDOC.sub(r"\1", hidden).split("\n"))))
-    for what, line in COMMANDS:
-        if what.search(alone):
-            return line, code
+    alone = alone[BEFORE.match(alone).end():]
+    fits = [(line, *sort) for what, line, *sort in COMMANDS if what.search(alone)]
+    sorts = [sort for _, *of in fits for sort in of]
+    about = next((s for s in (TEST, BUILD, CI) if s in sorts), READ if only_reads(alone) else OTHER), named(alone)
+    if description.strip():
+        return one_line(description), code, *about
+    if fits:
+        return fits[0][0], code, *about
     if SEARCHES.match(hidden):
-        return "Searching the files", code
+        return "Searching the files", code, *about
     if READS.match(hidden):
-        return "Reading files", code
-    return cut(f"Running {hidden}"), ""
+        return "Reading files", code, *about
+    return cut(f"Running {hidden}"), "", *about
+
+
+def only_reads(text):
+    text = NOWHERE.sub("", QUOTED.sub("x", text))
+    return ">" not in text and all(ONLY_READS.match(part) for part in re.split(r"&&|\|\||[;|\n]", text) if part.strip())
+
+
+def named(text):
+    """`npm test -- a` is npm test, and `npm run build` all three. `text` is hidden already."""
+    text = "\n".join(line for line in text.split("\n") if not line.startswith("#"))
+    while more := PREPARES.match(text, BEFORE.match(text).end()):
+        text = text[more.end():]
+    words = re.split(r"[;&|<>()\n]", text[BEFORE.match(text).end():], maxsplit=1)[0].replace('"', " ").replace("'", " ").split()
+    if not words:
+        return ""
+    found, rest = words[:1], iter(words[1:])
+    if (program := Path(words[0]).name) in MORE_OF:
+        for word in rest:
+            if word in TAKES_ONE or word == "-c" and program == "git":
+                next(rest, "")
+            elif word in ("-c", "-e"):  # what follows is a program of its own
+                found.append(word)
+                break
+            elif word in AND_MORE or not word.startswith("-"):
+                found.append(word)
+                if word not in AND_MORE:
+                    break
+    return cut(" ".join(found))
 
 
 def shorter(text, tree):
@@ -139,6 +186,7 @@ class File:
         self.newest = self.said = self.last = 0  # when its newest line is from, its newest answer, and what it may be thinking about
         self.paused_at, self.paused = None, 0  # the step that a pause held back, until it goes on without it, and when that was
         self.told = 0  # when it was last sent a message
+        self.times, self.wakes, self.ends, self.broke = [], [], [], set()  # when each line is from, when it was told or said something, [(what ended, when)], and what of that failed
         self.over, self.background = {}, {}  # {what runs in the background, or the step that began it: when it ended}, {its id: its step}
 
     def read(self, reader):
@@ -162,6 +210,8 @@ class File:
     def take(self, line):
         kind, at = line["type"], datetime.fromisoformat(line["timestamp"]).timestamp() if line.get("timestamp") else 0
         self.newest = max(self.newest, at)
+        if at:
+            self.times.append(at)
         if kind not in KNOWN or not at:
             return
         if kind == "queue-operation":
@@ -178,6 +228,7 @@ class File:
         if isinstance(said, str):
             if not self.heard(said, at):
                 self.told = at
+                self.wakes.append(at)
                 if not line.get("isMeta"):
                     self.last, self.paused_at = at, None
                     if kind == "user" and inside.told(line):
@@ -187,7 +238,7 @@ class File:
             self.add(Said("task", at), at)
         for part in said:
             if part["type"] == "tool_use" and part["id"] not in self.by_id:
-                self.said = max(self.said, at)
+                self.wake(at)
                 step = self.by_id[part["id"]] = Step(part["id"], str(part["name"]), at, part["input"] if isinstance(part["input"], dict) else {}, self.tree, line["message"].get("id"))
                 self.steps.append(step)
                 self.add(step, at)
@@ -201,17 +252,27 @@ class File:
             elif part["type"] == "text" and not line.get("isMeta"):
                 self.last = at
                 if kind == "assistant":
-                    self.said = max(self.said, at)
+                    self.wake(at)
                     if text := hide(part["text"]).strip():
                         self.add(Said("text", at, text[:inside.MOST]), at)
             elif part["type"] == "thinking" and (took := line.get("thinkingDurationMs") or 0) >= LONG_THOUGHT * 1000:
                 self.add(Said("thought", at - took / 1000, took=took), at)
 
+    def wake(self, at):
+        self.said = max(self.said, at)
+        self.wakes.append(at)
+
+    def end(self, what, at):
+        self.over[what] = at
+        self.ends.append((what, at))
+
     def heard(self, text, at):
         """Whether this says that something in the background ended."""
         ended = ENDED.match(text) if isinstance(text, str) else None
         if ended:
-            self.over[ended[1].strip()] = at
+            self.end(ended[1].strip(), at)
+            if ended[2] == "failed":
+                self.broke.add(ended[1].strip())
         return bool(ended)
 
     def result(self, step, part, more, at):
@@ -220,10 +281,11 @@ class File:
             text = "".join(p.get("text") or "" for p in text if p.get("type") == "text")
         text, more = text or "", more if isinstance(more, dict) else {}
         step.ended, step.failed, step.not_run, step.answered = at, bool(part.get("is_error")), text.startswith(NOT_RUN), self.place
+        step.refused = step.failed and REFUSED in text
         if step.name in AGENT and not (more.get("isAsync") or more.get("status") == "async_launched" or text.startswith(("Async agent launched", "Fork started"))):
-            self.over[step.id] = at
+            self.end(step.id, at)
         elif step.stops and not step.failed:
-            self.over[step.stops] = at
+            self.end(step.stops, at)
         elif step.name == "Bash" and (task := more.get("backgroundTaskId") or not more and (found := IN_BACKGROUND.match(text)) and found[1]):
             self.background[task] = step
 

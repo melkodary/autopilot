@@ -38,8 +38,8 @@ class Saving(Watching):
             self.assertEqual((claim["type"], result["type"]), ("claim", "result"))
             self.assertEqual({k: v for k, v in line.items() if k != "at"}, {
                 "type": "spent", "task": name, "repo": "one", "session": claim["session"], "since": claim["at"], "cost": 8, "how": "told",
-                "models": {OPUS: {"cost": 8, "in": 0, "write": 0, "write_1h": 0, "read": 0, "out": 9}}, "lead": 6,
-                "agents": [{"role": "Review it", "kind": "general-purpose", "model": "opus", "effort": "high", "cost": 2}]})
+                "models": {OPUS: {"cost": 8, "in": 0, "write": 0, "write_1h": 0, "read": 0, "out": 9}}, "lead": 6, "lead_tokens": 150000,
+                "agents": [{"id": "Review it", "role": "Review it", "kind": "general-purpose", "model": "opus", "effort": "high", "cost": 2, "tokens": 50000}]})
 
     def test_a_pause_and_what_came_after_it_have_a_line_each(self):
         self.env |= {"AUTOPILOT_CHECK": "0.3"}

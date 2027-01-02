@@ -10,6 +10,7 @@ export const readyAt = (id: string) => `/ready/${encodeURIComponent(id)}`  // th
 export const adjustAt = (id: string) => `/adjust/${encodeURIComponent(id)}`  // the form of a new task, filled in from a ready-made one
 export const mockupAt = (id: string, pr: string, n = 1) => `/mockup/${encodeURIComponent(id)}/${pr}/${n}`  // the number of the PR, and which of its mockups
 export const sessionAt = (id: string, agent?: string) => `/session/${encodeURIComponent(id)}${agent ? `/${encodeURIComponent(agent)}` : ''}`  // what a worker wrote and ran, or its subagent
+export const usedAt = (id: string) => `/used/${encodeURIComponent(id)}`  // where its time went, and what it took from the Mac
 export const nightAt = (night: {id: string}, n?: number) => `/nights/${encodeURIComponent(night.id)}${n ? `/${n}` : ''}`
 
 export const $ = (id: string) => document.getElementById(id)

@@ -80,6 +80,7 @@ class File(NamedTuple):
 class Subagent(NamedTuple):
     about: dict  # its role, kind, model and effort. Empty if it isn't one that the worker started
     file: File
+    id: str = ""  # what the agent calls it
 
 
 class Result(NamedTuple):

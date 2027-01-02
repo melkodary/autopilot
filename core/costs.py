@@ -14,6 +14,7 @@ import store
 from agent import UNKNOWN, Total
 
 PARTS = ("cost", "in", "write", "write_1h", "read", "out")  # what a `spent` line says of a model, as in agent.Total
+TOKENS = ("in", "write", "read", "out")  # those that make up all of them: `write_1h` is a part of `write`
 
 
 class Priced(NamedTuple):
@@ -71,12 +72,16 @@ def part(main, agents, start, end, prices=None):
 
     def spent_by(who):
         return round(sum(r.cost * share(r.model) for whose, r in mine if whose == who), 4)
+
+    def tokens_of(who):
+        return sum(r.tokens[name] for whose, r in mine if whose == who for name in TOKENS)
     at_work = {who for who, _ in mine}
     # One that never got an answer is in the part that it began in.
     listed = [(a.file.began, who, a) for who, a in enumerate(agents, 1) if a.about and a.file.began
               and (who in at_work or not a.file.requests and inside(a.file.began))]
     return {"cost": round(cost, 4), "how": how, "models": {m: of | {"cost": round(of["cost"], 4)} for m, of in models.items()},
-            "lead": spent_by(0), "agents": [{**a.about, "cost": spent_by(who)} for _, who, a in sorted(listed, key=lambda one: one[:2])]}
+            "lead": spent_by(0), "lead_tokens": tokens_of(0),
+            "agents": [{"id": a.id, **a.about, "cost": spent_by(who), "tokens": tokens_of(who)} for _, who, a in sorted(listed, key=lambda one: one[:2])]}
 
 
 def more(now, was):
@@ -124,7 +129,7 @@ def line_of(run, earlier, saved, prices):
     """What to save of this run, or None if nothing tells it."""
     total = session_cost(run)
     if total == 0:  # Claude wasn't started
-        return {"cost": 0, "how": "told", "models": {}, "lead": 0, "agents": []}
+        return {"cost": 0, "how": "told", "models": {}, "lead": 0, "lead_tokens": 0, "agents": []}
     found, start, end = None, datetime.fromisoformat(run.claim["at"]), run.went_on and datetime.fromisoformat(run.went_on)
     session, by = run.claim["session"], agent.behind(run.claim)
     try:

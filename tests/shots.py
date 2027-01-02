@@ -44,7 +44,7 @@ from pathlib import Path
 
 from base import Base, PATHS, ROOT
 
-SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add", "/ready", "/ready/new", "/ready/doc-survey")
+SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/used/two-search", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add", "/ready", "/ready/new", "/ready/doc-survey")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 # For each state of the brake, what sessions used: {who: [(minutes ago, dollars, by how many subagents)]}. The task is two-search.
 BRAKES = {"quiet": {"task": [(22, 1, 0), (4, 2, 0), (2, 1.1, 2)], "Checkout ideas": [(47, 2, 0), (6, 1.4, 0)]},
@@ -139,11 +139,12 @@ class Demo(Base):
         self.add("two-search", repo="two", task="Search in the titles too.", type="build")
         self.call("add", "--repo", "one", "--ready-made", "dependency-check", "--after", "one-dark")
         self.report()
-        worker = self.start("run", "two-search", FAKE="wait")
+        worker = self.start("run", "two-search", FAKE="wait", AUTOPILOT_SAMPLE="100000")  # it measures itself once, and the samples below take its place
         self.addCleanup(worker.communicate)
         self.addCleanup((self.home / "finish").touch)
         self.wait_for("working")
         self.remember()
+        self.measured()
         self.open_sessions()
         if self.brake:
             self.spend()
@@ -160,7 +161,22 @@ class Demo(Base):
         place, task, *more = [*screen.strip("/").split("/"), ""]
         more = [m for m in more if m]
         found = [c["session"] for c in self.ledger("claim") if c["task"] == task]
-        return "/".join(["", place, found[-1], *more]) if place == "session" and found else screen
+        return "/".join(["", place, found[-1], *more]) if place in ("session", "used") and found else screen
+
+    def measured(self):
+        """CPU and memory of the running task over its 14 minutes, every 10 seconds, the same each time."""
+        file, now = self.home / f"samples/{self.ledger('claim')[-1]['session']}.jsonl", round(time.time())
+        until = time.time() + PATIENCE
+        while not (file.is_file() and file.read_text().endswith("\n")):  # the worker's own line, which comes once
+            assert time.time() < until, "the worker never measured itself"
+            time.sleep(0.05)
+        lines = []
+        for ago in range(830, -1, -10):
+            busy = ago <= 170  # the type check, and the tests
+            cpu = 150 + ago * 7 % 90 if busy else 8 + ago * 3 % 34
+            lines.append({"t": now - ago, "cpu": cpu if ago else 182, "mb": 2150 if not ago else 700 + (830 - ago) + (500 if busy else 0),
+                          "top": ["vitest", 4, 160.0, 1400] if busy else ["claude", 1, float(cpu), 400], "load": 7.8 if busy else 2.4, "free_mb": 1100 + ago})
+        file.write_text("".join(json.dumps(line) + "\n" for line in lines))
 
     def open_sessions(self):
         """One in each state, as `watch` reads them. They count as read in an hour, so that they don't get old while this runs."""
@@ -224,15 +240,16 @@ class Demo(Base):
             write(f"{stuck}/subagents/agent-v.jsonl", step(0, "a", "Bash", command="git diff origin/main...HEAD"))
         running = claims["two-search"]  # that of two-flaky is gone
         self.began_earlier(running, 14)
-        write(f"{running}.jsonl", line(0, "user", {"type": "text", "text": "# Worker brief\n\nSearch in the titles too."}), line(0, "assistant", {"type": "text", "text": "A builder takes the sync while I do the menu. A tester checks the cache alone."}),
-              step(0, "1", "Read", file_path="src/search/store.ts"), result(0, "1"),
-              *(part for n, role in ((2, "Builder"), (3, "Tester")) for part in (step(0, str(n), "Agent", description=role), result(0, str(n), isAsync=True))),
-              step(0, "4", "Edit", file_path="src/search/menu.ts", old_string="const all = []", new_string="const all = new Map()"), result(0, "4"), step(0, "5", "Bash", command="npx tsc --noEmit"),
+        write(f"{running}.jsonl", line(830, "user", {"type": "text", "text": "# Worker brief\n\nSearch in the titles too."}), line(822, "assistant", {"type": "text", "text": "A builder takes the sync while I do the menu. A tester checks the cache alone."}),
+              step(815, "1", "Read", file_path="src/search/store.ts"), result(810, "1"),
+              *(part for n, role in ((2, "Builder"), (3, "Tester")) for part in (step(800 - n, str(n), "Agent", description=role), result(799 - n, str(n), isAsync=True))),
+              step(640, "4", "Edit", file_path="src/search/menu.ts", old_string="const all = []", new_string="const all = new Map()"), result(560, "4"), step(170, "5", "Bash", command="npx tsc --noEmit"),
               result(0, "5", "\n".join(f"src/search/sync.ts({n},7): error TS2322: Type 'null' is not assignable to type 'Title'." for n in range(1, 55)), failed=True),
               line(0, "assistant", {"type": "thinking", "thinking": ""}, thinkingDurationMs=46000), step(0, "6", "Bash", command="cd /tmp && SEARCH_TOKEN=made-up npm test -- --run src/search"))
         for n, (role, model, tool, path) in enumerate((("Builder", "sonnet", "Edit", "src/search/sync.ts"), ("Tester", "haiku", "Read", "src/search/cache.test.ts")), 2):
             write(f"{running}/subagents/agent-{n}.meta.json", {"description": role, "model": model, "toolUseId": str(n)})
-            write(f"{running}/subagents/agent-{n}.jsonl", step(540 if role == "Tester" else 0, "a", tool, file_path=path))
+            earlier = [step(760, "r", "Read", file_path="src/search/store.ts"), result(755, "r")] if role == "Builder" else []
+            write(f"{running}/subagents/agent-{n}.jsonl", *earlier, step(540 if role == "Tester" else 0, "a", tool, file_path=path))
         if not self.brake:  # what it cost so far, from before the ten minutes that the brake counts
             with (folder / f"{running}.jsonl").open("a") as f:
                 f.write(json.dumps(line(800, "assistant") | {"message": {"id": "spent", "model": "claude-opus-5-6", "content": [], "usage": {"output_tokens": 90000}}}) + "\n")

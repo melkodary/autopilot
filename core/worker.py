@@ -19,6 +19,7 @@ import groups
 import history
 import kinds
 import pausing
+import sampling
 import say
 import shell
 import stacking
@@ -211,8 +212,8 @@ class Runaway(str):
     """Why a worker was stopped for good: it used the plan too fast."""
 
 
-def launch(kind, hours, pause):
-    """Run the worker to its end, or until it pauses. Returns (its report or None, the models used, what went wrong
+def launch(kind, hours, pause, sampler):
+    """Run the worker to its end, or until it pauses, and measure it. Returns (its report or None, the models used, what went wrong
     or None, whether that is a usage limit). What went wrong is a Paused, a Cut, a Runaway or a Lost, if it was that."""
     task = kind.task
     task["session_cost"] = 0  # as long as the agent isn't started
@@ -230,6 +231,7 @@ def launch(kind, hours, pause):
     except OSError as err:  # a failure, not a stop: trying again and again would not help
         return None, [], f"the worker can't start: {err}", False
     del task["session_cost"]
+    sampler.begin(p.pid)
     said, end = kind.message(), time.monotonic() + hours * 3600 - kind.seconds
     if not said:  # it goes on with the step it paused at, which may take long and comes before any new request
         pause.brake.patience = 3 * brake.BLIND
@@ -252,6 +254,7 @@ def launch(kind, hours, pause):
                 stop(p)
                 return None, [], why if isinstance(why, brake.Blind) else Runaway(why), False
             pause.look()
+            sampler.look()
     except BaseException:
         stop(p)
         raise
@@ -397,12 +400,12 @@ def run_task(config, run, task, read, start, own):
         if made := {m["id"]: m["ready_made"] for m in task["group"] if m.get("ready_made")}:
             same["ready_mades"] = made
     same |= kind.marks
-    broke, limited, begun = None, False, time.monotonic()
+    broke, limited, begun, sampler = None, False, time.monotonic(), sampling.Sampler(kind.session, config["features"]["measure"])
     kind.begin(claim := {"type": "claim", "origin": "worker", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds, "clock": begun, "notes": True})
     start.close()  # the next one can be chosen now
     keep_awake()
     try:
-        report, models, error, limited = launch(kind, config["limits"]["worker_hours"], pause)
+        report, models, error, limited = launch(kind, config["limits"]["worker_hours"], pause, sampler)
     except BaseException as err:  # stopped from outside, or a mistake in this script
         report, models, error, broke = None, [], str(err) or repr(err), err
     by_owner = pause.asked.exists() or isinstance(error, Cut)  # "Don't pause" may have been pressed while it was being ended
@@ -429,6 +432,8 @@ def run_task(config, run, task, read, start, own):
     result = {**same, "status": status, "error": error, "branch": branch, "pr": pr,
               "head": shell.git(kind.repo, "rev-parse", "--verify", "--quiet", branch)[1] or None,
               "model": task["model"], "effort": task["effort"], "models": sorted({*models, *kind.models}), "report": report}
+    if peak := sampler.peak():
+        result["peak"] = peak
     if task.get("session_cost") is not None:  # none from a run that was killed
         result["session_cost"] = round(task["session_cost"], 4)
     # A usage limit says nothing about a session that went on, so it is kept. The step it paused at may be done

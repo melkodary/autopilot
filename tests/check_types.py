@@ -29,6 +29,7 @@ def asked_for(nights):
     """What the page asks for one session or PR at a time: {path: its type}."""
     ran = [t for night in nights for t in night["tasks"]]
     return {f"/live?session={t['session']}": "Live" for t in ran} | {f"/session?id={t['session']}": "WholeSession" for t in ran} | {
+        f"/used?session={t['session']}": "Used" for t in ran} | {f"/used?session={t['session']}&brief=1": "UsedBrief" for t in ran} | {
         f"/step?id={t['session']}&n=1": "StepHeld" for t in ran if t["task"] == "one-dark"} | {f"/pr?task={quote(t['task'])}": "Pr" for t in ran if t["pr"]}
 
 

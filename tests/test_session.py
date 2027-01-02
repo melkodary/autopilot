@@ -594,6 +594,33 @@ class SessionPage(Made):
         self.assertTrue(run("document.querySelector('#side').textContent.includes('--fork-session')"))
         self.assertEqual(run("Object.values({...localStorage, ...sessionStorage}).some(v => v.includes('npm test'))"), False)
 
+    def test_what_it_used_and_where_the_time_went(self):
+        file = f"{self.session}.jsonl"
+        self.write(self.step(120, "1", command="npm test"), self.result(30, "1", failed=True), self.step(20, "2", "Read", file_path="a.ts"), file=file)
+        measured, until = self.home / f"samples/{self.session}.jsonl", time.time() + PATIENCE
+        while not measured.is_file():
+            self.assertLess(time.time(), until, "the worker never measured itself")
+            time.sleep(0.05)
+        ledger = self.home / "ledger.jsonl"  # as if its worker had worked for 5 minutes
+        ledger.write_text("".join(json.dumps(e | {"at": self.at(300)} if e["type"] == "claim" else e) + "\n" for e in map(json.loads, ledger.read_text().splitlines())))
+        claim = {"type": "claim", "run": "2026-12-30", "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": "s", "at": self.at(9000)}
+        end = {"type": "result", "task": "t", "repo": "one", "session": "s", "status": "done", "at": self.at(8000), "branch": "b"}
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.write("".join(json.dumps(e) + "\n" for e in (claim, end)))
+        self.write(self.step(8900, "1", command="make"), self.result(8800, "1"), file="s.jsonl")
+        run, wait = self.open()
+        wait("!!document.querySelector('.so-far .split i')")
+        self.assertRegex(run("document.querySelector('.so-far').textContent"), "Where the time went.*Tests and builds.*CPU · now .*Memory · now .*Most of it: ")
+        run("document.querySelector('#now-used').click()")
+        wait("!!document.querySelector('[data-row=CPU]')")
+        self.assertEqual(run("[...document.querySelectorAll('#main dt')].map(e => e.textContent)"), ["Worked", "Cost", "Tokens", "Peak memory", "Longest quiet"])
+        self.assertIn("npm test", run("document.querySelector('#commands tbody').textContent"))
+        run("const lane = document.querySelector('[data-row=Worker]'); lane.focus(); lane.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}))")
+        wait("/Worker: [A-Z].* for .*, from /.test(document.querySelector('#over-time [aria-live]').textContent)")
+        run("history.pushState({}, '', '/used/s'); dispatchEvent(new PopStateEvent('popstate'))")
+        wait("document.querySelector('#over-time')?.textContent.includes('CPU and memory were not measured for this run.')")
+        self.assertEqual(run("[...document.querySelectorAll('[data-row]')].map(e => e.dataset.row)"), ["Worker"])
+
     def test_nothing_in_it_can_run(self):
         bad = "<script>window.ran=1</script><img src=x onerror=window.ran=1>"
         file = f"{self.session}.jsonl"

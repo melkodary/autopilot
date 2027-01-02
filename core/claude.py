@@ -177,7 +177,7 @@ class Claude(Agent):
             return None
         # The oldest first, because a copy of an agent has the requests of the first one too.
         others = sorted(path.with_suffix("").glob("subagents/**/*.jsonl"), key=transcript.born) if subagents else []
-        return self.file(path), [Subagent(transcript.about(p), self.file(p)) for p in others]
+        return self.file(path), [Subagent(transcript.about(p), self.file(p), p.stem.removeprefix("agent-")) for p in others]
 
     def file(self, path):
         """What this file says, read again only when it has changed."""

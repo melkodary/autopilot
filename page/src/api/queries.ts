@@ -7,7 +7,7 @@ import {say} from '../lib/say'
 import {Store} from '../lib/store'
 import {STOPPED, length} from '../lib/text'
 import {Refused, post, query, read} from './client'
-import type {Bell, Brake, Ideas, Live, Marks, Night, Pr, Program, Queue, Run, Sessions, Setting, Stats, Usage, WouldBe} from './server'
+import type {Bell, Brake, Ideas, Live, Marks, Night, Pr, Program, Queue, Run, Sessions, Setting, Stats, Usage, Used, UsedBrief, WouldBe} from './server'
 
 const SECOND = 1000, MINUTE = 60 * SECOND
 
@@ -253,6 +253,18 @@ export const useLive = (session: string, on: boolean) => useQuery({queryKey: ['l
 
 /** Done once what was just changed for it shows. */
 export const readLive = (session: string) => client.refetchQueries({queryKey: ['live', session]})
+
+type Unread = {state: 'unread', live?: undefined, worked?: undefined}  // the server couldn't read it at all
+/** What a session used, every 15 seconds while it runs. `runs` is whether the queue says so. `unknown` is a session that no worker had, which an old server says of all for some seconds after an update. */
+export function useUsed(session: string, runs: boolean) {
+  const {data, error} = useQuery<Used | Unread>({queryKey: ['used', session], retry: false, staleTime: 0,
+    refetchInterval: ({state}) => runs || !state.data || state.data.live || state.data.state === 'unread' ? 15 * SECOND : false,
+    queryFn: ({signal}) => read<Used>(query('/used', {session}), signal).catch((err): Used | Unread => { if (err instanceof Refused && err.status === 500) return {state: 'unread'}; throw err })})
+  return {used: data ?? null, unknown: !data && error instanceof Refused && error.status === 404}
+}
+/** The same, as little as the live panel shows. */
+export const useUsedLately = (session: string) => useQuery({queryKey: ['used', session, 'brief'], enabled: !!session, retry: false, staleTime: 0, gcTime: 0, refetchInterval: 30 * SECOND,
+  queryFn: ({signal}) => read<UsedBrief>(query('/used', {session, brief: '1'}), signal).catch((err): UsedBrief => { if (err instanceof Refused && err.status === 500) return {state: 'unread', time: [], now: null, samples: []}; throw err })}).data ?? null
 
 // Reading all of it again
 

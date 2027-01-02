@@ -6,7 +6,7 @@ keeps of the workers' sessions: how fast each uses tokens, what one does now and
 remove a task, group tasks, merge its PR or a stack of them, keep what you think of its decisions, ask its session about them, send the changes to its session, queue what comes after research or a spec, list those on main that nobody built and queue or hide one, put away a report you read or that next step, adopt one of your own sessions as a task and put that away, pause one that runs,
 switch the program that starts them, keep how far you looked at the bell, and change its settings, nothing else.
 
-data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py and inside.py what a worker does and did, climbs.py how close each session is to the brake,
+data.py works out what it shows, with common.py, nights.py, cards.py and queued.py, mockups.py reads the mockups in a PR, session.py and inside.py what a worker does and did, used.py what it used, climbs.py how close each session is to the brake,
 peaks.py how close they came in the last 30 days, bell.py what happened since you last looked, and actions.py is what its buttons do. This file only serves them.
 """
 import html
@@ -34,6 +34,7 @@ import restart
 import say
 import session
 import store
+import used
 from actions import ACTIONS
 from data import answers, check, marks
 from queued import would_be
@@ -139,6 +140,9 @@ class Page(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(check(parse_qs(asked.query).get("task", [""])[0])))
             elif asked.path == "/live":
                 self.reply(*self.of_session(lambda: session.live(parse_qs(asked.query).get("session", [""])[0])))
+            elif asked.path == "/used":  # with `brief` only what the live panel shows
+                id, brief = (parse_qs(asked.query).get(k, [""])[0] for k in ("session", "brief"))
+                self.reply(*self.of_session(lambda: used.used(id, brief == "1")))
             elif asked.path in ("/session", "/step"):
                 id, agent, after, n, whole = (parse_qs(asked.query).get(k, [""])[0] for k in ("id", "agent", "after", "n", "all"))
                 # The words of these differ from "Not found", which the server from before an update says.

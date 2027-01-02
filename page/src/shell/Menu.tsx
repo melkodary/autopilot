@@ -35,9 +35,9 @@ function useIsOfNight(session: string | undefined) {
 }
 
 export function Menu() {
-  const [, screen, id] = useLocation().pathname.split('/').map(part => { try { return decodeURIComponent(part) } catch { return part } }), nights = useNights(), ofNight = useIsOfNight(screen === 'session' ? id : undefined)
+  const [, screen, id] = useLocation().pathname.split('/').map(part => { try { return decodeURIComponent(part) } catch { return part } }), nights = useNights(), ofSession = screen === 'session' || screen === 'used', ofNight = useIsOfNight(ofSession ? id : undefined)
   const queue = useQueue(), places = PLACES.filter(([place]) => place !== 'ready' || !queue || canChangeMade(queue))
-  const open = screen === 'session' ? ofNight ? 'nights' : 'queue' : UNDER[screen] ?? (screen || 'home'), night = screen === 'nights' && (id || nights?.[0]?.id)
+  const open = ofSession ? ofNight ? 'nights' : 'queue' : UNDER[screen] ?? (screen || 'home'), night = screen === 'nights' && (id || nights?.[0]?.id)
   return <nav id="menu" aria-label="Sections">{places.map(([place, to, name, what]) => <To key={place} id={`menu-${place}`} to={to} className="place" aria-current={place === open ? 'page' : undefined}><Icon what={what} /><span className="grow">{name}</span><Told place={place} /></To>)}
     {nights?.length ? <div className="recent"><h2>Recent nights</h2>{nights.slice(0, 3).map(n => <NightLine key={n.id} n={n} id={`menu-night-${n.id}`} className="place night" on={n.id === night} />)}</div> : null}</nav>
 }

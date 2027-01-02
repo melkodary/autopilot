@@ -105,7 +105,7 @@ function Lines({v, name, meta, command, task}: {v: Whole, name: string, meta: st
 }
 
 /** The runs of this session, the latest first, and where that is on the page: under its task while the queue shows that, else under its night. */
-function usePlace(id: string) {
+export function usePlace(id: string) {
   const queue = useQueue(), nights = useNights()
   const all = (nights ?? []).flatMap(night => night.tasks.map((t, i) => ({t, night, n: i + 1}))).filter(r => r.t.session === id).sort((a, b) => b.t.from - a.t.from)
   const now = running(queue).find(t => t.session === id), run: Ran | Run | undefined = all[0]?.t ?? now, task = all[0]?.t.task ?? now?.id, part = find(queue, task) ? null : member(queue, task), name = find(queue, task)?.t.name
