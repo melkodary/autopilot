@@ -179,8 +179,11 @@ def needs_you(config, result, pr):
 def holds(config, result, pr):
     """What keeps it from being merged now: "failed" for a check, "ci" while that isn't through, "now" for needs_you() or what
     `pr`, from merging.about(), says, or None."""
-    if needs_you(config, result, pr):
-        return "now"
+    return "now" if needs_you(config, result, pr) else waits(result, pr)
+
+
+def waits(result, pr):
+    """The same without needs_you(), which asks GitHub more."""
     if pr.get("checks") == "failed":
         return "failed"
     if pr.get("checks") == "running":
@@ -200,7 +203,7 @@ def about(config, task):
     if not has_it(result):
         return pr
     why = needs_you(config, result, pr)
-    return pr | ({"auto": "now", "why": why} if why else {"auto": holds(config, result, pr) or "ci"})
+    return pr | ({"auto": "now", "why": why} if why else {"auto": waits(result, pr) or "ci"})
 
 
 # The look that merges
@@ -220,7 +223,7 @@ def one(config, task, result, tell):
     if not has_it(result) or is_new(result):
         return
     pr = merging.about(config, task)
-    if holds(config, result, pr):
+    if waits(result, pr) or needs_you(config, result, pr):
         return
 
     def against(now):

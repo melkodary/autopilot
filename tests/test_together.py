@@ -110,6 +110,28 @@ class StackShown(Together):
 
 
 class StackMerged(Together):
+    def test_github_is_asked_once_for_each_answer(self):
+        count = "import shell; real, asked = shell.gh, []; shell.gh = lambda repo, *args: asked.append([*args[:2], args[2].rsplit('/', 1)[-1], args[-1][:6]]) or real(repo, *args)"
+        asked = self.ui("[together.answer(store.load_config(), 'c'), sorted(asked)][1]", count)
+        each = [["pr", "view", n, fields] for n in "123" for fields in ("number", "state,")]  # how it can be merged, and where it is in the stack
+        self.assertEqual(asked, sorted([*each, ["repo", "view", "--json", "nameWi"]]))
+        self.assertIsNone(self.merge("ab")[0])
+        asked = self.ui("[together.answer(store.load_config(), 'c'), sorted(asked)][1]", count)
+        self.assertEqual([a[2] for a in asked if a[0] == "pr"], ["3", "3"])  # a merged one stays as it is
+
+    def test_a_merge_reads_again_what_the_page_just_read(self):
+        """In one process, as the page is: how the repo merges, and what was pushed."""
+        change = "def change(what, merge):\n    together.answer(store.load_config(), 'c')\n    what()\n    return merge()"
+        other = f"lambda: open({str(self.home / 'github.json')!r}, 'w').write({json.dumps({'method': 'REBASE'})!r})"
+        one = {"task": "a", "head": self.heads("a")["a"], "failed": False, "how": "squash"}
+        for press, sent in (("/merge-stack", self.sent("ab")), ("/merge", one)):
+            self.github()
+            self.assertIn("merge in another way" if press != "/merge" else "merge it in another way", self.ui(f"change({other}, lambda: actions.ACTIONS[{press!r}]({sent!r}))", change))
+        self.github()
+        push = f"lambda: __import__('subprocess').run(['git', '-C', {str(self.dir / 'one.git')!r}, 'update-ref', 'refs/heads/' + {self.open['b'][0]!r}, 'main'], check=True)"
+        self.assertIn("something was pushed", self.ui(f"change({push}, lambda: actions.ACTIONS['/merge-stack']({self.sent('ab')!r}))", change))
+        self.assertEqual((self.merged(), self.calls()), ([], []))
+
     def test_all_three_at_once(self):
         found, before = self.about(), self.commits()
         self.assertEqual((found["can"], found["how"], {p["word"] for p in found["prs"]}), (list("abc"), "squash", {"Ready"}))

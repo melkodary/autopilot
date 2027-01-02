@@ -58,19 +58,27 @@ def members(config, task, results):
     return [results[name] for name in line]
 
 
-def about_stack(config, task):
+def about_stack(config, task, seen=None, fresh=False):
     """What the page shows of the stack that this task's PR is in, or None if it is in none. `prs` has each of them, the lowest first, and
     `can` the tasks up to where they can be merged now. `says` is the line about all of them. `finished` is there if a merge that
-    went on without the page was over just now."""
+    went on without the page was over just now. What GitHub said of each open PR goes into `seen`, by its link.
+    `fresh` is for a merge, as for github.read_home()."""
     finished = go_on(config, task)
     results = history.last_results()
     found = members(config, results.get(task, {}).get("of") or task, results)
     if not found:
         return {"prs": [], "can": [], "says": None, "finished": finished} if finished else None
     repo = Path(config["root"]) / found[0]["repo"]
-    home = merging.read_home(repo)
+    home, merged = github.read_home(repo, fresh), github.known()
+
+    def read(link):
+        if link in merged:  # it stays as it is
+            return {"state": "MERGED", "headRefOid": merged[link].get("head")}
+        return merging.read_pr(repo, link)
     with ThreadPoolExecutor(len(found)) as pool:
-        raw = list(pool.map(lambda r: home and merging.read_pr(repo, r["pr"]), found))
+        raw = list(pool.map(lambda r: home and read(r["pr"]), found))
+    if seen is not None:
+        seen |= {r["pr"]: pr for r, pr in zip(found, raw, strict=True) if pr and pr["state"] == "OPEN"}
     prs, below = [], None
     for result, pr in zip(found, raw, strict=True):
         state, text, more = ("merged", "", {}) if pr and pr["state"] == "MERGED" else judge(config, repo, home, result, pr, below)
@@ -122,8 +130,9 @@ def about_stack(config, task):
 
 def answer(config, task):
     """What the page is told of this task's PR, with its `stack` if it is in one."""
-    stack = about_stack(config, task)  # first, as it may find that a merge is over
-    return merging.about(config, task) | ({"stack": stack} if stack else {})
+    seen = {}
+    stack = about_stack(config, task, seen)  # first, as it may find that a merge is over
+    return merging.about(config, task, seen=seen) | ({"stack": stack} if stack else {})
 
 
 def judge(config, repo, home, result, pr, below):
@@ -252,7 +261,7 @@ def merge_stack(config, task, heads, failed, how):
     with merging.one_at_a_time(), pushing(PATIENCE) as free:
         if not free:
             raise store.Refused("Nothing was merged: autopilot is bringing a PR up to date now. Try it again in a moment.")
-        seen = about_stack(config, task)
+        seen = about_stack(config, task, fresh=True)
         if not seen or seen.get("finished"):
             raise store.Refused("Nothing was merged now: the stack is different by now. Look at it again first.")
         prs = [p for p in seen["prs"] if p["state"] != "merged"]
@@ -353,7 +362,7 @@ def alone(config, task, head, failed, how, lock, against=None, given=None):
 def several(config, prs, how):
     """Makes a stack of these PRs on GitHub, and merges it."""
     repo = Path(config["root"]) / history.last_results()[prs[0]["task"]]["repo"]
-    hub = merging.read_home(repo)
+    hub = github.read_home(repo)
     if not hub:
         raise store.Refused("Nothing was merged: GitHub can\u2019t be read now.")
     hub = hub["nameWithOwner"]

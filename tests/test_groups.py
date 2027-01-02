@@ -320,7 +320,7 @@ class Ways(unittest.TestCase):
         def ask(repo, *args):
             path = args[1]
             return list(rules) if path.endswith("/rules/branches/main") else protection if path.endswith("/protection") else {"rebaseable": rebaseable}
-        home = {"nameWithOwner": "o/one"} | {key: way in allowed for way, key in self.merging.WAYS.items()}
+        home = {"nameWithOwner": "o/one"} | {key: way in allowed for way, key in self.merging.github.WAYS.items()}
         with mock.patch.object(self.merging, "ask", ask), mock.patch.object(self.merging.time, "sleep"):
             return self.merging.way_of_group(None, home, 3)
 
