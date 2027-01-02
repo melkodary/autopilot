@@ -1,9 +1,9 @@
 // The panels at the side that list tasks and nights.
 import type {ReactNode} from 'react'
 import {useNights, useQueue} from '../api/queries'
-import type {Night, Queue, Ran} from '../api/server'
-import {nightAt, taskAt} from '../lib/place'
-import {TONE, day, several} from '../lib/text'
+import type {Night, Queue, Ran, Try} from '../api/server'
+import {nightAt, sessionAt, taskAt} from '../lib/place'
+import {TONE, day, lasted, moment, several} from '../lib/text'
 import {doing} from '../state'
 import {KINDS, placed, rows, type Placed} from '../tasks'
 import {Count, Line, List, To} from './Basics'
@@ -51,6 +51,15 @@ export function NightsList({at = -1}: {at?: number}) {
 /** What ran in this night. */
 export const RanList = ({night, at}: {night: Night, at: number}) => <List name={night.label} more={<Count>{night.tasks.length}</Count>}>{night.tasks.map((t, i) => <Line key={i} id={`side-ran-${i + 1}`} to={nightAt(night, i + 1)} on={i === at}>
   <span className="n">{i + 1}</span><span className="grow">{t.name}</span><span className="mini" title={t.status}><Segment t={t} /><span className="sr">{t.status}</span></span></Line>)}</List>
+
+// The runs of one task
+
+const TryLine = ({t}: {t: Try}) => <><span className="grow"><span className="name"><b>{t.n} · {moment(t.at)}</b></span><span className="under small"><span className={TONE[t.how] ?? 'soft'}>{t.how}</span>
+  <span className="soft">{[t.why, t.went_on && 'went on in its session', t.by_itself && 'started by itself'].filter(Boolean).map(x => ` · ${x}`).join('')}</span></span></span>
+  <span className="mono soft took">{[t.took === null ? '' : lasted(t.took), t.cost === null ? '' : `$${t.cost.toFixed(2)}`].filter(Boolean).join(' · ')}</span></>
+/** Every run it had, the latest first. Each leads to what that wrote and ran, as long as that is there. */
+export const TriesPanel = ({tries}: {tries: Try[] | undefined}) => !tries?.length ? null : <List name="Tries" more={<Count>{tries.length}</Count>}>{tries.map(t => t.there
+  ? <Line key={t.n} id={`try-${t.n}`} to={sessionAt(t.session)}><TryLine t={t} /></Line> : <li key={t.n} className="line"><TryLine t={t} /></li>)}</List>
 
 // The queue
 

@@ -26,9 +26,18 @@ export interface Step {
   queued: (Named & {over: boolean})[], waits: (Named & {n: number})[], later: Named | null
 }
 
+// Whether a task that waits for the owner can go on in the `session` of its last run, or `why` not. `note` is what autopilot would tell it, and
+// `reading` what reading it again costs, in dollars.
+export interface GoOn { can: boolean, why: string | null, note: string, reading: number | null, session: string | null }
+// A run that a task had: how it ended and `why`, and how long it `took`. `there` is whether Claude Code still has its session.
+export interface Try {
+  n: number, at: number, how: string, why: string, took: number | null, cost: number | null, by_itself: boolean, went_on: boolean, session: string, there: boolean
+}
+interface Tried { tries?: Try[] }  // the latest first. Not from the server before an update
+
 export interface Hindered { kind: string, text: string }
 export interface ChangesSent { n: number, changes: {[decision: string]: string}, conflict: boolean, failed: boolean, error: string, at: number | null }
-interface Finished extends Report {
+interface Finished extends Report, Tried {
   only_report: boolean, group?: true | Member[], sent?: ChangesSent, came?: {text: string, at: number, conflict: boolean}, answer?: string, reading?: number | null
 }
 
@@ -43,12 +52,12 @@ interface OfGroup { own_lead?: boolean, queued?: string, group?: Member[], warni
 interface Basics { repo: string, name: string, changes: number, conflict: boolean }
 interface Session { session: string, command: string, kept: number | null }
 
-export interface Item extends Basics, Written, OfGroup { id: string, note: string, ready: boolean, able: boolean, unfit: string | null }
+export interface Item extends Basics, Written, OfGroup, Tried { id: string, note: string, ready: boolean, able: boolean, unfit: string | null }
 export interface Paused extends Item { by_owner: boolean, waits: boolean }
-export interface Run extends Basics, Written, OfGroup, Session { id: string, of: string, from: number, pausing: boolean, asked: boolean }
+export interface Run extends Basics, Written, OfGroup, Session, Tried { id: string, of: string, from: number, pausing: boolean, asked: boolean }
 export interface Need extends Finished, Omit<OfGroup, 'group'> {
   group?: true | Member[], task: string, repo: string, name: string, title: string, pr: string | null, at: number | null, kind: string, text: string
-  hint?: string, misfit?: string, recommend?: string, stuck?: boolean, session?: string, hindered?: Hindered | null, next?: Step[], led?: string, task_text?: string
+  hint?: string, misfit?: string, recommend?: string, stuck?: boolean, go_on?: GoOn, session?: string, hindered?: Hindered | null, next?: Step[], led?: string, task_text?: string
 }
 export interface Done extends Finished { id: string, name: string, repo: string, pr: string | null, at: number, built: string, how: string, next: Step[]
   by_itself?: true, not_pulled?: string }  // of one that merged by itself. `not_pulled` is why main was not pulled after it

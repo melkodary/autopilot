@@ -46,7 +46,7 @@ def same_pr(config, task):
     """Why this task, as look() gives it, can't run beside the others: one of them works on the same PR. Or None."""
     if not (others := at_work(config)):
         return None
-    branches = [b for b in [(task.get("paused") or {}).get("branch"), *task["earlier"]] if b]
+    branches = [b for b in [(task.get("paused") or task.get("again") or {}).get("branch"), *task["earlier"]] if b]
     names = [task["id"], *(m["id"] for m in task.get("members") or [])]
     mine = prs_of(Path(config["root"]) / task["repo"], names, task["sources"], branches)
     return next((f"{say.quoted([claim])} is working on the same PR, #{min(both).rsplit('/', 1)[1]}. Run this one when that no longer runs"
@@ -58,7 +58,7 @@ def in_merge(config, task):
     merging = history.being_merged()
     if not merging:
         return None
-    branches = [b for b in [(task.get("paused") or {}).get("branch"), *task["earlier"]] if b]
+    branches = [b for b in [(task.get("paused") or task.get("again") or {}).get("branch"), *task["earlier"]] if b]
     mine = prs_of(Path(config["root"]) / task["repo"], [task["id"], *(m["id"] for m in task.get("members") or [])], task["sources"], branches)
     return next((f"GitHub is still merging PR #{link.rsplit('/', 1)[1]}, which it works on" for link in sorted(mine & merging.keys())), None)
 

@@ -42,7 +42,7 @@ from pathlib import Path
 
 from base import Base, PATHS, ROOT
 
-SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add")
+SCREENS = ("/", "/queue", "/queue/one-dark", "/queue/one-keys", "/queue/two-search", "/queue/two-group-blog", "/queue/two-empty", "/queue/one-stuck", "/edit/two-group-blog", "/mockup/one-dark/1/1", "/session/one-dark", "/session/two-search", "/session/two-search/2", "/decisions/one-dark/1", "/ideas", "/nights", "/sessions", "/room", "/brake", "/stats", "/settings", "/add")
 LOOKS = {"dark": (1280, 900, "dark"), "light": (1280, 900, "light"), "tablet": (800, 900, "light"), "phone": (375, 812, "dark")}
 # For each state of the brake, what sessions used: {who: [(minutes ago, dollars, by how many subagents)]}. The task is two-search.
 BRAKES = {"quiet": {"task": [(22, 1, 0), (4, 2, 0), (2, 1.1, 2)], "Checkout ideas": [(47, 2, 0), (6, 1.4, 0)]},
@@ -124,6 +124,8 @@ class Demo(Base):
         self.limit(attempts=1)
         self.add("two-flaky", repo="two", task="Find out why the tests fail now and then.", type="research")
         self.call("run", "two-flaky", FAKE="empty")
+        self.add("one-stuck", task="Sort the list by any of its columns.", type="build")
+        self.call("run", "one-stuck", FAKE="error:stopped after 4 hours")
         self.add("one-keys", "--model", "sonnet", "--effort", "medium", task="Add shortcut keys for search and for going back.", type="build", source="docs/specs/keys.md")
         self.by_itself("one-keys")
         self.add("two-offline", "--after", "one-dark", repo="two", task="Show the last data without a connection.", type="spec")
@@ -198,6 +200,13 @@ class Demo(Base):
         write(f"{claims['one-dark']}/subagents/agent-r.jsonl", line(1100, "user", {"type": "text", "text": "Review the change on this branch."}), step(1090, "a", "Bash", command="git diff origin/main...HEAD"),
               result(1089, "a"), line(1000, "assistant", {"type": "text", "text": "One chart is hard to read by night."}), step(990, "b", "SubagentHandback", report="One chart."), result(990, "b"))
         write(f"{claims['one-export']}.jsonl", {"type": "a-new-kind"})
+        # It can go on: its reviewer was cut off, and its branch has commits.
+        stuck = claims["one-stuck"]
+        write(f"{stuck}.jsonl", line(0, "user", {"type": "text", "text": "# Worker brief\n\nSort the list."}), step(0, "1", "Agent", description="Reviewer"), result(0, "1", isAsync=True),
+              line(0, "assistant", {"type": "text", "text": "It is built. I wait for the review."}) | {"message": {"id": "m1", "model": "claude-opus-5-6", "content": [{"type": "text", "text": "It is built. I wait for the review."}],
+                                                                                                             "usage": {"input_tokens": 4, "cache_read_input_tokens": 64000, "output_tokens": 30}}})
+        write(f"{stuck}/subagents/agent-v.meta.json", {"description": "Reviewer", "model": "opus", "toolUseId": "1"})
+        write(f"{stuck}/subagents/agent-v.jsonl", step(0, "a", "Bash", command="git diff origin/main...HEAD"))
         running = claims["two-search"]  # that of two-flaky is gone
         write(f"{running}.jsonl", line(0, "user", {"type": "text", "text": "# Worker brief\n\nSearch in the titles too."}), line(0, "assistant", {"type": "text", "text": "A builder takes the sync while I do the menu. A tester checks the cache alone."}),
               step(0, "1", "Read", file_path="src/search/store.ts"), result(0, "1"),

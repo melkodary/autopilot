@@ -8,7 +8,7 @@ import {$, ask, decisionsAt, go, here, taskAt} from '../lib/place'
 import {say} from '../lib/say'
 import {listed, several} from '../lib/text'
 import {doing, drafts, unfold} from '../state'
-import {find, sentFirst} from '../tasks'
+import {find, sentFirst, type NeedRow} from '../tasks'
 
 const DONE: Record<string, string> = {'/remove': 'Removed from the queue.', '/retry': 'It runs again when it’s next.',
   '/take-back': 'Taken back. Your words are still there.', '/leave': 'It is under “Recently done” now.', '/ungroup': 'Broken up. Its tasks are back in line.', '/put-away': 'Put away. The session and its PRs stay as they are.'}
@@ -80,6 +80,31 @@ export async function runNow(t: Task) {
   doing.put('starting', t.id, t)
   await act('/run', t.id)
   doing.put('starting', t.id)
+}
+
+// Going on after it failed, was partly done or asked something
+
+/** What a task's session is told next, or a new one without a `session`. With `now` it starts at once. What was typed in `draft` is forgotten once it is sent. */
+export async function resume(t: NeedRow, {session, words, now, draft, said}: {session: string | null, words: string, now: boolean, draft?: string, said?: string}) {
+  const id = t.id, same = !!session
+  if (doing.get('busy')[id] || now && !ask(question(t, same ? 'Go on with' : 'Start', same ? 'It goes on in its session, which uses your Claude usage.' : undefined))) return false
+  doing.put('busy', id, true)
+  doing.put('refused', id)
+  if (now) doing.put('starting', id, t)
+  const {problem} = await post('/retry', {task: id, session, words}), late = !problem && now ? (await post('/run', {task: id})).problem : ''
+  if (!problem && draft) drafts.put('told', draft)
+  const why = late ? `${late} ${same ? 'It is queued, and goes on when it can.' : 'It is queued, and starts when it can.'}` : problem
+  if (why) doing.put('refused', id, why)
+  say(why ? here() === taskAt(id) || unfoldedHere(id) ? '' : `${t.name}: ${why}` : said || (now ? `It ${same ? 'goes on' : 'is running'} now${alongside(id)}.` : same ? 'Queued. It goes on in its session when it’s next.' : 'Queued. It starts over when it’s next.'))
+  await changed()  // until then its buttons would look as if they can be pressed again
+  doing.put('busy', id)
+  doing.put('starting', id)
+  return !problem
+}
+/** The owner's answer to its question. */
+export async function answer(t: NeedRow, text: string) {
+  const words = `The owner answers your question${t.ask ? ` “${t.ask}”` : ''}: ${text.trim()}\nGo on with your task and report.`
+  if (await resume(t, {session: t.go_on!.session, words, now: false, said: 'Answered. It goes on in its session when it’s next.'})) drafts.put('replies', t.id)
 }
 
 // The order

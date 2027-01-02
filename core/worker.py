@@ -309,7 +309,7 @@ def how_it_ended(report, error, broke, by_owner, starts_over):
     if isinstance(error, Runaway):
         return "runaway", error, False
     if isinstance(error, kinds.Lost) and starts_over:  # on the branch it left
-        return "stopped", f"the paused session can't go on: {error}", False
+        return "stopped", f"its session can't go on: {error}", False
     if isinstance(broke, (SystemExit, KeyboardInterrupt)):
         status = "stopped"
     else:
@@ -407,6 +407,7 @@ def run_task(config, run, task, read, start, own):
     if grouped:
         report = groups.settle(report, {m["id"]: m["after"] for m in task["group"]})
 
+    lost = isinstance(error, kinds.Lost) and kind.starts_over
     status, error, cut = how_it_ended(report, error, broke, by_owner, kind.starts_over)
     alone = bool(report and auto_merge.of_run(claim))  # it may merge without the owner, so the report doesn't say where its work is
     branch = github.own_branch(kind.repo, kind.left_on, report["branch"] if report and not alone else None)
@@ -426,11 +427,13 @@ def run_task(config, run, task, read, start, own):
         result["session_cost"] = round(task["session_cost"], 4)
     # A usage limit says nothing about a session that went on, so it is kept. The step it paused at may be done
     # by now, so it needs a word to go on.
-    kept = status == "limited" and bool(kind.held)
+    kept = status == "limited" and kind.keeps
     if status == "paused" or kept:  # how long it has worked, for `worker_hours`
         result |= {"seconds": round(kind.seconds + time.monotonic() - begun), "by_owner": by_owner, "cut": cut or kept}
         if by_owner:
             result["error"] = store.BY_OWNER
+    if lost:  # so it isn't tried again in that session
+        result["lost"] = True
     if status == "done" and not kind.round:  # a follow-up keeps what its first result said
         result |= fits.look(kind.repo, task, result)
     store.append({"type": "result", **result})

@@ -31,6 +31,8 @@ export function forget(leaving: boolean) {
 
 export const drafts = new Store({
   answers: {} as Texts,  // {task: what the owner typed about a conflict that was left to them}
+  told: {} as Texts,  // {task, when its last run ended, and whether its session goes on: what that or the new one is told}
+  replies: {} as Texts,  // {task: what is typed as the answer to its question}
   next: {} as Texts, off: {} as Record<string, number[]>,  // {task: what was typed for the next one} and {task: the phases that aren't ticked}, until it is queued
   marks: {} as Texts,  // {setting: what is typed in the field of a mark}
   settings: {} as Record<string, unknown>,  // {setting: what it was changed to}
@@ -51,7 +53,7 @@ export function chooseTab(of: string, what: string) {
 
 /** What is typed or changed and not sent yet. The page keeps it until then, and asks before it is left. */
 const unsent: (() => boolean)[] = [
-  () => Object.values(drafts.get('answers')).some(w => w.trim()),
+  () => [drafts.get('answers'), drafts.get('told'), drafts.get('replies')].some(all => Object.values(all).some(w => w.trim())),
   () => Object.keys(drafts.get('marks')).length + Object.keys(drafts.get('settings')).length > 0
 ]
 /** Adds something else that may not be sent yet. */
