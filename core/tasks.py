@@ -13,6 +13,7 @@ import github
 import groups
 import history
 import look
+import readymade
 import say
 import shell
 import stacking
@@ -56,11 +57,11 @@ def pick(run, skip=(), only=None):
     config = store.load_config()
 
     def chosen(task, held):
-        group = [{k: m[k] for k in ("id", "type", "instruction", "sources", "model", "effort", "after")}
+        group = [{k: m[k] for k in ("id", "type", "instruction", "sources", "model", "effort", "after", "ready_made")}
                  | {"version": taskfile.version(m["text"], history.retries(m["id"]))} for m in task.get("members") or []]
         return {"next": {k: task[k] for k in ("id", "type", "repo", "instruction", "sources", "model", "effort", "version",
                                               "attempt", "earlier")}
-                | {k: task.get(k) for k in ("paused", "base", "round", "committed", "shared")} | {"group": group}
+                | {k: task.get(k) for k in ("paused", "base", "round", "committed", "shared", "ready_made")} | {"group": group}
                 | {"own": {b: list(names) for b, names in (task.get("own") or {}).items() if b in task["earlier"]}, "sig": "" if "members" in task else auto_merge.of_task(task)}, "held": held}
 
     if only:
@@ -152,16 +153,51 @@ def tidy(source):
     return source if taskfile.LINK.fullmatch(source) else os.path.normpath(source)
 
 
-def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=None, effort=None):
+def add(repo, id=None, type=None, task="", sources=(), after=(), stack=None, model=None, effort=None, ready_made=None):
+    if ready_made is not None:
+        if given := [name for name, value in (("id", id), ("type", type), ("task", task), ("source", sources)) if value]:
+            raise store.Refused(f"a ready-made task has its own {' and '.join(given)}: leave out {' and '.join(f'--{name}' for name in given)}")
+        return add_ready_made(repo, ready_made, after, stack, model, effort)
+    if id is None:
+        raise store.Refused("give the task a short name, with --id")
+    return write_new(repo, id, type, task, sources, after, stack, model, effort)
+
+
+@store.alone
+def add_ready_made(repo, ready_made, after, stack, model, effort):
+    """Only this kind is added alone, so that two presses can't queue two: decisions.hand_over() adds the others while it holds a lock
+    of its own, which remove() takes the other way round."""
+    made, config = readymade.one(ready_made), store.load_config()
+    about_repo(config, repo)
+    readymade.refuse_second(config, ready_made, made, repo)
+    now, room = datetime.now(), 60 - len(f"{slug(repo)}--31-dec")  # as long as a name may be. What is cut is never the day
+    id = f"{slug(repo)}-{slug(made['name'])[:max(room, 10)].rstrip('-')}-{now.day}-{now:%b}".lower()
+    chosen = made["orchestrator"]
+    return write_new(repo, id, made["type"], made["task"], made["sources"], after, stack, model or chosen.get("model"), effort or chosen.get("effort"), ready_made)
+
+
+def undo(name):
+    """Takes a task back that was queued just now. Not one that began since: remove() would give up its work if it is paused."""
+    if any(name in (c["task"], *c.get("group", {})) for c in store.events("claim")):
+        raise store.Refused("it has started, so it can't be taken back")
+    return remove(name)
+
+
+def about_repo(config, repo):
+    about = next((r for r in config["repos"] if r["name"] == repo), None)
+    if not about:
+        raise store.Refused(f"{repo} is not in config.json. Known: {', '.join(r['name'] for r in config['repos'])}")
+    return about
+
+
+def write_new(repo, id, type, task, sources, after, stack, model, effort, ready_made=None):
     if not type:
         gives = "".join(f"\n  {name:9} {what}" for name, what in taskfile.TYPES.items())
         raise store.Refused(f"say what type of task it is, with --type. What each gives:{gives}")
     if problem := taskfile.unknown_type(type):
         raise store.Refused(problem)
     config = store.load_config()
-    about = next((r for r in config["repos"] if r["name"] == repo), None)
-    if not about:
-        raise store.Refused(f"{repo} is not in config.json. Known: {', '.join(r['name'] for r in config['repos'])}")
+    about = about_repo(config, repo)
     model, effort = model or config["orchestrator"]["model"], effort or config["orchestrator"]["effort"]
     if problem := taskfile.model_problem(about, model, effort):
         raise store.Refused(problem)
@@ -172,13 +208,15 @@ def add(repo, id, type=None, task="", sources=(), after=(), stack=None, model=No
     if not (task := task if task.strip() else taskfile.written_text(type, sources)):
         raise store.Refused("the task is empty: say what to do")
     waits = check_sources(config, repo, sources)
-    base = slug(id)
+    base = id if ready_made else slug(id)  # that one is safe already, and its day must not be cut
     if not base:
         raise store.Refused("the name needs letters a to z or digits")
     known, name, n = known_tasks(), base, 2
     while name in known:
         name, n = f"{base}-{n}", n + 1
     data = {"type": type, "repo": repo, "task": task, "sources": sources, "queued": datetime.now().replace(microsecond=0)}
+    if ready_made:
+        data["ready_made"] = ready_made
     if after:
         data["after"] = after
         if stack is None:  # not said, so as the owner set it. Only a task in the same repo leaves a branch to start from

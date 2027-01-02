@@ -123,7 +123,7 @@ def tidy(config):
             file.unlink(missing_ok=True)
         cwd = Path(config["root"]) / claim["repo"]
         branch = github.own_branch(cwd, claim["branch"])
-        result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types", "sig", "auto_merge") if k in claim},
+        result = {"type": "result", **{k: claim[k] for k in ("task", "task_type", "repo", "version", "session", "base", "round", "group", "types", "ready_made", "ready_mades", "sig", "auto_merge") if k in claim},
                 **({"status": "paused", "error": store.BY_OWNER, "by_owner": True, "cut": True, "seconds": claim["seconds"]} if pause
                    else {"status": "stopped", "orphan": True, "error": "autopilot itself was stopped while it ran"}), "branch": branch, "pr": None,
                 "head": shell.git(cwd, "rev-parse", "--verify", "--quiet", branch)[1] or None if cwd.is_dir() else None,
@@ -381,6 +381,8 @@ def run_task(config, run, task, read, start, own):
     same = {"task": task["id"], "repo": task["repo"], "version": task["version"], "session": kind.session}
     if task.get("type"):
         same["task_type"] = task["type"]  # `type` says what kind of line this is
+    if task.get("ready_made"):
+        same["ready_made"] = task["ready_made"]
     if task["base"]:
         same["base"] = task["base"]
     if kind.round:
@@ -388,6 +390,8 @@ def run_task(config, run, task, read, start, own):
     if task["group"]:
         same["group"] = {m["id"]: m["version"] for m in task["group"]}
         same["types"] = {m["id"]: m.get("type") or "" for m in task["group"]}
+        if made := {m["id"]: m["ready_made"] for m in task["group"] if m.get("ready_made")}:
+            same["ready_mades"] = made
     same |= kind.marks
     broke, begun = None, time.monotonic()
     kind.begin(claim := {"type": "claim", "origin": "worker", "run": run, "branch": kind.branch, "pid": os.getpid(), "lock": Path(own.name).name, **same, "model": task["model"], "effort": task["effort"], "seconds": kind.seconds})

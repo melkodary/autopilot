@@ -14,6 +14,8 @@ export const doing = new Store({
   adding: {} as Flags, notAdded: {} as Texts,  // the same for the next steps of finished tasks
   ideas: {} as Flags, notIdeas: {} as Texts,
   saving: {} as Record<string, {value: unknown}>, notSaved: {} as Texts,  // what is on its way for each setting, and why a mark was refused
+  making: {} as Flags,  // the ready-made tasks that are being queued
+  made: null as {id: string, of: string, name: string, repo: string, runs?: true} | null, notMade: '',  // the one that was queued last, as the line under them says, and why one wasn't. `runs` is once it was too late to undo it
   letting: {} as Flags,  // the sessions that are being let go on
   sending: {} as Flags, notSent: {} as Texts,  // the tasks whose changes are being sent, and why they weren't
   notDecided: {} as Texts, notAsked: {} as Texts,  // the same for one decision: the name is its session and number
@@ -24,7 +26,7 @@ export const doing = new Store({
 export function forget(leaving: boolean) {
   const there = (id: string) => !leaving && !!document.getElementById(`stack-${id}`)  // its head is still on the screen
   const left = Object.fromEntries(Object.entries(doing.get('notMerged')).filter(([id]) => there(id)))
-  doing.set({refused: {}, notMerged: left, notAdded: {}, notIdeas: {}, ...leaving ? {merged: {}, notSaved: {}, notDecided: {}, notAsked: {}, notSent: {}} : {}})
+  doing.set({refused: {}, notMerged: left, notAdded: {}, notIdeas: {}, ...leaving ? {made: null, notMade: '', merged: {}, notSaved: {}, notDecided: {}, notAsked: {}, notSent: {}} : {}})
 }
 
 export const drafts = new Store({

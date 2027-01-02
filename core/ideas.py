@@ -226,7 +226,7 @@ class States:
             if not over or (result or {}).get("of", name) in self.steps.sent:
                 found.append({"id": name, "type": kind, "merged": False})
             elif result and result["status"] == "done":
-                became = onward.outcome(self.steps.root, self.steps.refs, result)
+                became = github.outcome(self.steps.root, self.steps.refs, result)
                 unread = result.get("only_report") and result["session"] not in self.put_away
                 merged = became == "merged" and self.merged_since(result, read)
                 if became == "open" or unread or merged:

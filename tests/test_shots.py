@@ -952,6 +952,80 @@ need(text('#main .lines').includes('You let it go on') && text('#main .lines').i
 $('stats-live').click()
 await until(() => $('stats-open'), 'the Brake screen, with the way back')"""
 
+# The ready-made tasks: no press without a repo, the line after one, "Undo", a refusal, and a server from before them.
+READY_MADE = TOOLS + """const on = id => until(() => document.activeElement === $(id), `the focus is on ${id}, not on ${document.activeElement?.id}`)
+const under = id => $(`ready-${id}`).querySelector('.small')?.textContent || ''
+const count = async () => (await (await plain('/api/queue')).json()).tonight.length
+const before = await count()
+need($('made-repo').value === '' && !$('made-undo'), 'a repo is chosen at first')
+$('ready-stale-branches').focus()
+$('ready-stale-branches').click()
+await on('made-repo')
+need(text('#said') === 'Choose a repo first.' && await count() === before, 'a press without a repo queued something')
+fill($('made-repo'), 'one')
+await soon()
+need(localStorage['ready-made-repo'] === 'one' && $('made-repo').options.length === 2, 'the choice is not kept')
+need(/^Last ran \\d+ \\w+$/.test(under('doc-survey')) && under('stale-branches') === 'A list. Deletes nothing', `they say ${under('doc-survey')}, ${under('stale-branches')}`)
+need(under('dependency-check') === 'Waiting' && $('ready-dependency-check').pathname.startsWith('/queue/one-dependency-check-'), 'the one that is queued has no link')
+fill($('made-repo'), 'two')
+await soon()
+need(under('dependency-check') === 'One PR with the safe updates' && $('ready-dependency-check').tagName === 'BUTTON', 'another repo says the same')
+fill($('made-repo'), 'one')
+await soon()
+// Each is reached with the tab key.
+need([...document.querySelectorAll('[id^=made-], [id^=ready-]')].filter(e => e.matches('a,button,select')).every(e => e.tabIndex === 0), 'one is not reached by keyboard')
+$('ready-doc-survey').focus()
+$('ready-doc-survey').click()
+$('ready-doc-survey').click()
+await on('made-undo')
+await until(() => /^Queued “Doc survey” for one. It is number \\d in line.$/.test(text('#made-said')), 'the line has its place')
+await until(() => /^Next, number/.test(under('doc-survey')), 'its button opens it')
+need(await count() === before + 1, 'two presses queued two')
+await fresh()
+need(document.activeElement === $('made-undo') && $('made-repo').value === 'one', 'reading it again moved the focus or the repo')
+$('made-undo').click()
+await on('ready-doc-survey')
+await until(() => /^Last ran/.test(under('doc-survey')), 'it is as before')
+need(!$('made-said') && await count() === before, 'it is still queued')
+// What the server refuses stands there, and the next press or another repo takes it away.
+window.fetch = async (...what) => what[1]?.method === 'POST' ? new Response('No.', {status: 409}) : plain(...what)
+$('ready-stale-branches').click()
+await until(() => text('#main [role=alert]') === '“Stale branches” wasn’t queued. No.', 'the refusal shows')
+need(!$('made-undo'), 'a refused one can be undone')
+fill($('made-repo'), 'two')
+await soon()
+need(!document.querySelector('#main [role=alert]'), 'the refusal stays')
+window.fetch = plain
+$('ready-stale-branches').focus()
+$('ready-stale-branches').click()
+await on('made-undo')
+visit('/settings')
+await until(() => !$('made-repo'), 'another screen')
+visit('/')
+await until(() => $('made-repo'), 'the overview')
+need(!$('made-said') && $('made-repo').value === 'two', 'the line stays, or the repo is another one')
+window.fetch = async (...what) => {
+  const answer = await plain(...what)
+  if (!String(what[0]).startsWith('/api/queue')) return answer
+  const {ready_made, ...q} = await answer.json()
+  return new Response(JSON.stringify(q), {headers: answer.headers})
+}
+document.dispatchEvent(new Event('visibilitychange', {bubbles: true}))
+await until(() => !$('made-repo'), 'an older server has no panel')
+need($('tonight') && !document.querySelector('#main .refusal'), 'the rest is gone too')"""
+
+# For a repo where one started right after the press.
+MADE_RUNS = TOOLS + """fill($('made-repo'), 'one')
+await soon()
+$('ready-stale-branches').focus()
+$('ready-stale-branches').click()
+await until(() => $('made-undo'), 'it is queued')
+const id = decodeURIComponent($('made-open').pathname.split('/')[2])
+await (await plain('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({task: id})})).text()
+$('made-undo').click()
+await until(() => text('#made-said') === '“Stale branches” runs in one now, so it can’t be taken back. You can pause it there.' && document.activeElement === $('made-open'), 'the line says that it runs')
+await until(() => text('#ready-stale-branches .small') === 'Running' && !$('made-undo'), 'the button says that it runs')"""
+
 
 @unittest.skipUnless(find_browser(), "needs a browser")
 class Shots(unittest.TestCase):
@@ -985,6 +1059,12 @@ class Shots(unittest.TestCase):
     def test_the_brake_follows_and_the_rest_works_without_it(self):
         code, said, count = self.shoot("/", "--brake", "stopped", "--look", "dark", "--js", LET_GO)
         self.assertEqual((code, count), (0, 1), said)
+
+    def test_ready_made_tasks_are_queued_and_taken_back(self):
+        self.try_out("/", READY_MADE)
+
+    def test_a_ready_made_task_that_started_is_not_taken_back(self):
+        self.try_out("/", MADE_RUNS)
 
     def test_the_overview_fits_a_window(self):
         code, said, count = self.shoot("/", "--look", "dark", "--js", FITS)
