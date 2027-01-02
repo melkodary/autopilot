@@ -72,7 +72,7 @@ class Mockups(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import mockups, store; c = store.load_config(); print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def test_it_finds_those_the_pr_adds_or_changes(self):
         (self.root / "one/docs/mockups").mkdir()

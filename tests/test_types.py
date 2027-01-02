@@ -13,7 +13,7 @@ TYPES = ("research", "spec", "build", "review", "custom")
 class Types(Base):
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, history, store, taskfile; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def queue(self):
         return self.ui("data.queue()")
@@ -234,7 +234,7 @@ class Types(Base):
                "github.main_ref = gone\n" \
                f"repo = pathlib.Path({str(self.root / 'one')!r})\n" \
                "print(fits.look(repo, {'type': 'custom'}, {'pr': None, 'branch': 'main'}))"
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "{'only_report': True}")
+        self.assertEqual(self.run_code(code).strip(), "{'only_report': True}")
 
     def test_a_run_that_changed_nothing_is_done_and_not_merged(self):
         (self.home / "files").write_text("{}")  # the worker commits nothing

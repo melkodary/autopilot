@@ -1,12 +1,20 @@
 """Stand-ins for `claude`, `gh` and macOS, and the folders each test gets for itself."""
+import atexit
+import functools
+import importlib
 import json
 import os
+import py_compile
+import select
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import traceback
+import types
 import unittest
 from pathlib import Path
 
@@ -440,6 +448,41 @@ with open(os.environ["AUTOPILOT_HOME"] + "/" + name, "a") as f:
 sys.exit(name == "launchctl" and sys.argv[1] == "print" or "refuse" in os.environ and sys.argv[1] == "bootstrap")
 '''
 
+STAND_INS = {"claude": CLAUDE, "gh": GH, "launchctl": MAC, "osascript": MAC, "caffeinate": MAC}
+WHO = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "gc.auto", "GIT_CONFIG_VALUE_0": "0", "GIT_CONFIG_KEY_1": "maintenance.auto", "GIT_CONFIG_VALUE_1": "false",
+       "GIT_CONFIG_GLOBAL": "/dev/null", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}}
+# What the commands use of Python itself. It is loaded once here, as loading it takes longer than most commands do.
+LOADED = ("argparse", "concurrent.futures.thread", "contextlib", "datetime", "errno", "fcntl", "hashlib", "logging", "math", "plistlib", "shlex", "tomllib",
+          "typing", "unicodedata", "urllib.request", "uuid", "zoneinfo")
+
+
+@functools.cache
+def made():
+    """What every test starts with, made once: the stand-ins, compiled, and the two repos. Each test gets a copy."""
+    temp = tempfile.TemporaryDirectory()
+    owner = os.getpid()
+    atexit.register(lambda: os.getpid() == owner and temp.cleanup())
+    at = Path(temp.name).resolve()
+    (at / "bin").mkdir()
+    for name, text in STAND_INS.items():
+        (at / f"stand_in_{name}.py").write_text(text)
+        compiled = py_compile.compile(str(at / f"stand_in_{name}.py"), str(at / f"{name}.pyc"), doraise=True)
+        (at / "bin" / name).write_text(f"#!{sys.executable} -S\nimport marshal\nexec(marshal.loads(open({compiled!r}, 'rb').read()[16:]))\n")
+        (at / "bin" / name).chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | WHO
+    for name in ("one", "two"):
+        (at / "root" / name / "docs").mkdir(parents=True)
+        for spec in "abc":
+            (at / "root" / name / f"docs/{spec}.md").write_text(f"# {name} {spec}\n")
+        for args in (["init", "-q", "-b", "main", "--template="], ["add", "docs"], ["commit", "-qm", "docs"]):
+            subprocess.run(["git", *args], cwd=at / "root" / name, env=env, check=True)
+        for folder in ("info", "hooks"):
+            (at / "root" / name / ".git" / folder).mkdir()
+        (at / "root" / name / ".git/info/exclude").touch()
+    for module in LOADED:
+        importlib.import_module(module)
+    return at
+
 
 class Base(unittest.TestCase):
     def setUp(self):
@@ -447,11 +490,9 @@ class Base(unittest.TestCase):
         self.addCleanup(self.remove, temp)
         self.dir = Path(temp.name).resolve()
         self.home, self.root, bin = self.dir / "home", self.dir / "root", self.dir / "bin"
-        for d in (self.home, self.root, bin):
-            d.mkdir()
-        for name, text in (("claude", CLAUDE), ("gh", GH), ("launchctl", MAC), ("osascript", MAC), ("caffeinate", MAC)):
-            (bin / name).write_text(text)
-            (bin / name).chmod(0o755)
+        self.home.mkdir()
+        shutil.copytree(made() / "bin", bin)
+        shutil.copytree(made() / "root", self.root)
         self.prs({})
         self.config = json.loads((ROOT / "config.example.json").read_text()) | {
             "root": str(self.root), "repos": [{"name": "one"}, {"name": "two", "not_as_orchestrator": ["fable"]}]}
@@ -460,9 +501,7 @@ class Base(unittest.TestCase):
             "AUTOPILOT_HOME": str(self.home), "AUTOPILOT_AGENTS": str(self.dir / "agents"),
             "AUTOPILOT_SETTINGS": str(self.dir / "settings.json"), "AUTOPILOT_BRAKE": "0.2",
             "AUTOPILOT_TRANSCRIPTS": str(self.dir / "transcripts"), "PATH": f"{bin}:{os.environ['PATH']}", "PYTHONDONTWRITEBYTECODE": "1",
-            "GIT_CONFIG_GLOBAL": "/dev/null", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}}
-        for name in ("one", "two"):
-            self.repo(name)
+            **WHO}
 
     def remove(self, temp):
         """A worker that the test left behind may still write there, and the scripts that end with it."""
@@ -571,9 +610,90 @@ class Base(unittest.TestCase):
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def call(self, *args, **options):
+        code, out, err = self.forked(args, **options) if threading.active_count() == 1 else self.started(args, **options)
+        return json.loads(out) if code == 0 else err.strip()
+
+    def started(self, args, **options):
         p = self.start(*args, **options)
-        out, err = p.communicate(timeout=50)
-        return json.loads(out) if p.returncode == 0 else err.strip()
+        out, err = p.communicate(timeout=PATIENCE)
+        return p.returncode, out, err
+
+    def forked(self, args, grace=10, **env):
+        """What `start` does, sooner."""
+        def command():
+            sys.path.insert(0, str(ROOT))
+            import autopilot
+            import worker
+            worker.GRACE = grace
+            autopilot.main()
+        return self.fork(command, args, self.env | env, self.root / "one")
+
+    def run_code(self, code, *args, env=None, cwd=None):
+        """What `python3 -c` prints for this code. It must not fail."""
+        env = env or self.env
+        if threading.active_count() > 1:
+            return subprocess.check_output([sys.executable, "-c", code, *args], env=env, cwd=cwd, text=True)
+
+        def run():
+            main = sys.modules["__main__"] = types.ModuleType("__main__")
+            exec(code, vars(main))
+        status, out, err = self.fork(run, args, env, cwd)
+        self.assertEqual(status, 0, err)
+        return out
+
+    def fork(self, run, args, env, cwd):
+        """(exit code, output, errors) of `run` in a copy of this process, which has Python and its library loaded already.
+        Autopilot's own files are loaded again there, as they read the environment then. Never with other threads: the copy would hang."""
+        ended, held = os.pipe()  # closed when the copy ends
+        with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
+            pid = os.fork()
+            if not pid:
+                code = 1
+                try:
+                    for n, file in enumerate((out.fileno(), err.fileno(), held), 1):
+                        os.dup2(file, n, inheritable=n < 3)
+                    os.closerange(4, 1024)
+                    code = self.run_here(run, args, env, cwd)
+                finally:
+                    os._exit(code)
+            os.close(held)
+            try:
+                late = not select.select([ended], [], [], PATIENCE)[0]
+                if late:
+                    os.kill(pid, signal.SIGKILL)
+            finally:
+                os.close(ended)
+                code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+            out.seek(0)
+            err.seek(0)
+            self.assertFalse(late, f"{args} took too long")
+            return code, out.read(), err.read()
+
+    def run_here(self, run, args, env, cwd):
+        """Runs this as a program of its own would, and returns its exit code."""
+        sys.stdout, sys.stderr = open(1, "w", closefd=False), open(2, "w", closefd=False)
+        os.chdir(cwd or ".")
+        os.environ.clear()
+        os.environ.update(env)
+        for name, module in list(sys.modules.items()):
+            if str(getattr(module, "__file__", None) or "").startswith(str(ROOT)):
+                del sys.modules[name]
+        sys.path[:] = [p for p in sys.path if not p.startswith(str(ROOT))]
+        sys.argv = ["-c", *args]
+        code = 0
+        try:
+            run()
+        except SystemExit as end:
+            code = end.code if isinstance(end.code, int) else int(end.code is not None)
+            if code and not isinstance(end.code, int):
+                print(end.code, file=sys.stderr)
+        except BaseException:
+            traceback.print_exc()
+            code = 1
+        threading._shutdown()
+        sys.stdout.flush()
+        sys.stderr.flush()
+        return code
 
     def add(self, id, *args, repo="one", source="docs/a.md", task="Build it.", type="custom"):
         return self.call("add", "--repo", repo, "--id", id, "--type", type, "--task", task, *(["--source", source] if source else []), *args)

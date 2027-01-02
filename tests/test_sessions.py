@@ -21,7 +21,7 @@ class Listed(Watching):
 
     def python(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import agent, data; {code}"
-        return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip()
+        return self.run_code(code).strip()
 
     def opened(self, *entries):
         """What Claude Code lists, in one step, as `watch` may be reading it. An entry has a folder under the repos' root, or a whole path."""
@@ -170,4 +170,4 @@ class Sessions(Listed):
 
     def test_the_page_asks_for_it_without_starting_a_program(self):
         code = f"import sys; sys.path[:0] = {PATHS}; import data, subprocess; subprocess.Popen = None; print(data.answers['/sessions'].get()['at'])"
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "None")
+        self.assertEqual(self.run_code(code).strip(), "None")

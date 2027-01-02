@@ -29,7 +29,7 @@ class Started:
 
     def form(self, name):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import asking, worker; print(json.dumps({name}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def settings(self, session):
         """The guard, with its real place and those of the session's pause file and the owner's note to it."""

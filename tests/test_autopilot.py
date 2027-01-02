@@ -4,6 +4,7 @@ Or the second of four parts, as CI runs them on a machine each: python3 tests/te
 
 Everything runs in temporary folders, with stand-ins for `claude` and `gh`. The page is built first, if its files have no build yet.
 """
+import compileall
 import importlib
 import os
 import subprocess
@@ -34,6 +35,8 @@ def dealt(part, parts):
 def build():
     """The page that the tests open is the real one. Without it, those that don't need it still run, and the others fail."""
     root = HERE.parent.parent
+    for folder in (root, root / "core", root / "page"):  # once, as the tests keep Python from writing what it compiled, and start it many times
+        compileall.compile_dir(folder, maxlevels=0, quiet=1)
     subprocess.run([sys.executable, str(root / "page/building.py")], env=os.environ | {"PYTHONPATH": str(root / "core")})
 
 

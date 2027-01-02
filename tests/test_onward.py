@@ -26,7 +26,7 @@ class Landed(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, history, onward; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def done(self, id, kind="spec", file=SPEC, names=("1", "2"), phases=(), run=None, **said):
         """A finished task of this type with an open PR."""

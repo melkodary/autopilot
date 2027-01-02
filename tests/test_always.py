@@ -72,7 +72,7 @@ class Watching(Base):
     def program(self):
         """What the page is told about it."""
         code = f"import sys, json; sys.path[:0] = {PATHS}; import always; print(json.dumps(always.program()))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def says(self, text):
         self.until(lambda: text in self.said(), f"says {text!r}")
@@ -218,7 +218,7 @@ class Holding(Watching):
 
     def auto(self):
         code = f"import sys; sys.path[:0] = {PATHS}; import always; print(always.program()['auto'])"
-        return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip() == "True"
+        return self.run_code(code).strip() == "True"
 
     def test_switched_off_by_the_owner_also_after_a_restart_and_for_work(self):
         self.press("actions.ACTIONS['/auto']({'on': False})")
@@ -297,7 +297,7 @@ class Holding(Watching):
                 "soon, late = (datetime.now(timezone.utc) + timedelta(hours=h) for h in (3, 50)); "
                 "w.read_usage = lambda wait: {'five_hour': (99, soon), 'weekly': (95, late), 'fable': (1, None)}; "
                 "assert w.after_a_limit(config) == late.timestamp()")
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.run_code(code)
 
     def test_the_page_says_what_is_wrong_with_a_half_edited_config(self):
         (self.home / "config.json").write_text('{"root": ')
@@ -507,7 +507,7 @@ class OnAndOff(Base):
     def ui_program(self):
         code = (f"import sys, json; sys.path[:0] = {PATHS}; import always, history; "
                 "print(json.dumps([always.program()['on'], history.lately() is None]))")
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def test_on_leaves_nothing_behind_when_it_cannot_work(self):
         self.assertIn("refused", self.switch("on", refuse="1"))

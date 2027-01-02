@@ -196,7 +196,7 @@ class Demo(Base):
     def list_sessions(self, **changed):
         code = (f"import sys; sys.path[:0] = {PATHS}; import json, sessions, store; sessions.look(); "
                 f"store.write_whole(sessions.KEPT, json.dumps(sessions.kept() | {{'at': {time.time() + 3600}}} | {changed!r}))")
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.run_code(code)
 
     def talked(self, claims):
         """What was said about the first decision of the dark mode: a question, and a request that was taken as a choice."""
@@ -304,7 +304,7 @@ class Demo(Base):
         # One from last week that was stopped and let go on.
         code += ("\nold = '00e3a75c8-d9cd-43fe-a95a-57d2037a2510'; then = time.time() - 9 * 86400; brake.note('brake', old, 'Docs cleanup', what='stopped', moment=then, dollars=31.0, agents=24, helped=28.0)"
                  "; brake.note('let_go', old, 'Docs cleanup', forgotten=False, moment=then + 600)")
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.run_code(code)
         if self.brake != "not-running":  # as `watch` does while it runs
             lock = (self.home / "watch.lock").open("a")
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -333,7 +333,7 @@ class Demo(Base):
     def by_itself(self, task):
         """Switches on that it merges by itself, which only the page can."""
         code = f"import sys; sys.path[:0] = {PATHS}; import tasks; tasks.edit({task!r}, by_itself=True)"
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.run_code(code)
 
     def finish(self, task, number, **said):
         """Has it done, with an open PR."""
@@ -473,7 +473,7 @@ class Merged(Demo):
         if merged:
             self.ends(url)
             code = f"import sys; sys.path[:0] = {PATHS}; import data; data.check({id!r})"  # as when its screen was opened
-            subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+            self.run_code(code)
         return done
 
 

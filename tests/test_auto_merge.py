@@ -25,7 +25,7 @@ class AutoMerge(Merging):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, auto_merge, data, history, merging, store, tasks, together; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def rewrite(self, change):
         file = self.home / "ledger.jsonl"

@@ -23,7 +23,7 @@ class Pauses(Watching):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def press_pause(self, on=True):
         self.assertIsNone(self.ui(f"actions.ACTIONS['/pause']({{'task': 't', 'on': {on}}})"))
@@ -64,7 +64,7 @@ class Pausing(Pauses):
         self.ended("paused", "done")
         ledger = (self.home / "ledger.jsonl").read_text()
         code = f"import sys; sys.path[:0] = {PATHS}; import history; print([r.result['status'] for r in history.runs()], history.left_behind())"
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip(), "['paused', 'done'] []", ledger)
+        self.assertEqual(self.run_code(code).strip(), "['paused', 'done'] []", ledger)
         first, again = self.ledger("claim")
         self.assertEqual((first["session"], first["branch"]), (again["session"], again["branch"]))
         self.assertNotIn(again["pid"], (None, first["pid"]))  # of the script that runs it now
@@ -148,7 +148,7 @@ class Pausing(Pauses):
         code = (f"import sys; sys.path[:0] = {PATHS}; from datetime import datetime; import usage; "
                 "print(usage.live(datetime.now().astimezone()))")
         env = self.env | {"AUTOPILOT_CLAUDE": str(stub), "PYTHONUTF8": "1"}
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip(), "None")
+        self.assertEqual(self.run_code(code, env=env).strip(), "None")
         self.assertIn("UnicodeDecodeError", (self.home / "usage.log").read_text())
 
     def test_usage_that_cannot_be_read_pauses_it_when_the_last_reading_is_old_or_near_a_mark(self):
@@ -160,7 +160,7 @@ class Pausing(Pauses):
                 (self.home / "usage.json").write_text(json.dumps({"usage": {"five_hour": five, "weekly": 5}, "at": at}))
                 code = (f"import sys; sys.path[:0] = {PATHS}; import pausing; "
                         "p = pausing.Pause(pausing.store.load_config(), 's', False); p.check(); print(p.full); p.check(); print(p.full); p.check(); print(p.full)")
-                said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+                said = self.run_code(code)
                 self.assertEqual(said.splitlines(), ["None", "None", "your usage can't be read" if why else "None"])
 
     def test_a_paused_task_that_cannot_go_on_is_not_the_next(self):
@@ -324,7 +324,7 @@ class Stopping(Pauses):
         for fake, paths, status, by_owner in (("error:You've hit your session limit", ["/stop"], "paused", True), ("error:nothing works", ["/tell", "/stop"], "failed", None)):
             with self.subTest(fake):
                 self.fake(fake)
-                subprocess.run([sys.executable, "-c", code, json.dumps(paths)], env=self.env, check=True, capture_output=True)
+                self.run_code(code, json.dumps(paths))
                 last = self.ledger()[-1]
                 self.assertEqual((last["status"], last.get("by_owner"), self.left(), self.left("notes")), (status, by_owner, [], []))
                 if by_owner:

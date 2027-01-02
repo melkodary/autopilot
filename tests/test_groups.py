@@ -31,7 +31,7 @@ class Groups(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, queued; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def merge(self, branch):
         self.git("one", "merge", "-q", "--no-ff", "-m", "merge", branch)
@@ -210,7 +210,7 @@ class Groups(Base):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import merging, store; print(json.dumps({about}))"
 
         def said():
-            return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, cwd=self.root / "one", text=True))
+            return json.loads(self.run_code(code, cwd=self.root / "one"))
         def way(**github):
             (self.home / "github.json").write_text(json.dumps(github))
             about = said()
@@ -396,7 +396,7 @@ class Groups(Base):
         result = {"pr": None, "branch": "work", "base": None,
                   "report": {"tasks": {"r": section(file="docs/research/draft.md")}}}
         code = f"import sys, json; sys.path[:0] = {PATHS}; import fits; print(json.dumps(fits.look({str(self.root / 'one')!r}, {{'group': [{{'id': 'r', 'type': 'research'}}]}}, {result!r})))"
-        said = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        said = json.loads(self.run_code(code))
         self.assertIn("In r: ", said["misfit"])
 
     def test_no_circle_through_taking_out_or_two_groups(self):

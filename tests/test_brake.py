@@ -29,7 +29,7 @@ class Braking(Watching):
 
     def python(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import agent, always, brake, actions, data; {code}"
-        return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip()
+        return self.run_code(code).strip()
 
     def used(self, session):
         return json.loads(self.python("m = brake.Meter(); m.look(); "

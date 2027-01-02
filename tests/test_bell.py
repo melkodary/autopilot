@@ -16,7 +16,7 @@ GROUP = {"a": "1", "b": "2"}
 class Bell(Base):
     def python(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, always, bell, brake, data, history, nights; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def rows(self):
         return self.python("bell.answer()")["rows"]

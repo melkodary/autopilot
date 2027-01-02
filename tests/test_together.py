@@ -19,7 +19,7 @@ class Together(Stacking):
 
     def ui(self, code, before=""):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, decisions, history, merging, stacking, stacks, store, together; together.time.sleep = lambda s: None\n{before}\nprint(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def github(self, **more):
         (self.home / "github.json").write_text(json.dumps(more))

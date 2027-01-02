@@ -86,7 +86,7 @@ class Saving(Watching):
         # A whole path: a stand-in that can't start would have the system look for the real one, and run that.
         self.assertEqual(self.work(AUTOPILOT_CLAUDE="/nowhere/claude")["session_cost"], 0)
         code = f"import sys; sys.path[:0] = {PATHS}; import kinds, worker; kinds.New.get_ready = lambda self: 'no worktree'; worker.work('n')"
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.run_code(code)
         self.assertEqual((self.ledger()[1]["error"], self.ledger()[1]["session_cost"]), ("no worktree", 0))
         self.call("go-on")  # two in a row failed
         self.call("retry", "t")
@@ -136,7 +136,7 @@ class Reading(Watching):
 
     def python(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import brake, costs, data, history, store, tasks; {code}"
-        return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip()
+        return self.run_code(code).strip()
 
     def claim(self, minute, session="s", task="t"):
         self.lines.append({"type": "claim", "run": "2026-12-31", "branch": "b", "pid": 1, "task": task, "repo": "one", "version": "v", "session": session, "at": at(minute)})

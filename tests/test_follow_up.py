@@ -36,7 +36,7 @@ class Following(Watching):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, decisions, history, merging, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def report(self, **more):
         (self.home / "report.json").write_text(json.dumps(more))
@@ -489,7 +489,7 @@ class StackedChanges(Base):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, stacking, store; print(json.dumps(%s))"
 
         def ui(what):
-            return json.loads(subprocess.check_output([sys.executable, "-c", code % what], env=self.env, text=True))
+            return json.loads(self.run_code(code % what))
         a = self.work(PR=low)
         self.git("one", "push", "-q", "origin", a["branch"])
         self.prs({low: [a["branch"], "OPEN"]})

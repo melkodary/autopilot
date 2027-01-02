@@ -67,7 +67,7 @@ for t in threads:
     t.join()
 slow.forget()
 print(got, len(made), slow.get())"""
-        said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+        said = self.run_code(code)
         self.assertEqual(said.strip(), "[1, 'failed', 3, 3, 3, 3] 3 4")  # the one after the failure is for all that still wait
 
     def test_what_ran_by_hand_shares_its_day(self):
@@ -152,12 +152,12 @@ print(got, len(made), slow.get())"""
         self.add("t")
         self.work("empty")
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.queue()))"
-        out = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+        out = self.run_code(code)
         self.assertIn("no attempts left", json.loads(out)["needs"][0]["text"])
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def test_a_task_that_crashed_without_a_result_can_be_tried_again(self):
         self.limit(attempts=1, stale_claim_hours=0)
@@ -317,7 +317,7 @@ print(got, len(made), slow.get())"""
     def usage(self, text=None):
         (self.home / "usage").write_text(text or "")
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.usage()))"
-        found = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        found = json.loads(self.run_code(code))
         return found, {l["key"]: l for l in found["limits"]}
 
     @staticmethod
@@ -440,7 +440,7 @@ print(got, len(made), slow.get())"""
 
         def python(code):
             code = f"import sys; sys.path[:0] = {[str(copy / f) for f in ('', 'core', 'page')]}; import restart; {code}"
-            return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split()
+            return self.run_code(code).split()
         (copy / "core/.#look.py").symlink_to("nowhere")  # an editor's lock
         self.assertEqual(python("print(bool(restart.stamp()), restart.loads())"), ["True", "True"])
         # One that failed is tried again later, though nothing changed: the Mac may just have been busy.
@@ -551,7 +551,7 @@ with socket.create_server(("127.0.0.1", 0)) as s, socket.create_connection(s.get
     print(peer.is_mine(theirs, ours), peer.is_mine(theirs, ours, os.getuid() + 1), peer.is_mine(theirs, ours + 1))
     peer.HERE = socket.inet_aton("127.0.0.2")  # the same ports, but not on this address
     print(peer.is_mine(theirs, ours))"""
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split(), ["True", "False", "False", "False"])
+        self.assertEqual(self.run_code(code).split(), ["True", "False", "False", "False"])
         code = f"""import sys; sys.path[:0] = {PATHS}; import io, peer, ui
 class Asked(ui.Page):
     def __init__(self):
@@ -566,7 +566,7 @@ for peer.is_mine in (lambda *a: True, lambda *a: False, unknown):
 peer.is_mine, asked = lambda *a: True, Asked()
 asked.client_address = ("192.0.2.1", 1)
 print(asked.local())"""
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split(), ["True", "False", "False", "False"])
+        self.assertEqual(self.run_code(code).split(), ["True", "False", "False", "False"])
 
     def test_other_users_of_this_mac_cannot_read_its_files(self):
         self.home.chmod(0o755)

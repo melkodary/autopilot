@@ -96,7 +96,7 @@ class Queue(Base):
     def test_a_removed_task_is_put_back_as_it_was(self):
         def restore(kept):
             code = f"import sys, json; sys.path[:0] = {PATHS}; import store, tasks\ntry: print(json.dumps(tasks.restore(sys.argv[1])))\nexcept store.Refused as e: print(json.dumps(str(e)))"
-            return json.loads(subprocess.check_output([sys.executable, "-c", code, kept], env=self.env, text=True))
+            return json.loads(self.run_code(code, kept))
         self.add("t")
         self.add("s")
         text = (self.home / "queue/t.toml").read_text()
@@ -114,7 +114,7 @@ class Queue(Base):
         # Nor over one that is written between the look and the move.
         late = f"import sys; sys.path[:0] = {PATHS}; import store, tasks\nlook = tasks.line\ntasks.line = lambda config: [look(config), (store.QUEUE / 't.toml').write_text('late')][0]\ntry: tasks.restore(sys.argv[1])\nexcept store.Refused as e: print(e)"
         (self.home / "queue/t.toml").rename(self.home / "aside")
-        self.assertIn("in the queue again", subprocess.check_output([sys.executable, "-c", late, kept], env=self.env, text=True))
+        self.assertIn("in the queue again", self.run_code(late, kept))
         self.assertEqual((self.home / "queue/t.toml").read_text(), "late")
         (self.home / "aside").replace(self.home / "queue/t.toml")
         self.work(run="n")  # the new one runs, and is done
@@ -315,7 +315,7 @@ class Again(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, session; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def keep(self, *lines):
         """Claude Code still has the session of the last run, with these lines. Returns its id."""

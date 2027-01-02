@@ -19,7 +19,7 @@ class PullRequests(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def test_the_link_is_found_in_any_wrapping(self):
         for n, text in enumerate((f"<{self.URL}>", f"{self.URL}.", f"[#7]({self.URL})", self.URL + "/files")):
@@ -53,7 +53,7 @@ class PullRequests(Base):
         self.assertIn("2 results", self.states()["new"])
         self.assertEqual(self.states()["again"], "ready")  # adds no PR to read
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.queue()['needs']))"
-        needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        needs = json.loads(self.run_code(code))
         self.assertEqual([(n["task"], n["pr"]) for n in needs], [("p", self.URL), ("review", self.URL), ("o", other)])
         self.assertEqual((needs[0]["text"], needs[0]["left"]), ("x", ["two findings"]))
 
@@ -79,7 +79,7 @@ def opened(id):
 print(json.dumps([needs(), list(asked), opened("p"), opened("p"), opened("nope"), data.queue()["became"]]))"""
 
         def page():
-            return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+            return json.loads(self.run_code(code))
         both = ["p", "o"]
         self.assertEqual(page(), [both, [], [True, [self.URL], both], [True, [self.URL], both], [True, [], both], {"p": "open", "o": "open"}])
         # Both are merged on GitHub: the list finds out about the one that is opened, and never asks about that again.
@@ -127,7 +127,7 @@ before, started, real = data.queue(), [], shell.run
 shell.run = lambda *cmd, cwd=None: started.append(cmd) or real(*cmd, cwd=cwd)
 saved = data.saved_queue()
 print(json.dumps([len(started), saved == before, saved["became"], [t["id"] for t in saved["tonight"]]]))"""
-        said = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        said = json.loads(self.run_code(code))
         self.assertEqual(said, [0, True, {"p": "merged", "d": "closed"}, ["new"]])
 
     def test_prs_are_asked_about_at_the_same_time(self):
@@ -137,7 +137,7 @@ shell.gh = lambda *args: (all_here.wait(), (1, ""))[1]
 with github.reading():
     github.ask_ahead([], [("r", {{"pr": str(n)}}) for n in range(3)])
     print([github.pr_view("r", str(n)) for n in range(3)])"""
-        said = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True)
+        said = self.run_code(code)
         self.assertEqual(said.strip(), "[None, None, None]")
 
     def test_a_call_that_hangs_does_not_keep_it_from_stopping(self):
@@ -162,7 +162,7 @@ with github.reading():
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; data.check('p'); data.check('o'); q = data.queue(); print(json.dumps([q['recent'], q['needs']]))"
 
         def page():
-            recent, needs = json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+            recent, needs = json.loads(self.run_code(code))
             return [(r["name"], r["how"], r["pr"]) for r in recent], [n["task"] for n in needs]
         self.assertEqual(page(), ([], ["p", "o"]))  # it still waits for the owner, so it is shown once, there
         self.prs({self.URL: ["feat/p", "MERGED"], other: ["feat/o", "OPEN"]})
@@ -245,7 +245,7 @@ class Stacking(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def remote_git(self, *args):
         return subprocess.run(["git", *args], cwd=self.dir / "one.git", capture_output=True, text=True).stdout.strip()

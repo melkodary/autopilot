@@ -14,7 +14,7 @@ EXAMPLES = ["dependency-check", "doc-survey", "stale-branches"]
 class ReadyMade(Base):
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, decisions, history, readymade, store, tasks; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def press(self, id="doc-survey", repo="one", path="/add", **sent):
         """What the page would say: why it was refused, and the answer."""
@@ -161,7 +161,7 @@ try:
     print(tasks.add('one', ready_made='doc-survey'))
 except store.Refused as err:
     print(err)"""
-        self.assertIn("is there for one already", subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        self.assertIn("is there for one already", self.run_code(code))
 
     def test_a_press_keeps_what_git_last_said(self):
         self.add("one-a")

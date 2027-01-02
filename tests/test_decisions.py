@@ -34,7 +34,7 @@ class Decisions(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def decide(self, number, mark, want="", task="t", session=None):
         """(why it was refused, the marks of the page)"""

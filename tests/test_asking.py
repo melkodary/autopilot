@@ -126,7 +126,7 @@ class Answers(Asking):
         self.wait_for("answering")
         code = (f"import sys, pathlib; sys.path[:0] = {PATHS}; import decisions\n"
                 f"for i in range(50):\n    decisions.decide('t', {self.session!r}, 2, 'kept' if i % 2 else 'open')\n    i == 5 and pathlib.Path({str(self.home / 'reply')!r}).touch()")
-        subprocess.run([sys.executable, "-c", code], env=self.env, check=True)
+        self.run_code(code)
         self.answered(1)
         self.assertEqual(self.marks(), {"1": "change", "2": "kept", "3": "change"})
 

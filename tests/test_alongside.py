@@ -57,7 +57,7 @@ class Several:
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, decisions, history, merging, stacking, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def go(self, *names, fake="steps", **env):
         """"Run now" on each, one after the other. They work until they are told to finish."""
@@ -572,7 +572,7 @@ callers = [threading.Thread(target=fetch) for _ in range(4)]
 print(*found)"""
         for n in range(4):
             self.commit_to(branch, "late.txt", f"{n}\n")
-            found = subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).split()
+            found = self.run_code(code).split()
             self.assertEqual(found, [self.remote_git("rev-parse", branch)] * 4)
 
     def test_a_task_that_starts_while_its_pr_is_brought_up_to_date(self):

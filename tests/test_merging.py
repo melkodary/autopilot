@@ -21,7 +21,7 @@ class Merging(Base):
 
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data, merging, store; merging.time.sleep = lambda s: None; print(json.dumps({code}))"
-        return json.loads(subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True))
+        return json.loads(self.run_code(code))
 
     def github(self, **more):
         (self.home / "github.json").write_text(json.dumps(more))
