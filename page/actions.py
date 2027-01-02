@@ -290,7 +290,7 @@ def save_settings(changes):
     if why := store.change_settings(changes, choices(store.load_config())):
         return f"{why}."
     answers["/queue"].forget()
-    if any(k.startswith("limits.stop_at_") for k in changes):  # it says where each limit stops
+    if any(k.startswith("limits.stop_at_") or k == "features.follow_plan" for k in changes):  # it says where each limit stops, and whether any does
         answers["/usage"].forget()
     return None
 

@@ -18,6 +18,7 @@ from pathlib import Path
 
 import shell
 import adopted
+import agent
 import auto_merge
 import costs
 import history
@@ -108,7 +109,7 @@ class Watch:
             return 0
         this = last["session"], last["at"]  # a session that goes on may hit another one
         if this not in self.limited:
-            over = self.over(config, self.read_usage(0) or {})
+            over = self.over(config, usage.followed(config) and self.read_usage(0) or {})
             resets = [reset.timestamp() for _, reset in over if reset]
             self.limited[this] = max(resets, default=0) or datetime.fromisoformat(last["at"]).timestamp() + HOUR
         return self.limited[this]
@@ -116,7 +117,7 @@ class Watch:
     @staticmethod
     def over(config, found):
         """The limits that stop every task and are at or over their mark: (name, reset)."""
-        return [(name, found[key][1]) for key, name, setting, _, _ in usage.LIMITS
+        return [(name, found[key][1]) for key, name, setting, _ in usage.LIMITS
                 if key != "fable" and key in found and found[key][0] >= config["limits"][setting]]
 
     def decide(self):
@@ -154,6 +155,9 @@ class Watch:
         if self.active and config["features"]["wait_until_away"]:
             self.starts = self.active + away * 60
             return "waiting", f"Waiting: you're working. Starts when you've been away for {away} minutes"
+        if not usage.followed(config):
+            self.usage, self.usage_at, self.gives_way = None, 0, False  # once it is followed again, the usage is read at once
+            return "start", []
         # A limit over its mark stays so until it resets, so there is no hurry before that.
         resets = [reset for _, reset in self.over(config, self.usage or {})]
         wait = AGAIN if self.gives_way or resets and all(r and r.timestamp() > time.time() for r in resets) else FRESH
@@ -292,7 +296,7 @@ def unload(name):
 def on():
     store.load_config()  # says what to do if there is none
     store.refuse_in_worktree()
-    if missing := [c for c in ("claude", "gh", "git") if not shutil.which(c)]:
+    if missing := [c for c in (agent.of().PROGRAM, "gh", "git") if not shutil.which(c)]:
         raise store.Refused(f"{missing[0]} isn't on your PATH, and tasks need it")
     kept = {k: os.environ[k] for k in ("PATH", "AUTOPILOT_HOME", "AUTOPILOT_CLAUDE") if k in os.environ}
     AGENTS.mkdir(parents=True, exist_ok=True)

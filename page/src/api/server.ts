@@ -99,7 +99,7 @@ export interface Happened {
 export interface Bell { upto: number, rows: Happened[] }
 
 export interface Usage {
-  live?: boolean, saved?: string | null
+  live?: boolean, saved?: string | null, plan?: boolean  // false if the plan's limits are switched off
   limits: {key: string, name: string, used: number, stop: number, resets: string | null, warning: string | null}[]
 }
 

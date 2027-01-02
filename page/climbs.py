@@ -1,6 +1,6 @@
 """How close each session is to the brake, and how it got there in the last hour.
 
-It is worked out from Claude Code's files, with a `Meter` like the brake's own, when the page asks. So nothing is written for it, and it
+It is worked out from what the agent keeps of its sessions, with a `Meter` like the brake's own, when the page asks. So nothing is written for it, and it
 works while autopilot doesn't run. Only times, token counts, names and folders are read, never what was said.
 """
 import math
@@ -11,6 +11,7 @@ from collections import defaultdict
 from datetime import datetime
 from itertools import accumulate
 
+import agent
 import brake
 import history
 import store
@@ -20,7 +21,7 @@ HOUR, STEP = 3600, 15  # seconds: what the graph shows, and between two of its p
 CLOSE = .6  # of the limit
 ENDING = 30  # seconds that it can take to end a worker, until its result is written
 
-meter, titles = brake.Meter(HOUR + brake.WINDOW), brake.Titles()  # the graph's first point needs the ten minutes before it
+meter = brake.Meter(HOUR + brake.WINDOW)  # the graph's first point needs the ten minutes before it
 one_at_a_time = threading.Lock()  # several tabs may ask at once
 
 
@@ -37,14 +38,14 @@ def stamp(at):
 class Look:
     def __init__(self, lines):
         self.lines, self.limit, self.watching = lines, brake.limit(store.load_config()), store.watching()
-        meter.look(brake.transcripts())
+        meter.look()
         self.now = time.time()
         self.starts, self.held = brake.starts(), {s["session"]: s for s in brake.stopped()}
         self.runs = {r.claim["session"]: r for r in history.runs()}  # the latest of each
         self.questions = {e["copy"] for e in store.events("copy")}
         self.requests = defaultdict(list)
-        for when, cost, session, _ in meter.requests.values():
-            self.requests[session].append((when, cost))
+        for used in meter.requests.values():
+            self.requests[used.session].append((used.at, used.cost))
         self.stops = defaultdict(dict)  # {session: {when it was stopped: its dollars then, or None}}
         self.let_go = defaultdict(list)
         for e in store.events("let_go"):
@@ -66,7 +67,7 @@ class Look:
     def said(self):
         found = [self.session(s) for s in {*self.requests, *self.held} - self.questions if self.shows(s)]
         found.sort(key=lambda s: (-(s["stopped"] or 0), -(s["used"] or 0), -s.pop("last")))
-        return {"at": stamp(self.now), "limit": self.limit, "close": brake.exact(self.limit * CLOSE), "watching": self.watching, "hook": brake.connected(), "sessions": found}
+        return {"at": stamp(self.now), "limit": self.limit, "close": brake.exact(self.limit * CLOSE), "watching": self.watching, "hook": agent.of().connected(), "sessions": found}
 
     def shows(self, session):
         if session in self.held:
@@ -91,7 +92,7 @@ class Look:
             used, agents, helped = self.before(session, stopped)
         else:
             used, agents, helped = self.between(session, max([self.now - brake.WINDOW, *self.starts[session]]))
-        found = {"session": session, "name": held["title"] if held else title(run.claim) if run else titles.of(session), "task": None if yours else run.claim["task"],
+        found = {"session": session, "name": held["title"] if held else title(run.claim) if run else brake.called(*agent.of().title(session)), "task": None if yours else run.claim["task"],
                  "used": used, "agents": agents, "helped": helped, "stopped": stopped and stamp(stopped), "last": self.last(session),
                  # One of the owner's stays until they let it go on. A task's own screen says what became of it.
                  "lately": bool(held or (stopped >= self.now - brake.WINDOW if stopped else used))}

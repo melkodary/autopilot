@@ -57,7 +57,7 @@ def counted(self, path, begin):
     read.extend(found[0])
     return found
 transcript.Reader.new = counted
-path = brake.owner.TRANSCRIPTS / 'p/s.jsonl'
+path = transcript.of('s')
 path.write_text(path.read_text() + path.read_text().splitlines()[-1] + '\\n')
 peaks.look()
 print(len(read), peaks.current['s']['used'])""")
@@ -194,7 +194,7 @@ print(len(read), peaks.current['s']['used'])""")
         said = self.python("""import peaks, threading
 go = threading.Event()
 look = peaks.meter.look
-peaks.meter.look = lambda paths: (go.wait(20), look(paths))
+peaks.meter.look = lambda: (go.wait(20), look())
 first = peaks.answer()
 go.set()
 peaks.reading.join()

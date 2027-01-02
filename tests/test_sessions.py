@@ -20,7 +20,7 @@ class Listed(Watching):
         self.env["AUTOPILOT_SESSIONS"] = "0.2"
 
     def python(self, code):
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import data; {code}"
+        code = f"import sys, json; sys.path[:0] = {PATHS}; import agent, data; {code}"
         return subprocess.check_output([sys.executable, "-c", code], env=self.env, text=True).strip()
 
     def opened(self, *entries):
@@ -38,7 +38,7 @@ class Listed(Watching):
 
     def look(self, patience=20):
         """What the page is told after one look."""
-        return json.loads(self.python(f"import sessions; sessions.PATIENCE = {patience}; sessions.look(); print(json.dumps(data.answers['/sessions'].get()))"))
+        return json.loads(self.python(f"import claude, sessions; claude.PATIENCE = {patience}; sessions.look(); print(json.dumps(data.answers['/sessions'].get()))"))
 
     def kept(self):
         return json.loads((self.home / "sessions.json").read_text())
@@ -82,7 +82,7 @@ class Sessions(Listed):
         self.opened({"name": "autopilot: one-task"}, {"name": "autopilot: usage too", "at": self.dir})  # such as a copy of a worker's that the owner opened
         said = self.look()
         self.assertEqual(([(s["name"], s["task"]) for s in said["sessions"]], said["others"]), ([("autopilot: one-task", None)], 1))
-        self.python("import usage, datetime; usage.read(datetime.datetime.now().astimezone())")
+        self.python("import datetime; agent.of().usage(datetime.datetime.now().astimezone())")
         args = json.loads((self.home / "usage-args").read_text())
         self.assertEqual(args[args.index("--name") + 1], "autopilot: usage")
 
