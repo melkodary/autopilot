@@ -26,7 +26,8 @@ Each is a command, or a Given / When / Then someone could follow.
 
 - [ ]
 
-**Verify with:** the exact commands, working on a clean checkout. Only the tests this touches or adds; CI runs the rest.
+**Verify with:** the exact commands, working on a clean checkout. Where CI runs the tests, only those this
+touches or adds, and CI must pass. Without CI, all of them.
 
 ## Out of scope
 

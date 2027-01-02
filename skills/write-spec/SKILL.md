@@ -27,9 +27,10 @@ the repo's own form has no place for it.
    right, write a spec for each part, and say in the later one which has to be merged first.
 6. **Name the agents**: see below.
 7. **Write checks that can fail.** Given / When / Then, with real values, and the edges: nothing there yet, exactly at the
-   limit, a part that can't be read. Then the exact commands that verify it: only the tests the work touches or adds,
-   by name. Leave the full run and whole slow groups, such as browser tests, to CI if the repo has it, and say that CI
-   must pass.
+   limit, a part that can't be read. Then the exact commands that verify it. Where CI runs
+   the tests on a PR, name only the tests the work touches, and the group that new ones go in, of which the builder runs
+   only the new ones. Leave the rest to CI, and say that it must pass. Where there is no CI, or the repo's guide asks for
+   more, also name the command that runs the rest.
 8. **If it adds a screen or changes how one is laid out**, link a mockup that opens in a browser, and say which of the
    two is right where they differ. For a button or a line of text, words will do.
 9. **Have another agent review the spec**, once, before the user gets it. Every spec, also a short one.

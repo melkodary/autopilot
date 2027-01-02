@@ -33,7 +33,7 @@
 **Leave the full test run to CI.** Without arguments, `python3 tests/test_autopilot.py` starts every group at once, which
 loads the owner's Mac. Leave whole groups that open a browser or run many tasks, such as `Shots`, `Page`, `Groups` and
 `Queue`, to CI too: named together they run one after another, for an hour or more. This holds too where a spec says to
-verify with either, and a spec names only the single tests it touches or adds.
+verify with either, and a spec names only the single tests it touches, and the group that new ones go in.
 
 - While you work, run only the tests for what you changed, such as
   `python3 tests/test_autopilot.py Sampling Page.test_reset_times_are_read`.
