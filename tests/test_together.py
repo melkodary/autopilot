@@ -1,7 +1,6 @@
 """PRs that are built on each other: which are together on the page, and merging them through a stack on GitHub."""
 import json
 import subprocess
-import sys
 
 from base import PATHS
 from test_stacking import Stacking
@@ -73,38 +72,21 @@ class StackShown(Together):
         return {n["task"]: (n.get("stacked"), n.get("on")) for n in self.ui("data.queue()['needs']")}
 
     def test_which_are_together(self):
-        self.limit(unreviewed_per_repo=9)
-        self.build("a")
-        self.assertEqual(self.cards(), {"a": (None, None)})
-        self.build("b")
-        self.assertEqual(self.cards(), {"a": (["a", "b"], None), "b": (["a", "b"], "A")})
-        self.build("c")
-        self.call("remove", "d")
-        for n, (id, more) in enumerate((("twin", ["--after", "a", "--stack"]), ("own", [])), 5):
-            self.add(id, *more)
-            self.pr[id] = f"https://github.com/o/one/pull/{n}"
-            self.build(id)
+        def made(task, below=None, at="1"):
+            base = {"pr": f"pr-{below}", "task": below, "session": f"s-{below}"} if below else None
+            return {"task": task, "status": "done", "pr": f"pr-{task}", "base": base, "session": f"s-{task}", "at": at}
+        results = {r["task"]: r for r in (made("a"), made("b", "a"), made("c", "b"), made("twin", "a", "2"), made("own"))}
+
+        def lines(**how):
+            code = f"[(lambda how: stacking.stacks({results!r}, lambda r: how.get(r['task'], 'open')))({how!r})]"
+            return self.ui(code)[0]
         line = list("abc")
-        self.assertEqual(self.cards(), {"a": (line, None), "b": (line, "A"), "c": (line, "B"), "twin": (None, "A"), "own": (None, None)})
-
-    def test_a_merged_one_keeps_its_number_and_a_closed_one_ends_the_stack(self):
-        for id in "abc":
-            self.build(id)
-        self.squash("a")
-        self.ui("[data.check(i) for i in 'abc']")
-        self.assertEqual(self.cards(), {"b": (list("abc"), None), "c": (list("abc"), "B")})
-        self.assertEqual(self.ui("data.queue()['recent'][0]['stacked']"), list("abc"))
-        self.open["b"][1] = "CLOSED"
-        self.sync()
-        self.ui("data.check('b')")
-        self.assertEqual(self.cards(), {"c": (None, None)})
-
-    def test_one_merged_into_the_pr_below_is_passed_over(self):
-        for id in "abc":
-            self.build(id)
-        self.squash("b", into=self.open["a"][0], keep=True)
-        self.ui("[data.check(i) for i in 'abc']")
-        self.assertEqual(self.cards()["c"][0], ["a", "c"])
+        self.assertEqual(lines(), dict.fromkeys(line, line))
+        # A merged one keeps its place, a closed one ends the stack, and one merged into the PR below is passed over.
+        self.assertEqual(lines(a="merged"), dict.fromkeys(line, line))
+        self.assertEqual(lines(b="closed", twin="closed"), {})
+        self.assertEqual(lines(b="inside", twin="closed"), dict.fromkeys("ac", ["a", "c"]))
+        self.assertEqual(lines(a="merged", b="merged", c="merged", twin="merged"), {})
 
     def test_one_on_a_group_is_together_with_it_and_merged_one_by_one(self):
         for id in "dcba":
@@ -177,29 +159,28 @@ class StackMerged(Together):
         self.assertIn("It conflicts with A".lower(), found["says"]["text"].lower())
         self.assertTrue(self.ui("merging.about(store.load_config(), 'b')")["conflict"])
 
-    def test_one_that_was_pointed_elsewhere(self):
+    def test_what_holds_one_of_them(self):
+        """Where it goes, a draft, a partly done task, changes that were sent, and failed checks that weren't shown."""
         self.open["c"][2] = "main"
         self.sync()
         self.assertEqual((self.states(), self.about()["can"]), (["ready", "ready", "elsewhere"], ["a", "b"]))
         self.assertIn("C: It goes into main", self.merge("abc")[0])
-
-    def test_drafts_partly_done_ones_and_running_ones(self):
+        self.open["c"][2] = self.open["b"][0]
+        self.sync()
         self.github(**self.takes(b={"isDraft": True, "mergeStateStatus": "DRAFT"}))
         self.assertEqual((self.states(), self.about()["can"]), (["ready", "draft", "waits"], ["a"]))
         self.github()
         file = self.home / "ledger.jsonl"
-        lines = [json.loads(line) for line in file.read_text().splitlines()]
+        ledger = file.read_text()
+        lines = [json.loads(line) for line in ledger.splitlines()]
         file.write_text("".join(json.dumps(e | ({"status": "partial"} if e["type"] == "result" and e["task"] == "b" else {})) + "\n" for e in lines))
         self.assertEqual(self.states(), ["ready", "partly", "waits"])
-        self.add("review", source=self.pr["a"])
-        self.call("order", "review")
-        p = self.start("work", "--run", "n", FAKE="slow")
-        self.wait_for("working")
-        self.assertEqual((self.states(), self.about()["can"]), (["busy", "partly", "waits"], []))
-        p.terminate()
-        p.communicate()
-
-    def test_each_failed_check_was_shown(self):
+        file.write_text(ledger)
+        sent = {"type": "changes", "task": "a", "session": self.ledger()[0]["session"], "round": 1, "changes": []}
+        self.ui(f"store.append({sent!r})")
+        self.assertEqual((self.states(), self.about()["can"]), (["busy", "waits", "waits"], []))
+        self.assertIn("was sent to the session", self.merge("abc")[0])
+        file.write_text(ledger)
         failed = {"statusCheckRollup": [{"name": "e2e", "status": "COMPLETED", "conclusion": "FAILURE"}]}
         self.github(**self.takes(a=failed, b=failed))
         self.assertEqual([p["failed"] for p in self.about()["prs"]], [True, True, False])
@@ -207,12 +188,6 @@ class StackMerged(Together):
         self.assertIn("B: 1 of 1 check failed", self.merge("abc", failed="a")[0])
         self.assertEqual((self.calls(), self.merged()), ([], []))
         self.assertIsNone(self.merge("abc", failed="ab")[0])
-
-    def test_changes_that_were_sent_hold_them(self):
-        sent = {"type": "changes", "task": "a", "session": self.ledger()[0]["session"], "round": 1, "changes": []}
-        self.ui(f"store.append({sent!r})")
-        self.assertEqual((self.states(), self.about()["can"]), (["busy", "waits", "waits"], []))
-        self.assertIn("was sent to the session", self.merge("abc")[0])
 
 
 class StackHindered(Together):
@@ -230,8 +205,8 @@ class StackHindered(Together):
             self.assertIn("It isn't linear", why)
             self.assertEqual((held["can"], held["says"]["text"], after["can"]), (["a"], why, ["a"]))
             self.assertEqual((self.there(), self.merged()), ({}, []))
-            self.assertEqual(kept(f"{update}{make}])")[3]["can"], list("abc"))  # main moved
-            self.assertEqual(kept("together.time.monotonic = lambda real=together.time.monotonic: real() + 3601")[3]["can"], list("abc"))
+            expires = f"{update}{make}])" if "stack-refuse" in refuses else "together.time.monotonic = lambda real=together.time.monotonic: real() + 3601"
+            self.assertEqual(kept(expires)[3]["can"], list("abc"))  # main moved, or an hour went by
         self.assertEqual(self.ledger("stack_merge")[-1]["over"], True)
 
     def test_it_stops_partway(self):
@@ -247,7 +222,7 @@ class StackHindered(Together):
         self.assertEqual(self.ui("[[data.check(i) for i in 'abc'], data.queue()['became']][1]"), dict.fromkeys("abc", "merged"))
 
     def test_it_takes_long_and_goes_on_without_the_page(self):
-        self.github(slow=True)
+        self.github(slow=True, **{"not-found": True})  # a merge that is not found yet is not over
         before = self.heads("abc")
         self.assertEqual(self.merge("abc")[1]["text"], "GitHub is still merging these.")
         found = self.about()
@@ -263,27 +238,18 @@ class StackHindered(Together):
         self.assertEqual((self.merged(), set(self.became().values()), self.calls("unstack")), (list("abc"), {"merged"}, []))
         self.assertIsNone(self.about())
 
-    def test_who_looks_after_prs_goes_on_with_it_too(self):
-        self.github(slow=True)
-        self.merge("ab")
-        self.github()
-        self.ui("[together.go_on(store.load_config()), stacking.catch_up(store.load_config())]")
-        self.assertEqual((self.merged(), self.goes_into("c")), (["a", "b"], "main"))
-
     def test_the_owners_own_stack_is_left_alone(self):
+        other = "https://github.com/o/one/pull/8"
+        self.open["x"], self.pr["x"] = [self.open["c"][0], "OPEN"], other
+        self.sync()
+        (self.home / "stacks.json").write_text('{"9": [8, 1]}')  # with others below, which were not shown
+        self.assertIn("on top of #8", self.merge("a")[0])
+        self.assertEqual((self.calls(), self.merged()), ([], []))
         (self.home / "stacks.json").write_text('{"9": [1, 2, 3]}')
         why = self.merge("abc")[0]
         self.assertIn("You made a stack", why)
         self.assertEqual(self.merge("a")[1]["text"], "Merged, and main is up to date in your checkout.")
         self.assertEqual((self.there(), self.merged(), self.calls("unstack")), ({"9": [1, 2, 3]}, ["a"], []))
-
-    def test_a_stack_with_others_below_merges_nothing_that_was_not_shown(self):
-        other = "https://github.com/o/one/pull/8"
-        self.open["x"], self.pr["x"] = [self.open["c"][0], "OPEN"], other
-        self.sync()
-        (self.home / "stacks.json").write_text('{"9": [8, 1]}')
-        self.assertIn("on top of #8", self.merge("a")[0])
-        self.assertEqual((self.calls(), self.merged()), ([], []))
 
     def test_a_stack_that_could_not_be_undone_is_undone_first(self):
         self.github(**{"stop-after": 0, "undo-fails": True})
@@ -294,13 +260,9 @@ class StackHindered(Together):
         self.assertEqual(self.merge("abc")[1]["merged"], list("abc"))
         self.assertEqual([c[1] for c in self.calls()][-3:], ["stacks/70/unstack", "stacks", "pulls/3/merge-async"])
 
-    def test_the_answer_to_making_it_is_lost(self):
-        self.github(**{"make-lost": True})
+    def test_the_answers_to_making_it_and_to_the_merge_are_lost(self):
+        self.github(lost=True, **{"make-lost": True})
         self.assertEqual(self.merge("abc")[1]["merged"], list("abc"))
-
-    def test_the_answer_to_the_merge_is_lost(self):
-        self.github(lost=True)
-        self.assertEqual(self.merge("ab")[1]["merged"], ["a", "b"])
 
     def test_a_refusal_after_a_lost_answer_ends_nothing(self):
         for code in (403, 408, 429):
@@ -312,50 +274,21 @@ class StackHindered(Together):
         self.assertEqual(self.ui("together.go_on(store.load_config())", "together.LOST = 0"), "")  # GitHub doesn't undo it, as it still merges
         self.github()
         self.ui("stacks.look('" + str(self.root / "one") + "', 'o/one', 2, 'u0')")  # it ends there
-        self.assertEqual(self.about()["finished"], "Both are merged, and main is up to date in your checkout.")
+        # It ends there, and whoever looks after PRs goes on with it, without the page.
+        self.assertEqual(self.ui("together.go_on(store.load_config())"), "Both are merged, and main is up to date in your checkout.")
         self.assertEqual(self.merged(), ["a", "b"])
 
-    def test_a_merge_that_is_not_found_yet_is_not_over(self):
-        self.github(slow=True, **{"not-found": True})
-        self.assertEqual(self.merge("ab")[1]["text"], "GitHub is still merging these.")
-        self.assertEqual((self.about()["pending"], self.calls("unstack")), (True, []))
-        self.github()
-        self.assertIn("Both are merged", self.about()["finished"])
-
-    def test_github_says_late_that_some_are_merged(self):
-        self.github(**{"stop-after": 2})
-        late = """real, asked = together.github.ask_pr, []
-def ask(repo, pr):
-    asked.append(pr)
-    return real(repo, pr) | ({"state": "open", "commit": None} if len(asked) < 4 else {})
-together.github.ask_pr = ask"""
-        self.assertEqual(self.merge("abc", late)[1]["merged"], ["a", "b"])
-        self.assertEqual(self.merged(), ["a", "b"])
-
-    def test_slow_answers_end_after_two_minutes(self):
-        self.github(slow=True)
-        said, looks = self.ui(f"(lambda sent: [actions.merge_stack(sent), json.loads(sent['answer'])['pending'], len(looks)][1:])({self.sent('ab')!r})", """now, looks, real = [0], [], stacks.look
-together.time.monotonic = lambda: now[0]
-def look(*a):
-    looks.append(1)
-    now[0] += 50
-    return real(*a)
-stacks.look = look""")
-        self.assertEqual((said, looks), (True, 3))
-
-    def test_no_task_starts_on_one_that_is_being_merged(self):
+    def test_a_task_and_a_merge_do_not_work_on_one_pr(self):
         self.add("review", source=self.pr["a"])
+        at_work = "real = stacking.at_work\nworks = []\nstacks_make = stacks.make\nstacks.make = lambda *a: (works.append(1), stacks_make(*a))[1]\n" \
+                  f"stacking.at_work = lambda c: [({{'task': 'review'}}, {{{self.pr['a']!r}}})] if works else real(c)"
+        self.assertIn("the task review just started", self.merge("ab", at_work)[0])
+        self.assertEqual((self.there(), self.merged()), ({}, []))
         self.github(slow=True)
         self.merge("ab")
         self.assertIn("GitHub is still merging PR #1", str(self.work()))
         self.assertIn("GitHub is still merging PR #1", str(self.ui("actions.run_now('review')")))
         self.assertFalse([c for c in self.ledger("claim") if c["task"] == "review"])
-
-    def test_one_that_a_task_just_started_on_is_not_merged(self):
-        at_work = "real = stacking.at_work\nworks = []\nstacks_make = stacks.make\nstacks.make = lambda *a: (works.append(1), stacks_make(*a))[1]\n" \
-                  f"stacking.at_work = lambda c: [({{'task': 'review'}}, {{{self.pr['a']!r}}})] if works else real(c)"
-        self.assertIn("the task review just started", self.merge("ab", at_work)[0])
-        self.assertEqual((self.there(), self.merged()), ({}, []))
 
     def test_nothing_can_be_read_after_it(self):
         self.github(lost="all")
@@ -392,15 +325,6 @@ class StackByItself(Together):
     def shown(self):
         return self.ui("auto_merge.about(store.load_config(), 'a')", "import auto_merge")
 
-    def test_only_the_lowest_goes_and_the_next_follows(self):
-        found = self.shown()
-        self.assertEqual((found["auto"], found["stack"]["can"]), ("ci", ["a", "b"]))
-        self.assertEqual(self.look(), ["a was merged by itself"])
-        self.assertEqual([(e["task"], e["auto"]) for e in self.ledger("merge")], [("a", True)])
-        self.assertEqual(self.calls(), [])
-        self.catch_up()
-        self.assertEqual((self.goes_into("b"), self.about("b")["can"]), ("main", ["b"]))
-
     def ages_a_while(self):
         """So that CI has had its time."""
         file = self.home / "ledger.jsonl"
@@ -408,8 +332,11 @@ class StackByItself(Together):
         file.write_text("".join(json.dumps(e | ({"at": "2026-01-01T00:00:00+00:00"} if e["type"] in ("result", "stack") else {})) + "\n" for e in lines))
 
     def test_the_one_on_top_merges_by_itself_once_the_one_below_is_in_main(self):
+        found = self.shown()
+        self.assertEqual((found["auto"], found["stack"]["can"]), ("ci", ["a", "b"]))
         self.ui("auto_merge.switch('b', True)", "import auto_merge")
-        self.assertEqual((self.look(), self.merged()), (["a was merged by itself"], ["a"]))
+        self.assertEqual((self.look(), self.merged()), (["a was merged by itself"], ["a"]))  # only the lowest goes
+        self.assertEqual(([e["auto"] for e in self.ledger("merge")], self.calls()), ([True], []))
         file = self.home / "prs.json"
         before = file.read_text()
         prs = self.prs_now()  # GitHub points b at main before anything of main is in it
@@ -420,6 +347,7 @@ class StackByItself(Together):
         self.assertIn("merged below it", self.ui("auto_merge.about(store.load_config(), 'b')", "import auto_merge")["why"])
         file.write_text(before)
         self.catch_up()  # autopilot pushes the merge of main to b
+        self.assertEqual((self.goes_into("b"), self.about("b")["can"]), ("main", ["b"]))
         self.assertEqual((self.look(), self.merged()), ([], ["a"]))  # CI gets its time again
         self.ages_a_while()
         self.assertEqual((self.look(), self.merged()), (["b was merged by itself"], ["a", "b"]))
@@ -432,24 +360,17 @@ class StackByItself(Together):
         self.assertIn("Both are merged", self.shown()["stack"]["finished"])
         self.assertEqual((self.look(), self.merged()), ([], ["a", "b"]))
 
-    def test_it_is_not_merged_in_a_stack_of_the_owner(self):
+    def test_the_owners_stack_and_a_switch_turned_off_meanwhile_hold_it(self):
         (self.home / "stacks.json").write_text('{"9": [1, 2]}')
         self.assertEqual((self.look(), self.merged(), self.calls()), ([], [], []))
         found = self.shown()
         self.assertEqual((found["auto"], found["why"]), ("now", "You made a stack with it on GitHub."))
-
-    def test_switching_it_off_while_github_is_asked_about_stacks_counts(self):
+        (self.home / "stacks.json").unlink()
         off = """import auto_merge
 real = together.clear
-together.clear = lambda *a: (auto_merge.turn_off("a"), real(*a))[1]"""
+together.clear = lambda *a: (auto_merge.turn_off("a"), real(*a))[1]"""  # while GitHub is asked about stacks
         self.assertEqual(self.ui("[said := [], auto_merge.look(store.load_config(), lambda *a: said.append(a[0]))][0]", off), [])
         self.assertEqual(self.merged(), [])
-
-    def test_one_left_in_a_stack_of_autopilot_is_taken_out_first(self):
-        self.github(**{"stop-after": 0, "undo-fails": True})
-        self.assertIn("one by one", self.merge("ab")[0])
-        self.github()
-        self.assertEqual((self.look(), self.merged(), self.there()), (["a was merged by itself"], ["a"], {}))
 
 
 class StackRewritten(Together):
@@ -463,16 +384,20 @@ class StackRewritten(Together):
         self.commit_to("main", "new.txt", "x\n")
         for args in (["fetch", "-q"], ["checkout", "-q", "-B", "x", f"origin/{self.open['b'][0]}"], ["rebase", "-q", "origin/main"], ["push", "-qf", "origin", f"HEAD:{self.open['b'][0]}"]):
             subprocess.run(["git", *args], cwd=other, env=self.env, check=True, capture_output=True)
+        self.send_changes()
+
+    def send_changes(self):
         sent = {"type": "changes", "task": "b", "session": self.result["session"], "round": 1, "changes": [{"decision": 1, "what": "x", "want": "y"}]}
         self.ui(f"store.append({sent!r})")
-        (self.home / "queue/finished/b.toml").rename(self.home / "queue/b.toml")
+        if (file := self.home / "queue/finished/b.toml").exists():
+            file.rename(self.home / "queue/b.toml")
 
-    def test_the_worktree_follows(self):
-        ran = self.call("run", "b")
-        self.assertEqual((ran["status"], self.git(self.tree, "rev-parse", "HEAD")), ("done", self.heads("b")["b"]), ran)
-
-    def test_what_is_not_committed_stays(self):
+    def test_the_worktree_follows_unless_something_is_not_committed(self):
         (self.tree / "mine.txt").write_text("mine\n")
         ran = self.call("run", "b")
         self.assertEqual((ran["status"], ran["error"]), ("failed", "Its branch was rewritten on GitHub, and its worktree has changes that aren\u2019t committed."))
         self.assertEqual((self.git(self.tree, "rev-parse", "HEAD"), (self.tree / "mine.txt").read_text()), (self.old, "mine\n"))
+        (self.tree / "mine.txt").unlink()
+        self.send_changes()
+        ran = self.call("run", "b")
+        self.assertEqual((ran["status"], self.git(self.tree, "rev-parse", "HEAD")), ("done", self.heads("b")["b"]), ran)

@@ -35,6 +35,10 @@ loads the owner's Mac. Leave whole groups that open a browser or run many tasks,
 `Queue`, to CI too: named together they run one after another, for an hour or more. This holds too where a spec says to
 verify with either, and a spec names only the single tests it touches, and the group that new ones go in.
 
+- **Add few tests, and cheap ones.** A feature gets one normal case and one failure case through the command line. Another
+  edge case gets a test only if it could lose work, merge the wrong thing or touch the owner's own files, and then as a
+  direct call with handmade data, without a worker. First look for a test to extend. In a test, run code with
+  `self.call` or `self.run_code`, as a new Python process takes many times longer. Start one only if it must go on by itself.
 - While you work, run only the tests for what you changed, such as
   `python3 tests/test_autopilot.py Sampling Page.test_reset_times_are_read`.
 - To look at the page or a mockup, use `python3 tests/shots.py` instead of a script of your own. It takes the screenshots, on

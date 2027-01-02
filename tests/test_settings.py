@@ -1,7 +1,5 @@
 """The settings on the page."""
 import json
-import subprocess
-import sys
 
 from base import Base, PATHS, ROOT
 
@@ -27,6 +25,12 @@ class Settings(Base):
         before["features"]["stack_by_default"], before["orchestrator"]["model"] = True, "sonnet"
         self.assertEqual(self.kept(), before)
         self.assertEqual(self.add("t")["model"], "sonnet")
+        # Stacking by default is for a task after one of the same repo, and can be left out.
+        self.assertTrue(self.add("c", "--after", "t")["stack"])
+        self.assertFalse(self.add("d", "--after", "t", "--no-stack")["stack"])
+        self.assertFalse(self.add("e", "--after", "t", repo="two")["stack"])
+        self.assertFalse(self.add("f")["stack"])
+        self.assertTrue(self.ui("data.queue()['form']['stack']"))
 
     def test_a_value_that_makes_no_sense_is_refused_and_nothing_is_saved(self):
         before = self.kept()
@@ -52,19 +56,8 @@ class Settings(Base):
         self.assertEqual({s["key"]: s["value"] for s in now}, example)
         self.assertEqual({s["key"]: s["default"] for s in now}, example)
         self.assertEqual(self.add("t")["effort"], "high")
-
-    def test_every_switch_says_from_when_it_counts(self):
+        # And every switch says from when it counts.
         switches = self.ui("[s for s in data.all_settings() if s['kind'] == 'tick']")
         self.assertTrue(switches)
         for s in switches:
             self.assertIn(s.get("when"), ("next start", "new tasks", "next task", "now"), s["key"])
-
-    def test_stacking_by_default_is_for_the_same_repo_and_can_be_left_out(self):
-        self.add("a")
-        self.assertFalse(self.add("b", "--after", "a")["stack"])
-        self.assertIsNone(self.save(features__stack_by_default=True))
-        self.assertTrue(self.add("c", "--after", "a")["stack"])
-        self.assertFalse(self.add("d", "--after", "a", "--no-stack")["stack"])
-        self.assertFalse(self.add("e", "--after", "a", repo="two")["stack"])
-        self.assertFalse(self.add("f")["stack"])
-        self.assertTrue(self.ui("data.queue()['form']['stack']"))

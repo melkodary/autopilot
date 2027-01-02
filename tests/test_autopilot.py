@@ -15,8 +15,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parent))
 modules = [importlib.import_module(f.stem) for f in sorted(HERE.parent.glob("test_*.py")) if f != HERE]
-kinds = {c.__name__: c for m in modules for c in vars(m).values() if isinstance(c, type) and issubclass(c, unittest.TestCase)}
-kinds = {name: c for name, c in kinds.items() if c.__module__ != "base"}
+found = {c for m in modules for c in vars(m).values() if isinstance(c, type) and issubclass(c, unittest.TestCase) and c.__module__ != "base"}
+kinds = {c.__name__: c for c in sorted(found, key=lambda c: (c.__module__, c.__name__))}
+if twice := sorted(f"{c.__module__}.{c.__name__}" for c in found if kinds[c.__name__] is not c):
+    sys.exit(f"Another group has the same name, so these would never run: {', '.join(twice)}")
 
 
 def last(kind):

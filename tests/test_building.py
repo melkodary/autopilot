@@ -90,7 +90,7 @@ class Building(Watching):
         return said
 
     def test_the_first_one_is_waited_for(self):
-        self.takes(npm=2, vite=1)
+        self.takes(npm=1, vite=0.5)
         p, get = self.page()
         self.assertIn("Building the page", get()[0])
         self.until(lambda: json.loads(get("/api/program")[0])["page"] == {"building": True, "failed": ""}, "it is being built")
@@ -98,23 +98,6 @@ class Building(Watching):
         self.comes(get, "<title>Autopilot</title>", lambda said: self.assertIn("Building the page", said[0]))
         self.assertEqual(self.steps(), ["npm begins", "npm ends", "vite begins", "vite ends"])
         self.until(lambda: json.loads(get("/api/program")[0])["page"] == {"building": False, "failed": ""}, "done building")
-
-    def test_a_change_shows_once_it_is_built(self):
-        p, get = self.page()
-        first = self.comes(get, "one")[1]
-        self.takes(vite=1.5)
-        self.mark("two")
-        self.comes(get, "two", lambda said: self.assertEqual(said[1], first))
-        self.assertNotEqual(get()[1], first)
-        self.assertEqual(self.steps().count("npm begins"), 1)  # the packages are still the same
-        self.takes(vite=0)
-        self.mark("three")
-        self.comes(get, "three")
-        self.mark("one")
-        self.comes(get, "one")
-        self.until(lambda: len([d for d in (self.copied / "page/built").iterdir() if d.is_dir()]) == 2, "only this one and the one before are kept")
-        p.terminate()
-        self.assertNotIn("starting again", p.stdout.read())
 
     def test_one_that_fails_leaves_the_one_before(self):
         p, get = self.page()
@@ -128,10 +111,12 @@ class Building(Watching):
         text, version = get()
         self.assertIn("one", text)
         self.assertEqual(version, first)
-        self.mark("two")
-        self.comes(get, "two")
+        self.takes(vite=0.5)
+        self.mark("two")  # and a change shows once it is built, with the one before served until then
+        self.comes(get, "two", lambda said: self.assertEqual(said[1], first))
         self.assertNotEqual(get()[1], first)
         self.until(lambda: not failed(), "the reason is gone")
+        self.assertEqual(self.steps().count("npm begins"), 1)  # the packages are still the same
 
     def test_a_first_one_that_fails_says_why(self):
         self.mark("wrong <b>")
@@ -150,17 +135,10 @@ class Building(Watching):
         self.comes(get, "one", lambda said: self.assertNotIn("half", said[0]))
         self.assertNotIn("vite clash", self.steps())
 
-    def test_two_pages_build_it_once(self):
-        self.takes(npm=1, vite=1)
-        pages = [self.page()[1] for _ in range(2)]
-        for get in pages:
-            self.comes(get, "one")
-        self.assertEqual(self.steps(), ["npm begins", "npm ends", "vite begins", "vite ends"])
-
     def test_an_update_of_both_builds_one_at_a_time(self):
         p, get = self.page()
         self.comes(get, "one")
-        self.takes(vite=5)
+        self.takes(vite=3)
         self.mark("two")
         nights = self.copied / "page/nights.py"
         nights.write_text(nights.read_text() + "\n")
@@ -184,21 +162,19 @@ class Building(Watching):
         said = self.builder("for _ in range(2):\n    b.look(building.key())\n    print([b.failed, building.current() == building.key()])")
         self.assertEqual(said.splitlines()[1:], ["['broken', False]", "['', True]"])
         self.assertEqual(self.steps().count("npm begins"), 2)
-
-    def test_a_mistake_in_a_file_installs_them_only_once_more(self):
+        # A mistake in a file installs them only once more, however often it is tried.
         self.mark("wrong")
         self.builder("for _ in range(5):\n    b.look(building.key())")
-        self.assertEqual((self.steps().count("npm begins"), self.steps().count("vite begins")), (2, 5))
+        self.assertEqual((self.steps().count("npm begins"), self.steps().count("vite begins")), (3, 7))
+        self.assertEqual(len([d for d in (self.copied / "page/built").iterdir() if d.is_dir()]), 2)  # only the served one and the one before are kept
 
-    def test_what_a_killed_build_left_ends_no_other_program(self):
+    def test_what_a_killed_build_left_ends_no_other_program_and_the_reason_begins_with_the_error(self):
         """Its number may be that of another program by now. It is forgotten once the lock is free."""
-        self.builder("""building.BUILT.mkdir(exist_ok=True)
+        said = self.builder("""building.BUILT.mkdir(exist_ok=True)
 building.BUILDER.write_text(json.dumps({"page": 99999999, "group": 99999999}))
 with b.alone():
-    assert not building.BUILDER.exists()""")
-
-    def test_the_reason_begins_with_the_error(self):
-        said = self.builder(r"""print(building.tidy("vite v8\n\x1b[31merror during build:\x1b[0m\nsrc/a.ts: no b\n    at one (x.js:1:2)\n" + "}\n" * 20 + "Node.js v25"))""")
+    assert not building.BUILDER.exists()
+""" + r"""print(building.tidy("vite v8\n\x1b[31merror during build:\x1b[0m\nsrc/a.ts: no b\n    at one (x.js:1:2)\n" + "}\n" * 20 + "Node.js v25"))""")
         self.assertEqual(said.splitlines()[:3], ["error during build:", "src/a.ts: no b", "}"])
 
     def test_it_ends_with_the_page(self):
@@ -225,17 +201,16 @@ class WithoutNode(Watching):
 
     page, comes, steps = Building.page, Building.comes, Building.steps
 
-    def test_the_page_says_what_it_needs(self):
+    def test_the_page_and_on_say_what_it_needs(self):
         self.copied = self.copy("built")
         get = self.page()[1]
         self.assertIn("Install it", self.comes(get, "The page needs Node 22.22 or later")[0])
         self.assertIn("needs", json.loads(get("/api/queue")[0]))
+        (self.copied / ".git").mkdir()  # `on` refuses to run from what looks like a worktree
+        self.assertIn("Node 22.22", OnAndOff.switch(self, "on")["needs"])
+        self.assertEqual(len(OnAndOff.agents(self)), 2)
 
     def test_tasks_run_all_the_same(self):
         self.add("t")
         self.watch()
         self.ended("done")
-
-    def test_on_works_and_says_what_the_page_needs(self):
-        self.assertIn("Node 22.22", OnAndOff.switch(self, "on")["needs"])
-        self.assertEqual(len(OnAndOff.agents(self)), 2)

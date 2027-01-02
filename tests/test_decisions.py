@@ -50,11 +50,14 @@ class Decisions(Base):
     def marks(self):
         return self.ui("data.marks()").get(self.session, {})
 
-    def test_the_worker_is_asked_for_the_other_way(self):
+    def test_marks_and_words_are_kept_and_what_cannot_be_marked_is_not(self):
         asked = self.ui("__import__('worker').REPORT['properties']['decisions']['items']")
         self.assertIn("other_way", asked["required"])
-
-    def test_marks_and_words_are_kept(self):
+        for number, mark, want, more in ((0, "kept", "", {}), (7, "kept", "", {}), ("1", "kept", "", {}), (True, "kept", "", {}), (1, "gone", "", {}), (1, "change", " \n", {}),
+                                         (1, "kept", "", {"session": "../../config"}), (1, "kept", "", {"task": "nope"})):
+            with self.subTest(number=number, mark=mark, **more):
+                self.assertTrue(self.decide(number, mark, want, **more)[0])
+        self.assertEqual(self.marks(), {})
         self.decide(1, "kept")
         self.decide(2, "kept")
         words = "Only <script>alert(1)</script>\nfor the \u201cowner\u201d"
@@ -64,14 +67,6 @@ class Decisions(Base):
         self.assertEqual(self.marks(), now)
         self.assertEqual(self.decide(1, "open")[1], {k: now[k] for k in "23"})
         self.assertEqual(self.decide(3, "kept")[1]["3"], {"mark": "kept"})  # the words are gone with the change
-
-    def test_what_cannot_be_marked(self):
-        for number, mark, want, more in ((0, "kept", "", {}), (7, "kept", "", {}), ("1", "kept", "", {}), (True, "kept", "", {}), (1, "gone", "", {}), (1, "change", " \n", {}),
-                                         (1, "kept", "", {"session": "../../config"}), (1, "kept", "", {"task": "nope"})):
-            with self.subTest(number=number, mark=mark, **more):
-                self.assertTrue(self.decide(number, mark, want, **more)[0])
-        self.assertEqual(self.marks(), {})
-        (self.home / "decisions").mkdir(exist_ok=True)
         (self.home / f"decisions/{self.session}.json").write_text("cut o")
         self.assertIn("can't be read", self.decide(1, "kept")[0])
         self.assertEqual((self.home / f"decisions/{self.session}.json").read_text(), "cut o")
@@ -90,15 +85,13 @@ class Decisions(Base):
         self.assertEqual({n["task"]: n.get("cards") for n in queue["needs"]}, {"t": self.session, "partly": None, "none": None})
         self.assertEqual(queue["became"], {"t": "open", "none": "open"})
         self.assertEqual({t["task"]: t["cards"] for t in nights[0]["tasks"]}, {"t": self.session, "partly": None, "none": None})
-        self.append(next(r for r in self.ledger() if r["task"] == "t") | {"session": "newer", "report": None})
-        self.assertIsNone(next(t for t in self.ui("data.nights()")[0]["tasks"] if t["task"] == "t")["cards"])  # another run reported since
-        self.assertIn("another report", self.decide(1, "kept")[0])
-
-    def test_a_merged_or_closed_one_still_has_them(self):
         for state, became in (("MERGED", "merged"), ("CLOSED", "closed")):
             self.prs({PR: ["b", state]})
             queue = self.ui("[data.check('t'), data.queue()][1]")
-            self.assertEqual((queue["became"], [r["cards"] for r in queue["recent"]]), ({"t": became}, [self.session]))
+            self.assertEqual((queue["became"], [r["cards"] for r in queue["recent"]]), ({"t": became, "none": became}, [None, self.session]))
+        self.append(next(r for r in self.ledger() if r["task"] == "t") | {"session": "newer", "report": None})
+        self.assertIsNone(next(t for t in self.ui("data.nights()")[0]["tasks"] if t["task"] == "t")["cards"])  # another run reported since
+        self.assertIn("another report", self.decide(1, "kept")[0])
 
     def test_changes_go_into_one_new_task(self):
         self.decide(1, "kept")

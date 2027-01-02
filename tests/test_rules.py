@@ -13,12 +13,24 @@ from base import Base, PATHS, ROOT
 
 class Guard(Base):
     def verdicts(self, commands, cwd):
-        def ask(command):
-            call = json.dumps({"cwd": str(cwd), "tool_input": {"command": command}})
-            p = subprocess.run([sys.executable, ROOT / "agents" / "guard.py"], input=call, env=self.env, capture_output=True, text=True)
-            return command, p.returncode, p.stderr
-        with ThreadPoolExecutor(4) as pool:
-            return list(pool.map(ask, commands))
+        """[(command, exit code, errors)] of the hook. It is run as a program of its own is, but all in one copy of Python."""
+        calls = self.dir / "calls.json"  # too long for a command on Linux
+        calls.write_text(json.dumps([json.dumps({"cwd": str(cwd), "tool_input": {"command": command}}) for command in commands]))
+        code = f"""import contextlib, io, json, runpy, sys
+said = []
+for call in json.load(open({str(calls)!r})):
+    sys.stdin, sys.argv, code = io.StringIO(call), [{str(ROOT / "agents" / "guard.py")!r}], 0
+    with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
+        try:
+            runpy.run_path(sys.argv[0], run_name="__main__")
+        except SystemExit as end:
+            code = end.code or 0
+        except BaseException as crash:
+            code = 1
+            print(repr(crash), file=err)
+    said.append((code, err.getvalue()))
+print(json.dumps(said))"""
+        return [(command, *got) for command, got in zip(commands, json.loads(self.run_code(code)), strict=True)]
 
     def check(self, code, commands, cwd):
         for command, got, err in self.verdicts(commands, cwd):
@@ -85,7 +97,7 @@ class Guard(Base):
 
     def test_refused_when_it_cannot_be_read(self):
         """Claude Code runs the command after a hook that crashed."""
-        self.check(2, ["eval " * 5000 + "git push origin main", "$(" * 5000], self.tree)
+        self.check(2, ["eval " * 1500 + "git push origin main", "$(" * 1500], self.tree)
 
     def test_refused_from_main(self):
         self.check(2, [

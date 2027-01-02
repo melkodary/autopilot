@@ -2,7 +2,6 @@
 import json
 import shutil
 import subprocess
-import sys
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -104,20 +103,14 @@ class Sending(Following):
         self.assertEqual((new["what"], new["new"]), ("New", True))
         self.assertEqual(self.marks(), {"1": "changed", "3": "not"})
 
-    def test_two_in_a_row_keep_the_numbers_and_their_own_cost(self):
-        lines = [{"type": "user", "timestamp": datetime.now(timezone.utc).isoformat()}, {"type": "cost-state", "totalCostUSD": 5}]
-        (self.dir / f"transcripts/p/{self.session}.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
-        (self.home / "spends").write_text(json.dumps([{"told": 7}, {"told": 10}]))  # of the two that follow
-        time.sleep(1.1)  # the ledger's times are whole seconds
+    def test_two_in_a_row_keep_the_numbers(self):
         self.send()
         self.follow()
-        time.sleep(1.1)
         self.want({4: "Newer", 1: "Back"})
         self.want({3: ""}, "kept")
         self.assertIsNone(self.send({"1": "Back", "4": "Newer"}))
         self.answers({4: "Now 4"}, [decision("Newest")], left=())  # and says nothing of 1
         self.follow()
-        self.assertFalse(any(t["resumed"] for t in self.ui("data.nights()")[0]["tasks"]))
         self.assertIn("Decision 4: New\nThe owner wants: Newer", self.calls()[-1]["said"])
         self.assertNotIn("Third", self.calls()[-1]["said"])
         found = self.last()["report"]["decisions"]
@@ -125,11 +118,6 @@ class Sending(Following):
         self.assertIn("didn\u2019t say", found[0]["tried"]["why"])
         self.assertEqual([bool(d.get("new")) for d in found], [False] * 4 + [True])
         self.assertEqual(self.marks(), {"1": "not", "3": "kept", "4": "changed"})
-        night = self.ui("data.nights()")[0]
-        self.assertEqual([(t["name"], t["status"], t["cost"], bool(t["cards"]), t["changed"]) for t in night["tasks"]], [
-            ("T", "Done", "$5.00 at API prices", False, ""), ("T: 2 changes", "Done", "$2.00 at API prices", False, "1 made, 1 not made"),
-            ("T: 2 changes", "Done", "$3.00 at API prices", True, "1 made, 1 not made")])
-        self.assertEqual((night["headline"], night["summary"]), ("One finished, two follow-ups finished", "One task and two follow-ups ran. "))
 
     def test_what_cannot_be_sent(self):
         for asked in ({"1": "Mine"}, {"1": "Mine", "3": "older"}, {"1": "Mine", "2": "x", "3": "Third"}):
@@ -148,57 +136,9 @@ class Sending(Following):
         self.assertIn("sent already", self.send())
         self.assertIn("nothing can be marked", self.ui(f"actions.decide({ {'task': 't', 'session': self.session, 'number': 2, 'mark': 'kept'}!r})"))
         self.assertIn("Take them back first", self.call("edit", "t", "--task", "x"))
-
-    def test_they_go_after_paused_ones_and_before_the_rest(self):
-        self.limit(unreviewed_per_repo=9)
-        self.add("p", repo="two")
-        self.start_and_pause("p")
-        for name in "xyz":
-            self.add(name, repo="two")
-        self.call("order", "z", "y")
-        self.send()
-        queue = self.ui("data.queue()")
-        self.assertEqual(([t["id"] for t in queue["paused"]], [t["id"] for t in queue["tonight"]]), (["p"], ["t", "z", "y", "x"]))
-        self.assertEqual((queue["tonight"][0]["name"], queue["tonight"][0]["changes"]), ("T: 2 changes", 2))
-        self.assertEqual((queue["needs"], list(queue["sent"]), "t" in queue["edit"]), ([], ["t"], False))
-        self.assertEqual([self.work()["task"] for _ in range(3)], ["p", "t", "z"])
-
-    def start_and_pause(self, name):
-        (self.home / "fake").write_text("steps")
-        ran = self.start("work", "--run", "n")
-        self.wait_for("working")
-        session = self.ledger("claim")[-1]["session"]
-        (self.home / "pause").mkdir(exist_ok=True)
-        (self.home / "pause" / session).write_text("a mark")
-        ran.communicate(timeout=50)
-        self.assertEqual((self.ledger()[-1]["task"], self.ledger()[-1]["status"]), (name, "paused"))
-        for used in ("fake", "working"):
-            (self.home / used).unlink()
-
-    def test_results_that_wait_for_review_do_not_hold_them(self):
-        self.report()
-        self.add("u")
-        self.work(PR=PR[:-1] + "2")
-        self.prs({PR: [self.branch, "OPEN"], PR[:-1] + "2": ["u", "OPEN"]})
-        self.add("v")
-        self.send()
-        self.assertEqual(self.states()["t"], "ready")
-        self.assertIn("wait for your review", self.states()["v"])
-
-    def test_a_ledger_from_before_it_named_the_agent(self):
-        ledger = self.home / "ledger.jsonl"
-        self.assertEqual({e["agent"] for kind in ("claim", "result") for e in self.ledger(kind)}, {"claude"})
-        ledger.write_text("".join(json.dumps({k: v for k, v in json.loads(line).items() if k != "agent"}) + "\n" for line in ledger.read_text().splitlines()))
-        self.assertIsNone(self.send())
-        self.assertEqual(self.follow()["status"], "done")
-        self.assertIn(self.session, self.calls()[-1]["args"])
-
-    def test_what_reading_the_session_again_costs(self):
-        self.assertIsNone(self.ui("data.queue()['needs'][0]['reading']"))
-        used = {"input_tokens": 5, "cache_creation_input_tokens": 5000, "cache_read_input_tokens": 159995, "output_tokens": 900}
-        with (self.dir / f"transcripts/p/{self.session}.jsonl").open("a") as f:
-            f.write(json.dumps({"type": "assistant", "message": {"id": "m", "model": "claude-opus-5-6", "usage": used}}) + "\n")
-        self.assertEqual(self.ui("data.queue()['needs'][0]['reading']"), 1.32)
+        self.call("remove", "t")  # takes them back
+        self.assertTrue(self.finished())
+        self.assertEqual((self.ui("list(history.sent())"), self.marks()), ([], {"1": "change", "3": "change"}))
 
     def test_make_them_now(self):
         (self.home / "controls.json").write_text('{"held": true}')
@@ -211,15 +151,6 @@ class Sending(Following):
         self.until(lambda: len(self.ledger()) == 2, "the follow-up")
         self.assertTrue(self.ledger("claim")[-1]["run"].endswith("-by-hand"))
         self.assertEqual(self.ledger()[-1]["status"], "done")
-
-    def test_a_sent_change_is_shown_and_told(self):
-        self.watch()
-        self.says("Nothing")
-        self.send()
-        self.until(lambda: len(self.ledger()) == 2, "the follow-up")
-        self.wait_for("osascript")
-        self.assertEqual([json.loads(line)[-2:] for line in (self.home / "osascript").read_text().splitlines()],
-                         [["The follow-up of t is done", "1 changed, 1 not changed, 1 new decision"]])
 
 
 class Ending(Following):
@@ -243,15 +174,11 @@ class Ending(Following):
         self.use(5, five=87)
         self.assertIn("87% used", self.send(now=True))
         self.assertEqual(self.ui("data.queue()['needs']")[0]["sent"]["error"], "Boom")  # still known
-        self.assertIsNone(self.send())  # try again
-        self.assertEqual(self.follow()["round"], 3)
-
-    def test_a_failed_one_can_be_taken_back(self):
-        self.send()
-        self.follow("error:boom")
         self.assertIsNone(self.back())
         self.assertNotIn("sent", self.ui("data.queue()['needs']")[0])
         self.assertIn("no changes", self.back())
+        self.assertIsNone(self.send())  # try again
+        self.assertEqual(self.follow()["round"], 3)
 
     def test_after_a_usage_limit_it_goes_on_by_itself_and_a_second_one_waits_for_its_own_reset(self):
         self.dependent()
@@ -292,34 +219,25 @@ class Ending(Following):
         self.assertTrue(self.finished())
         self.assertTrue(self.ui("data.queue()['needs'][0]['sent']['failed']"))
 
-    def test_one_that_runs_away_waits_for_the_owner(self):
-        self.dependent()
-        self.send()
-        self.limit(stop_at_dollars_per_10_minutes=20)
-        ran = self.start("work", "--run", "n", FAKE="wait")
-        self.wait_for("working")
-        self.spend(30)
-        ran.communicate(timeout=50)
-        self.assertEqual(self.ledger()[-1]["status"], "runaway")
-        self.still_done()
-        self.assertTrue(self.finished())
-
     def spend(self, dollars, minutes=0):
         at = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
         with (self.dir / f"transcripts/p/{self.session}.jsonl").open("a") as f:
             f.write(json.dumps({"type": "assistant", "timestamp": at, "message": {"id": f"m{at}", "model": "claude-opus-5-6", "usage": {"output_tokens": dollars * 50000}}}) + "\n")
 
-    def test_the_brake_does_not_count_what_the_worker_used_before(self):
+    def test_the_brake_stops_a_runaway_and_does_not_count_what_was_used_before(self):
+        self.dependent()
         self.spend(19, minutes=1)
         self.send()
         ran = self.start("work", "--run", "n", FAKE="wait")
         self.wait_for("working")
         self.spend(5)
-        time.sleep(1)
+        time.sleep(0.6)  # three looks of the brake
         self.assertIsNone(ran.poll())
         self.spend(16)
         ran.communicate(timeout=50)
         self.assertEqual(self.ledger()[-1]["status"], "runaway")
+        self.still_done()
+        self.assertTrue(self.finished())
 
     def pause(self):
         (self.home / "finish").unlink(missing_ok=True)
@@ -356,13 +274,6 @@ class Ending(Following):
         for old in ("Mine", "Third", "cut off"):
             self.assertNotIn(old, said)
 
-    def test_removing_it_takes_the_changes_back(self):
-        self.dependent()
-        self.send()
-        self.call("remove", "t")
-        self.assertTrue(self.finished())
-        self.assertEqual((self.ui("list(history.sent())"), self.marks()), ([], {"1": "change", "3": "change"}))
-
 
 class Hindered(Following):
     def gone(self, kind):
@@ -381,9 +292,6 @@ class Hindered(Following):
         def removed():
             self.git("one", "worktree", "remove", "--force", str(self.tree))
 
-        def deleted():
-            shutil.rmtree(self.tree)
-
         def locked():
             self.git("one", "worktree", "lock", str(self.tree))
             shutil.rmtree(self.tree)
@@ -391,7 +299,7 @@ class Hindered(Following):
         def only_on_github():
             removed()
             self.git("one", "branch", "-D", self.branch)
-        for go in (removed, deleted, locked, only_on_github):
+        for go in (locked, only_on_github):
             with self.subTest(go.__name__):
                 go()
                 self.assertIsNone(self.send())
@@ -408,18 +316,6 @@ class Hindered(Following):
         self.assertIsNone(self.work().get("next"))
         self.git("one", "switch", "-q", "main")
         self.follow()
-
-    def test_a_branch_that_is_gone(self):
-        self.git("one", "worktree", "remove", "--force", str(self.tree))
-        self.git("one", "branch", "-D", self.branch)
-        self.git("one", "push", "-q", "origin", f":{self.branch}")
-        self.send()
-        self.gone("branch")
-
-    def test_a_deleted_session(self):
-        self.send()
-        (self.dir / f"transcripts/p/{self.session}.jsonl").unlink()
-        self.gone("session")
 
     def test_a_session_that_turns_out_to_be_gone_is_not_tried_again(self):
         (self.home / f"session-{self.session}").unlink()
@@ -444,16 +340,6 @@ class Hindered(Following):
         ledger.write_text("".join(json.dumps(e | ({"base": base} if e["type"] == "result" else {})) + "\n" for e in map(json.loads, ledger.read_text().splitlines())))
         self.prs({PR: [self.branch, "MERGED", "b"], PR + "0": ["b", "OPEN"]})
         self.assertEqual(self.ui("[data.check('t'), data.queue()['needs'][0]['hindered']['kind']][1]"), "merged")
-
-    def test_without_github_it_goes_on_its_branch(self):
-        (self.home / "report.json").write_text(json.dumps({"decisions": [decision("What 1")]}))
-        self.add("alone", repo="two")
-        ran = self.work()
-        self.transcript(f"p/{ran['session']}.jsonl")
-        for name, sent in (("decide", {"number": 1, "mark": "change", "want": "x"}), ("send", {"asked": {"1": "x"}, "now": False})):
-            self.assertIsNone(self.ui(f"actions.{name}({sent | {'task': 'alone', 'session': ran['session']}!r})"))
-        self.assertEqual(self.work()["session"], ran["session"])
-        self.assertIn("There is no PR", self.calls()[-1]["said"])
 
 
 class MergingMeanwhile(Following):

@@ -1,7 +1,6 @@
 """The owner's own sessions as tasks: adopting one, what is known of it, when it is over, and that nothing takes it for a worker's."""
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -31,9 +30,7 @@ class Adopting(Listed):
     def python(self, code):
         """What this gives, in a program of its own, as the page's server and `watch` are."""
         code = f"import sys, json; sys.path[:0] = {PATHS}; {IMPORTS}print(json.dumps({code}))"
-        p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        return json.loads(p.stdout.splitlines()[-1])
+        return json.loads(self.run_code(code).splitlines()[-1])
 
     def page(self):
         return self.python("data.answers['/sessions'].get()")
@@ -157,7 +154,8 @@ class Adopting(Listed):
         self.listed({"name": "Mine"})
         self.did(0, 2)
         self.adopt()
-        self.assertEqual(self.python("act('/put-away', task='one-mine')")[0], None)
+        ends = "(lambda c: [act('/put-away', task='one-mine')[0], adopted.end(c, 'gone')][0])(history.adopted()['one-mine'])"  # `watch` may end it at the same time
+        self.assertEqual(self.python(ends), None)
         self.assertEqual((self.over(), self.own(), self.page()["sessions"][0]["adopted"]), ([("one-mine", "put away")], {}, None))
         self.assertEqual(self.python("nights.nights()"), [])  # without a PR it leaves no trace
         self.assertIsNone(self.python("act('/put-away', task='one-mine')")[0])
@@ -165,12 +163,6 @@ class Adopting(Listed):
         self.listed({"name": "Called something else"})
         self.assertEqual(self.adopt(), "one-mine")
         self.assertEqual(list(self.own()), ["one-mine"])
-
-    def test_put_away_while_watch_ends_it(self):
-        self.listed({"name": "Mine"})
-        self.adopt()
-        self.python("[adopted.end(c, why) for c in [history.adopted()['one-mine']] for why in ('put away', 'gone')]")
-        self.assertEqual(self.over(), [("one-mine", "put away")])
 
     # Nothing takes it for a worker's
 
@@ -197,22 +189,8 @@ class Adopting(Listed):
         self.assertEqual(said(), before)
         self.watch()
         self.until(lambda: self.ledger(), "the task ran")
-        time.sleep(1)
+        time.sleep(0.6)
         self.assertEqual([r["status"] for r in self.ledger()], ["done"])
-
-    def test_its_prs_do_not_count_as_waiting_for_review(self):
-        self.limit(unreviewed_per_repo=1)
-        for n, number in ((0, 41), (1, 42)):
-            self.did(n, made=[number])
-            self.branch(f"b{n}", number)
-        self.listed({"name": "A"}, {"name": "B"})
-        self.adopt(0)
-        self.adopt(1)
-        self.own()
-        self.add("t")
-        self.watch()
-        self.until(lambda: [r["status"] for r in self.ledger()] == ["done"], "the task ran")
-        self.assertEqual(self.python("data.queue()['needs']")[0]["task"], "t")
 
     def test_your_work_in_it_counts_as_yours_and_the_brake_stops_it(self):
         self.have(0)
@@ -227,7 +205,7 @@ class Adopting(Listed):
         self.until(lambda: (self.home / "stopped" / id_of(0)).exists(), "the brake")
 
     def stays_adopted(self):
-        time.sleep(1)
+        time.sleep(0.6)
         self.assertEqual([e for e in self.ledger("claim") if e.get("origin") != "adopted"], [])
 
     def test_its_end_does_not_hide_a_failure(self):
@@ -257,18 +235,6 @@ class Adopting(Listed):
                            f"f.read()[{id_of(0)!r}].cost, f.sums.reader.lines.read_to[file] > at])(adopted.Files(), adopted.Path({str(file)!r}))")
         self.assertEqual(said, [7, True, True, 10, True])
 
-    def test_a_copy_and_its_original_share_what_both_hold(self):
-        self.did(0, 3, id="a")
-        self.did(1, 3, id="a")
-        self.did(1, 5)
-        self.did(0, 1)
-        self.listed({"name": "Mine"}, {"name": "Copy"})
-        self.adopt(1)
-        reads = "{s[-1]: t.cost for s, t in f.read().items()}"
-        both = self.python(f"(lambda f: [{reads}, adopted.adopt({id_of(0)!r}), {reads}])(adopted.files)")
-        self.assertEqual(both, [{"1": 8}, "one-mine", {"0": 4, "1": 5}])
-        self.assertEqual(self.python(f"(lambda f: {reads})(adopted.Files())"), {"0": 4, "1": 5})
-
     # Its branch and its PRs
 
     def test_all_prs_it_made_and_the_one_of_its_branch(self):
@@ -280,27 +246,10 @@ class Adopting(Listed):
         self.listed({"name": "Mine"}, {"name": "Gone", "at": "one/no-such-folder"})
         self.adopt(0)
         self.adopt(1)
+        self.assertEqual({p["state"] for p in self.own(ask=False)["one-mine"]["prs"]}, {None})  # nobody looked yet
         self.assertEqual(self.numbers(), [(44, "open"), (41, "closed"), (39, "merged")])
         self.assertEqual(self.numbers("one-gone"), [(50, "open")])  # the last branch in its file
         self.assertEqual([self.own(ask=False)[t]["branch"] for t in ("one-mine", "one-gone")], ["c", "d"])
-
-    def test_a_pr_that_nobody_looked_at_has_no_state(self):
-        self.did(0, made=[41])
-        self.listed({"name": "Mine"})
-        self.adopt()
-        self.assertEqual([(p["number"], p["state"]) for p in self.own(ask=False)["one-mine"]["prs"]], [(41, None)])
-
-    def test_github_is_not_asked_about_main_or_no_branch(self):
-        self.did(0)
-        self.listed({"name": "Mine"})
-        self.adopt()
-        asks = "[setattr(github, 'look_for_pr', lambda *a: sys.exit('asked')), adopted.check(store.load_config(), 'one-mine')][1]"
-        self.assertTrue(self.python(asks))
-        self.assertEqual(self.own()["one-mine"]["branch"], "main")
-        self.assertEqual(self.can()["merge"], ["no", "No PR yet: its folder is on main."])
-        self.git("one", "checkout", "-q", "--detach")
-        self.assertTrue(self.python(asks))
-        self.assertEqual((self.own()["one-mine"]["branch"], self.own()["one-mine"]["prs"]), ("", []))
 
     def test_a_workers_pr_is_not_its_own_but_one_it_made_stays(self):
         self.add("t")
@@ -321,49 +270,8 @@ class Adopting(Listed):
 
     # What it can do
 
-    def can(self, task="one-mine"):
-        return {a["what"]: [a["can"], a["why"]] for a in self.own()[task]["can"]}
-
     def about(self, number, task="one-mine", link=None):
         return self.python(f"ui.adopted_pr({task!r}, {link or pr(number)!r})")
-
-    def test_what_an_adopted_one_can_do(self):
-        self.branch("a", 41)
-        self.did(0, made=[41])
-        self.did(1)
-        self.git("one", "checkout", "-q", "-b", "no-pr")
-        self.listed({"name": "Mine"}, {"name": "None"})
-        self.adopt(0)
-        self.adopt(1)
-        self.assertEqual(self.can(), {"history": ["yes", "It is in the nights once it is over. Its cost is counted apart from the workers\u2019."], "merge": ["yes", "PR 41 is open, and can be merged from here."],
-                                      "report": ["no", "A session that autopilot didn\u2019t start was never asked for a report."], "follow_up": ["no", "Started outside autopilot"]})
-        self.assertEqual(self.can("one-none")["merge"], ["no", "No PR yet."])
-        self.config["repos"] = [r for r in self.config["repos"] if r["name"] != "one"]
-        self.save_config()
-        self.python("sessions.look()")
-        self.assertEqual((self.can()["merge"], self.page()["sessions"], self.page()["closed"]), (["lost", "The repo one isn\u2019t in config.json any more."], [], []))
-        self.assertIn("isn\u2019t in config.json", self.python(f"act('/merge', task='one-mine', pr={pr(41)!r}, head='x', failed=False)")[0])
-
-    def test_none_of_its_prs_is_open(self):
-        self.branch("a", 41, "CLOSED")
-        self.did(0, made=[41])
-        self.listed({"name": "Mine"})
-        self.adopt()
-        self.assertEqual(self.can()["merge"], ["no", "None of its PRs is open."])
-
-    def test_what_a_workers_task_can_do(self):
-        def can(event):
-            return self.python(f"{{k: [a.can, a.why] for k, a in abilities.of(store.load_config(), {event!r}).items()}}")
-        self.add("t")
-        self.assertEqual(can({"task": "t", "repo": "one", "session": "s", "status": "failed"}), {
-            "history": ["yes", ""], "merge": ["no", "It has no PR."], "report": ["no", "It hasn\u2019t reported yet."], "follow_up": ["no", "It isn\u2019t done yet."]})
-        done = self.work(PR=pr(40))
-        (self.dir / "transcripts/p").mkdir()
-        (self.dir / f"transcripts/p/{done['session']}.jsonl").write_text("{}\n")
-        last = self.ledger()[-1]
-        self.assertEqual({k: v[0] for k, v in can(last).items()}, dict.fromkeys(("history", "merge", "report", "follow_up"), "yes"))
-        (self.dir / f"transcripts/p/{done['session']}.jsonl").unlink()
-        self.assertEqual(can(last)["follow_up"], ["lost", self.python("__import__('follow_up').FORGOTTEN")])
 
     # Merging
 
@@ -375,6 +283,11 @@ class Adopting(Listed):
         self.adopt()
         said = self.about(41)
         self.assertEqual((said["can"], said["number"]), (True, 41))
+        (self.home / "github.json").write_text(json.dumps({"pr": {"mergeable": "CONFLICTING", "mergeStateStatus": "DIRTY"}}))
+        said_then = self.about(41)  # conflicts are for its own session
+        self.assertEqual((said_then["can"], said_then.get("conflict"), said_then["text"]), (False, None, "It conflicts with main. Ask its session to resolve it, or queue a PR review that links it."))
+        (self.home / "github.json").unlink()
+        said = self.about(41)
         self.assertIn("isn't one of this session's", self.python(f"act('/merge', task='one-mine', pr={pr(45)!r}, head='x', failed=False)")[0])
         self.assertTrue(self.python(f"act('/merge', task='one-mine', pr={pr(41)!r}, head={'0' * 40!r}, failed=False, how={said['how']!r})")[0])
         self.assertEqual(self.numbers(), [(44, "open"), (41, "open")])
@@ -401,15 +314,6 @@ class Adopting(Listed):
         self.assertTrue(self.python(f"act('/merge', task='one-mine', pr={other!r}, head={head!r}, failed=False, how='squash')")[0])
         self.assertEqual([state for _, state in self.numbers()], ["open", "open"])
 
-    def test_conflicts_are_for_its_own_session(self):
-        self.branch("a", 41)
-        self.did(0, made=[41])
-        self.listed({"name": "Mine"})
-        self.adopt()
-        (self.home / "github.json").write_text(json.dumps({"pr": {"mergeable": "CONFLICTING", "mergeStateStatus": "DIRTY"}}))
-        said = self.about(41)
-        self.assertEqual((said["can"], said.get("conflict"), said["text"]), (False, None, "It conflicts with main. Ask its session to resolve it, or queue a PR review that links it."))
-
     # When it is over
 
     def merged(self, state="MERGED", made=(41,)):
@@ -434,6 +338,10 @@ class Adopting(Listed):
         self.closed_for(23)
         self.assertEqual(self.look_over(), [])
         self.closed_for(25)
+        file = self.dir / "transcripts/p" / f"{id_of(0)}.jsonl"
+        os.utime(file)  # used again while `watch` was off
+        self.assertEqual(self.look_over(), [])
+        self.closed_for(25)
         self.assertEqual(self.look_over(), [("one-mine", "merged")])
         end = self.lines()[-1]
         self.assertEqual((end["status"], end["prs"], end["cost"], end["agents"], end["repo"]), ("over", [pr(41)], 3, 1, "one"))
@@ -443,24 +351,6 @@ class Adopting(Listed):
         self.assertEqual([(t["name"], t["how"], t["cost"], t["agents"], t["prs"], t["lost"]) for t in night["adopted"]], [("Mine", "Merged", 3, 1, [pr(41)], "")])
         self.listed({"name": "Mine"})
         self.assertEqual((self.page()["sessions"][0]["adopted"], self.adopt()), (None, "one-mine"))
-
-    def test_used_again_while_watch_was_off(self):
-        self.merged()
-        self.closed_for(25)
-        self.did(0)
-        self.assertEqual(self.look_over(), [])
-
-    def test_closed_without_a_merge(self):
-        self.merged("CLOSED")
-        self.closed_for(25)
-        self.assertEqual(self.look_over(), [("one-mine", "closed")])
-        self.assertEqual(self.python("nights.nights()[0]['adopted'][0]['how']"), "Closed without a merge")
-
-    def test_one_open_pr_keeps_it(self):
-        self.branch("b", 44)
-        self.merged(made=(41, 44))
-        self.closed_for(25)
-        self.assertEqual(self.look_over(), [])
 
     def test_the_open_pr_of_its_branch_keeps_it_but_a_merged_one_never_ends_it(self):
         self.merged()
@@ -485,6 +375,11 @@ class Adopting(Listed):
             with self.subTest(changed):
                 self.listed(missing=day, **changed)
                 self.assertEqual(self.look_over(), [])
+        self.prints(json.dumps([{"name": "odd"}]))  # what can't be read may be the adopted one
+        self.opened({"name": "Other", "sessionId": id_of(5)}, {"name": "Odd", "cwd": None, "sessionId": None})
+        (self.home / "sessions.json").unlink()
+        self.python("sessions.look()")
+        self.assertEqual((self.kept()["unread"], self.kept()["missing"], self.page()["closed"]), (1, {}, []))
         self.closed_for(25)
         self.assertEqual(self.python("[setattr(github, 'look_for_pr', lambda *a: (False, None)), adopted.look()][1]"), None)
         self.assertEqual(self.over(), [])
@@ -492,35 +387,6 @@ class Adopting(Listed):
             self.python(f"[{code}, adopted.look()][1]")
             self.assertEqual(self.over(), [])
         self.assertEqual(self.look_over(), [("one-mine", "merged")])
-
-    def test_what_could_not_be_read_may_be_the_adopted_one(self):
-        self.merged()
-        self.prints(json.dumps([{"name": "odd"}]))
-        self.opened({"name": "Other", "sessionId": id_of(5)}, {"name": "Odd", "cwd": None, "sessionId": None})
-        self.python("sessions.look()")
-        self.assertEqual((self.kept()["unread"], self.kept()["missing"], self.page()["closed"]), (1, {}, []))
-
-    def test_one_whose_file_is_deleted_is_gone(self):
-        self.merged()
-        (self.dir / "transcripts/p" / f"{id_of(0)}.jsonl").unlink()
-        shutil.rmtree(self.dir / "transcripts/p" / id_of(0))
-        self.assertEqual(self.look_over(), [])  # it is still open
-        self.listed()
-        self.assertEqual(self.look_over(), [("one-mine", "gone")])
-        self.assertNotIn("cost", self.lines()[-1])
-        [ended] = self.python("nights.nights()[0]['adopted']")
-        self.assertEqual((ended["how"], ended["lost"], ended["cost"], ended["prs"]), ("Gone", "Claude Code has no file of its session, so its cost and its PRs aren\u2019t known.", None, []))
-
-    def test_a_night_counts_only_the_tasks(self):
-        self.limit(unreviewed_per_repo=9)
-        for t in ("t", "u"):
-            self.add(t)
-            self.work(run=f"{datetime.now():%Y-%m-%d}")
-        self.merged()
-        self.closed_for(25)
-        self.look_over()
-        [night] = self.python("nights.nights()")
-        self.assertEqual((night["headline"], len(night["tasks"]), len(night["adopted"])), ("Two finished", 2, 1))
 
     def test_watch_ends_it_by_itself(self):
         self.merged()

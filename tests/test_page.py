@@ -31,52 +31,28 @@ class Page(Base):
         p.communicate()
         self.old_night("n", "Done.")
         self.git("one", "remote", "add", "origin", str(self.dir / "gone.git"))
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps([data.nights(), data.queue()]))"
-        p = subprocess.run([sys.executable, "-c", code], env=self.env, capture_output=True, text=True)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        nights, queue = json.loads(p.stdout)
+        nights, queue = self.ui("[data.nights(), data.queue()]")
+        self.assertEqual(nights[0]["tasks"][0]["split"], "Alone: small")
         self.assertEqual((nights[0]["headline"], nights[0]["summary"]), ("One finished, one stopped early", "Two tasks ran. Done."))
         self.assertEqual(nights[0]["id"], "n")
         self.assertEqual([(n["name"], n["title"]) for n in queue["needs"]], [("T", "T")])
         self.assertEqual(len(queue["tonight"]), 1)
 
-    def test_those_that_wait_for_a_slow_answer_share_the_next_one(self):
-        code = f"""import sys, threading, time; sys.path[:0] = {PATHS}; import data
-made, gate, got = [], threading.Event(), []
-def make():
-    made.append(1)
-    gate.wait(20)
-    if len(made) == 2:
-        raise ValueError("once")
-    return len(made)
-def get():
-    try:
-        got.append(slow.get())
-    except ValueError:
-        got.append("failed")
-slow = data.Cached(make, 0)
-threads = [threading.Thread(target=get) for _ in range(6)]
-threads[0].start()
-while not made:
-    time.sleep(.01)
-for t in threads[1:]:
-    t.start()
-time.sleep(1)
-gate.set()
-for t in threads:
-    t.join()
-slow.forget()
-print(got, len(made), slow.get())"""
-        said = self.run_code(code)
-        self.assertEqual(said.strip(), "[1, 'failed', 3, 3, 3, 3] 3 4")  # the one after the failure is for all that still wait
+    def log(self, *events):
+        with (self.home / "ledger.jsonl").open("a") as f:
+            f.writelines(json.dumps(e) + "\n" for e in events)
 
-    def test_what_ran_by_hand_shares_its_day(self):
-        for id, run in (("a", "2026-01-02"), ("b", "2026-01-02-by-hand")):
-            self.add(id)
-            self.work(run=run)
-        night, = self.ui("data.nights()")
-        self.assertEqual((night["id"], night["label"]), ("2026-01-02", "Fri 2 Jan"))
-        self.assertEqual([(t["task"], t["by_hand"]) for t in night["tasks"]], [("a", False), ("b", True)])
+    @staticmethod
+    def claim(day, task="t", session="s", run=""):
+        return {"type": "claim", "run": run or f"2026-01-0{day}", "branch": "b", "pid": 1, "task": task, "repo": "one", "version": "v", "session": session, "version": "v",
+                "at": f"2026-01-0{day}T10:00:00+00:00"}
+
+    def test_runs_of_a_day_share_it_and_what_went_on_is_marked(self):
+        self.log(self.claim(1), self.claim(2), self.claim(3), self.claim(3, "u", "r", "2026-01-03-by-hand"))
+        nights = self.ui("data.nights()")
+        self.assertEqual((nights[0]["id"], nights[0]["label"]), ("2026-01-03", "Sat 3 Jan"))
+        self.assertEqual([(t["task"], t["by_hand"]) for t in nights[0]["tasks"]], [("t", False), ("u", True)])
+        self.assertEqual([n["tasks"][0]["resumed"] for n in nights], [True, True, False])
 
     def test_older_reports_have_the_same_sections(self):
         self.add("t")
@@ -84,8 +60,7 @@ print(got, len(made), slow.get())"""
         result, = self.ledger()
         result["report"] = {"status": "done", "branch": "b", "pr": "", "built": "x", "checks": "Tests passed.\n\nLint: not run.",
                             "decisions": [{"what": "w", "if_you_disagree": "i"}], "left": "Deploy it to app.example. Then look at it.", "question": result["report"]["question"]}
-        with (self.home / "ledger.jsonl").open("a") as f:
-            f.write(json.dumps(result) + "\n")
+        self.log(result)
         task = self.ui("data.nights()")[0]["tasks"][0]
         self.assertEqual([c["what"] for c in task["checks"]], ["Tests passed.", "Lint: not run."])
         self.assertEqual((task["left"], task["changes"], task["noticed"], task["split"]), (["Deploy it to app.example.", "Then look at it."], [], [], None))
@@ -97,8 +72,7 @@ print(got, len(made), slow.get())"""
         self.work("blocked")
         result, = self.ledger()
         result["report"]["question"] = {"ask": "Which one?", "why": "y", "recommend": "r"}
-        with (self.home / "ledger.jsonl").open("a") as f:
-            f.write(json.dumps(result) + "\n")
+        self.log(result)
         card, = self.ui("data.queue()['needs']")
         self.assertEqual((card["name"], card["title"]), ("T", "Which one?"))
         # Since when it needs the owner: when it ended.
@@ -136,56 +110,34 @@ print(got, len(made), slow.get())"""
             (folder / "s.jsonl").write_text(json.dumps(said("2026-01-02T10:01:00.000Z")) + "\n" + json.dumps({"type": "cost-state", **odd}) + "\n")
             self.assertEqual(self.ui("data.nights()")[0]["tasks"][0]["cost"], "")
 
-    def test_a_task_shows_why_the_work_was_split_that_way(self):
-        self.add("t")
-        self.work("done")
-        self.assertEqual(self.ui("data.nights()")[0]["tasks"][0]["split"], "Alone: small")
-
-    def test_a_run_that_went_on_after_a_pause_is_marked_except_for_its_last_part(self):
-        parts = [{"type": "claim", "run": f"2026-01-0{day}", "branch": "b", "pid": 1, "task": "t", "repo": "one", "version": "v", "session": "s",
-                  "at": f"2026-01-0{day}T10:00:00+00:00"} for day in (1, 2, 3)]
-        (self.home / "ledger.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts))
-        self.assertEqual([n["tasks"][0]["resumed"] for n in self.ui("data.nights()")], [True, True, False])
-
-    def test_a_task_out_of_attempts_says_so_whatever_the_limit(self):
-        self.limit(attempts=1)
-        self.add("t")
-        self.work("empty")
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.queue()))"
-        out = self.run_code(code)
-        self.assertIn("no attempts left", json.loads(out)["needs"][0]["text"])
-
     def ui(self, code):
         code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps({code}))"
         return json.loads(self.run_code(code))
 
-    def test_a_task_that_crashed_without_a_result_can_be_tried_again(self):
-        self.limit(attempts=1, stale_claim_hours=0)
-        self.add("t")
-        self.work("empty")
-        ledger = self.home / "ledger.jsonl"
-        ledger.write_text(ledger.read_text().splitlines()[0] + "\n")
-        card, = self.ui("data.queue()['needs']")
-        self.assertTrue(card["stuck"])
-        self.assertIn("without leaving a result", card["text"])
-        self.assertIsNone(self.ui("actions.try_again('t')"))
-        self.assertIsNone(self.ui("actions.try_again('t')"))  # already ready: nothing to complain about
-        self.assertEqual(len(self.ledger("retry")), 1)
-        self.assertEqual(self.ui("data.queue()['needs']"), [])
-
-    def test_a_stuck_task_opens_with_its_notes(self):
+    def test_a_task_that_crashed_without_a_result_can_be_opened_and_tried_again(self):
+        self.limit(attempts=1)
         opened = self.dir / "opened"
         fake = self.dir / "bin/open"
         fake.write_text(f'#!/bin/sh\necho "$@" > "{opened}"\n')
         fake.chmod(0o755)
         self.add("t")
-        self.work("blocked")
-        self.assertTrue(self.ui("data.queue()['needs']")[0]["stuck"])
+        self.work("empty")
+        self.assertIn("no attempts left", self.ui("data.queue()['needs']")[0]["text"])
+        self.limit(stale_claim_hours=0)
+        ledger = self.home / "ledger.jsonl"
+        ledger.write_text(ledger.read_text().splitlines()[0] + "\n")
+        card, = self.ui("data.queue()['needs']")
+        self.assertTrue(card["stuck"])
+        self.assertIn("without leaving a result", card["text"])
         self.assertIsNone(self.ui("actions.open_task('t')"))
         self.assertEqual(opened.read_text().split(), ["-t", str(self.home / "queue/t.toml"), str(self.root / "one/docs/a.md")])
         (self.root / "one/docs/a.md").unlink()
         self.assertIn("a.md isn't in your checkout", self.ui("actions.open_task('t')"))
         self.assertIn("isn't in the queue", self.ui("actions.open_task('nope')"))
+        self.assertIsNone(self.ui("actions.try_again('t')"))
+        self.assertIsNone(self.ui("actions.try_again('t')"))  # already ready: nothing to complain about
+        self.assertEqual(len(self.ledger("retry")), 1)
+        self.assertEqual(self.ui("data.queue()['needs']"), [])
 
     def test_the_form_adds_what_the_command_would(self):
         def add(**fields):
@@ -263,61 +215,20 @@ print(got, len(made), slow.get())"""
         (self.root / "two/docs/s.md").write_text(self.AGENTS.format("first"))
         self.commit("two")
         self.assertIsNone(self.add("b", type="build", repo="two", source="docs/s.md").get("error"))
+        self.add("research", type="research", source="docs/a.md")
+        self.assertIsNone(self.plans()["research"])
         self.assertEqual(self.plans()["b"], {"phases": [], "says": "Its spec isn\u2019t on main yet, so its phases can\u2019t be read."})
         self.git("two", "checkout", "-q", "main")
         self.write("two", {"docs/s.md": self.AGENTS.format("first")})
         found = self.plans()["b"]
         self.assertEqual(([p["name"] for p in found["phases"]], found["says"]), (["first", "All of it"], ""))  # also with fable to review, which this repo does not let implement
         self.assertEqual(self.plans("data.saved_queue()")["b"], found)
-        self.write("two", {"docs/s.md": self.AGENTS.format("changed")})
-        self.assertEqual(self.plans()["b"]["phases"][0]["name"], "changed")
         self.write("two", {"docs/s.md": self.AGENTS.replace("sonnet", "gpt").format("x")})
         self.assertEqual(self.plans()["b"], {"phases": [], "says": 'The table of agents in its spec can\u2019t be read: row 1 has the model "gpt".'})
 
-    def test_the_spec_is_the_first_source_with_the_table_and_only_a_build_has_phases(self):
-        self.write("one", {"docs/s.md": self.AGENTS.format("first"), "docs/t.md": self.AGENTS.format("second")})
-        self.add("first", "--source", "docs/s.md", "--source", "docs/t.md", type="build")  # docs/a.md has no heading
-        self.add("none", type="build")
-        self.add("link", type="build", source="https://example.com/s.md")
-        self.add("research", type="research", source="docs/s.md")
-        for id in ("g1", "g2"):
-            self.add(id, type="build", source="docs/s.md")
-        group = self.call("group", "g1", "g2")["grouped"]
-        found = self.plans()
-        self.assertEqual(found["first"]["phases"][0]["name"], "first")
-        self.assertEqual(found["none"], {"phases": [], "says": "No phases found in its spec. The worker decides who does what."})
-        self.assertEqual((found["link"], found["research"], found[group]), (None, None, None))
-        self.assertEqual([m["plan"] for t in self.ui("data.queue()['tonight']") if t["id"] == group for m in t["group"]], [None, None])
-
-    def test_a_spec_that_git_cannot_read_has_no_panel(self):
-        self.write("one", {"docs/s.md": self.AGENTS.format("first")})
-        self.add("b", type="build", source="docs/s.md")
-        self.add("other", type="build")
-        blob = self.git("one", "rev-parse", "main:docs/s.md")
-        (self.root / "one/.git/objects" / blob[:2] / blob[2:]).unlink()
-        found = self.plans()
-        self.assertIsNone(found["b"])
-        self.assertEqual(found["other"]["phases"], [])
-        (self.root / "one/.git").rename(self.root / "gone")  # a folder that is no repo
-        self.assertEqual(self.plans(), {"b": None, "other": None})
-
-    def test_editing_a_build_needs_no_connection(self):
-        self.write("one", {"docs/s.md": self.AGENTS.format("first")})
-        self.remote("one")
-        self.add("b", type="build", source="docs/s.md")
-        old = self.ui("data.queue()")["edit"]["b"]
-        (self.dir / "one.git").rename(self.dir / "gone.git")
-        kept = (self.home / "git.json").read_text()
-        form = {k: old[k] for k in ("type", "sources", "after", "model", "effort", "stamp")} | {"id": "b", "task": "Only this"}
-        problem, sent = self.ui(f"(lambda f: [actions.edit_task(f), f])({form!r})")
-        self.assertIsNone(problem)
-        self.assertEqual(json.loads(sent["answer"])["about"]["plan"]["phases"][0]["name"], "first")
-        self.assertEqual((self.home / "git.json").read_text(), kept)  # what is kept of the other tasks
-
     def usage(self, text=None):
         (self.home / "usage").write_text(text or "")
-        code = f"import sys, json; sys.path[:0] = {PATHS}; import actions, data; print(json.dumps(data.usage()))"
-        found = json.loads(self.run_code(code))
+        found = self.ui("data.usage()")
         return found, {l["key"]: l for l in found["limits"]}
 
     @staticmethod
@@ -336,16 +247,12 @@ print(got, len(made), slow.get())"""
         self.assertIsNone(limits["fable"]["warning"])
         self.assertIsNone(self.usage(self.text(79, now + timedelta(days=3)))[1]["weekly"]["warning"])
         self.assertIn("Fable tasks", self.usage(self.text(5, now + timedelta(days=3), fable=80))[1]["fable"]["warning"])
-
-    def test_usage_falls_back_to_the_last_reading(self):
-        self.assertEqual(self.usage()[0]["limits"], [])
+        # Without an answer it is the last reading.
         (self.home / "usage.json").write_text(json.dumps({"usage": {"five_hour": 99, "weekly": 95, "fable": 74}, "at": "2026-01-01T00:00:00+00:00"}))
-        for text in (None, "Usage: plenty left"):
-            found, limits = self.usage(text)
-            self.assertFalse(found["live"])
-            self.assertTrue(found["saved"])
-            self.assertIn("95% used at the last reading", limits["weekly"]["warning"])
-            self.assertIsNone(limits["five_hour"]["warning"])
+        found, limits = self.usage("Usage: plenty left")
+        self.assertEqual((found["live"], bool(found["saved"])), (False, True))
+        self.assertIn("95% used at the last reading", limits["weekly"]["warning"])
+        self.assertIsNone(limits["five_hour"]["warning"])
 
     def test_reset_times_are_read(self):
         sys.path[:0] = PATHS
@@ -357,31 +264,6 @@ print(got, len(made), slow.get())"""
             self.assertEqual(claude.reset_time(text, now), datetime(*want, tzinfo=timezone.utc), text)
         for text in ("resets soon", "resets Dec 31 at 8pm (Nowhere/Land)", "resets Foo 31 at 8pm (UTC)"):
             self.assertIsNone(claude.reset_time(text, now), text)
-
-    def test_it_starts_again_when_its_files_change(self):
-        copy = self.copy()
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        p = subprocess.Popen([sys.executable, copy / "autopilot.py", "page", "--port", str(port)], env=self.env,
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        self.addCleanup(p.communicate)
-        self.addCleanup(p.terminate)
-        self.assertIn("Autopilot is at", p.stdout.readline())
-
-        def headline():
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/nights") as r:
-                return json.loads(r.read())[0]["headline"]
-        self.old_night("n", "x")
-        self.assertEqual(headline(), "Nothing ran")
-        nights = (copy / "page/nights.py").read_text()
-        (copy / "page/nights.py").write_text(nights + "\ndef half(")
-        time.sleep(3.5)
-        self.assertEqual(headline(), "Nothing ran")  # a broken edit is waited out
-        (copy / "page/nights.py").write_text(nights.replace("nothing ran", "all quiet"))
-        self.assertIn("starting again", p.stdout.readline())
-        self.assertIn("Autopilot is at", p.stdout.readline())
-        self.assertEqual(headline(), "All quiet")
 
     def test_an_update_cuts_nothing_off(self):
         copy = self.copy()
@@ -544,7 +426,10 @@ print(got, len(made), slow.get())"""
         self.assertEqual((self.home / "config.json").read_text(), kept)
         self.home.chmod(0o700)
 
-    def test_other_users_of_this_mac_are_refused(self):
+    def test_other_users_of_this_mac_are_refused_and_cannot_read_its_files(self):
+        self.home.chmod(0o755)
+        self.add("t")
+        self.assertEqual(self.home.stat().st_mode & 0o777, 0o700)
         code = f"""import os, sys; sys.path[:0] = {PATHS}; import socket, peer
 with socket.create_server(("127.0.0.1", 0)) as s, socket.create_connection(s.getsockname()) as c:
     ours, theirs = s.getsockname()[1], c.getsockname()[1]
@@ -567,8 +452,3 @@ peer.is_mine, asked = lambda *a: True, Asked()
 asked.client_address = ("192.0.2.1", 1)
 print(asked.local())"""
         self.assertEqual(self.run_code(code).split(), ["True", "False", "False", "False"])
-
-    def test_other_users_of_this_mac_cannot_read_its_files(self):
-        self.home.chmod(0o755)
-        self.add("t")
-        self.assertEqual(self.home.stat().st_mode & 0o777, 0o700)

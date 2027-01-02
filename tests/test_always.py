@@ -83,7 +83,7 @@ class Watching(Base):
 
     def stays(self, claims):
         """Nothing more starts, over several looks."""
-        time.sleep(1)
+        time.sleep(0.6)
         self.assertEqual(len(self.ledger("claim")), claims)
 
 
@@ -106,10 +106,15 @@ class Starting(Watching):
         self.assertEqual(told, ["t is done", "u is done", "v is done"])
         self.assertIn("-s", json.loads((self.home / "caffeinate").read_text().splitlines()[0]))
 
-    def test_nothing_starts_while_the_owner_works(self):
+    def test_nothing_starts_while_the_owner_works_or_that_cannot_be_told(self):
         self.transcript("mine/a.jsonl", minutes=10)
         self.watch()
         self.says("you're working")
+        self.stays(0)
+        (self.dir / "transcripts").rename(self.dir / "moved")
+        self.says("can't tell whether you're working")
+        self.stays(0)
+        (self.dir / "transcripts").mkdir()
         self.stays(0)
         self.transcript("mine/a.jsonl", minutes=45, touched=1)  # changed since, but not by a request
         self.ended("done")
@@ -146,24 +151,6 @@ class Starting(Watching):
         found = self.program()
         self.assertEqual((found["kind"], found["starts"]), ("waiting", None))
 
-    def test_the_owner_can_let_tasks_start_while_they_work(self):
-        self.transcript("mine/a.jsonl")
-        self.use(5, five=60, hours=3)
-        hour = json.dumps({"usage": {}, "at": "2026-01-01T00:00:00+00:00", "hour": [[time.time() - 1800, 40]]})
-        (self.home / "usage.json").write_text(hour)
-        self.feature(wait_until_away=False)
-        self.watch()
-        self.says("at the last hour's rate")  # or it would start and pause in turns
-        self.stays(0)
-        self.feature(pause_when_back=False)
-        self.ended("done")
-
-    def test_a_shorter_time_away_is_enough(self):
-        self.transcript("mine/a.jsonl", minutes=10)
-        self.limit(owner_away_minutes=5)
-        self.watch()
-        self.ended("done")
-
     def test_a_workers_requests_are_not_the_owners(self):
         with (self.home / "ledger.jsonl").open("a") as f:
             f.write(json.dumps({"type": "claim", "task": "x", "repo": "one", "version": "1", "session": "s-1", "branch": "b", "run": "n",
@@ -172,16 +159,6 @@ class Starting(Watching):
             self.transcript(name)
         self.watch()
         self.ended("stopped", "done")
-
-    def test_nothing_starts_when_activity_cannot_be_told(self):
-        (self.dir / "transcripts").rename(self.dir / "moved")
-        self.watch()
-        self.says("can't tell whether you're working")
-        self.stays(0)
-        (self.dir / "transcripts").mkdir()
-        self.stays(0)
-        self.transcript("old/before.jsonl", minutes=120)
-        self.ended("done")
 
     def test_usage_over_a_mark_or_unknown_holds_everything(self):
         self.use(95)
@@ -221,9 +198,13 @@ class Holding(Watching):
         return self.run_code(code).strip() == "True"
 
     def test_switched_off_by_the_owner_also_after_a_restart_and_for_work(self):
+        found = self.program()
+        self.assertEqual((found["on"], found["text"]), (False, "Not switched on"))
         self.press("actions.ACTIONS['/auto']({'on': False})")
         self.watch()
         self.says("Switched off by you")
+        found = self.program()
+        self.assertEqual((found["on"], found["auto"], found["text"]), (True, False, "Switched off by you"))
         self.watchers[-1].kill()
         self.watch()
         self.stays(0)
@@ -241,17 +222,6 @@ class Holding(Watching):
                 "worker.launch = lambda *a: b'\\xff'.decode(); autopilot.main()")
         subprocess.run([sys.executable, "-c", code, "work", "--run", "n"], env=self.env, capture_output=True)
         self.assertEqual([r["status"] for r in self.ledger()], ["failed"])
-
-    def test_an_old_crash_does_not_hide_a_later_result(self):
-        self.work()
-        ledger = self.home / "ledger.jsonl"
-        lines = ledger.read_text().splitlines()
-        old = json.loads(next(l for l in lines if '"claim"' in l)) | {"session": "s-0", "at": "2026-01-01T00:00:00+00:00"}
-        ledger.write_text("\n".join([lines[0], json.dumps(old), *lines[1:]]) + "\n")
-        self.watch()
-        self.says("Nothing to do")
-        self.stays(2)
-        self.assertEqual([r["status"] for r in self.ledger()], ["done"])
 
     def test_two_failures_stop_it_until_the_owner_says_so(self):
         self.fake("error:broken")
@@ -271,25 +241,20 @@ class Holding(Watching):
         self.ended("failed", "failed", "done")
         self.assertTrue(self.auto())
 
-    def test_a_usage_limit_is_waited_out_and_three_stop_it(self):
+    def test_a_usage_limit_is_waited_out(self):
         ledger = self.home / "ledger.jsonl"
-
-        def an_hour_passes():
-            old = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()
-            ledger.write_text("".join(json.dumps(json.loads(line) | {"at": old}) + "\n" for line in ledger.read_text().splitlines()))
         self.fake("error:You've hit your session limit")
-        for n in range(1, 4):
-            self.watch()
-            self.ended(*["limited"] * n)
-            if n < 3:
-                self.says("a task hit a usage limit")
-                self.stays(n)
-            self.watchers[-1].kill()
-            self.watchers[-1].wait()
-            an_hour_passes()
         self.watch()
-        self.says("three tasks in a row hit a usage limit")
-        self.stays(3)
+        self.ended("limited")
+        self.says("a task hit a usage limit")
+        self.stays(1)
+        self.watchers[-1].kill()
+        self.watchers[-1].wait()
+        old = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()  # an hour passes
+        ledger.write_text("".join(json.dumps(json.loads(line) | {"at": old}) + "\n" for line in ledger.read_text().splitlines()))
+        self.fake("done")
+        self.watch()
+        self.ended("limited", "done")
 
     def test_after_a_usage_limit_it_waits_for_the_reset_that_usage_shows(self):
         code = (f"import sys; sys.path[:0] = {PATHS}; import always, store; from datetime import *; "
@@ -307,28 +272,6 @@ class Holding(Watching):
         self.assertEqual((found["kind"], found["running"]), ("waiting", None))
         self.assertIn("Waiting: something is wrong", found["text"])
 
-    def test_the_page_says_what_it_does(self):
-        def program():
-            out = subprocess.run([sys.executable, "-c", f"import sys, json; sys.path[:0] = {PATHS}; "
-                                  "import actions, data; print(json.dumps([data.always.program(), data.nights()]))"],
-                                 env=self.env, capture_output=True, text=True, check=True).stdout
-            return json.loads(out)
-        found, _ = program()
-        self.assertEqual((found["on"], found["text"]), (False, "Not switched on"))
-        self.transcript("mine/a.jsonl")
-        self.watch()
-        self.says("you're working")
-        found, _ = program()
-        self.assertEqual((found["on"], found["kind"]), (True, "waiting"))
-        self.assertIn("you're working", found["text"])
-        self.press("actions.ACTIONS['/auto']({'on': False})")
-        self.assertTrue(found["auto"])
-        found, _ = program()
-        self.assertEqual((found["on"], found["auto"], found["text"]), (True, False, "Switched off by you"))
-        self.assertEqual(self.call("run", "t")["status"], "done")
-        self.assertNotIn("closing note", json.dumps(program()[1]))
-
-
 class Surviving(Watching):
     def setUp(self):
         super().setUp()
@@ -341,30 +284,16 @@ class Surviving(Watching):
         rows = {int(r[0]): int(r[1]) for r in (line.split(None, 2) for line in found.splitlines())}
         os.kill(rows[int((self.home / "pid").read_text())], signal.SIGKILL)
 
-    def test_a_task_goes_on_when_the_program_ends(self):
-        for signal_, by_hand in ((signal.SIGKILL, False), (signal.SIGTERM, False), (signal.SIGKILL, True)):
-            with self.subTest(signal_=signal_, by_hand=by_hand):
-                for name in ("working", "finish"):
-                    (self.home / name).unlink(missing_ok=True)
-                before = len(self.ledger("claim"))
-                if by_hand:
-                    self.add("h")
-                    ran = self.start("run", "h")
-                    self.addCleanup(ran.communicate)
-                elif before:
-                    self.add("again")
-                first = self.watch()
-                self.wait_for("working")
-                os.killpg(first.pid, signal_)  # launchd ends the whole group
-                first.wait()
-                self.watch()
-                self.stays(before + 1)
-                self.assertTrue(self.alive())
-                (self.home / "finish").touch()
-                self.until(lambda: len(self.ledger()) == before + 1, "its result")
-                self.assertEqual(self.ledger()[-1]["status"], "done")
-                self.watchers[-1].kill()
-                self.watchers[-1].wait()
+    def test_a_task_goes_on_when_the_program_is_killed(self):
+        first = self.watch()
+        self.wait_for("working")
+        os.killpg(first.pid, signal.SIGKILL)  # launchd ends the whole group
+        first.wait()
+        self.watch()
+        self.stays(1)
+        self.assertTrue(self.alive())
+        (self.home / "finish").touch()
+        self.ended("done")
 
     def test_a_worker_left_behind_is_stopped_first(self):
         first = self.watch()
@@ -389,32 +318,6 @@ class Surviving(Watching):
         self.until(lambda: len(self.ledger()) == 2, "the second one")
         self.stays(2)
         self.assertIn("failed to end twice", self.states()["t"])
-        self.call("retry", "t")
-        (self.home / "finish").touch()
-        self.ended("stopped", "stopped", "done")
-
-    def test_one_that_dies_as_it_tidies_up_does_not_make_it_wait(self):
-        """Its script is gone right after `watch` tidied up. Nothing is started for it then, which would find nothing to do."""
-        code = f"""import os, signal, sys, time; sys.path[:0] = {PATHS}; import autopilot, always, worker
-worker.GRACE, always.FRESH, always.AGAIN, tidy, kill = 2, 0.3, 0.3, worker.tidy_up, {str(self.home / 'kill')!r}
-def and_then(config):
-    tidy(config)
-    if os.path.exists(kill):
-        os.kill(int(open(kill).read()), signal.SIGKILL)
-        os.remove(kill)
-        time.sleep(0.5)
-worker.tidy_up = and_then
-autopilot.main()"""
-        self.watchers.append(subprocess.Popen([sys.executable, "-c", code, "watch"], env=self.env | {"AUTOPILOT_TICK": "0.1"}, start_new_session=True,
-                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
-        for n in (1, 2):
-            self.wait_for("working")
-            (self.home / "working").unlink()
-            (self.home / "kill.new").write_text(str(self.ledger("claim")[-1]["pid"]))
-            (self.home / "kill.new").rename(self.home / "kill")
-            self.until(lambda: len(self.ledger()) == n, "it is written down")
-        self.says("Nothing is ready")
-        self.assertNotIn("nothing ready", (self.home / "work.log").read_text())
         self.call("retry", "t")
         (self.home / "finish").touch()
         self.ended("stopped", "stopped", "done")

@@ -2,7 +2,6 @@
 import json
 import os
 import subprocess
-import sys
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -62,6 +61,9 @@ class Braking(Watching):
         self.spend("p/other.jsonl", 7, more='not json\n{"usage": "assistant"}\n')
         self.assertEqual(self.used("s"), [12, 2])
         self.assertEqual(self.used("other"), [7, 0])
+        time.sleep(1.1)  # the first one is the older file
+        self.spend("p/z-fork.jsonl", 3, id="a")  # a fork is not charged for what it copied
+        self.assertEqual((self.used("s")[0], self.used("z-fork")[0]), (12, 0))
 
     def test_a_long_transcript_is_read_from_its_end_and_then_only_what_is_new(self):
         self.spend("p/s.jsonl", 50, minutes=30)
@@ -76,13 +78,16 @@ class Braking(Watching):
     def test_models_differ_and_an_unknown_one_counts_as_the_dearest(self):
         said = self.python("print([round(brake.cost(agent.Request('r', 's', '', None, m, 0, 0, 1000000, 0, 1000000))) for m in ('claude-opus-5-6', 'claude-fable-5-2', 'claude-new-9')])")
         self.assertEqual(said, "[28, 56, 70]")
+        # A limit that is no amount is not used.
+        said = self.python("print([brake.limit({'limits': {'stop_at_dollars_per_10_minutes': v}}) for v in (None, '30', 0, -1, True, 35, 2.5)])")
+        self.assertEqual(said, "[20, 20, 20, 20, 20, 35, 2.5]")
 
     def test_the_owners_session_is_stopped_until_they_let_it_go_on(self):
         self.connect()
         self.spend("p/fine.jsonl", 19)
         self.spend("p/s.jsonl", 5, more=json.dumps({"type": "custom-title", "customTitle": "Big idea"}) + "\n")
         self.watch()
-        time.sleep(1)
+        time.sleep(0.6)  # a few looks
         self.assertEqual(self.stopped(), [])
         self.assertIsNone(self.hook("s"))
         self.spend("p/s/subagents/agent-1.jsonl", 16)
@@ -100,7 +105,7 @@ class Braking(Watching):
         self.python("actions.ACTIONS['/let-go']({'session': 's'})")
         self.assertIsNone(self.hook("s"))
         self.assertFalse((self.home / "stopped").exists())
-        time.sleep(1)
+        time.sleep(0.6)
         self.assertEqual(self.stopped(), [])  # what it used before doesn't count again
         self.spend("p/s.jsonl", 21)
         self.until(lambda: self.stopped() == ["s"], "a second stop")
@@ -110,7 +115,7 @@ class Braking(Watching):
         self.spend("p/s.jsonl", 21)
         self.watch()
         self.until(self.told, "a notification")
-        time.sleep(1)
+        time.sleep(0.6)
         self.assertEqual(self.told(), ["Using a lot: A session"])
         self.assertEqual(self.stopped(), [])
 
@@ -146,6 +151,12 @@ class Braking(Watching):
         file.symlink_to(real)
         self.connect()
         self.connect()
+        good, on = real.read_text(), "print(agent.of().connected())"
+        self.assertEqual(self.python(on), "True")
+        for bad in (good.replace(str(self.home), "/old"), json.dumps(json.loads(good) | {"disableAllHooks": True})):
+            real.write_text(bad)  # one that looks elsewhere or is off does not count
+            self.assertEqual(self.python(on), "False")
+        real.write_text(good)
         now = json.loads(real.read_text())
         self.assertEqual(len(now["hooks"]["PreToolUse"]), 2)
         self.assertEqual((now["env"], now["hooks"]["PreToolUse"][0], real.stat().st_mode & 0o777), (mine["env"], mine["hooks"]["PreToolUse"][0], 0o600))
@@ -160,15 +171,6 @@ class Braking(Watching):
         self.assertIn("JSONDecodeError", self.python("\ntry: agent.of().connect(True)\nexcept ValueError as err: print(repr(err))"))
         self.assertEqual(real.read_text(), "{broken")
 
-    def test_a_hook_that_looks_elsewhere_or_is_off_does_not_count(self):
-        self.connect()
-        file, on = self.dir / "settings.json", "print(agent.of().connected())"
-        good = file.read_text()
-        self.assertEqual(self.python(on), "True")
-        for bad in (good.replace(str(self.home), "/old"), json.dumps(json.loads(good) | {"disableAllHooks": True})):
-            file.write_text(bad)
-            self.assertEqual(self.python(on), "False")
-
     def test_a_stopped_session_that_goes_on_is_told_and_an_old_one_is_forgotten(self):
         self.connect()
         said = self.python("brake.stop('s', 'S', 'x'); brake.stop('old', 'Old', 'x'); f = brake.store.STOPPED / 'old'; "
@@ -178,16 +180,6 @@ class Braking(Watching):
         self.spend("p/s.jsonl", 21)
         said = self.python("told = []; o = brake.Others(lambda title, text: told.append(title)); o.look(); o.look(); print(told)")
         self.assertEqual((said, self.stopped()), ("['Still going: A session']", ["s"]))
-
-    def test_a_fork_is_not_charged_for_what_it_copied(self):
-        self.spend("p/z-first.jsonl", 21, id="a")
-        time.sleep(1.1)
-        self.spend("p/a-fork.jsonl", 21, id="a")
-        self.assertEqual((self.used("z-first")[0], self.used("a-fork")[0]), (21, 0))
-
-    def test_a_limit_that_is_no_amount_is_not_used(self):
-        said = self.python("print([brake.limit({'limits': {'stop_at_dollars_per_10_minutes': v}}) for v in (None, '30', 0, -1, True, 35, 2.5)])")
-        self.assertEqual(said, "[20, 20, 20, 20, 20, 35, 2.5]")
 
     def test_a_list_of_sessions_that_hangs_does_not_hold_it_up(self):
         self.connect()
