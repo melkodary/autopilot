@@ -410,6 +410,33 @@ class StackKeptUp(Stacking):
         self.assertEqual(self.states()["c"], "waits for b to be merged")
         self.assertIn("not on main", self.hint("b"))
 
+    def test_a_stack_merged_on_github_is_on_main(self):
+        """GitHub goes on naming the branch below as where the upper one goes, and the branch here doesn't have all that was merged."""
+        self.build("a")
+        self.build("b")
+        self.call("edit", "c", "--stack", "no")
+        own = next(f for f in self.remote_git("ls-tree", "--name-only", self.open["b"][0]).splitlines() if "-b-" in f)
+        self.commit_to(self.open["b"][0], own, "changed elsewhere\n")
+        below = self.open["b"][2]
+        self.squash("a", keep=True)
+        self.squash("b")
+        self.open["b"][2] = below
+        self.sync()
+        (self.home / "went.json").write_text(json.dumps({self.pr["b"]: "main"}))
+        (self.home / "github.json").write_text(json.dumps({"no-target": True}))
+        self.assertEqual(self.states()["c"], "waits for b to be merged")  # where it went can't be read, so nothing is kept of it
+        (self.home / "github.json").unlink()
+        self.assertEqual(self.states()["c"], "ready")
+        self.assertEqual(self.ui("[data.check('b'), [n['task'] for n in data.queue()['needs']], data.queue()['became']['b']][1:]"), [[], "merged"])
+
+    def test_a_merged_pr_without_a_merge_event_is_still_read(self):
+        self.build("a")
+        self.build("b")
+        self.squash("b", into=self.open["a"][0], keep=True)
+        (self.home / "github.json").write_text(json.dumps({"no-event": True}))
+        self.assertIn("gets to main with that one", self.hint("b"))
+        self.assertEqual(json.loads((self.home / "merged.json").read_text())[self.pr["b"]]["into"], self.open["a"][0])
+
 
 class StackOddly(Stacking):
     def test_the_pr_below_is_closed(self):

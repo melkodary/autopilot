@@ -8,7 +8,7 @@ import time
 from base import Base, PATHS
 
 # A worker that starts a child with 300 MB of its own, which uses all it gets of a core and writes down how much that is, and
-# ends after this many seconds. With UNTIL it goes on for up to 40 more, until both can be seen: on a crowded machine that takes longer.
+# ends after this many seconds. With UNTIL it goes on for up to 40 more, until the samples show both: on a crowded machine that takes longer.
 BUSY = r'''#!/usr/bin/env python3
 import glob, json, os, subprocess, sys, time
 if "/usage" in sys.argv:  # asked before it starts
@@ -25,7 +25,10 @@ while True:
 """])
 def shows():
     home = os.environ["AUTOPILOT_HOME"]
-    return os.path.exists(home + "/got") and any(json.loads(line)["mb"] > 300 for file in glob.glob(home + "/samples/*") for line in open(file) if line.endswith("\n"))
+    if not os.path.exists(home + "/got") or not (got := open(home + "/got").read().split()):
+        return False
+    lines = [json.loads(line) for file in glob.glob(home + "/samples/*") for line in open(file) if line.endswith("\n")]
+    return any(line["mb"] > 300 for line in lines) and any(line["cpu"] > min(55, .6 * float(got[-1])) for line in lines)
 time.sleep(SECONDS)
 end = time.time() + 40
 while UNTIL and not shows() and time.time() < end:

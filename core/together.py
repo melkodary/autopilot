@@ -435,7 +435,7 @@ def closing(repo, entry, state, words=None):
         views = [github.ask_pr(repo, p["pr"]) for p in prs]
         if not all(v and (v["state"] != "merged" or v["commit"]) for v in views):
             raise stacks.Unclear
-    # One that somebody merged into the branch below isn't on main, and GitHub may name that branch also for one that is.
+    # One that somebody merged into the branch below isn't on main.
     strange = [v for v in views if v["state"] == "merged" and v["into"] != "main"]
     if strange and state != "merged" and not github.fetch(repo, f"+refs/heads/main:{ground}"):
         raise stacks.Unclear

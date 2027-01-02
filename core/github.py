@@ -177,7 +177,7 @@ def is_on(repo, ref, commit):
 
 
 def pr_view(repo, pr):
-    """{state, branch, into, commit, at, fork, head}: the branch it is on and the one it goes into, its merge commit and
+    """{state, branch, into, commit, at, fork, head}: the branch it is on and the one it goes or went into, its merge commit and
     when it was merged, and its last commit, for a merged one the last that was merged. One kept from before has no `head`. None if it can't be read."""
     if view := known().get(pr):
         return view
@@ -204,7 +204,7 @@ def seen():
 def remember(pr, view):
     with writing:  # two programs at the same time may lose one, which is then as it was until it is asked about again
         if (kept := known().get(pr)) and kept["into"] == "main":
-            view = kept  # GitHub may still name the branch below of one that was merged in a stack
+            view = kept  # what is asked just after a merge may be from before it
         if view["state"] == "merged" and view["commit"]:
             keep(MERGED, known() | {pr: view})
         keep(SEEN, seen() | {pr: view})
@@ -218,8 +218,24 @@ def ask_pr(repo, pr):
                 "commit": (found["mergeCommit"] or {}).get("oid"), "at": found["mergedAt"] or "", "fork": found["isCrossRepository"], "head": found["headRefOid"]}
     except (ValueError, KeyError):
         return None
+    if view["state"] == "merged" and view["into"] != "main" and not (view := view | {"into": went_into(repo, pr, view["into"])})["into"]:
+        return None  # what is kept of a merged one is never asked about again
     remember(pr, view)
     return view
+
+
+def went_into(repo, pr, named):
+    """The branch that this merged PR went into, or None if that can't be read. Of one that was merged in a stack, GitHub goes on
+    naming the branch below as its base, and only the merge itself says main. If GitHub knows of no merge, it is the base that it `named`."""
+    code, out = shell.gh(repo, "api", "graphql", "-F", f"url={pr}", "-f", "query=query($url:URI!){resource(url:$url){... on PullRequest{"
+                         "timelineItems(last:1,itemTypes:MERGED_EVENT){nodes{... on MergedEvent{mergeRefName}}}}}}")
+    try:
+        if code:
+            return None
+        merges = json.loads(out)["data"]["resource"]["timelineItems"]["nodes"]
+        return merges[0]["mergeRefName"] if merges else named
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def ground(repo, base):
