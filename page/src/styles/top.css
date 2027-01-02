@@ -1,5 +1,5 @@
 /* The top. */
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:40px;font-size:15px;font-weight:700}
 .brand img{border-radius:8px}
 .now{flex:1 1 260px;min-width:0;color:var(--soft)}

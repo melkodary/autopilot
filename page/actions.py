@@ -10,6 +10,7 @@ import adopted
 import always
 import asking
 import auto_merge
+import bell
 import brake
 import decisions
 import github
@@ -259,6 +260,12 @@ def press(button, *args):
     answers["/queue"].forget()
 
 
+def looked(upto):
+    """The owner opened the bell, whose list went up to this line of the ledger."""
+    bell.looked(upto)
+    answers["/bell"].forget()
+
+
 def pause(task_id, yes):
     """Asks this running task to pause until the owner runs it again, or takes that back."""
     now = history.running_task(store.load_config(), task_id)
@@ -287,4 +294,4 @@ ACTIONS = {"/open": lambda sent: open_task(sent["task"]), "/retry": lambda sent:
            "/remove": lambda sent: change(tasks.remove, name=sent["task"]), "/ungroup": lambda sent: change(tasks.ungroup, name=sent["task"]), "/group": group, "/arrange": arrange, "/add": add_task,
            "/edit": edit_task, "/order": lambda sent: set_order(sent["tasks"]), "/run": lambda sent: run_now(sent["task"]),
            "/let-go": lambda sent: press(brake.let_go, str(sent["session"])),
-           "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: change(auto_merge.switch, name=sent["task"], on=bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/adopt": adopt, "/put-away": lambda sent: change(adopted.put_away, task=sent["task"]), "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}
+           "/merge": merge, "/merge-stack": merge_stack, "/merge-by-itself": lambda sent: change(auto_merge.switch, name=sent["task"], on=bool(sent["on"])), "/dont-merge": lambda sent: change(auto_merge.turn_off, name=sent["task"]), "/decide": decide, "/ask": about_question(asking.ask), "/stop-asking": about_question(asking.stop), "/saw": about_question(asking.saw), "/send": send, "/solve": solve, "/take-back": lambda sent: change(decisions.take_back, task=sent["task"]), "/next": go_on, "/leave": lambda sent: leave(sent["task"]), "/build-idea": build_idea, "/adopt": adopt, "/put-away": lambda sent: change(adopted.put_away, task=sent["task"]), "/idea": lambda sent: change(ideas.put_off, config=store.load_config(), repo=sent["repo"], file=sent["file"], how=sent["how"]), "/settings": save_settings, "/looked": lambda sent: looked(int(sent["upto"])), "/pause": lambda sent: pause(sent["task"], sent["on"]), "/auto": lambda sent: press(always.switch, bool(sent["on"]))}

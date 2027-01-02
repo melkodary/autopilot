@@ -1,4 +1,4 @@
-// The top: the one switch, what autopilot does now, and dark or light.
+// The top: the one switch, what autopilot does now, the bell, and dark or light.
 import {Fragment, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {switchAuto} from '../api/actions'
 import {countdown, look, running, upNext, useProgram, useQueue} from '../api/queries'
@@ -7,6 +7,7 @@ import {taskAt} from '../lib/place'
 import {several, since, upper} from '../lib/text'
 import {To} from '../parts/Basics'
 import {Icon} from '../parts/Icon'
+import {Bell} from './Bell'
 
 /** Whether autopilot starts tasks by itself. Each task has its own buttons to run or pause it. */
 function Switch() {
@@ -65,4 +66,4 @@ function Theme() {
 
 export const Top = () => <header className="top"><To className="brand" id="brand" to="/"><img src="/icon.svg" alt="" width="28" height="28" /><span>Autopilot</span></To>
   <span id="switch"><Switch /></span><p className="now" id="now"><span><State /></span></p>
-  <To className="act" id="add-task" to="/add"><Icon what="add" />Add a task</To><Theme /></header>
+  <To className="act" id="add-task" to="/add"><Icon what="add" />Add a task</To><Bell /><Theme /></header>

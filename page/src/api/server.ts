@@ -77,6 +77,13 @@ export interface Program {
   stopped_sessions: {session: string, title: string, used: string, why: string, at: number, dollars?: number, agents?: number, helped?: number}[]
 }
 
+// What happened, the latest first, with all that is new. `upto` is how far in the ledger it goes, which is sent back once the owner looked.
+// It opens the `task`, or else run `n` of the `night`. Without `n` that is the whole night. A `session` is one of the owner's own.
+export interface Happened {
+  id: string, at: number, new: boolean, word: string, name: string, text: string, task: string | null, night: string | null, n: number | null, session: string | null
+}
+export interface Bell { upto: number, rows: Happened[] }
+
 export interface Usage {
   live?: boolean, saved?: string | null
   limits: {key: string, name: string, used: number, stop: number, resets: string | null, warning: string | null}[]

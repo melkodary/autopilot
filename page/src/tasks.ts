@@ -14,6 +14,8 @@ export type Rows = ReturnType<typeof rows>
 
 export const placed = (groups: Rows, kinds: Kind[]) => kinds.flatMap(kind => (groups[kind] as Task[]).map(t => ({kind, t}) as Placed))
 export const find = (q: Queue | null, id: string | undefined) => q && id ? placed(rows(q), ['running', ...KINDS]).find(({t}) => t.id === id) ?? null : null
+/** Whether the address of this task still shows it. One that is in a group, or was done in one, is found through that. */
+export const isInQueue = (q: Queue, id: string) => !!(find(q, id) ?? find(q, q.inside[id]))
 
 /** The tasks of a group, or nothing if it isn't one, or is done. */
 export const membersOf = (t: {group?: true | Member[]} | undefined) => Array.isArray(t?.group) ? t.group : null
