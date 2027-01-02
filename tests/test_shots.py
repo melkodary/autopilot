@@ -1492,6 +1492,94 @@ need(!(await api('/queue')).runs[0].asked && !(await api(`/live?session=${sessio
 await until(() => $('note')?.value === 'Look at the cache', 'the words are back')
 need(!counts(), `it still says ${counts()}`)"""
 
+# Taking back a note leaves a pause that was pressed before or after it, and a pause that was taken back is in progress no more.
+PAUSE_STAYS = ACTIVITY + """await until(() => $('note'), 'the field')
+await open()
+const button = () => document.querySelector('[id$="pause-two-search"]')
+const asked = async () => (await api('/queue')).runs[0].asked
+const press = async on => { const was = sent.length; button().click(); await until(() => sent.length > was && button().textContent.startsWith(on ? 'Don' : 'Pause'), `the button says ${button().textContent}`); await soon() }
+const note = async words => {
+  const had = line('/tell').length
+  $('tell-paused').click()
+  fill($('note'), words)
+  await soon()
+  $('send-note').click()
+  await until(() => line('/tell').length > had && undo(line('/tell')[0]), 'the line of the note')
+}
+const back = async () => { const had = line('/undone').length; undo(line('/tell')[0]).click(); await until(() => line('/undone').length > had, 'it is taken back') }
+await press(true)
+await note('Paused before')
+await back()
+need(await asked(), 'the pause that was pressed before the note is gone')
+undo(line('/pause')[0]).click()
+await until(() => line('/undone').length === 2, 'the pause is taken back')
+await until(() => line('/pause')[0].textContent.includes('taken back') && !counts(), `it says ${said()} ${counts()}`)
+need(!await asked(), 'it is still asked to pause')
+await note('Paused after')
+await until(() => button().textContent.startsWith('Don'), 'the button follows')
+await press(false)
+await press(true)
+await back()
+need(await asked(), 'the pause that was pressed after the note is gone')"""
+
+# What a later press overtook has no Undo.
+OVERTAKEN = ACTIVITY + """const before = window.fetch
+window.fetch = async (url, options) => {
+  if (!String(url).endsWith('/api/queue')) return before(url, options)
+  const q = await (await before(url, options)).json()
+  q.runs[0].from = Date.now() - 2000
+  return new Response(JSON.stringify(q))
+}
+await fresh()
+const l = (name, path, task, ago, more = {}) => ({id: name, at: Date.now() - ago, path, task, name, text: 'x', undo: {path, body: {}, done: 'back'}, ...more})
+const no = {undo: undefined}
+localStorage.activity = JSON.stringify([l('merges', '/merge-by-itself', 'a', 9000), l('ran', '/run', 'a', 8000, no),
+  l('held', '/pause', 'b', 9000, {on: true}), l('stopped', '/stop', 'b', 8000, no),
+  l('merges-too', '/merge-by-itself', 'c', 9000), l('solved', '/solve', 'c', 8000, no),
+  l('before-the-run', '/pause', 'two-search', 60000, {on: true}), l('lone', '/pause', 'd', 9000, {on: true}),
+  l('first', '/tell', 'e', 9000, {session: 's1'}), l('second', '/tell', 'e', 8000, {session: 's2'})])
+dispatchEvent(new StorageEvent('storage', {key: 'activity'}))
+await open()
+const offered = list().filter(undo).map(li => li.querySelector('a, b').textContent).join()
+need(offered === 'second,lone', `Undo is offered for ${offered}`)"""
+
+# A note that was read has no Undo, and neither has a line whose Undo was refused, so Z goes on to the one before it.
+SPENT = ACTIVITY + """await until(() => $('note'), 'the field')
+const before = window.fetch
+let read = false
+window.fetch = async (url, options) => {
+  if (String(url).includes('/api/untell')) return new Response('It has read that already.', {status: 409})
+  const got = await before(url, options)
+  if (!read || !String(url).includes('/api/live?')) return got
+  const live = await got.json()
+  return new Response(JSON.stringify({...live, notes: live.notes.map(n => n.words === 'One' ? {...n, read: Date.now()} : n)}))
+}
+await open()
+const note = async words => {
+  const had = line('/tell').length
+  fill($('note'), words)
+  await soon()
+  $('send-note').click()
+  await until(() => line('/tell').length > had && undo(line('/tell')[0]), 'the line of the note')
+}
+await note('One')
+read = true
+await until(() => line('/tell')[0].textContent.includes('read ') && !undo(line('/tell')[0]), `a note that was read says ${said()[0]}`)
+await until(() => $('note'), 'the field is back')
+await note('Two')
+undo(line('/tell')[0]).click()
+await until(() => line('/undone').length === 1, 'it is refused')
+need(!undo(line('/tell')[0]), `a refused Undo is still offered, and the list says ${said()[0]}`)"""
+
+# Esc closes the list before it ends the ticking.
+ESCAPED_TICKING = ACTIVITY + """$('group-tasks').click()
+await until(() => document.querySelector('#main .box:enabled'), 'the boxes')
+await open()
+document.querySelector('#main .box:enabled').focus()
+key(document.activeElement, 'Escape')
+await soon()
+need(!$('activity-list') && document.querySelector('#main .box:enabled'), 'Esc ended the ticking and left the list')"""
+
 # Esc closes the list and nothing else.
 ESCAPED = ACTIVITY + """await open()
 key(document.activeElement, 'Escape')
@@ -1900,6 +1988,18 @@ class Shots(unittest.TestCase):
 
     def test_escape_closes_the_activity_and_stays_on_the_screen(self):
         self.try_out("/queue/one-dark", ESCAPED)
+
+    def test_taking_back_a_note_leaves_the_pause_of_another_press(self):
+        self.try_out("/queue/two-search", PAUSE_STAYS)
+
+    def test_what_a_later_press_overtook_has_no_undo(self):
+        self.try_out("/queue", OVERTAKEN)
+
+    def test_a_read_note_and_a_refused_undo_are_offered_no_more(self):
+        self.try_out("/queue/two-search", SPENT)
+
+    def test_escape_closes_the_activity_before_it_ends_the_ticking(self):
+        self.try_out("/queue", ESCAPED_TICKING)
 
     def test_what_was_asked_to_run_is_in_progress_until_it_ended(self):
         self.try_out("/queue", RUNS_ON)

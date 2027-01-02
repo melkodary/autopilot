@@ -111,6 +111,12 @@ class Queue(Base):
         new = (self.home / "queue/t.toml").read_text()
         self.assertEqual(restore(kept), "a task called t is in the queue again")
         self.assertEqual((self.home / "queue/t.toml").read_text(), new)
+        # Nor over one that is written between the look and the move.
+        late = f"import sys; sys.path[:0] = {PATHS}; import store, tasks\nlook = tasks.line\ntasks.line = lambda config: [look(config), (store.QUEUE / 't.toml').write_text('late')][0]\ntry: tasks.restore(sys.argv[1])\nexcept store.Refused as e: print(e)"
+        (self.home / "queue/t.toml").rename(self.home / "aside")
+        self.assertIn("in the queue again", subprocess.check_output([sys.executable, "-c", late, kept], env=self.env, text=True))
+        self.assertEqual((self.home / "queue/t.toml").read_text(), "late")
+        (self.home / "aside").replace(self.home / "queue/t.toml")
         self.work(run="n")  # the new one runs, and is done
         self.work(run="n")
         self.assertFalse((self.home / "queue/t.toml").exists())

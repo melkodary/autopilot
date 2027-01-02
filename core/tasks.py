@@ -410,7 +410,11 @@ def restore(kept):
     if claimed or (store.QUEUE / f"{name}.toml").exists():
         raise store.Refused(f"a task called {name} is in the queue again")
     names = line(store.load_config())
-    file.rename(store.QUEUE / f"{name}.toml")
+    try:
+        os.link(file, store.QUEUE / f"{name}.toml")  # unlike a rename, it fails if one was written there since the check
+    except FileExistsError:
+        raise store.Refused(f"a task called {name} is in the queue again") from None
+    file.unlink()
     store.save_order([*(n for n in names if n != name), name])
     return {"restored": name}
 

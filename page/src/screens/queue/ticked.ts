@@ -26,7 +26,7 @@ export function stopTicking() {
   setTimeout(() => $('group-tasks')?.focus())
 }
 addEventListener('keydown', e => {  // before the page goes a level up
-  if (e.key !== 'Escape' || hasDialog() || !grouping.get('ticking') || grouping.get('making') || here() !== '/queue' || (e.target as Element).closest?.('input[type=search], select')) return
+  if (e.key !== 'Escape' || hasDialog() || $('activity-list') || !grouping.get('ticking') || grouping.get('making') || here() !== '/queue' || (e.target as Element).closest?.('input[type=search], select')) return
   e.preventDefault()
   stopTicking()
 }, true)

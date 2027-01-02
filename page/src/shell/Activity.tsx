@@ -5,7 +5,7 @@ import {undoLine} from '../api/actions'
 import {read, query} from '../api/client'
 import {useChecking, useClock, useQueue} from '../api/queries'
 import type {Live, Queue} from '../api/server'
-import {activity, canUndo, where, type Line} from '../lib/activity'
+import {activity, amend, canUndo, where, type Line} from '../lib/activity'
 import {$, hasDialog, isForPage, taskAt} from '../lib/place'
 import {To} from '../parts/Basics'
 import {Icon} from '../parts/Icon'
@@ -31,6 +31,9 @@ export function Activity() {
   const lines = activity.use('lines'), q = useQueue(), fresh = !useChecking(), lives = useLives(lines, q), [open, setOpen] = useState(false), busy = doing.use('busy')
   useClock()  // so that "Undo" goes when its time is over
   const all = lines.map(line => ({line, now: where(line, lines, q, fresh, lives)})), going = all.filter(x => x.now.going).length
+  useEffect(() => {  // a note that was read can't be taken back
+    for (const {line, now} of all) if (now.read && line.undo) amend(line.id, {undo: undefined})
+  })
   useEffect(() => {
     if (!open) return
     const key = (e: KeyboardEvent) => {  // before the page's own, which would go up a level

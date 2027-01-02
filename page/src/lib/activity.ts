@@ -47,18 +47,31 @@ const pauses = (l: Line) => l.path === '/stop' || l.path === '/pause' && !!l.on
 /** The first one after it that was done and that `same` holds for. */
 const later = (line: Line, lines: Line[], same: (l: Line) => boolean) => lines.slice(lines.indexOf(line) + 1).find(l => !l.refused && same(l))
 
+const pausing = (l: Line, task: string) => l.task === task && (l.path === '/pause' || l.path === '/stop')
+/** Whether a pause was pressed for this run and not taken back, which the queue may not have yet. */
+export function pauseAsked(run: {id: string, from: number}, lines: Line[]) {
+  const last = lines.findLast(l => !l.refused && pausing(l, run.id))
+  return !!last && pauses(last) && !last.over && last.at >= run.from
+}
+/** Whether the pause of its task was pressed again after it. */
+export const pausedSince = (line: Line, lines: Line[]) => !!later(line, lines, l => pausing(l, line.task))
+
 /** Whether "Undo" is offered: for a while, and not once something newer would be undone with it. */
 export function canUndo(line: Line, lines: Line[], q: Queue | null) {
   if (!line.undo || line.refused || Date.now() - line.at > UNDO_FOR) return false
   if (line.path === '/order') return !later(line, lines, l => l.path === '/order')
-  if (line.path === '/tell') return !later(line, lines, l => l.path === '/tell' && l.session === line.session)
-  if (line.path === '/pause' || line.path === '/merge-by-itself') return !later(line, lines, l => l.path === line.path && l.task === line.task)
+  if (line.path === '/tell') return !later(line, lines, l => l.path === '/tell' && l.task === line.task)
+  if (line.path === '/pause' || line.path === '/merge-by-itself') {
+    // Not once it was stopped or asked to run: that would take the mark of the stop away, or arm a merge of what wasn't seen yet.
+    if (line.path === '/pause' && q?.runs.some(r => r.id === line.task && r.from > line.at)) return false
+    return !later(line, lines, l => l.task === line.task && (l.path === line.path || l.path === '/stop' || RUNS.includes(l.path)))
+  }
   // Breaking up a group that has begun would give up its session.
   if (line.path === '/group') return !q || ![...q.runs, ...q.paused].some(t => t.id === line.task) && !q.needs.some(n => n.task === line.task)
   return true
 }
 
-export interface Where { text: string, tone: 'soft' | 'green' | 'amber' | 'red' | 'purple', going: boolean }
+export interface Where { text: string, tone: 'soft' | 'green' | 'amber' | 'red' | 'purple', going: boolean, read?: boolean }
 
 /** Where a line is now. `fresh` is whether nothing was changed since the queue was read. `lives` has what is known of the sessions that got notes. */
 export function where(line: Line, lines: Line[], q: Queue | null, fresh: boolean, lives: Record<string, Live | undefined>): Where {
@@ -89,6 +102,7 @@ export function where(line: Line, lines: Line[], q: Queue | null, fresh: boolean
     return fresh ? is(asked) : is(asked, 'amber', true)
   }
   if (pauses(line)) {
+    if (line.over) return is(`${line.over} · ${at}`)
     if (later(line, lines, l => (l.path === '/stop' || l.path === '/pause' || RUNS.includes(l.path)) && l.task === line.task)) return is(at)
     const asked = is(`pauses at its next step · ${at}`, 'amber', true)
     if (!q || run && run.from <= line.at) return asked
@@ -100,7 +114,7 @@ export function where(line: Line, lines: Line[], q: Queue | null, fresh: boolean
   if (line.path === '/tell') {
     const newer = later(line, lines, l => l.path === '/tell' && l.session === line.session), live = lives[line.session ?? '']
     const note = live?.notes?.find(n => n.at >= line.at - 1000 && (!newer || n.at < newer.at))
-    if (note?.read) return is(`read ${moment(note.read)}`)
+    if (note?.read) return {...is(`read ${moment(note.read)}`), read: true}
     if (line.over) return is(`${line.over} · ${at}`)
     if (newer) return is(`replaced by a newer note · ${at}`)
     const unread = is(`sent ${at} · not read yet`, 'amber', true)

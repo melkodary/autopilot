@@ -3,7 +3,7 @@ import {forgetPr, changed, load, inTurn, ownPrId, prNow, programNow, queueNow, r
 import {post} from './client'
 import type {Adopted, Done, Merged, Need, OpenSession, OwnPr, Queue, Run, Sent, Stack, StackPr, Step, Task} from './server'
 import {asText, mine, notMade} from '../parts/decisions'
-import {activity, amend, canUndo, log, type Line, type Undo} from '../lib/activity'
+import {activity, amend, canUndo, log, pauseAsked, pausedSince, type Line, type Undo} from '../lib/activity'
 import {approves, picked} from '../parts/steps'
 import {$, ask, decisionsAt, go, here, taskAt} from '../lib/place'
 import {say} from '../lib/say'
@@ -41,20 +41,21 @@ export async function undoLine(id: string) {
   const undo = line.undo, at = Date.now(), now = membersOf(find(q, line.task)?.t)?.map(m => m.id)
   taking.add(id)
   doing.put('busy', id, true)
+  const also = undo.also && !pausedSince(line, activity.get('lines')) ? undo.also : undefined  // a later press has the say on the pause
   let problem = undo.members && now && [...now].sort().join() !== [...undo.members].sort().join() ? 'The group has changed since, so it is left as it is.' : ''
   if (!problem) ({problem} = await inTurn(() => post(undo.path, undo.body)))
-  if (!problem && undo.also) ({problem} = await post(undo.also.path, undo.also.body))
+  const taken = !problem
+  if (taken && also) ({problem} = await post(also.path, also.body))
   taking.delete(id)
   doing.put('busy', id)
+  // Refused or not, it isn't offered again, or Z would stay on this line.
+  amend(id, {undo: undefined, ...taken && (line.path === '/tell' || line.path === '/pause') ? {over: 'taken back'} : {}})
+  const typed = line.session && drafts.get('notes')[line.session]
+  if (taken && undo.words && line.session) drafts.put('notes', line.session, typed?.trim() ? `${undo.words}\n${typed}` : undo.words)
   if (problem) {
     refusal('/undone', line.task, line.name, at, problem)
     say(problem)
-  } else {
-    amend(id, {undo: undefined, ...line.path === '/tell' ? {over: 'taken back'} : {}})
-    did({path: '/undone', task: line.task, name: line.name, at, text: undo.done})
-    const typed = line.session && drafts.get('notes')[line.session]
-    if (undo.words && line.session) drafts.put('notes', line.session, typed?.trim() ? `${undo.words}\n${typed}` : undo.words)
-  }
+  } else did({path: '/undone', task: line.task, name: line.name, at, text: undo.done})
   if (line.session) void readLive(line.session)
   void changed()
 }
@@ -111,13 +112,14 @@ async function note(t: Run, path: string, sent: object, done: string) {
   doing.put('telling', t.session, true)
   doing.put('notTold', t.session)
   const at = Date.now(), line = {path, task: t.id, session: t.session, name: t.name, at}
+  const asked = t.asked || pauseAsked(t, activity.get('lines'))  // a pause from before is not the note's to take back
   const {problem} = await post(path, {task: t.id, ...sent})
   if (problem) {
     refusal(path, t.id, t.name, at, problem)
     doing.put('notTold', t.session, problem)
   } else if (path === '/tell') {
     const {words, pause} = sent as {words: string, pause: boolean}
-    did({...line, text: done, undo: {path: '/untell', body: {task: t.id}, done: 'Taken back. The note is not sent.', words, ...pause ? {also: {path: '/pause', body: {task: t.id, on: false}}} : {}}})
+    did({...line, text: done, undo: {path: '/untell', body: {task: t.id}, done: 'Taken back. The note is not sent.', words, ...pause && !asked ? {also: {path: '/pause', body: {task: t.id, on: false}}} : {}}})
   } else {
     const told = activity.get('lines').findLast(l => l.path === '/tell' && l.session === t.session && !l.refused)
     if (told) amend(told.id, {undo: undefined, over: 'taken back'})
